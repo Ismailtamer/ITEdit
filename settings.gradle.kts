@@ -27,5 +27,6 @@ include(":core:timeline")
 include(":core:subtitle")
 // Phase 1 modules are added as they are implemented (see docs/PHASE-1.md):
 include(":core:project")
+include(":core:storage")
 // include(":core:media")
 // include(":feature:editor")
