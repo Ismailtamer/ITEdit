@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v5
         with:
@@ -70,7 +70,7 @@ jobs:
         if: env.HAS_KEYSTORE != 'true'
         run: echo "::warning::ITEDIT_KEYSTORE_BASE64 is not set, so no release was published. See docs/RELEASES.md."
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         if: env.HAS_KEYSTORE == 'true'
 
       - uses: actions/setup-java@v5
