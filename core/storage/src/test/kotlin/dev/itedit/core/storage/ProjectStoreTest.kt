@@ -9,4 +9,10 @@ class ProjectStoreTest {
         assertEquals("Untitled", ProjectStore.sanitize("   "))
         assertEquals(80, ProjectStore.sanitize("x".repeat(200)).length)
     }
+
+    @Test fun uniqueNameNeverReusesAnExistingFolder() {
+        val existing = setOf("Untitled", "Untitled (2)")
+        assertEquals("Untitled (3)", ProjectStore.uniqueName("Untitled") { it in existing })
+        assertEquals("Trip", ProjectStore.uniqueName("Trip") { it in existing })
+    }
 }

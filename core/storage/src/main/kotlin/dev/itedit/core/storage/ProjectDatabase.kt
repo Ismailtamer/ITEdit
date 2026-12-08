@@ -54,13 +54,13 @@ interface JournalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun append(entry: JournalEntry)
 
-    @Query("SELECT * FROM undo_journal WHERE projectId = :projectId ORDER BY seq DESC LIMIT 1")
+    @Query("SELECT * FROM undo_journal WHERE projectId = :projectId ORDER BY createdAtMs DESC, seq DESC LIMIT 1")
     suspend fun latest(projectId: String): JournalEntry?
 
     /** Keep only the newest [keep] entries for a project. */
     @Query(
         "DELETE FROM undo_journal WHERE projectId = :projectId AND seq NOT IN " +
-            "(SELECT seq FROM undo_journal WHERE projectId = :projectId ORDER BY seq DESC LIMIT :keep)",
+            "(SELECT seq FROM undo_journal WHERE projectId = :projectId ORDER BY createdAtMs DESC, seq DESC LIMIT :keep)",
     )
     suspend fun trim(projectId: String, keep: Int)
 

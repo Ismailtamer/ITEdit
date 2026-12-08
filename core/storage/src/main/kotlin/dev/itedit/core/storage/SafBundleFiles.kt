@@ -29,8 +29,18 @@ class SafBundleFiles(private val context: Context, private val root: DocumentFil
     override fun rename(from: String, to: String) {
         val source = find(from) ?: throw FileNotFoundException(from)
         require(parentOf(from) == parentOf(to)) { "SAF rename must stay in the same folder: $from -> $to" }
-        find(to)?.delete()
-        if (!source.renameTo(nameOf(to))) throw FileNotFoundException("Rename failed: $from -> $to")
+        // Move any existing target aside first, so a provider that refuses the rename cannot lose it.
+        val existing = find(to)
+        val aside = nameOf(to) + ".old"
+        if (existing != null) {
+            find(parentOf(to).let { if (it.isEmpty()) aside else "$it/$aside" })?.delete()
+            if (!existing.renameTo(aside)) throw FileNotFoundException("Rename failed: $to -> $aside")
+        }
+        if (!source.renameTo(nameOf(to))) {
+            existing?.renameTo(nameOf(to))
+            throw FileNotFoundException("Rename failed: $from -> $to")
+        }
+        existing?.delete()
     }
 
     override fun delete(path: String) {

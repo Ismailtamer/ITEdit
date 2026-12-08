@@ -25,9 +25,10 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
     suspend fun create(parentTreeUri: Uri, doc: ProjectDocument): Uri = withContext(Dispatchers.IO) {
         persist(parentTreeUri)
         val parent = DocumentFile.fromTreeUri(context, parentTreeUri) ?: throw FileNotFoundException("$parentTreeUri")
-        val folderName = sanitize(doc.name) + BundleLayout.EXTENSION
-        val folder = parent.findFile(folderName) ?: parent.createDirectory(folderName)
-            ?: throw FileNotFoundException("Cannot create $folderName")
+        // Never reuse an existing folder: that would overwrite another project.
+        val folderName = uniqueName(sanitize(doc.name)) { parent.findFile(it + BundleLayout.EXTENSION) != null } +
+            BundleLayout.EXTENSION
+        val folder = parent.createDirectory(folderName) ?: throw FileNotFoundException("Cannot create $folderName")
         ProjectBundle(SafBundleFiles(context, folder)).save(doc)
         touchRecent(folder.uri, doc)
         folder.uri
@@ -46,9 +47,10 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
     }
 
     suspend fun save(bundleUri: Uri, doc: ProjectDocument) = withContext(Dispatchers.IO) {
-        ProjectBundle(SafBundleFiles(context, folderOf(bundleUri))).save(doc)
+        val folder = folderOf(bundleUri)
+        ProjectBundle(SafBundleFiles(context, folder)).save(doc)
         db.journal().clear(doc.id)
-        touchRecent(bundleUri, doc)
+        touchRecent(folder.uri, doc)
     }
 
     /** Record an unsaved state after an edit. Cheap enough to call on every edit (one row, trimmed). */
@@ -77,5 +79,12 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         const val JOURNAL_KEEP = 20
         internal fun sanitize(name: String): String =
             name.replace(Regex("""[\\/:*?"<>|\x00-\x1F]"""), "_").trim().ifEmpty { "Untitled" }.take(80)
+
+        internal fun uniqueName(base: String, taken: (String) -> Boolean): String {
+            if (!taken(base)) return base
+            var n = 2
+            while (taken("$base ($n)")) n++
+            return "$base ($n)"
+        }
     }
 }
