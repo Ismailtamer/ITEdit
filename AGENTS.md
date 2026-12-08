@@ -38,12 +38,12 @@ Details live in `docs/`; read only the doc your task needs.
   every unlocked track equally.
 - Any subtitle text coming from AI or clipboard must pass `SubtitleValidator.validateTextOnlyEdit` and be shown
   as a diff before it is applied.
-- Pure logic goes in JVM modules (`core:timeline`, `core:subtitle`) with unit tests. Android modules stay thin.
+- Pure logic goes in JVM modules (`core:timeline`, `core:subtitle`, `core:project`) with unit tests. Android modules stay thin.
 - Long work (export, proxy generation, transcription) runs in a foreground service, one heavy job at a time.
 
 ## Commands
 ```bash
-./gradlew :core:timeline:test :core:subtitle:test   # fast, no Android SDK needed
+./gradlew :core:timeline:test :core:subtitle:test :core:project:test   # fast, no Android SDK
 ./gradlew test assembleDebug                        # what CI runs on every PR
 ```
 

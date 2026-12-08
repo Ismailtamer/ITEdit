@@ -6,7 +6,8 @@
 | `app` | Android app | Activity, navigation, DI wiring, foreground services | 1 |
 | `core:timeline` | JVM | Timeline model, frame/sample time math, pure edit ops, ripple, locks | 1 (exists) |
 | `core:subtitle` | JVM | SRT/VTT codecs, cue validation for AI/clipboard edits | 1 (exists) |
-| `core:project` | Android lib | `.itedit` bundles, Room 3 project index + undo journal, SAF, asset-folder indexer (fonts, LUTs, SFX) | 1 |
+| `core:project` | JVM | `ProjectDocument` JSON, schema migration, crash-safe bundle save, media resolve/relink | 1 (exists) |
+| `core:storage` | Android lib | SAF `BundleFiles`, Room 3 recents + undo journal, asset-folder indexer (fonts, LUTs, SFX) | 1 |
 | `core:media` | Android lib | Timeline to Media3 `Composition`, preview player, export service, proxies | 1 |
 | `feature:editor` | Android lib | Compose editor: Canvas timeline, preview, inspector | 1 |
 | `core:effects` | Android lib | GLSL `GlEffect`s: LUT, 24 blend modes, chroma key, keyframes | 2 |
@@ -14,7 +15,7 @@
 | `core:whisper` | Android lib + NDK | whisper.cpp JNI, word timestamps to subtitle track | 3 |
 | `core:ai` | Android lib | AI router (Gemini free tier, OpenRouter free, Ollama), Claude clipboard bridge | 3 |
 
-Dependency direction: `app` -> `feature:*` -> `core:media|project` -> `core:timeline|subtitle`. JVM modules depend on nothing Android.
+Dependency direction: `app` -> `feature:*` -> `core:media|storage` -> `core:project` -> `core:timeline|subtitle`. JVM modules depend on nothing Android.
 
 ## Data flow
 `Timeline` (immutable, `core:timeline`) is the single source of truth. Every edit returns a new `Timeline`;
@@ -26,10 +27,10 @@ same `Timeline` to a Media3 `Composition`, used both for preview (`CompositionPl
 A folder (zipped for sharing) chosen by the user through SAF:
 ```
 MyProject.itedit/
-  project.json        # kotlinx.serialization, schemaVersion field, relative media paths + original URIs
+  project.json        # kotlinx.serialization: schemaVersion, timeline, media table, subtitle cues
+  project.json.bak    # previous save, used if project.json is corrupt
   media/              # optional copies of source media ("Collect media")
   proxies/            # 540p/720p proxies for 4K/HDR sources
-  subtitles/          # .srt/.vtt per subtitle track
 ```
 On open, each media reference is resolved: bundled copy, then persisted URI, then a relink prompt that
 matches by file name + duration + size. Projects never fail to open because of missing media.

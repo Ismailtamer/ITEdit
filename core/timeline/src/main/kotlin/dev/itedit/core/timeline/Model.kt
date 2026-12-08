@@ -1,11 +1,15 @@
 package dev.itedit.core.timeline
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class TrackKind { VIDEO, AUDIO, OVERLAY, TEXT, SUBTITLE }
 
 /**
  * A clip places the [sourceStartUs, sourceEndUs) range of a media item on the timeline at [startUs].
  * Phase 1 only supports speed = 1.0; speed ramps arrive with keyframes in Phase 2.
  */
+@Serializable
 data class Clip(
     val id: String,
     val mediaId: String,
@@ -24,6 +28,7 @@ data class Clip(
     operator fun contains(timeUs: Long): Boolean = timeUs in startUs until endUs
 }
 
+@Serializable
 data class Track(
     val id: String,
     val kind: TrackKind,
@@ -36,6 +41,7 @@ data class Track(
     val sortedClips: List<Clip> get() = clips.sortedBy { it.startUs }
 }
 
+@Serializable
 data class Timeline(
     val tracks: List<Track>,
     val frameRate: FrameRate = FrameRate.FPS_30,
