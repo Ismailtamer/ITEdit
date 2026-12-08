@@ -42,6 +42,8 @@ class ProjectBundle(private val files: BundleFiles) {
     fun load(): LoadResult {
         val primary = runCatching { ProjectCodec.decode(files.readText(BundleLayout.PROJECT_JSON)) }
         primary.getOrNull()?.let { return LoadResult(it, recoveredFromBackup = false) }
+        // A newer-app file must not be "recovered" from an older backup: the next save would destroy it.
+        (primary.exceptionOrNull() as? NewerSchemaException)?.let { throw it }
         if (files.exists(BundleLayout.PROJECT_BAK)) {
             runCatching { ProjectCodec.decode(files.readText(BundleLayout.PROJECT_BAK)) }.getOrNull()
                 ?.let { return LoadResult(it, recoveredFromBackup = true) }

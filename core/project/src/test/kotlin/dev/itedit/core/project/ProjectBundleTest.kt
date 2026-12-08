@@ -63,6 +63,15 @@ class ProjectBundleTest {
         assertEquals("v1", result.document.name)
     }
 
+    @Test fun newerSchemaDoesNotFallBackToBackup() {
+        val fs = InMemoryBundleFiles()
+        val bundle = ProjectBundle(fs)
+        bundle.save(doc("old"))
+        bundle.save(doc("new"))
+        fs.writeText(BundleLayout.PROJECT_JSON, fs.readText(BundleLayout.PROJECT_JSON).replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"))
+        assertFailsWith<NewerSchemaException> { bundle.load() }
+    }
+
     @Test fun resolverPrefersBundleThenOriginalThenMissing() {
         val bundled = media.copy(bundledPath = "media/beach.mp4")
         assertIs<MediaResolution.Bundled>(MediaResolver.resolve(bundled, { true }, { true }))

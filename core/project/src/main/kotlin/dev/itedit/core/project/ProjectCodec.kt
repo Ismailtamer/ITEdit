@@ -7,7 +7,11 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class ProjectFormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class ProjectFormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The file is valid but written by a newer app. Never fall back to a backup on this error. */
+class NewerSchemaException(val schemaVersion: Int) :
+    ProjectFormatException("Project was saved by a newer ITEdit (schema $schemaVersion). Update the app.")
 
 /** Reads and writes `project.json`, migrating older schema versions forward. */
 object ProjectCodec {
@@ -33,7 +37,7 @@ object ProjectCodec {
             var obj = json.parseToJsonElement(text).jsonObject
             var version = obj["schemaVersion"]?.jsonPrimitive?.int ?: throw ProjectFormatException("Missing schemaVersion")
             if (version > CURRENT_SCHEMA) {
-                throw ProjectFormatException("Project was saved by a newer ITEdit (schema $version). Update the app.")
+                throw NewerSchemaException(version)
             }
             while (version < CURRENT_SCHEMA) {
                 val step = migrations[version] ?: throw ProjectFormatException("No migration from schema $version")
