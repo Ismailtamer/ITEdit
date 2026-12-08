@@ -10,7 +10,12 @@ val keystorePath: String? = System.getenv("ITEDIT_KEYSTORE_PATH")
 
 android {
     namespace = "dev.itedit.app"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        // Compose 1.13 (BOM 2026.12.00) needs API 37.1 or later.
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.itedit.app"

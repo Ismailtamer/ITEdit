@@ -11,6 +11,7 @@ serialization = "1.13.0"
 ktor = "3.6.2"
 
 compileSdk = "37"
+compileSdkMinor = "1"
 targetSdk = "36"
 minSdk = "29"
 

@@ -28,7 +28,7 @@ Details live in `docs/`; read only the doc your task needs.
 ## Build facts
 - AGP 9.5 with **built-in Kotlin**: never apply `org.jetbrains.kotlin.android`; never use kapt (KSP only).
 - Kotlin 2.4.21, Gradle 9.8.2 (wrapper), JDK 21 to run Gradle, bytecode target 17.
-- compileSdk 37, targetSdk 36, minSdk 29. Package `dev.itedit.app`.
+- compileSdk 37.1, targetSdk 36, minSdk 29. Package `dev.itedit.app`.
 - Room 3 (`androidx.room3`, KSP, bundled SQLite driver). Media3 1.11.x. Compose BOM 2026.12.00.
 
 ## Code rules
