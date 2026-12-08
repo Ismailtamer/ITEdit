@@ -118,7 +118,11 @@ jobs:
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           SRC="$(ls app/build/outputs/apk/release/*.apk | head -1)"
-          "$APKSIGNER" verify --print-certs "$SRC" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          echo "apksigner: $APKSIGNER"; echo "apk: $SRC"
+          if ! OUT="$("$APKSIGNER" verify --verbose --print-certs "$SRC" 2>&1)"; then
+            echo "$OUT"; echo "::error::Release APK failed signature verification."; exit 1
+          fi
+          echo "$OUT" | grep -iE "signer #1 certificate|verified using" || echo "$OUT" | head -20
           mkdir -p dist
           cp "$SRC" "dist/ITEdit-${ITEDIT_VERSION_NAME}.apk"
           rm -f "$RUNNER_TEMP/release.jks"
