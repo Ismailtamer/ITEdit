@@ -1,0 +1,31 @@
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "ITEdit"
+
+include(":app")
+include(":core:timeline")
+include(":core:subtitle")
+// Phase 1 modules are added as they are implemented (see docs/PHASE-1.md):
+// include(":core:project")
+// include(":core:media")
+// include(":feature:editor")

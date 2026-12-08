@@ -1,0 +1,78 @@
+# Phase 1: MVP
+
+Goal: a signed APK on the phone that can import clips, arrange them on a multi-track timeline, trim and split
+them, add SRT subtitles in a custom font, and export an MP4. Each task is one branch and one PR, sized for a
+single agent session. Do them in order unless marked parallel.
+
+Status: `[x]` done, `[ ]` open.
+
+### [x] P1-00 Scaffold and CI
+Gradle Kotlin DSL, version catalog, `core:timeline` + `core:subtitle` with tests, debug/signed-release workflow.
+
+### [ ] P1-01 First signed release
+Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
+- Accept: release `v0.1.N` exists with one APK; Obtainium installs it and picks up the next release.
+
+### [ ] P1-02 `core:project`: bundle model and persistence
+- `ProjectDocument` (kotlinx.serialization) wrapping `Timeline` + media table + `schemaVersion`.
+- `.itedit` folder read/write through SAF `DocumentFile`; atomic save (write temp, then rename).
+- Room 3 DB: recent projects index + undo journal (`androidx.room3`, KSP, `sqlite-bundled`).
+- Accept: JVM tests for JSON round-trip and schema version; instrumentation-free fake for SAF.
+
+### [ ] P1-03 Media import
+- Photo Picker for video/images, `OpenMultipleDocuments` for audio/subtitles; persist URI permissions.
+- Probe duration, resolution, fps, rotation, HDR, audio sample rate with Media3 metadata APIs.
+- Accept: MP4, MOV, MKV, WebM, 3GP, MP3, WAV, FLAC, AAC, M4A, PNG, JPG, WebP import onto the right track type.
+  Unsupported codecs show a clear message (FFmpeg fallback is Phase 2).
+
+### [ ] P1-04 `core:media`: preview playback
+- Map `Timeline` to Media3 `Composition` (sequences per track, gaps as silence/blank).
+- `CompositionPlayer` preview with frame-accurate seek; muted and locked flags respected.
+- Accept: scrubbing a 1080p 3-clip project stays responsive; seek lands on the requested frame.
+
+### [ ] P1-05 `feature:editor`: timeline UI (parallel with P1-04)
+- Compose `Canvas` timeline: tracks, clips with thumbnails, playhead, ruler, pinch zoom, horizontal scroll.
+- Selection, drag to move, edge handles to trim, frame nudge buttons (one frame left/right).
+- Track header: lock, mute, ripple toggle.
+- Accept: 60 fps scroll with 50 clips on a mid-range phone; all edits go through `Edits`.
+
+### [ ] P1-06 Edit commands and undo/redo
+- Split at playhead, delete, trim, move, lock, ripple toggle wired to `Edits`.
+- Undo/redo stack (100 steps in memory) + autosave journal; restore after process death.
+- Accept: JVM tests for undo/redo; kill-and-reopen restores the last state.
+
+### [ ] P1-07 Custom font loader
+- User picks an "ITEdit Assets" folder once (`OpenDocumentTree`); index `fonts/*.ttf|*.otf` in the background.
+- `Typeface` cache keyed by document URI; font picker with live preview.
+- Accept: 50 fonts index in under 2 s; a font dropped into the folder appears after pull-to-refresh.
+
+### [ ] P1-08 Subtitles: SRT/VTT import, edit, export
+- Import `.srt`/`.vtt` onto a subtitle track (`SrtCodec`, `VttCodec`), show cues as clips.
+- Cue editor: text, start/end with frame nudge; style: font, size, color, outline, position.
+- Export standalone `.srt`/`.vtt` via `CreateDocument`.
+- Accept: import then export of a 500-cue file is byte-stable after the first normalization.
+
+### [ ] P1-09 Basic export
+- Foreground service (`mediaProcessing`), Transformer export of the `Composition`.
+- Settings: H.264/H.265, 720p/1080p/1440p/2160p (capped by device encoder caps), 24/25/30/60 fps,
+  bitrate slider, aspect 16:9, 9:16, 1:1, 4:5, 2.35:1 (letterbox or crop).
+- Burned-in subtitles via Media3 text overlay using the chosen `Typeface`.
+- Progress notification, cancel, stall watchdog (no progress for 20 s: cancel, retry once with software
+  encoder or lower resolution), output saved via SAF.
+- Accept: 5-minute 1080p30 export completes without OOM on the test phone; A/V offset under 1 frame at the end.
+
+### [ ] P1-10 Missing-media relink
+- On open, unresolved media show a relink sheet; match candidates by name, size and duration.
+- "Collect media" copies sources into the bundle.
+- Accept: moving a source file then reopening offers a one-tap relink.
+
+### [ ] P1-11 CI hardening
+- Add `lintDebug` to CI, Android lint baseline, Compose UI smoke test on an emulator (optional, free runners).
+
+## Phase 2 preview
+Proxies, speed ramps (Bezier presets), keyframes on all properties, LUTs (`.cube`), 24 blend modes, chroma key
+with spill suppression, audio volume/EQ envelopes, FFmpeg module (GIF, VP9, audio-only WAV/MP3, ASS).
+
+## Phase 3 preview
+whisper.cpp offline captions with word timestamps, AI Caption Studio (prompt library, router across Gemini free
+tier, OpenRouter free models, Ollama, strict SRT validation + diff preview), Claude Pro clipboard bridge.

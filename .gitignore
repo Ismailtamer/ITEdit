@@ -1,0 +1,25 @@
+# Gradle / build
+.gradle/
+build/
+**/build/
+.kotlin/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Signing material: NEVER commit
+*.jks
+*.keystore
+keystore.properties
+signing/
+
+# Large local assets (models, test media)
+*.bin
+*.gguf
+test-media/

@@ -1,0 +1,54 @@
+# ITEdit: agent guide
+
+Personal, sideloaded Android video editor (Kotlin + Jetpack Compose). Combines the best of VN, CapCut and
+KineMaster with **no paywalls, no watermarks, offline-first editing**, and **$0 running cost**.
+Distributed only as signed APKs on GitHub Releases, installed and updated by Obtainium. Never Play Store.
+
+This file is the single source of truth for every coding agent (Claude Code, Claude Code GitHub Action, Jules).
+Details live in `docs/`; read only the doc your task needs.
+
+| Need | Read |
+|---|---|
+| Module map, data flow, risky decisions | `docs/ARCHITECTURE.md` |
+| What to build next, task IDs, acceptance criteria | `docs/PHASE-1.md` |
+| CI, signing, versioning, Obtainium | `docs/RELEASES.md` |
+
+## Hard rules
+1. **$0 stack only.** Free/open-source libraries; free API tiers (Google AI Studio, OpenRouter `:free` models),
+   local models (whisper.cpp, Ollama) or the clipboard bridge to the Claude Pro app. No paid SDKs, no analytics,
+   no ads, no telemetry.
+2. **Offline core.** Import, edit, preview, render, normalize audio: all on-device. Network is allowed only in
+   the AI router and optional model downloads, behind explicit user action. No `INTERNET` permission before Phase 3.
+3. **No legacy FFmpegKit** (`com.arthenica:ffmpeg-kit-*`). FFmpeg is not in Phase 1; see ARCHITECTURE.md.
+4. **No `EncryptedSharedPreferences`** (deprecated). Secrets: Tink AEAD keyed by Android Keystore + DataStore.
+5. **Storage via SAF / Photo Picker only.** No `MANAGE_EXTERNAL_STORAGE`, no `READ_EXTERNAL_STORAGE`.
+6. **Never commit signing material** (`*.jks`, passwords). CI reads them from repository secrets.
+7. **Every dependency version lives in `gradle/libs.versions.toml`.** Do not hard-code versions in modules.
+
+## Build facts
+- AGP 9.5 with **built-in Kotlin**: never apply `org.jetbrains.kotlin.android`; never use kapt (KSP only).
+- Kotlin 2.4.21, Gradle 9.8.2 (wrapper), JDK 21 to run Gradle, bytecode target 17.
+- compileSdk 37, targetSdk 36, minSdk 29. Package `dev.itedit.app`.
+- Room 3 (`androidx.room3`, KSP, bundled SQLite driver). Media3 1.11.x. Compose BOM 2026.12.00.
+
+## Code rules
+- Time is `Long` microseconds everywhere (Media3 unit). Frame/sample math only via `core:timeline` `TimeBase.kt`.
+- Edits are pure functions returning a new immutable `Timeline` (`core:timeline` `Edits`). UI never mutates clips.
+- Timeline invariants: cuts snap to frames; locked tracks never change; no overlaps on a track; ripple shifts
+  every unlocked track equally.
+- Any subtitle text coming from AI or clipboard must pass `SubtitleValidator.validateTextOnlyEdit` and be shown
+  as a diff before it is applied.
+- Pure logic goes in JVM modules (`core:timeline`, `core:subtitle`) with unit tests. Android modules stay thin.
+- Long work (export, proxy generation, transcription) runs in a foreground service, one heavy job at a time.
+
+## Commands
+```bash
+./gradlew :core:timeline:test :core:subtitle:test   # fast, no Android SDK needed
+./gradlew test assembleDebug                        # what CI runs on every PR
+```
+
+## Workflow for agents
+- One task ID from `docs/PHASE-1.md` per branch/PR. Branch name `p1-NN-short-name`. PR title starts with the ID.
+- A PR must keep CI green and add tests for new pure logic. Do not disable or skip tests.
+- Update the task's checkbox in `docs/PHASE-1.md` in the same PR.
+- Do not bump dependency versions inside feature PRs; Dependabot PRs handle that.

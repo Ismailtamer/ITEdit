@@ -1,0 +1,137 @@
+package dev.itedit.core.timeline
+
+/**
+ * Pure, immutable edit operations. Every function returns a new [Timeline] and never mutates.
+ * Undo/redo is therefore just a stack of Timeline snapshots (or of [EditCommand]s).
+ *
+ * Rules enforced here (see CLAUDE.md "Timeline invariants"):
+ *  - All cut points are snapped to frame boundaries of [Timeline.frameRate].
+ *  - Locked tracks are never modified.
+ *  - Clips on one track never overlap.
+ *  - With ripple on, a length change at time T shifts every clip that starts at or after T
+ *    on every *unlocked* track by the same delta, so audio/overlays stay in sync.
+ */
+object Edits {
+
+    fun split(timeline: Timeline, clipId: String, atUs: Long, newClipId: String): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val cut = timeline.frameRate.snap(atUs)
+        if (cut <= clip.startUs || cut >= clip.endUs) {
+            throw EditException("Split point $cut is outside clip ${clip.id} [${clip.startUs}, ${clip.endUs})")
+        }
+        val offset = cut - clip.startUs
+        val left = clip.copy(sourceEndUs = clip.sourceStartUs + offset)
+        val right = clip.copy(id = newClipId, startUs = cut, sourceStartUs = clip.sourceStartUs + offset)
+        return timeline.replaceTrack(track.copy(clips = track.clips.flatMap { if (it.id == clipId) listOf(left, right) else listOf(it) }))
+    }
+
+    /** Move the clip's in-point. Positive [deltaUs] shortens the clip from the head. */
+    fun trimStart(timeline: Timeline, clipId: String, deltaUs: Long): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val d = snapDelta(timeline, deltaUs)
+        val newSourceStart = clip.sourceStartUs + d
+        if (newSourceStart < 0 || newSourceStart >= clip.sourceEndUs) throw EditException("Trim out of range")
+        return if (timeline.rippleEnabled) {
+            // Head trim with ripple: clip stays anchored at its start, downstream moves by -d.
+            val trimmed = clip.copy(sourceStartUs = newSourceStart)
+            val t = timeline.replaceClip(track, trimmed)
+            ripple(t, afterUs = clip.endUs, deltaUs = -d, excludeClipId = clip.id)
+        } else {
+            val trimmed = clip.copy(startUs = clip.startUs + d, sourceStartUs = newSourceStart)
+            checkNoOverlap(track, trimmed)
+            timeline.replaceClip(track, trimmed)
+        }
+    }
+
+    /** Move the clip's out-point. Negative [deltaUs] shortens the clip from the tail. */
+    fun trimEnd(timeline: Timeline, clipId: String, deltaUs: Long): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val d = snapDelta(timeline, deltaUs)
+        val newSourceEnd = clip.sourceEndUs + d
+        if (newSourceEnd <= clip.sourceStartUs) throw EditException("Trim out of range")
+        val trimmed = clip.copy(sourceEndUs = newSourceEnd)
+        return if (timeline.rippleEnabled) {
+            ripple(timeline.replaceClip(track, trimmed), afterUs = clip.endUs, deltaUs = d, excludeClipId = clip.id)
+        } else {
+            checkNoOverlap(track, trimmed)
+            timeline.replaceClip(track, trimmed)
+        }
+    }
+
+    fun delete(timeline: Timeline, clipId: String): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val t = timeline.replaceTrack(track.copy(clips = track.clips.filterNot { it.id == clipId }))
+        return if (timeline.rippleEnabled) ripple(t, afterUs = clip.endUs, deltaUs = -clip.durationUs) else t
+    }
+
+    /** Move a clip to [newStartUs] on [targetTrackId] (same track if null). Never ripples. */
+    fun move(timeline: Timeline, clipId: String, newStartUs: Long, targetTrackId: String? = null): Timeline {
+        val (source, clip) = timeline.findClip(clipId)
+        requireUnlocked(source)
+        val target = targetTrackId?.let { timeline.track(it) } ?: source
+        requireUnlocked(target)
+        val moved = clip.copy(startUs = timeline.frameRate.snap(newStartUs.coerceAtLeast(0)))
+        val withoutClip = timeline.replaceTrack(source.copy(clips = source.clips.filterNot { it.id == clipId }))
+        val targetNow = withoutClip.track(target.id)
+        checkNoOverlap(targetNow, moved)
+        return withoutClip.replaceTrack(targetNow.copy(clips = targetNow.clips + moved))
+    }
+
+    fun setTrackLocked(timeline: Timeline, trackId: String, locked: Boolean): Timeline =
+        timeline.replaceTrack(timeline.track(trackId).copy(locked = locked))
+
+    /** Shift every clip on unlocked tracks that starts at or after [afterUs] by [deltaUs]. */
+    internal fun ripple(timeline: Timeline, afterUs: Long, deltaUs: Long, excludeClipId: String? = null): Timeline {
+        if (deltaUs == 0L) return timeline
+        return timeline.copy(
+            tracks = timeline.tracks.map { track ->
+                if (track.locked) {
+                    track
+                } else {
+                    track.copy(clips = track.clips.map { c ->
+                        if (c.id != excludeClipId && c.startUs >= afterUs) c.copy(startUs = c.startUs + deltaUs) else c
+                    })
+                }
+            },
+        ).also { result ->
+            result.tracks.forEach { t ->
+                t.clips.forEach { if (it.startUs < 0) throw EditException("Ripple would move ${it.id} before 0") }
+                checkTrackValid(t)
+            }
+        }
+    }
+
+    private fun snapDelta(timeline: Timeline, deltaUs: Long): Long {
+        val fr = timeline.frameRate
+        val frames = Math.round(deltaUs * fr.fps / US_PER_SECOND)
+        return if (frames >= 0) fr.timeOfFrame(frames) else -fr.timeOfFrame(-frames)
+    }
+
+    private fun requireUnlocked(track: Track) {
+        if (track.locked) throw EditException("Track ${track.id} is locked")
+    }
+
+    private fun checkNoOverlap(track: Track, candidate: Clip) {
+        track.clips.filter { it.id != candidate.id }.forEach {
+            if (candidate.startUs < it.endUs && it.startUs < candidate.endUs) {
+                throw EditException("Clip ${candidate.id} would overlap ${it.id} on track ${track.id}")
+            }
+        }
+    }
+
+    private fun checkTrackValid(track: Track) {
+        track.sortedClips.zipWithNext().forEach { (a, b) ->
+            if (a.endUs > b.startUs) throw EditException("Clips ${a.id} and ${b.id} overlap on track ${track.id}")
+        }
+    }
+}
+
+private fun Timeline.replaceTrack(track: Track): Timeline =
+    copy(tracks = tracks.map { if (it.id == track.id) track else it })
+
+private fun Timeline.replaceClip(track: Track, clip: Clip): Timeline =
+    replaceTrack(track(track.id).let { t -> t.copy(clips = t.clips.map { if (it.id == clip.id) clip else it }) })
