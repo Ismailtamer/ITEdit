@@ -1,5 +1,7 @@
 package dev.itedit.core.timeline
 
+import kotlinx.serialization.Serializable
+
 /**
  * All timeline positions are Long microseconds (the same unit Media3 uses).
  * Frame and audio-sample conversions go through exact rational math so that
@@ -8,6 +10,7 @@ package dev.itedit.core.timeline
 const val US_PER_SECOND: Long = 1_000_000L
 
 /** A frame rate expressed as a rational (e.g. 30000/1001 for 29.97 fps). */
+@Serializable
 data class FrameRate(val numerator: Int, val denominator: Int = 1) {
     init {
         require(numerator > 0 && denominator > 0) { "Frame rate must be positive: $numerator/$denominator" }

@@ -13,11 +13,15 @@ Gradle Kotlin DSL, version catalog, `core:timeline` + `core:subtitle` with tests
 Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Accept: release `v0.1.N` exists with one APK; Obtainium installs it and picks up the next release.
 
-### [ ] P1-02 `core:project`: bundle model and persistence
-- `ProjectDocument` (kotlinx.serialization) wrapping `Timeline` + media table + `schemaVersion`.
-- `.itedit` folder read/write through SAF `DocumentFile`; atomic save (write temp, then rename).
-- Room 3 DB: recent projects index + undo journal (`androidx.room3`, KSP, `sqlite-bundled`).
-- Accept: JVM tests for JSON round-trip and schema version; instrumentation-free fake for SAF.
+### [x] P1-02 `core:project`: bundle model (JVM)
+- `ProjectDocument` (kotlinx.serialization) wrapping `Timeline` + media table + subtitle cues + `schemaVersion`.
+- `ProjectCodec` with forward migrations, rejects newer schemas; `ProjectBundle` atomic save (tmp, .bak, rename)
+  with corrupt-file recovery; `MediaResolver` (bundle, then URI, then relink by size/duration/name).
+
+### [ ] P1-02b `core:storage`: Android persistence
+- SAF `DocumentFile` implementation of `BundleFiles`; create/open `.itedit` folders via `OpenDocumentTree`.
+- Room 3 DB (`androidx.room3`, KSP, `sqlite-bundled`): recent projects index + undo journal.
+- Accept: CI builds; manual check that a saved project reopens after app restart.
 
 ### [ ] P1-03 Media import
 - Photo Picker for video/images, `OpenMultipleDocuments` for audio/subtitles; persist URI permissions.
