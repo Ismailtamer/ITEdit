@@ -12,6 +12,7 @@ Details live in `docs/`; read only the doc your task needs.
 | Module map, data flow, risky decisions | `docs/ARCHITECTURE.md` |
 | What to build next, task IDs, acceptance criteria | `docs/PHASE-1.md` |
 | CI, signing, versioning, Obtainium | `docs/RELEASES.md` |
+| Editor layout, gestures, interaction rules | `docs/UX.md` |
 
 ## Hard rules
 1. **$0 stack only.** Free/open-source libraries; free API tiers (Google AI Studio, OpenRouter `:free` models),

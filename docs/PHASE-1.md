@@ -35,9 +35,10 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Accept: scrubbing a 1080p 3-clip project stays responsive; seek lands on the requested frame.
 
 ### [ ] P1-05 `feature:editor`: timeline UI (parallel with P1-04)
-- Compose `Canvas` timeline: tracks, clips with thumbnails, playhead, ruler, pinch zoom, horizontal scroll.
-- Selection, drag to move, edge handles to trim, frame nudge buttons (one frame left/right).
-- Track header: lock, mute, ripple toggle.
+- Follow `docs/UX.md` (layout, gestures, two-level tool rail).
+- Compose `Canvas` timeline: fixed center playhead, ruler, thumbnails, waveforms, pinch zoom to frame level.
+- Select, long-press reorder, edge-handle trim with live preview, magnetic main track, snapping with haptics,
+  frame nudge buttons. Track header: lock, mute, ripple toggle.
 - Accept: 60 fps scroll with 50 clips on a mid-range phone; all edits go through `Edits`.
 
 ### [ ] P1-06 Edit commands and undo/redo
