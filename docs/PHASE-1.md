@@ -112,6 +112,19 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
   (opt-ins, KTX, data-extraction rules) or are version nags disabled in config, so no baseline is needed.
   Emulator smoke test skipped for now (about 10 min per PR on free runners).
 
+### [x] P1-12 In-app media picker and wider formats
+- Full-screen picker (CapCut/VN style) for "New project" and "Media": Videos, Images, Audio, Files tabs, numbered
+  multi-select across tabs, duration badges; shortcuts to Google Photos, other apps (ACTION_GET_CONTENT) and the
+  system file browser.
+- Done: `MediaStoreGallery` (core:media) lists MediaStore with `READ_MEDIA_*` (partial access on Android 14+,
+  `READ_EXTERNAL_STORAGE` up to 32). Files tab lists subtitles and fonts from one folder picked once (`FileShelf`),
+  because Android hides non-media files from MediaStore. Links from apps that cannot grant lasting access are
+  copied into the bundle at import. New projects go to the remembered projects folder (asked on first use).
+- Formats: AVI, FLV, MPEG-PS/TS, AMR, AC-3, AVIF and more by extension; `MediaProber` falls back to Media3's
+  `MetadataRetriever` when the framework extractor cannot read a container. Subtitles: ASS/SSA and SBV readers
+  (text and timing only). Still needs FFmpeg (Phase 2): codecs the phone has no decoder for, animated GIF, WMV,
+  ASS styling.
+
 ## Phase 2 preview
 Proxies, speed ramps (Bezier presets), keyframes on all properties, LUTs (`.cube`), 24 blend modes, chroma key
 with spill suppression, audio volume/EQ envelopes, FFmpeg module (GIF, VP9, audio-only WAV/MP3, ASS).

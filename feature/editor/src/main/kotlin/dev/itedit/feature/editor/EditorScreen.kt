@@ -2,7 +2,6 @@ package dev.itedit.feature.editor
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.Manifest
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.OptIn
@@ -77,32 +77,64 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
     }
+    // The media picker covers the whole screen: for a new project from home, or "Media" in the editor.
+    var picker by remember { mutableStateOf(false) }
+    var pendingNew by remember { mutableStateOf<List<Uri>?>(null) }
+    val chooseProjectsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val uris = pendingNew
+        pendingNew = null
+        if (tree != null && uris != null) vm.newProjectWith(tree, uris)
+    }
+    fun startProject(uris: List<Uri>) {
+        picker = false
+        val folder = vm.projectsFolder
+        if (folder != null) {
+            vm.newProjectWith(folder, uris)
+        } else {
+            // First project only: ask where projects live; remembered afterwards.
+            pendingNew = uris
+            chooseProjectsFolder.launch(null)
+        }
+    }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             val doc = state.document
-            if (doc == null) HomeScreen(vm) else EditorScreen(vm, state, doc)
+            if (doc == null) HomeScreen(vm, onNewProject = { picker = true }) else EditorScreen(vm, state, doc) { picker = true }
+            if (picker) {
+                if (doc == null) {
+                    MediaPicker(
+                        title = "New project",
+                        onDismiss = { picker = false },
+                        onPicked = ::startProject,
+                        onSkip = { startProject(emptyList()) },
+                    )
+                } else {
+                    MediaPicker(
+                        title = "Add media",
+                        onDismiss = { picker = false },
+                        onPicked = { picker = false; vm.import(it) },
+                    )
+                }
+            }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
         }
     }
 }
 
 @Composable
-private fun HomeScreen(vm: EditorViewModel) {
+private fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     val recents by vm.recents.collectAsStateWithLifecycle()
-    val newProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let(vm::newProject)
-    }
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(vm::open)
     }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("ITEdit", style = MaterialTheme.typography.headlineLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { newProject.launch(null) }) { Text("New project") }
+            Button(onClick = onNewProject) { Text("New project") }
             OutlinedButton(onClick = { openProject.launch(null) }) { Text("Open .itedit folder") }
         }
         Text(
-            "New project: pick the folder where your projects live. Open: pick an existing .itedit folder.",
+            "New project: pick videos, photos, music or subtitles to start with. Open: pick an existing .itedit folder.",
             style = MaterialTheme.typography.bodySmall,
         )
         Text("Recent", style = MaterialTheme.typography.titleMedium)
@@ -121,7 +153,7 @@ private fun HomeScreen(vm: EditorViewModel) {
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument) {
+private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument, onAddMedia: () -> Unit) {
     BackHandler { vm.close() }
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -135,7 +167,6 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val captionPanel = remember(doc.id) { CaptionPanelState() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { captionPanel.commit(vm); vm.saveNow() }
 
-    val pickVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.import(it) }
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
 
     var showExport by remember { mutableStateOf(false) }
@@ -270,9 +301,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
             ToolRail(
                 clipSelected = state.selectedClipId != null,
-                onAddMedia = {
-                    pickVisual.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                },
+                onAddMedia = onAddMedia,
                 onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
                 onFonts = { showFonts = true },
                 missingCount = state.missingMedia.size,

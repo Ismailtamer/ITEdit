@@ -21,9 +21,24 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
 
     val recents: Flow<List<RecentProject>> = db.recentProjects().observeAll()
 
+    private val prefs = context.getSharedPreferences("projects", Context.MODE_PRIVATE)
+
+    /**
+     * The folder new projects go into, remembered from the last [create] so "New project" can go straight to
+     * the media picker. Null when none was chosen yet or the app lost write access to it.
+     */
+    val projectsFolder: Uri?
+        get() {
+            val saved = prefs.getString(KEY_PROJECTS_FOLDER, null) ?: return null
+            return Uri.parse(saved).takeIf { uri ->
+                context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+            }
+        }
+
     /** Create `<name>.itedit` inside the user-picked [parentTreeUri] and write the first save. */
     suspend fun create(parentTreeUri: Uri, doc: ProjectDocument): Uri = withContext(Dispatchers.IO) {
         persist(parentTreeUri)
+        prefs.edit().putString(KEY_PROJECTS_FOLDER, parentTreeUri.toString()).apply()
         val parent = DocumentFile.fromTreeUri(context, parentTreeUri) ?: throw FileNotFoundException("$parentTreeUri")
         // Never reuse an existing folder: that would overwrite another project.
         val folderName = uniqueName(sanitize(doc.name)) { parent.findFile(it + BundleLayout.EXTENSION) != null } +
@@ -77,6 +92,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
 
     companion object {
         const val JOURNAL_KEEP = 20
+        private const val KEY_PROJECTS_FOLDER = "projects_folder"
         internal fun sanitize(name: String): String =
             name.replace(Regex("""[\\/:*?"<>|\x00-\x1F]"""), "_").trim().ifEmpty { "Untitled" }.take(80)
 

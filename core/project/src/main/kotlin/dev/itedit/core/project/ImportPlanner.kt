@@ -1,5 +1,6 @@
 package dev.itedit.core.project
 
+import dev.itedit.core.subtitle.SubtitleFormats
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Track
 import dev.itedit.core.timeline.TrackKind
@@ -8,30 +9,40 @@ import dev.itedit.core.timeline.TrackKind
 enum class ImportType { VIDEO, AUDIO, IMAGE, SUBTITLE, FONT, UNSUPPORTED }
 
 object MediaTypes {
-    private val video = setOf("mp4", "m4v", "mov", "mkv", "webm", "3gp", "3g2")
-    private val audio = setOf("mp3", "wav", "flac", "aac", "m4a", "ogg", "opus")
-    private val image = setOf("png", "jpg", "jpeg", "webp", "gif", "heic", "heif", "bmp")
-    private val subtitle = setOf("srt", "vtt")
-    private val font = setOf("ttf", "otf")
+    // Containers Media3 1.11 can read (MP4/MOV, Matroska/WebM, MPEG-TS/PS, FLV, AVI, Ogg, MP3, ADTS, FLAC, WAV,
+    // AMR, AC-3). Whether a file plays still depends on the phone having a decoder for its codecs.
+    val VIDEO_EXTENSIONS = setOf(
+        "mp4", "m4v", "mov", "mkv", "webm", "3gp", "3g2", "ts", "mts", "m2ts", "mpg", "mpeg", "vob", "avi", "flv", "f4v",
+    )
+    val AUDIO_EXTENSIONS = setOf(
+        "mp3", "wav", "flac", "aac", "m4a", "m4b", "ogg", "oga", "opus", "amr", "awb", "3ga", "mka", "weba", "ac3", "eac3",
+    )
+    val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "jfif", "webp", "gif", "heic", "heif", "avif", "bmp")
+    val SUBTITLE_EXTENSIONS = SubtitleFormats.EXTENSIONS
+    val FONT_EXTENSIONS = setOf("ttf", "otf")
 
     fun classify(mimeType: String?, fileName: String): ImportType {
         val ext = fileName.substringAfterLast('.', "").lowercase()
         // Extension wins for formats that providers often report as octet-stream or text/plain.
         when (ext) {
-            in subtitle -> return ImportType.SUBTITLE
-            in font -> return ImportType.FONT
+            in SUBTITLE_EXTENSIONS -> return ImportType.SUBTITLE
+            in FONT_EXTENSIONS -> return ImportType.FONT
         }
         val mime = mimeType?.lowercase().orEmpty()
         return when {
+            mime in SUBTITLE_MIME_TYPES -> ImportType.SUBTITLE
             mime.startsWith("video/") -> ImportType.VIDEO
             mime.startsWith("audio/") -> ImportType.AUDIO
             mime.startsWith("image/") -> ImportType.IMAGE
-            ext in video -> ImportType.VIDEO
-            ext in audio -> ImportType.AUDIO
-            ext in image -> ImportType.IMAGE
+            ext in VIDEO_EXTENSIONS -> ImportType.VIDEO
+            ext in AUDIO_EXTENSIONS -> ImportType.AUDIO
+            ext in IMAGE_EXTENSIONS -> ImportType.IMAGE
             else -> ImportType.UNSUPPORTED
         }
     }
+
+    /** MIME types providers use for subtitle files (many also report text/plain or octet-stream). */
+    val SUBTITLE_MIME_TYPES = setOf("application/x-subrip", "text/vtt", "text/x-ssa", "text/x-ass", "text/x-sbv")
 }
 
 /**

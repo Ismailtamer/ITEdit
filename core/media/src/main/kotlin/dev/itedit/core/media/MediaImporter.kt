@@ -3,20 +3,21 @@ package dev.itedit.core.media
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import dev.itedit.core.project.ImportType
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.MediaTypes
-import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.SubtitleCue
-import dev.itedit.core.subtitle.VttCodec
+import dev.itedit.core.subtitle.SubtitleFormats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * Turns URIs returned by the Photo Picker (`PickMultipleVisualMedia`) or `OpenMultipleDocuments` into probed
+ * Turns URIs from the in-app gallery (MediaStore), the Photo Picker, other apps (Google Photos, Drive, ...) or
+ * `OpenMultipleDocuments` into probed
  * [MediaRef]s, parsed subtitles and font URIs. Placement on the timeline is done by `ImportPlanner`.
  */
 class MediaImporter(private val context: Context, private val prober: MediaProber = MediaProber(context)) {
@@ -27,6 +28,8 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
         val fonts: List<Uri>,
         /** One user-readable line per file that could not be imported. */
         val errors: List<String>,
+        /** Media whose read access ends when the app closes (some other apps' links); copy these into the project. */
+        val temporary: Set<String> = emptySet(),
     )
 
     suspend fun import(uris: List<Uri>): Batch = withContext(Dispatchers.IO) {
@@ -34,19 +37,25 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
         val subtitles = mutableListOf<Pair<String, List<SubtitleCue>>>()
         val fonts = mutableListOf<Uri>()
         val errors = mutableListOf<String>()
+        val temporary = mutableSetOf<String>()
         for (uri in uris) {
             var name = uri.lastPathSegment ?: "file"
             try {
                 val (displayName, size) = nameAndSize(uri)
                 name = displayName
-                persist(uri)
-                when (MediaTypes.classify(context.contentResolver.getType(uri), name)) {
-                    ImportType.VIDEO -> media += prober.probe(uri, newId(), MediaKind.VIDEO, name, size)
-                    ImportType.AUDIO -> media += prober.probe(uri, newId(), MediaKind.AUDIO, name, size)
-                    ImportType.IMAGE -> media += prober.probe(uri, newId(), MediaKind.IMAGE, name, size)
-                    ImportType.SUBTITLE -> subtitles += name to parseSubtitles(uri, name)
-                    ImportType.FONT -> fonts += uri
-                    ImportType.UNSUPPORTED -> errors += "$name is not a supported file type"
+                val lasting = persist(uri)
+                val kind = when (MediaTypes.classify(context.contentResolver.getType(uri), name)) {
+                    ImportType.VIDEO -> MediaKind.VIDEO
+                    ImportType.AUDIO -> MediaKind.AUDIO
+                    ImportType.IMAGE -> MediaKind.IMAGE
+                    ImportType.SUBTITLE -> { subtitles += name to parseSubtitles(uri, name); null }
+                    ImportType.FONT -> { fonts += uri; null }
+                    ImportType.UNSUPPORTED -> { errors += "$name is not a supported file type"; null }
+                }
+                if (kind != null) {
+                    val ref = prober.probe(uri, newId(), kind, name, size)
+                    media += ref
+                    if (!lasting) temporary += ref.id
                 }
             } catch (e: UnsupportedMediaException) {
                 errors += e.message ?: name
@@ -58,12 +67,12 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
                 errors += "$name could not be read"
             }
         }
-        Batch(media, subtitles, fonts, errors)
+        Batch(media, subtitles, fonts, errors, temporary)
     }
 
     private fun parseSubtitles(uri: Uri, name: String): List<SubtitleCue> {
         val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-        return if (name.endsWith(".vtt", ignoreCase = true)) VttCodec.parse(text) else SrtCodec.parse(text)
+        return SubtitleFormats.parse(name, text)
     }
 
     private fun nameAndSize(uri: Uri): Pair<String, Long> {
@@ -78,9 +87,15 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
         return (uri.lastPathSegment ?: "file") to -1L
     }
 
-    /** Keep read access across restarts (works for SAF and Photo Picker URIs). Failure is non-fatal. */
-    private fun persist(uri: Uri) {
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    /**
+     * Keeps read access across restarts (works for SAF and Photo Picker URIs). MediaStore URIs from the in-app
+     * gallery stay readable through the media permission. Returns false when access is only temporary.
+     */
+    private fun persist(uri: Uri): Boolean {
+        val taken = runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.isSuccess
+        return taken || (uri.authority == MediaStore.AUTHORITY && uri.pathSegments.firstOrNull() != "picker")
     }
 
     private fun newId() = UUID.randomUUID().toString()
@@ -88,8 +103,8 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
     companion object {
         /** MIME filter for `OpenMultipleDocuments` (audio, subtitles, fonts; video/images also allowed). */
         val DOCUMENT_MIME_TYPES = arrayOf(
-            "audio/*", "video/*", "image/*", "application/x-subrip", "text/vtt", "text/plain",
-            "font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream",
-        )
+            "audio/*", "video/*", "image/*", "text/plain", "font/ttf", "font/otf", "application/x-font-ttf",
+            "application/octet-stream",
+        ) + MediaTypes.SUBTITLE_MIME_TYPES
     }
 }

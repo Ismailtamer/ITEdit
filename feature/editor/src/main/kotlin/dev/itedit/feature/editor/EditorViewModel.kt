@@ -97,7 +97,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Projects -------------------------------------------------------------------------------------------
 
-    fun newProject(parentTree: Uri) = launchBusy {
+    /** Folder new projects are created in; null until the user picks one (asked once, then remembered). */
+    val projectsFolder: Uri? get() = store.projectsFolder
+
+    /** "New project" from the media picker: creates the project in [parentTree] and imports [uris] into it. */
+    fun newProjectWith(parentTree: Uri, uris: List<Uri>) = launchBusy {
+        createProject(parentTree)
+        importNow(uris)
+    }
+
+    private suspend fun createProject(parentTree: Uri) {
         val now = System.currentTimeMillis()
         val name = "Project " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date(now))
         val doc = ProjectDocument(
@@ -150,10 +159,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Import ---------------------------------------------------------------------------------------------
 
-    fun import(uris: List<Uri>) = launchBusy {
-        if (uris.isEmpty()) return@launchBusy
+    fun import(uris: List<Uri>) = launchBusy { importNow(uris) }
+
+    private suspend fun importNow(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         val batch = importer.import(uris)
-        val doc = currentDoc() ?: return@launchBusy
+        val doc = currentDoc() ?: return
         val placed = ImportPlanner.place(doc, batch.media, _state.value.playheadUs) { UUID.randomUUID().toString() }
         var next = placed.document
         val problems = (batch.errors + placed.skipped.map { "${it.displayName} has no duration" }).toMutableList()
@@ -167,7 +178,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         commit(next)
+        copyTemporary(batch)
         if (problems.isNotEmpty()) toast(problems.joinToString("\n"))
+    }
+
+    /** Files shared by some apps (e.g. Google Photos) are only readable until the app closes: copy them in now. */
+    private suspend fun copyTemporary(batch: MediaImporter.Batch) {
+        val bundle = _state.value.bundleUri ?: return
+        val doc = currentDoc() ?: return
+        val todo = batch.media.filter { it.id in batch.temporary }.associate { it.id to it.originalUri }
+        if (todo.isEmpty()) return
+        val (next, failed) = locator.collect(bundle, doc, todo) { done, total -> toast("Copying into project $done of $total") }
+        _state.update { s -> s.copy(history = s.history?.replace(next)) }
+        onDocumentChanged(next)
+        if (failed > 0) toast("$failed files from other apps could not be copied and may go missing after a restart")
     }
 
     /** Subtitle cues go on the first subtitle track as one clip per cue; overlapping cues are clipped. */
