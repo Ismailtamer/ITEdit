@@ -423,6 +423,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipAudioFx(clipId: String, fx: AudioFx) = edit { Edits.setAudioFx(it, clipId, fx) }
 
+    fun setClipBlend(clipId: String, mode: dev.itedit.core.timeline.BlendMode) = edit { Edits.setBlend(it, clipId, mode) }
+
     fun setClipTransition(clipId: String, transition: Transition?) = edit { Edits.setTransition(it, clipId, transition) }
 
     fun setClipEffect(clipId: String, kind: EffectKind, intensity: Float?) =

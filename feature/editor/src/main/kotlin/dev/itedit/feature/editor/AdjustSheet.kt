@@ -1,5 +1,7 @@
 package dev.itedit.feature.editor
 
+import dev.itedit.core.timeline.BlendMode
+import dev.itedit.core.timeline.TrackKind
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,6 +78,14 @@ internal fun AdjustSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, 
                 FilterChip(selected = clip.props.fit == Fit.FILL, onClick = { vm.setClipFit(clip.id, Fit.FILL) }, label = { Text("Fill") })
             }
             CropSection(vm, clip, doc.mediaById(clip.mediaId), sourceUs)
+            if (doc.timeline.tracks.any { t -> t.kind == TrackKind.OVERLAY && t.clips.any { it.id == clip.id } }) {
+                Text("Blend", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BlendMode.entries.forEach { m ->
+                        FilterChip(selected = clip.blend == m, onClick = { vm.setClipBlend(clip.id, m) }, label = { Text(m.label) })
+                    }
+                }
+            }
             // Mask keyframes only make sense once the clip has a mask (Mask panel).
             for ((group, title) in SECTIONS.filter { it.first != PropGroup.MASK || clip.mask != null }) {
                 Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
