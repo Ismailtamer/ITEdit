@@ -36,6 +36,8 @@ data class Clip(
     val tag: Int? = null,
     /** Main-track clip this layer/audio clip is linked to (P2-17b): it moves when that clip moves. */
     val anchorId: String? = null,
+    /** How a layer mixes with what is under it (P2-05d). Only overlay-track clips use it. */
+    val blend: BlendMode = BlendMode.NORMAL,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

@@ -98,6 +98,14 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(chromaKey = key))
     }
 
+    /** Blend mode for a layer clip (P2-05d); main-track and audio clips have nothing under them to blend with. */
+    fun setBlend(timeline: Timeline, clipId: String, mode: BlendMode): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (track.kind != TrackKind.OVERLAY) throw EditException("Blend modes work on overlay layers")
+        return timeline.replaceClip(track, clip.copy(blend = mode))
+    }
+
     /** Sets or clears a clip's shape mask (P2-12). */
     fun setMask(timeline: Timeline, clipId: String, mask: Mask?): Timeline {
         val (track, clip) = timeline.findClip(clipId)

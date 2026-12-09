@@ -49,6 +49,8 @@ data class RenderPlan(
             val mask: Mask? = null,
             /** Mixer lane gain (P2-19) from the clip's track: level, mute and solo. */
             val laneGain: Float = 1f,
+            /** Layer blend mode (P2-05d); NORMAL on the main track. */
+            val blend: dev.itedit.core.timeline.BlendMode = dev.itedit.core.timeline.BlendMode.NORMAL,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -125,6 +127,7 @@ data class RenderPlan(
                     audioFx = clip.audio,
                     mask = clip.mask,
                     laneGain = laneGain,
+                    blend = clip.blend,
                 )
                 cursor = clip.endUs
             }

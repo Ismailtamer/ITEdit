@@ -38,9 +38,13 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
   corners and edges or move from inside (`Crop.dragged`, `CropHandle.at`, tested), rule-of-thirds grid, one
   undo step on Apply.
 
-### [ ] P2-05d Blend modes
-- Multiply, screen, overlay, add, darken, lighten for overlay layers. Needs a custom Media3 `VideoCompositor`
-  (the default one only alpha-blends); first check the 1.11 compositor API in CI (javap) before building it.
+### [x] P2-05d Blend modes
+- Multiply, screen, overlay, add, darken, lighten for overlay layers.
+- Done: Screen and Multiply for overlay layers (Adjust panel). Media3 1.11 has no way to plug in a compositor
+  (`MultipleInputVideoGraph` builds a final `DefaultVideoCompositor` with a package-private alpha-over program;
+  checked with javap in CI), so `BlendEffect` turns each mode into layer color + alpha (`BlendMath`, tested):
+  exact for grey layers and over black (screen) or white (multiply). Overlay, add, darken and lighten need a real
+  two-input compositor: revisit when Media3 exposes one.
 
 ### [x] P2-09 Text titles
 - Text layers on their own track: font (from the font library), size, color, outline, shadow, background box,

@@ -1,6 +1,7 @@
 package dev.itedit.core.media
 
 import android.net.Uri
+import dev.itedit.core.timeline.BlendMode
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -104,7 +105,9 @@ object CompositionFactory {
             ClipEffects.audio(segment, duckRanges),
             videoAspect?.let {
                 val layout = if (overlay) ClipEffects.overlayVideo(segment) else ClipEffects.video(segment, it) + TransitionEffects.video(segment, it)
-                layout + ColorEffects.video(segment, luts) + FxEffects.video(segment.effects)
+                // Blend goes last so it sees the graded, effected layer (P2-05d).
+                val blend = if (overlay && segment.blend != BlendMode.NORMAL) listOf(BlendEffect(segment.blend)) else emptyList()
+                layout + ColorEffects.video(segment, luts) + FxEffects.video(segment.effects) + blend
             }.orEmpty(),
         )
         return if (ref.kind == MediaKind.IMAGE) {
