@@ -11,7 +11,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
-import com.google.common.collect.ImmutableList
+import androidx.media3.effect.TextureOverlay
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.subtitle.SubtitleCue
 
@@ -73,6 +73,6 @@ internal class CaptionOverlay(
 
     companion object {
         fun effect(captions: BurnInCaptions, width: Int, height: Int) =
-            OverlayEffect(ImmutableList.of(CaptionOverlay(captions, width, height)))
+            OverlayEffect(listOf<TextureOverlay>(CaptionOverlay(captions, width, height)))
     }
 }
