@@ -157,6 +157,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onDismiss = { showExport = false },
         )
     }
+    var showFonts by remember { mutableStateOf(false) }
+    if (showFonts) FontPickerSheet(vm, state, onDismiss = { showFonts = false })
     ExportStatusDialog(exportStatus, onCancel = vm::cancelExport, onDismiss = ExportManager::clear)
 
     val actions = remember(vm) {
@@ -224,6 +226,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 pickVisual.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             },
             onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
+            onFonts = { showFonts = true },
             onSplit = vm::splitAtPlayhead,
             onDuplicate = vm::duplicateSelected,
             onNudge = vm::nudgeSelected,
@@ -239,6 +242,7 @@ private fun ToolRail(
     clipSelected: Boolean,
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
+    onFonts: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
     onNudge: (Int) -> Unit,
@@ -262,6 +266,7 @@ private fun ToolRail(
             RailItem("＋", "Media", onAddMedia)
             RailItem("♪", "Audio", onAddFiles)
             RailItem("CC", "Subtitles", onAddFiles)
+            RailItem("Aa", "Fonts", onFonts)
         }
     }
 }
