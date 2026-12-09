@@ -24,9 +24,25 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 - Brightness, contrast, saturation, temperature, vignette. `.cube` LUT parser (JVM, tested) from the assets
   folder `luts/`, intensity slider. GL effects shared by preview and export.
 
-### [ ] P2-05 Overlay tracks: picture-in-picture, blend modes, chroma key
-- Overlay video/image tracks composited over the main track. 24 blend modes (GLSL), chroma key with spill
-  suppression and edge softness.
+### [ ] P2-05 Crop and overlay tracks: picture-in-picture, blend modes, chroma key
+- Per-clip crop (free and fixed ratios, drag handles on the preview). Overlay video/image tracks composited
+  over the main track, moved/pinched/rotated directly on the preview. Blend modes (GLSL), chroma key with spill
+  suppression and edge softness. Ismail's top priority (2026-12-09): visibly missing next to CapCut/VN/KineMaster.
+
+### [ ] P2-09 Text titles
+- Text layers on their own track: font (from the font library), size, color, outline, shadow, background box,
+  alignment; position/scale/rotation on the preview with keyframes; in/out/loop animations (fade, pop, slide,
+  typewriter). Rendered by one bitmap overlay path shared with burned-in captions.
+
+### [ ] P2-10 Video effects
+- Effect clips or per-clip effects with intensity: blur, glitch, shake, RGB split, zoom pulse, flash, film
+  grain, mirror. GLSL, keyframe-aware, preview = export.
+
+### [ ] P2-11 Transitions
+- Between adjacent main-track clips: fade/dissolve, dip to black/white, slide, push, zoom, wipe, blur.
+  Overlap handled in the render plan; duration handle on the timeline.
+
+Order after P2-05: P2-09, P2-10, P2-11, then P2-06, P2-07, P2-08.
 
 ### [ ] P2-06 Proxies for smooth 4K scrubbing
 - Background proxy generation (540p H.264) per heavy source; preview uses proxies, export uses originals.
