@@ -239,6 +239,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showKey && keyClip != null) {
         ChromaKeySheet(vm, keyClip, onDismiss = { showKey = false })
     }
+    var showAudio by remember { mutableStateOf(false) }
+    val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
+    if (showAudio && audioClip != null) {
+        val onMain = doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == audioClip.id } }
+        AudioSheet(vm, audioClip, canDuck = !onMain, onDismiss = { showAudio = false })
+    }
     var showTransition by remember { mutableStateOf(false) }
     val transitionClip = colorClip?.takeIf { Edits.nextAdjacent(doc.timeline, it.id) != null }
     if (showTransition && transitionClip != null) {
@@ -383,6 +389,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onTransition = { showTransition = true },
                 speedAvailable = speedClip != null,
                 onSpeed = { showSpeed = true },
+                audioAvailable = audioClip != null,
+                onAudio = { showAudio = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
                 onNudge = vm::nudgeSelected,
@@ -420,6 +428,8 @@ private fun ToolRail(
     onTransition: () -> Unit,
     speedAvailable: Boolean,
     onSpeed: () -> Unit,
+    audioAvailable: Boolean,
+    onAudio: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
     onNudge: (Int) -> Unit,
@@ -441,6 +451,7 @@ private fun ToolRail(
             if (keyAvailable) RailItem("▩", "Green screen", onKey)
             if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
+            if (audioAvailable) RailItem("♫", "Audio", onAudio)
             RailItem("✂", "Split", onSplit)
             RailItem("⧉", "Duplicate", onDuplicate)
             RailItem("◀", "Nudge", { onNudge(-1) })

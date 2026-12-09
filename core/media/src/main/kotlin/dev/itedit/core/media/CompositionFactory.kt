@@ -47,13 +47,13 @@ object CompositionFactory {
         // Layers first (Media3 draws the first input on top), main track last; see LayerCompositorSettings.
         val layersTopFirst = if (hasVideo) plan.overlays.reversed() else emptyList()
         layersTopFirst.forEach { lane ->
-            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, overlay = true)
+            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, overlay = true)
         }
         if (hasVideo) {
-            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts)
+            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges)
         }
         plan.audio.take(maxAudioLanes).forEach { lane ->
-            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts)
+            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts, plan.duckRanges)
         }
         if (sequences.isEmpty()) return null
         val builder = Composition.Builder(sequences)
@@ -72,13 +72,14 @@ object CompositionFactory {
         resolveUri: (String) -> Uri,
         videoAspect: Float?,
         luts: (String) -> CubeLut?,
+        duckRanges: List<LongRange>,
         overlay: Boolean = false,
     ): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is Segment.Gap -> builder.addGap(segment.durationUs)
-                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, overlay))
+                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, duckRanges, overlay))
             }
         }
         return builder.build()
@@ -89,12 +90,13 @@ object CompositionFactory {
         resolveUri: (String) -> Uri,
         videoAspect: Float?,
         luts: (String) -> CubeLut?,
+        duckRanges: List<LongRange>,
         overlay: Boolean,
     ): EditedMediaItem {
         val ref = segment.media
         val uri = resolveUri(ref.bundledPath ?: ref.originalUri)
         val effects = Effects(
-            ClipEffects.audio(segment),
+            ClipEffects.audio(segment, duckRanges),
             videoAspect?.let {
                 val layout = if (overlay) ClipEffects.overlayVideo(segment) else ClipEffects.video(segment, it) + TransitionEffects.video(segment, it)
                 layout + ColorEffects.video(segment.color, luts) + FxEffects.video(segment.effects)

@@ -13,6 +13,7 @@ import androidx.media3.effect.Crop
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
+import dev.itedit.core.project.AudioMath
 import dev.itedit.core.project.RenderPlan.Segment
 import dev.itedit.core.timeline.ClipProps
 import dev.itedit.core.timeline.Fit
@@ -59,9 +60,13 @@ internal object ClipEffects {
     private fun crop(c: dev.itedit.core.timeline.Crop): Effect? =
         if (c.isNone) null else Crop(-1f + 2f * c.left, 1f - 2f * c.right, -1f + 2f * c.bottom, 1f - 2f * c.top)
 
-    fun audio(item: Segment.Item): List<AudioProcessor> {
+    /** Volume keys, fades, EQ and ducking in one pass; nothing when the clip's audio is untouched. */
+    fun audio(item: Segment.Item, duckRanges: List<LongRange>): List<AudioProcessor> {
         val v = item.props.volume
-        return if (!v.isAnimated && v.value == 1f) emptyList() else listOf(VolumeProcessor(item))
+        val fx = item.audioFx
+        val ducks = fx.duck && duckRanges.isNotEmpty()
+        val neutral = !v.isAnimated && v.value == 1f && fx.fadeInUs == 0L && fx.fadeOutUs == 0L && !fx.hasEq && !ducks
+        return if (neutral) emptyList() else listOf(ClipAudioProcessor(item, if (ducks) duckRanges else emptyList()))
     }
 
     /** Scale, then rotate about the center (aspect-corrected so it doesn't skew), then move. NDC, y up. */
@@ -89,11 +94,13 @@ internal object ClipEffects {
 internal class SourceClock(private val item: Segment.Item) {
     private val duration = item.durationUs
 
-    fun sourceUs(timeUs: Long): Long {
+    fun sourceUs(timeUs: Long): Long =
+        item.speed.sourceAfter(item.sourceStartUs, localUs(timeUs)).coerceIn(item.sourceStartUs, item.sourceEndUs)
+
+    /** Time since the clip's start on the timeline, in 0..duration. */
+    fun localUs(timeUs: Long): Long {
         val inTimeline = timeUs >= item.timelineStartUs - SLACK_US && timeUs <= item.timelineStartUs + duration + SLACK_US
-        val local = if (inTimeline) timeUs - item.timelineStartUs else timeUs
-        return item.speed.sourceAfter(item.sourceStartUs, local.coerceIn(0, duration))
-            .coerceIn(item.sourceStartUs, item.sourceEndUs)
+        return (if (inTimeline) timeUs - item.timelineStartUs else timeUs).coerceIn(0, duration)
     }
 
     private companion object {
@@ -102,19 +109,29 @@ internal class SourceClock(private val item: Segment.Item) {
 }
 
 /**
- * Keyframed clip volume on 16-bit or float PCM. Position = stream offset after each flush + frames since,
- * mapped through [SourceClock] like the video effects.
+ * Clip audio (P2-01, P2-07) on 16-bit or float PCM: keyframed volume x fades x ducking, then the 3-band EQ.
+ * Position = stream offset after each flush + frames since, mapped through [SourceClock] like the video effects.
  */
 @OptIn(UnstableApi::class)
-internal class VolumeProcessor(item: Segment.Item) : BaseAudioProcessor() {
+internal class ClipAudioProcessor(private val item: Segment.Item, private val duckRanges: List<LongRange>) : BaseAudioProcessor() {
     private val volume = item.props.volume
+    private val fx = item.audioFx
     private val clock = SourceClock(item)
     private var positionUs = 0L
     private var frames = 0L
+    /** One EQ chain per channel. */
+    private var eq: List<List<AudioMath.Biquad>> = emptyList()
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
+        eq = if (fx.hasEq) {
+            List(inputAudioFormat.channelCount) {
+                AudioMath.eqBands(fx.lowDb, fx.midDb, fx.highDb, inputAudioFormat.sampleRate.toDouble())
+            }
+        } else {
+            emptyList()
         }
         return inputAudioFormat
     }
@@ -122,6 +139,14 @@ internal class VolumeProcessor(item: Segment.Item) : BaseAudioProcessor() {
     override fun onFlush(streamMetadata: StreamMetadata) {
         positionUs = streamMetadata.positionOffsetUs
         frames = 0
+        eq.forEach { chain -> chain.forEach { it.reset() } }
+    }
+
+    private fun gainAt(t: Long): Float {
+        val local = clock.localUs(t)
+        var g = volume.at(clock.sourceUs(t)) * AudioMath.fadeGain(local, item.durationUs, fx.fadeInUs, fx.fadeOutUs)
+        if (duckRanges.isNotEmpty()) g *= AudioMath.duckGain(item.timelineStartUs + local, duckRanges)
+        return g
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -134,20 +159,23 @@ internal class VolumeProcessor(item: Segment.Item) : BaseAudioProcessor() {
         // Gain changes slowly: evaluate it every 64 frames.
         var gain = 1f
         for (f in 0 until count) {
-            if (f % 64 == 0) {
-                val t = positionUs + (frames + f) * 1_000_000L / format.sampleRate
-                gain = volume.at(clock.sourceUs(t))
-            }
-            repeat(format.channelCount) {
+            if (f % 64 == 0) gain = gainAt(positionUs + (frames + f) * 1_000_000L / format.sampleRate)
+            for (ch in 0 until format.channelCount) {
+                var x = (if (float) input.getFloat().toDouble() else input.getShort() / 32768.0) * gain
+                if (eq.isNotEmpty()) eq[ch].forEach { x = it.process(x) }
                 if (float) {
-                    out.putFloat(input.getFloat() * gain)
+                    out.putFloat(x.toFloat())
                 } else {
-                    out.putShort((input.getShort() * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+                    out.putShort((x * 32768.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
                 }
             }
         }
         frames += count
         inputBuffer.position(inputBuffer.limit())
         out.flip()
+    }
+
+    override fun onReset() {
+        eq = emptyList()
     }
 }

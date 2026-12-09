@@ -28,6 +28,8 @@ data class Clip(
     val transitionOut: Transition? = null,
     /** Green-screen key, for layer clips (P2-05b). */
     val chromaKey: ChromaKey? = null,
+    /** Fades, EQ and ducking (P2-07). */
+    val audio: AudioFx = AudioFx(),
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
