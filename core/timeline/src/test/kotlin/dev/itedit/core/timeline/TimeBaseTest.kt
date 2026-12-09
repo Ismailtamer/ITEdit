@@ -10,6 +10,11 @@ class TimeBaseTest {
         for (frame in listOf(0L, 1L, 1_000L, 107_892L)) {
             assertEquals(frame, fr.frameAt(fr.timeOfFrame(frame)))
         }
+        // Every frame, including those whose start rounds down (frame 2 = 66733 µs), and one µs before each.
+        for (frame in 1L..2_000L) {
+            assertEquals(frame, fr.frameAt(fr.timeOfFrame(frame)))
+            assertEquals(frame - 1, fr.frameAt(fr.timeOfFrame(frame) - 1))
+        }
     }
 
     @Test fun sampleConversionIsExactAt48k() {

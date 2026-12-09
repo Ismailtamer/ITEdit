@@ -18,8 +18,15 @@ data class FrameRate(val numerator: Int, val denominator: Int = 1) {
 
     val fps: Double get() = numerator.toDouble() / denominator
 
-    /** Index of the frame that is showing at [timeUs] (floor). */
-    fun frameAt(timeUs: Long): Long = Math.floorDiv(timeUs * numerator, US_PER_SECOND * denominator)
+    /**
+     * Index of the frame that is showing at [timeUs]: the last frame whose (rounded) start is at or before it.
+     * Frame starts are rounded to the nearest µs, so a plain floor would put e.g. 29.97 fps frame 2 (66733 µs,
+     * rounded down) back on frame 1, and nudges or snaps there would not move.
+     */
+    fun frameAt(timeUs: Long): Long {
+        val n = Math.floorDiv(timeUs * numerator, US_PER_SECOND * denominator)
+        return if (timeOfFrame(n + 1) <= timeUs) n + 1 else n
+    }
 
     /** Start time of [frame], rounded to the nearest microsecond. */
     fun timeOfFrame(frame: Long): Long = roundDiv(frame * denominator * US_PER_SECOND, numerator.toLong())

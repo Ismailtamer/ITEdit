@@ -92,7 +92,8 @@ class SpeedTest {
     @Test fun setSpeedKeepsClipEndOnFrameGrid() {
         val t = Edits.setSpeed(timeline(Clip("a", "m", 0, 0, sec)), "a", Speed(3f))
         val c = t.tracks[0].clips[0]
-        assertEquals(t.frameRate.timeOfFrame(9), c.endUs)
+        // 1 s at 3x is exactly 10 frames at 30 fps (frame 10 starts at 333333 µs, rounded down).
+        assertEquals(t.frameRate.timeOfFrame(10), c.endUs)
         assertTrue(c.sourceEndUs <= sec)
         val ramped = Edits.setSpeed(timeline(Clip("b", "m", 0, 0, 5 * sec)), "b", Speed(1f, SpeedRamp.BULLET))
         val r = ramped.tracks[0].clips[0]
