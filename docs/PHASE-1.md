@@ -49,10 +49,12 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Decode audio peaks in the background (MediaExtractor + MediaCodec to PCM), cache per media in the bundle's
   `proxies/`, draw on audio lanes.
 
-### [ ] P1-06 Edit commands and undo/redo
-- Split at playhead, delete, trim, move, lock, ripple toggle wired to `Edits`.
-- Undo/redo stack (100 steps in memory) + autosave journal; restore after process death.
-- Accept: JVM tests for undo/redo; kill-and-reopen restores the last state.
+### [x] P1-06 Edit commands and undo/redo
+- Split at playhead, delete, duplicate (ripples), frame nudge, trim, move, reorder, lock, mute, ripple toggle,
+  all through `Edits` (tested). Undo/redo via `History` (100 steps).
+- Every change is journaled to Room before the debounced bundle save; save also runs when the app goes to the
+  background. Reopening a project restores a journal state newer than the saved file.
+- Follow-up: long-press undo to show the history list.
 
 ### [ ] P1-07 Custom font loader
 - User picks an "ITEdit Assets" folder once (`OpenDocumentTree`); index `fonts/*.ttf|*.otf` in the background.

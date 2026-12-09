@@ -74,4 +74,17 @@ class EditsTest {
     @Test fun moveRejectsOverlap() {
         assertFailsWith<EditException> { Edits.move(sample(), "b", newStartUs = 3 * sec) }
     }
+
+    @Test fun duplicateRipplesDownstreamButNotLockedTracks() {
+        val t = Edits.duplicate(sample(), "a", "a2")
+        assertEquals(4 * sec, t.findClip("a2").second.startUs)
+        assertEquals(8 * sec, t.findClip("b").second.startUs)
+        assertEquals(9 * sec, t.findClip("music").second.startUs)
+        assertEquals(6 * sec, t.findClip("cap").second.startUs)
+    }
+
+    @Test fun nudgeMovesByWholeFrames() {
+        val t = Edits.nudge(sample(), "music", 3)
+        assertEquals(FrameRate.FPS_30.timeOfFrame(153), t.findClip("music").second.startUs)
+    }
 }

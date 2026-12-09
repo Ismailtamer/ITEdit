@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,6 +66,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         store.recents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var saveJob: Job? = null
+    private var journalSeq = System.currentTimeMillis()
+    private val journalLock = Mutex()
+    private var journalFailureShown = false
     private var positionJob: Job? = null
 
     // ---- Projects -------------------------------------------------------------------------------------------
@@ -191,6 +196,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { Edits.split(it, id, _state.value.playheadUs, UUID.randomUUID().toString()) }
     }
 
+    fun duplicateSelected() {
+        val id = _state.value.selectedClipId ?: return
+        edit { Edits.duplicate(it, id, UUID.randomUUID().toString()) }
+    }
+
+    fun nudgeSelected(frames: Int) {
+        val id = _state.value.selectedClipId ?: return
+        edit { Edits.nudge(it, id, frames) }
+    }
+
+    /** Save immediately (app going to background). */
+    fun saveNow() = flushSave()
+
     fun deleteSelected() {
         val id = _state.value.selectedClipId ?: return
         edit { Edits.delete(it, id) }
@@ -230,6 +248,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onDocumentChanged(doc: ProjectDocument) {
         preview.setPlan(RenderPlan.from(doc))
+        // Crash safety: journal first (one small DB row), then the debounced bundle save.
+        val seq = ++journalSeq
+        viewModelScope.launch {
+            // Serialized so an older snapshot can never land after a newer one.
+            journalLock.withLock {
+                runCatching { store.journal(doc, seq) }.onFailure {
+                    if (!journalFailureShown) {
+                        journalFailureShown = true
+                        toast("Crash recovery copy could not be written: ${it.message}")
+                    }
+                }
+            }
+        }
         scheduleSave()
     }
 

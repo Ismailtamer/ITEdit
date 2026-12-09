@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.net.Uri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.ui.compose.PlayerSurface
@@ -117,6 +119,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         ThumbnailCache(context, with(density) { 60.dp.roundToPx() }) { thumbVersion++ }
     }
     DisposableEffect(Unit) { onDispose { vm.preview.pause() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
 
     val pickVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.import(it) }
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
@@ -184,6 +187,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             },
             onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
             onSplit = vm::splitAtPlayhead,
+            onDuplicate = vm::duplicateSelected,
+            onNudge = vm::nudgeSelected,
             onDelete = vm::deleteSelected,
             onDeselect = { vm.select(null) },
         )
@@ -197,6 +202,8 @@ private fun ToolRail(
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
     onSplit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onNudge: (Int) -> Unit,
     onDelete: () -> Unit,
     onDeselect: () -> Unit,
 ) {
@@ -209,6 +216,9 @@ private fun ToolRail(
         if (clipSelected) {
             RailItem("‹", "Back", onDeselect)
             RailItem("✂", "Split", onSplit)
+            RailItem("⧉", "Duplicate", onDuplicate)
+            RailItem("◀", "Nudge", { onNudge(-1) })
+            RailItem("▶", "Nudge", { onNudge(1) })
             RailItem("🗑", "Delete", onDelete)
         } else {
             RailItem("＋", "Media", onAddMedia)
