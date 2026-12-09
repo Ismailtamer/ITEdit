@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -172,7 +173,7 @@ internal fun CaptionEditorSheet(
             }
             Text("Position", style = MaterialTheme.typography.labelLarge)
             // Commit on release only, so one drag is one undo step.
-            var position by remember(style.positionY) { mutableStateOf(style.positionY) }
+            var position by remember(style.positionY) { mutableFloatStateOf(style.positionY) }
             Slider(
                 value = position,
                 onValueChange = { position = it },
