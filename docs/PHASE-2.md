@@ -155,10 +155,13 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   and the marker/snap/edit-mode row. Frame shape chips (16:9, 9:16, 1:1, 4:5, 2.35:1) set preview and export
   together, so a 9:16 edit previews as 9:16. Landscape multi-panel workspace stays in P2-21.
 
-### [ ] P2-16 Storage anywhere and portable archives
+### [x] P2-16 Storage anywhere and portable archives
 - Open/save projects and import media from any SAF provider (internal, SD card, USB-C SSD, Google Drive,
   Dropbox) without copying. One-tap `.itedit.zip` archive export/import (project.json + bundled media);
   clear message when a cloud file is offline.
+- Done: SAF folders/pickers already reach any provider. `ProjectArchive` (tested, zip-slip safe, new project id
+  on import) behind the editor's "📦 Archive" rail item and Home "Import archive"; missing media are left out
+  and counted. Follow-up: run big archives in a foreground service; bundle downloaded fonts.
 
 ### [x] P2-17 Smart timeline
 - Insert and Overwrite edit modes; toggles for auto-ripple and snapping; clip color tags; timeline markers

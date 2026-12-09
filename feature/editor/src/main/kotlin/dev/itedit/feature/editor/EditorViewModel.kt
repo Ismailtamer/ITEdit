@@ -774,6 +774,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Copy all sources into the project folder so it survives files being moved or deleted. */
+    // ---- Portable archives (P2-16) ----------------------------------------------------------------------------
+
+    /** Packs the open project and its media into the `.itedit.zip` the user just created at [destination]. */
+    fun exportArchive(destination: Uri) = launchBusy {
+        val doc = currentDoc() ?: return@launchBusy
+        val playable = _state.value.playable ?: doc
+        flushSave()
+        val written = store.exportArchive(doc, playable, destination) { done, total -> toast("Packing media $done of $total") }
+        toast(
+            if (written.skipped == 0) "Archive saved with ${written.packed} media files"
+            else "Archive saved. ${written.skipped} missing files were left out",
+        )
+    }
+
+    /** Unpacks an archive into the projects folder as a new project and opens it. */
+    fun importArchive(archive: Uri) = launchBusy {
+        val parent = store.projectsFolder
+            ?: throw IllegalStateException("Choose where projects are saved first (Change where new projects are saved).")
+        toast("Unpacking archive")
+        val (uri, doc) = store.importArchive(parent, archive)
+        openLoaded(uri, doc, "Imported ${doc.name}")
+    }
+
     fun collectMedia() = launchBusy {
         val uri = _state.value.bundleUri ?: return@launchBusy
         val doc = currentDoc() ?: return@launchBusy
