@@ -23,6 +23,9 @@ import dev.itedit.core.storage.RecentProject
 import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.VttCodec
 import dev.itedit.core.timeline.EditException
+import dev.itedit.core.timeline.Easing
+import dev.itedit.core.timeline.Fit
+import dev.itedit.core.timeline.Prop
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Timeline
 import kotlinx.coroutines.Dispatchers
@@ -248,6 +251,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(history = h.replace(before).push(after)) }
         onDocumentChanged(after)
     }
+
+    // ---- Clip properties (P2-02) ----------------------------------------------------------------------------
+
+    private var propDragBefore: ProjectDocument? = null
+
+    /** Live slider update at the playhead; [commitClipPropDrag] turns the whole drag into one undo step. */
+    fun previewClipProp(clipId: String, prop: Prop, value: Float) {
+        if (propDragBefore == null) propDragBefore = currentDoc()
+        previewEdit { Edits.setProp(it, clipId, prop, _state.value.playheadUs, value) }
+        currentDoc()?.let { preview.setPlan(planFor(it)) }
+    }
+
+    fun commitClipPropDrag() {
+        val before = propDragBefore ?: return
+        propDragBefore = null
+        commitDrag(before)
+    }
+
+    fun toggleClipKeyframe(clipId: String, prop: Prop) =
+        edit { Edits.toggleKeyframe(it, clipId, prop, _state.value.playheadUs) }
+
+    fun setClipEasing(clipId: String, prop: Prop, easing: Easing) =
+        edit { Edits.setEasing(it, clipId, prop, _state.value.playheadUs, easing) }
+
+    fun setClipFit(clipId: String, fit: Fit) = edit { Edits.setFit(it, clipId, fit) }
+
+    fun resetClipProps(clipId: String) = edit { Edits.resetProps(it, clipId) }
 
     fun splitAtPlayhead() {
         val id = _state.value.selectedClipId ?: return

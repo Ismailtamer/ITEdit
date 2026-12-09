@@ -205,6 +205,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         )
     }
     var showFonts by remember { mutableStateOf(false) }
+    var showAdjust by remember { mutableStateOf(false) }
+    val selectedMediaClip = doc.timeline.tracks.flatMap { it.clips }
+        .firstOrNull { it.id == state.selectedClipId && !Captions.isCaption(it) }
+    if (showAdjust && selectedMediaClip != null) {
+        AdjustSheet(vm, doc, selectedMediaClip, state.playheadUs, onDismiss = { showAdjust = false })
+    }
     if (state.showRelink && state.missingMedia.isNotEmpty()) {
         RelinkSheet(vm, state.missingMedia, onDismiss = { vm.showRelink(false) })
     }
@@ -316,6 +322,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onSubtitles = { showSubtitles = true },
                 captionSelected = selectedCaption != null,
                 onEditCaption = { selectedCaption?.let { captionPanel.edit(vm, it.id) } },
+                onAdjust = { showAdjust = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
                 onNudge = vm::nudgeSelected,
@@ -339,6 +346,7 @@ private fun ToolRail(
     onSubtitles: () -> Unit,
     captionSelected: Boolean,
     onEditCaption: () -> Unit,
+    onAdjust: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
     onNudge: (Int) -> Unit,
@@ -353,7 +361,7 @@ private fun ToolRail(
     ) {
         if (clipSelected) {
             RailItem("‹", "Back", onDeselect)
-            if (captionSelected) RailItem("✎", "Edit caption", onEditCaption)
+            if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             RailItem("✂", "Split", onSplit)
             RailItem("⧉", "Duplicate", onDuplicate)
             RailItem("◀", "Nudge", { onNudge(-1) })
