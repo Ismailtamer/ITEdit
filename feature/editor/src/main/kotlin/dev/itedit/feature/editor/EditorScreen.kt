@@ -70,6 +70,7 @@ import dev.itedit.core.project.Captions
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.Titles
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.Timeline
@@ -239,6 +240,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showKey && keyClip != null) {
         ChromaKeySheet(vm, keyClip, onDismiss = { showKey = false })
     }
+    var showTag by remember { mutableStateOf(false) }
+    if (showTag && selectedMediaClip != null) {
+        TagSheet(vm, selectedMediaClip, onDismiss = { showTag = false })
+    }
     var showMask by remember { mutableStateOf(false) }
     if (showMask && colorClip != null) {
         MaskSheet(vm, colorClip, onDismiss = { showMask = false })
@@ -345,6 +350,21 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 Text(if (doc.timeline.rippleEnabled) "Ripple on" else "Ripple off", fontSize = 12.sp)
             }
         }
+        // Smart timeline (P2-17): markers, snapping and how new media lands on the main track.
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { vm.jumpToMarker(forward = false) }) { Text("⚑◀", fontSize = 12.sp) }
+            TextButton(onClick = vm::toggleMarker) { Text("⚑ Marker", fontSize = 12.sp) }
+            TextButton(onClick = { vm.jumpToMarker(forward = true) }) { Text("▶⚑", fontSize = 12.sp) }
+            TextButton(onClick = { vm.edit { Edits.setSnap(it, !it.snapEnabled) } }) {
+                Text(if (doc.timeline.snapEnabled) "Snap on" else "Snap off", fontSize = 12.sp)
+            }
+            TextButton(onClick = {
+                vm.edit { Edits.setEditMode(it, EditMode.entries[(it.editMode.ordinal + 1) % EditMode.entries.size]) }
+            }) { Text("Add: ${doc.timeline.editMode.label}", fontSize = 12.sp) }
+        }
 
         // Caption editing replaces the timeline so the preview above shows every change live.
         if (captionPanel.open) {
@@ -388,6 +408,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onColor = { showColor = true },
                 onEffects = { showEffects = true },
                 onMask = { showMask = true },
+                onTag = { showTag = true },
                 keyAvailable = keyClip != null,
                 onKey = { showKey = true },
                 transitionAvailable = transitionClip != null,
@@ -428,6 +449,7 @@ private fun ToolRail(
     onColor: () -> Unit,
     onEffects: () -> Unit,
     onMask: () -> Unit,
+    onTag: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -459,6 +481,7 @@ private fun ToolRail(
             if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
+            RailItem("🏷", "Tag", onTag)
             RailItem("✂", "Split", onSplit)
             RailItem("⧉", "Duplicate", onDuplicate)
             RailItem("◀", "Nudge", { onNudge(-1) })

@@ -3,9 +3,10 @@ package dev.itedit.core.timeline
 /** Magnetic snapping for drags and trims (docs/UX.md "Snapping"). */
 object Snapping {
 
-    /** Edges of every clip (except [excludeClipId]) plus the playhead and project start. */
-    fun targets(timeline: Timeline, playheadUs: Long, excludeClipId: String? = null): List<Long> = buildList {
+    /** Edges of every clip (except [excludeClipId]), markers, the playhead and project start; none when snapping is off. */
+    fun targets(timeline: Timeline, playheadUs: Long, excludeClipId: String? = null): List<Long> = if (!timeline.snapEnabled) emptyList() else buildList {
         add(0L)
+        timeline.markers.forEach { add(it.timeUs) }
         add(playheadUs)
         timeline.tracks.forEach { t ->
             t.clips.forEach { c -> if (c.id != excludeClipId) { add(c.startUs); add(c.endUs) } }

@@ -329,6 +329,80 @@ object Edits {
     fun setTrackLocked(timeline: Timeline, trackId: String, locked: Boolean): Timeline =
         timeline.replaceTrack(timeline.track(trackId).copy(locked = locked))
 
+    // ---- Smart timeline (P2-17) ------------------------------------------------------------------------------
+
+    fun setSnap(timeline: Timeline, enabled: Boolean): Timeline = timeline.copy(snapEnabled = enabled)
+
+    fun setEditMode(timeline: Timeline, mode: EditMode): Timeline = timeline.copy(editMode = mode)
+
+    fun setTag(timeline: Timeline, clipId: String, tag: Int?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        return timeline.replaceClip(track, clip.copy(tag = tag))
+    }
+
+    /** Adds a marker at [atUs] (frame-snapped), or removes the one within half a frame of it. */
+    fun toggleMarker(timeline: Timeline, atUs: Long, id: String): Timeline {
+        val t = timeline.frameRate.snap(atUs.coerceAtLeast(0))
+        val near = timeline.markers.firstOrNull { kotlin.math.abs(it.timeUs - t) <= halfFrame(timeline) }
+        val next = if (near != null) timeline.markers - near else (timeline.markers + Marker(id, t, "M${(timeline.markers.mapNotNull { it.label.removePrefix("M").toIntOrNull() }.maxOrNull() ?: 0) + 1}")).sortedBy { it.timeUs }
+        return timeline.copy(markers = next)
+    }
+
+    fun renameMarker(timeline: Timeline, id: String, label: String): Timeline =
+        timeline.copy(markers = timeline.markers.map { if (it.id == id) it.copy(label = label.trim()) else it })
+
+    /** The nearest marker strictly after (or, with [forward] false, before) [fromUs], if any. */
+    fun adjacentMarker(timeline: Timeline, fromUs: Long, forward: Boolean): Marker? {
+        val slack = halfFrame(timeline)
+        return if (forward) timeline.markers.firstOrNull { it.timeUs > fromUs + slack }
+        else timeline.markers.lastOrNull { it.timeUs < fromUs - slack }
+    }
+
+    /**
+     * Insert edit: opens a [durationUs] gap at [atUs] on every unlocked track (splitting the clips that cross it)
+     * so new media can drop in without covering anything.
+     */
+    fun insertGap(timeline: Timeline, atUs: Long, durationUs: Long, newId: () -> String): Timeline {
+        val at = timeline.frameRate.snap(atUs.coerceAtLeast(0))
+        var t = timeline
+        for (track in timeline.tracks) {
+            if (track.locked) continue
+            // Throws when a clip can't be cut there (too close to its edge); the caller shows the reason.
+            track.clips.firstOrNull { at > it.startUs && at < it.endUs }?.let { c -> t = split(t, c.id, at, newId()) }
+        }
+        return ripple(t, afterUs = at, deltaUs = durationUs)
+    }
+
+    /**
+     * Overwrite edit: frees [startUs, endUs) on [trackId] by cutting away whatever is there (clips partly inside
+     * are trimmed or split). Nothing else moves.
+     */
+    fun clearRange(timeline: Timeline, trackId: String, startUs: Long, endUs: Long, newId: () -> String): Timeline {
+        val fr = timeline.frameRate
+        val a = fr.snap(startUs.coerceAtLeast(0))
+        val b = fr.snap(endUs)
+        if (b <= a) return timeline
+        var t = timeline
+        requireUnlocked(t.track(trackId))
+        for (c in t.track(trackId).clips.toList()) {
+            if (c.endUs <= a || c.startUs >= b) continue
+            var id = c.id
+            if (c.startUs < a) {
+                val right = newId()
+                t = split(t, c.id, a, right)
+                id = right
+            }
+            val cur = t.findClip(id).second
+            if (cur.endUs > b) {
+                val keep = newId()
+                t = split(t, id, b, keep)
+            }
+            val track = t.track(trackId)
+            t = t.replaceTrack(track.copy(clips = track.clips.filterNot { it.id == id }))
+        }
+        return t
+    }
+
     /** Shift every clip on unlocked tracks that starts at or after [afterUs] by [deltaUs]. */
     internal fun ripple(timeline: Timeline, afterUs: Long, deltaUs: Long, excludeClipId: String? = null): Timeline {
         if (deltaUs == 0L) return timeline

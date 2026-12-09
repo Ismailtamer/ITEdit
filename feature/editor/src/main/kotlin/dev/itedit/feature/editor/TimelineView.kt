@@ -302,6 +302,8 @@ fun TimelineView(
                         }
                         val corner = CornerRadius(6f, 6f)
                         drawRoundRect(base.copy(alpha = if (track.muted) 0.4f else 1f), Offset(l, top), Size(r - l, h), corner)
+                        // Color tag (P2-17): a stripe along the clip's top edge.
+                        clip.tag?.let { drawRect(Color(it), Offset(l, top), Size(r - l, 6f)) }
                         // Transition marker at the cut (P2-11): white diamond on the clip's out edge.
                         if (clip.transitionOut != null) {
                             val cy = top + h / 2f
@@ -364,6 +366,18 @@ fun TimelineView(
                                 }
                             }
                         }
+                    }
+                }
+                // Markers (P2-17): a flag on the ruler and a thin line through the tracks.
+                for (m in doc.timeline.markers) {
+                    val mx = usToX(m.timeUs)
+                    if (mx < -40f || mx > size.width + 40f) continue
+                    val mc = Color(m.color)
+                    drawLine(mc.copy(alpha = 0.5f), Offset(mx, rulerPx), Offset(mx, size.height), strokeWidth = 2f)
+                    drawRect(mc, Offset(mx, 2f), Size(14f, 10f))
+                    drawLine(mc, Offset(mx, 2f), Offset(mx, rulerPx), strokeWidth = 2f)
+                    if (m.label.isNotEmpty()) {
+                        drawText(measurer, m.label, topLeft = Offset(mx + 16f, 0f), style = TextStyle(color = mc, fontSize = 9.sp), maxLines = 1)
                     }
                 }
                 // Fixed center playhead.

@@ -203,10 +203,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val batch = importer.import(uris)
         val doc = currentDoc() ?: return
         val newId = { UUID.randomUUID().toString() }
-        val placed = if (overlay) {
-            ImportPlanner.placeOverlay(doc, batch.media, _state.value.playheadUs, newId)
-        } else {
-            ImportPlanner.place(doc, batch.media, _state.value.playheadUs, newId)
+        val placed = try {
+            if (overlay) {
+                ImportPlanner.placeOverlay(doc, batch.media, _state.value.playheadUs, newId)
+            } else {
+                ImportPlanner.place(doc, batch.media, _state.value.playheadUs, newId)
+            }
+        } catch (e: EditException) {
+            // Insert/Overwrite can refuse, e.g. a cut too close to a clip edge (P2-17).
+            toast("Couldn't add media here: ${e.message}")
+            return
         }
         var next = placed.document
         val problems = (batch.errors + placed.skipped.map { "${it.displayName} has no duration" }).toMutableList()
@@ -256,6 +262,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(playheadUs = t) }
         preview.seekTo(t)
     }
+
+    /** Adds a marker at the playhead, or removes the one there (P2-17). */
+    fun toggleMarker() = edit { Edits.toggleMarker(it, _state.value.playheadUs, java.util.UUID.randomUUID().toString()) }
+
+    fun jumpToMarker(forward: Boolean) {
+        val t = currentDoc()?.timeline ?: return
+        val m = Edits.adjacentMarker(t, _state.value.playheadUs, forward)
+        if (m == null) toast(if (t.markers.isEmpty()) "No markers yet: tap ⚑ Marker" else "No more markers that way") else seekTo(m.timeUs)
+    }
+
+    fun setClipTag(clipId: String, tag: Int?) = edit { Edits.setTag(it, clipId, tag) }
 
     fun stepFrames(frames: Int) {
         val fr = currentDoc()?.timeline?.frameRate ?: return

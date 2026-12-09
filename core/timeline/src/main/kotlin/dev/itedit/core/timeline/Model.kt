@@ -32,6 +32,8 @@ data class Clip(
     val audio: AudioFx = AudioFx(),
     /** Shape mask (P2-12). */
     val mask: Mask? = null,
+    /** Color tag shown on the timeline (P2-17), ARGB; null = none. */
+    val tag: Int? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
@@ -77,6 +79,11 @@ data class Timeline(
     val frameRate: FrameRate = FrameRate.FPS_30,
     /** When true, edits that change a clip's length shift later clips on unlocked tracks. */
     val rippleEnabled: Boolean = true,
+    /** Magnetic snapping of drags and trims to edges, playhead and markers (P2-17). */
+    val snapEnabled: Boolean = true,
+    /** How new media lands on the main track (P2-17). */
+    val editMode: EditMode = EditMode.APPEND,
+    val markers: List<Marker> = emptyList(),
 ) {
     val durationUs: Long get() = tracks.flatMap { it.clips }.maxOfOrNull { it.endUs } ?: 0L
 

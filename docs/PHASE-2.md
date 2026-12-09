@@ -101,7 +101,7 @@ Ismail's NLE spec (2026-12-09) adds the rows below; it is requirements, not a pr
 | Blend modes, scopes (waveform/vectorscope), external monitor | P2-05c, P2-21 |
 | AI cutout, tracking, voice isolation, script-to-rough-cut as editable layers | Phase 3 |
 
-Priority after P2-07: P2-12 masks, P2-13 Bezier keys, P2-14 stack+presets, P2-17 timeline modes, P2-18 reverse/
+Priority after P2-07: P2-12 masks, P2-13 Bezier keys, P2-14 stack+presets, P2-17 timeline modes, P2-17b anchors, P2-18 reverse/
 freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 mixer, P2-05c, P2-21, P2-16, P2-08.
 
 ### [x] P2-12 Masking suite
@@ -143,10 +143,16 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   Dropbox) without copying. One-tap `.itedit.zip` archive export/import (project.json + bundled media);
   clear message when a cloud file is offline.
 
-### [ ] P2-17 Smart timeline
-- Insert and Overwrite edit modes; magnetic main track with per-clip Anchor/Un-anchor for linked layers and
-  audio; toggles for auto-ripple, track linkage and snapping; at least 6 video + 6 audio lanes with collapse;
-  clip color tags; timeline markers (add, name, jump).
+### [x] P2-17 Smart timeline
+- Insert and Overwrite edit modes; toggles for auto-ripple and snapping; clip color tags; timeline markers
+  (add, name, jump).
+- Done: "Add: Append/Insert/Overwrite" toggle drives `ImportPlanner.place` (`Edits.insertGap` splits crossing clips
+  and pushes unlocked tracks; `Edits.clearRange` cuts the range on the main track only). Snap on/off (markers are
+  snap targets). Markers on the ruler with prev/next jump. 8 tag colors as a stripe on the clip.
+
+### [ ] P2-17b Anchors and more lanes
+- Magnetic main track with per-clip Anchor/Un-anchor for linked layers and audio (move/ripple with their main
+  clip); track linkage toggle; at least 6 video + 6 audio lanes with collapse; rename markers in a sheet.
 
 ### [ ] P2-18 Reverse, freeze frame, smooth slow-mo, stabilization
 - Reverse (pre-rendered reversed proxy), freeze frame at playhead (still clip from the frame), frame blending
