@@ -47,6 +47,7 @@ import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.Track
 
 /** What the preview overlay shows instead of the saved caption while that caption is being edited. */
 internal data class CaptionOverride(val clipId: String, val text: String, val positionY: Float?)
@@ -66,6 +67,22 @@ internal class CaptionPanelState {
     var selected by mutableStateOf<Set<String>>(emptySet())
 
     val override: CaptionOverride? get() = editingId?.let { CaptionOverride(it, draft.text, dragPositionY) }
+
+    /** Save typing now (before leaving, exporting, undo/redo or going to the background). */
+    fun commit(vm: EditorViewModel) = saveDraft(vm)
+
+    /** After undo/redo: show the caption's text as it now is, or go back to the list if it is gone. */
+    fun reload(vm: EditorViewModel) {
+        val id = editingId ?: return
+        val doc = vm.state.value.document
+        val clip = doc?.let { findCaption(it, id) }
+        if (doc == null || clip == null) {
+            editingId = null
+        } else {
+            val text = Captions.text(doc, clip)
+            draft = TextFieldValue(text, TextRange(draft.selection.start.coerceAtMost(text.length)))
+        }
+    }
 
     fun showList(vm: EditorViewModel) {
         saveDraft(vm)
@@ -92,7 +109,8 @@ internal class CaptionPanelState {
         editingId = null
         vm.editCaptions(change)
         val doc = vm.state.value.document ?: return
-        captionsOf(doc).firstOrNull { clip.startUs in it }?.let { load(vm, it.id) }
+        val trackId = trackOf(doc, clip.id)?.id ?: Captions.primaryTrack(doc)?.id
+        captionsOf(doc, trackId).firstOrNull { clip.startUs in it }?.let { load(vm, it.id) }
     }
 
     fun deleteEditing(vm: EditorViewModel, clip: Clip) {
@@ -102,7 +120,7 @@ internal class CaptionPanelState {
 
     private fun load(vm: EditorViewModel, clipId: String) {
         val doc = vm.state.value.document ?: return
-        val clip = captionsOf(doc).firstOrNull { it.id == clipId } ?: return
+        val clip = findCaption(doc, clipId) ?: return
         val text = Captions.text(doc, clip)
         draft = TextFieldValue(text, TextRange(text.length))
         editingId = clipId
@@ -115,13 +133,22 @@ internal class CaptionPanelState {
     private fun saveDraft(vm: EditorViewModel) {
         val id = editingId ?: return
         val doc = vm.state.value.document ?: return
-        val clip = captionsOf(doc).firstOrNull { it.id == id } ?: return
+        val clip = findCaption(doc, id) ?: return
         if (draft.text != Captions.text(doc, clip)) vm.setCaptionText(id, draft.text)
     }
 }
 
-internal fun captionsOf(doc: ProjectDocument): List<Clip> =
-    Captions.primaryTrack(doc)?.sortedClips.orEmpty().filter(Captions::isCaption)
+/** Captions of one track in time order; the primary subtitle track when [trackId] is null. */
+internal fun captionsOf(doc: ProjectDocument, trackId: String? = null): List<Clip> {
+    val track = trackId?.let { id -> doc.timeline.tracks.firstOrNull { it.id == id } } ?: Captions.primaryTrack(doc)
+    return track?.sortedClips.orEmpty().filter(Captions::isCaption)
+}
+
+private fun trackOf(doc: ProjectDocument, clipId: String): Track? =
+    doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == clipId } }
+
+private fun findCaption(doc: ProjectDocument, clipId: String): Clip? =
+    doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId && Captions.isCaption(it) } }
 
 /** Caption list with multi-select batch tools, or the single-caption editor. */
 @Composable
@@ -133,7 +160,7 @@ internal fun CaptionPanel(
     onPickFont: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val editing = panel.editingId?.let { id -> captionsOf(doc).firstOrNull { it.id == id } }
+    val editing = panel.editingId?.let { findCaption(doc, it) }
     Box(modifier.imePadding()) {
         if (editing != null) {
             BackHandler { panel.showList(vm) }
@@ -149,7 +176,7 @@ internal fun CaptionPanel(
 private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: Long, panel: CaptionPanelState) {
     val cues = captionsOf(doc)
     val sel = panel.selected.intersect(cues.mapTo(HashSet()) { it.id })
-    val frameUs = doc.timeline.frameRate.timeOfFrame(1)
+    val half = CaptionBatch.framesIn(doc.timeline.frameRate, SHIFT_SECONDS)
     fun batch(clearSelection: Boolean, change: (ProjectDocument, () -> String) -> ProjectDocument) {
         vm.editCaptions(change)
         if (clearSelection) panel.selected = emptySet()
@@ -175,10 +202,10 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
             OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.mergeUp(d, sel) } }, enabled = any) { Text("Merge ↑") }
             OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.mergeDown(d, sel) } }, enabled = any) { Text("Merge ↓") }
             OutlinedButton(onClick = { batch(true) { d, id -> CaptionBatch.splitInHalf(d, sel, id) } }, enabled = any) { Text("Split") }
-            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, -SHIFT_US) } }, enabled = any) { Text("−0.5s") }
-            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, -frameUs) } }, enabled = any) { Text("−1f") }
-            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, frameUs) } }, enabled = any) { Text("+1f") }
-            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, SHIFT_US) } }, enabled = any) { Text("+0.5s") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, -half) } }, enabled = any) { Text("−0.5s") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, -1) } }, enabled = any) { Text("−1f") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, 1) } }, enabled = any) { Text("+1f") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, half) } }, enabled = any) { Text("+0.5s") }
             OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.delete(d, sel) } }, enabled = any) { Text("Delete") }
         }
         if (cues.isEmpty()) {
@@ -228,7 +255,8 @@ private fun CaptionEdit(
     panel: CaptionPanelState,
     onPickFont: () -> Unit,
 ) {
-    val cues = captionsOf(doc)
+    val track = trackOf(doc, clip.id)
+    val cues = captionsOf(doc, track?.id)
     val index = cues.indexOfFirst { it.id == clip.id }
     val style = Captions.primaryTrack(doc)?.let { Captions.style(doc, it.id) } ?: SubtitleStyle()
     val frameUs = doc.timeline.frameRate.timeOfFrame(1)
@@ -327,4 +355,4 @@ private fun TimeRow(label: String, timeUs: Long, frameUs: Long, onChange: (Long)
     }
 }
 
-private const val SHIFT_US = 500_000L
+private const val SHIFT_SECONDS = 0.5

@@ -2,7 +2,9 @@ package dev.itedit.core.project
 
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.EditException
+import dev.itedit.core.timeline.FrameRate
 import dev.itedit.core.timeline.Track
+import dev.itedit.core.timeline.US_PER_SECOND
 
 /**
  * Batch caption edits for the caption list (merge up/down, split, shift, delete), as pure functions on a
@@ -60,19 +62,19 @@ object CaptionBatch {
         }
     }
 
-    /** Moves the selected captions by [deltaUs] (snapped to frames). Fails if they would overlap others or go before 0. */
-    fun shift(doc: ProjectDocument, clipIds: Collection<String>, deltaUs: Long): ProjectDocument {
-        if (clipIds.isEmpty()) return doc
-        val delta = doc.timeline.frameRate.snap(deltaUs)
-        if (delta == 0L) return doc
+    /** Moves the selected captions by whole [frames] (negative = earlier). Fails if they would overlap others or go before 0. */
+    fun shift(doc: ProjectDocument, clipIds: Collection<String>, frames: Long): ProjectDocument {
+        if (clipIds.isEmpty() || frames == 0L) return doc
+        val fr = doc.timeline.frameRate
         val ids = clipIds.toSet()
         val tracks = doc.timeline.tracks.map { t ->
-            if (t.clips.none { it.id in ids }) return@map t
+            if (t.clips.none { it.id in ids && Captions.isCaption(it) }) return@map t
             requireUnlocked(t)
             val moved = t.clips.map { c ->
-                if (c.id !in ids) return@map c
-                if (c.startUs + delta < 0) throw EditException("Captions can't start before 0:00")
-                c.copy(startUs = c.startUs + delta)
+                if (c.id !in ids || !Captions.isCaption(c)) return@map c
+                val start = fr.timeOfFrame(frameNear(fr, c.startUs) + frames)
+                if (start < 0) throw EditException("Captions can't start before 0:00")
+                c.copy(startUs = start)
             }
             val sorted = moved.sortedBy { it.startUs }
             if (sorted.zipWithNext().any { (a, b) -> b.startUs < a.endUs }) throw EditException("Shift would overlap another caption")
@@ -104,18 +106,35 @@ object CaptionBatch {
         return if (x.lines().size + y.lines().size <= 2) "$x\n$y" else "$x $y"
     }
 
-    /** Index of the space closest to [fraction] of [text], or [fraction] of the length when there is no space. */
+    /** Whole frames closest to [seconds], for shift buttons given in time. */
+    fun framesIn(fr: FrameRate, seconds: Double): Long = kotlin.math.round(seconds * fr.fps).toLong()
+
+    /**
+     * Index of the space closest to [fraction] of [text], or [fraction] of the length when there is no space
+     * (moved off the middle of a surrogate pair so emoji are never cut in half).
+     */
     internal fun wordBreakNear(text: String, fraction: Double): Int {
-        val target = (text.length * fraction).toInt()
+        val target = (text.length * fraction).toInt().coerceIn(0, text.length)
         val breaks = text.indices.filter { text[it].isWhitespace() }
-        return breaks.minByOrNull { kotlin.math.abs(it - target) } ?: target
+        breaks.minByOrNull { kotlin.math.abs(it - target) }?.let { return it }
+        return if (target in 1 until text.length && Character.isLowSurrogate(text[target])) target - 1 else target
+    }
+
+    /** Frame whose start is nearest [timeUs]; unlike FrameRate.frameAt it is exact for frame starts rounded down. */
+    private fun frameNear(fr: FrameRate, timeUs: Long): Long {
+        val den = US_PER_SECOND * fr.denominator
+        return Math.floorDiv(2 * timeUs * fr.numerator + den, 2 * den)
     }
 
     private fun merge(doc: ProjectDocument, track: Track, first: Clip, second: Clip): ProjectDocument {
-        val mediaId = first.mediaId.takeIf { m -> track.clips.count { it.mediaId == m } == 1 }
+        // Reuse the first caption's text entry only if nothing else (on any track) shares it.
+        val uses = doc.timeline.tracks.sumOf { t -> t.clips.count { it.mediaId == first.mediaId } }
+        val mediaId = first.mediaId.takeIf { uses == 1 }
             ?: (ProjectDocument.SUBTITLE_MEDIA_PREFIX + first.id + "+" + second.id)
         val merged = first.copy(mediaId = mediaId, sourceStartUs = 0, sourceEndUs = second.endUs - first.startUs)
-        val text = joinText(Captions.text(doc, first), Captions.text(doc, second))
+        // Halves of a timeline split share one text until edited; merging them back must not repeat it.
+        val text = if (first.mediaId == second.mediaId) Captions.text(doc, first)
+        else joinText(Captions.text(doc, first), Captions.text(doc, second))
         val next = replace(doc, track, remove = setOf(first.id, second.id), add = listOf(merged))
         return Captions.prune(next.copy(captions = next.captions + (mediaId to text)))
     }

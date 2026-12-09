@@ -92,7 +92,7 @@ internal fun SubtitlesMenu(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Subtitles", style = MaterialTheme.typography.titleLarge)
-            Button(onClick = onEditAll, enabled = hasCaptions, modifier = Modifier.fillMaxWidth()) { Text("Edit captions (list, merge, split)") }
+            Button(onClick = onEditAll, modifier = Modifier.fillMaxWidth()) { Text("Edit captions (list, merge, split)") }
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add caption at playhead") }
             OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import .srt or .vtt") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -4,6 +4,9 @@ import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.EditException
 import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.FrameRate
+import dev.itedit.core.timeline.Track
+import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.Timeline
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -86,13 +89,48 @@ class CaptionBatchTest {
 
     @Test fun shiftMovesSelectedOnlyAndRejectsOverlaps() {
         val d = doc()
-        val out = CaptionBatch.shift(d, listOf(d.idAt(2)), 500_000)
+        val out = CaptionBatch.shift(d, listOf(d.idAt(2)), 15)
         assertEquals(3_500_000, out.cues()[2].startUs)
         assertEquals(d.video(), out.video())
         // Shifting A and B together by +1s still fits (B moves into the gap before C).
-        assertEquals(listOf(1_000_000L, 2_000_000, 3_000_000), CaptionBatch.shift(d, listOf(d.idAt(0), d.idAt(1)), 1_000_000).cues().map { it.startUs })
-        assertFailsWith<EditException> { CaptionBatch.shift(d, listOf(d.idAt(0)), 500_000) }
-        assertFailsWith<EditException> { CaptionBatch.shift(d, listOf(d.idAt(0)), -100_000) }
+        assertEquals(listOf(1_000_000L, 2_000_000, 3_000_000), CaptionBatch.shift(d, listOf(d.idAt(0), d.idAt(1)), 30).cues().map { it.startUs })
+        assertFailsWith<EditException> { CaptionBatch.shift(d, listOf(d.idAt(0)), 15) }
+        assertFailsWith<EditException> { CaptionBatch.shift(d, listOf(d.idAt(0)), -3) }
+        // Video ids are ignored: shift only moves captions.
+        assertEquals(d.video(), CaptionBatch.shift(d, listOf("v"), 15).video())
+    }
+
+    @Test fun shiftIsWholeFramesAtNtscRates() {
+        val ntsc = FrameRate(30000, 1001)
+        val base = ProjectDocument(id = "p", name = "P", createdAtMs = 0, modifiedAtMs = 0, timeline = Timeline.empty(ntsc))
+        val d = Captions.import(base, listOf(SubtitleCue(ntsc.timeOfFrame(1), ntsc.timeOfFrame(10), "x")), ids).first
+        assertEquals(ntsc.timeOfFrame(1), d.cues().single().startUs)
+        // Frame 2 starts at 66733 µs (rounded down); FrameRate.frameAt would floor that back to frame 1.
+        val once = CaptionBatch.shift(d, listOf(d.idAt(0)), 1)
+        assertEquals(ntsc.timeOfFrame(2), once.cues().single().startUs)
+        assertEquals(ntsc.timeOfFrame(3), CaptionBatch.shift(once, listOf(d.idAt(0)), 1).cues().single().startUs)
+        assertEquals(0L, CaptionBatch.shift(d, listOf(d.idAt(0)), -1).cues().single().startUs)
+        assertEquals(15L, CaptionBatch.framesIn(ntsc, 0.5))
+    }
+
+    @Test fun mergingSplitHalvesDoesNotRepeatText() {
+        val d = doc()
+        val split = d.copy(timeline = Edits.split(d.timeline, d.idAt(2), 3_500_000, "half"))
+        val out = CaptionBatch.mergeDown(split, listOf(split.idAt(2)))
+        assertEquals(SubtitleCue(3_000_000, 4_000_000, "Three"), out.cues().last())
+    }
+
+    @Test fun mergeDoesNotChangeADuplicateOnAnotherTrack() {
+        val d = doc()
+        val withS2 = d.copy(timeline = d.timeline.copy(tracks = d.timeline.tracks + Track("s2", TrackKind.SUBTITLE)))
+        val dup = withS2.copy(timeline = Edits.move(Edits.duplicate(withS2.timeline, d.idAt(0), "dup"), "dup", 0, "s2"))
+        val out = CaptionBatch.mergeDown(dup, listOf(d.idAt(0)))
+        assertEquals("One", Captions.text(out, out.timeline.findClip("dup").second))
+        assertEquals("One\nTwo", out.cues().first().text)
+    }
+
+    @Test fun wordBreakNeverCutsAnEmoji() {
+        assertEquals(2, CaptionBatch.wordBreakNear("🎉🎉🎉", 0.5))
     }
 
     @Test fun deleteNeverRipplesAndPrunesText() {

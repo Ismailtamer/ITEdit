@@ -132,7 +132,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val waveforms = remember(doc.id) { WaveformCache(context) { thumbVersion++ } }
     DisposableEffect(waveforms) { onDispose { waveforms.release() } }
     DisposableEffect(Unit) { onDispose { vm.preview.pause() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
+    val captionPanel = remember(doc.id) { CaptionPanelState() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { captionPanel.commit(vm); vm.saveNow() }
 
     val pickVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.import(it) }
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
@@ -171,7 +172,6 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         RelinkSheet(vm, state.missingMedia, onDismiss = { vm.showRelink(false) })
     }
     var showSubtitles by remember { mutableStateOf(false) }
-    val captionPanel = remember(doc.id) { CaptionPanelState() }
     val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
     val saveSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
@@ -215,12 +215,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     Column(Modifier.fillMaxSize()) {
         // Top bar: back, name, undo, redo, export.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = vm::close) { Text("‹ Back") }
+            TextButton(onClick = { captionPanel.close(vm); vm.close() }) { Text("‹ Back") }
             Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = vm::undo, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
-            TextButton(onClick = vm::redo, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
+            TextButton(onClick = { captionPanel.commit(vm); vm.undo(); captionPanel.reload(vm) }, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
+            TextButton(onClick = { captionPanel.commit(vm); vm.redo(); captionPanel.reload(vm) }, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
             Button(
-                onClick = { showExport = true },
+                onClick = { captionPanel.commit(vm); showExport = true },
                 enabled = doc.timeline.durationUs > 0 && exportStatus !is ExportManager.Status.Running,
             ) { Text("Export") }
         }
