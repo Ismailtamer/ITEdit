@@ -81,6 +81,27 @@ object Edits {
         return withoutClip.replaceTrack(targetNow.copy(clips = targetNow.clips + moved))
     }
 
+    /**
+     * Long-press reorder on a magnetic track: move [clipId] to position [newIndex] among the track's clips and
+     * re-pack the track from its first clip's start, gap-free. Total length is unchanged, so other tracks stay put.
+     */
+    fun reorder(timeline: Timeline, clipId: String, newIndex: Int): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val ordered = track.sortedClips.toMutableList()
+        val origin = ordered.first().startUs
+        ordered.remove(clip)
+        ordered.add(newIndex.coerceIn(0, ordered.size), clip)
+        var cursor = origin
+        val packed = ordered.map { c -> c.copy(startUs = cursor).also { cursor += c.durationUs } }
+        return timeline.replaceTrack(track.copy(clips = packed))
+    }
+
+    fun setTrackMuted(timeline: Timeline, trackId: String, muted: Boolean): Timeline =
+        timeline.replaceTrack(timeline.track(trackId).copy(muted = muted))
+
+    fun setRipple(timeline: Timeline, enabled: Boolean): Timeline = timeline.copy(rippleEnabled = enabled)
+
     fun setTrackLocked(timeline: Timeline, trackId: String, locked: Boolean): Timeline =
         timeline.replaceTrack(timeline.track(trackId).copy(locked = locked))
 

@@ -69,6 +69,7 @@ dependencies {
     implementation(project(":core:timeline"))
     implementation(project(":core:subtitle"))
     implementation(project(":core:storage"))
+    implementation(project(":feature:editor"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

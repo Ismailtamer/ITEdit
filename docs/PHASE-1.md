@@ -37,12 +37,17 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Limit: CompositionPlayer previews one video + one audio sequence in Media3 1.11; only the first audio lane is
   heard in preview, export mixes all. Revisit when Media3 adds multi-sequence preview.
 
-### [ ] P1-05 `feature:editor`: timeline UI (parallel with P1-04)
-- Follow `docs/UX.md` (layout, gestures, two-level tool rail).
-- Compose `Canvas` timeline: fixed center playhead, ruler, thumbnails, waveforms, pinch zoom to frame level.
-- Select, long-press reorder, edge-handle trim with live preview, magnetic main track, snapping with haptics,
-  frame nudge buttons. Track header: lock, mute, ripple toggle.
-- Accept: 60 fps scroll with 50 clips on a mid-range phone; all edits go through `Edits`.
+### [x] P1-05 `feature:editor`: timeline UI
+- Home (new/open `.itedit`, recents) and editor screen per `docs/UX.md`: top bar with undo/redo, tap-to-play
+  preview (`PlayerSurface`), transport with frame step and ripple toggle, two-level tool rail.
+- Canvas timeline: fixed center playhead, ruler, thumbnails on the main track, pinch zoom, drag to scrub,
+  tap select, edge trims, lane clip moves, long-press reorder on the magnetic main track, snapping with haptics,
+  track lock/mute headers. In-memory undo/redo (`History`, 100 steps), debounced autosave to the bundle.
+- Follow-ups: audio waveforms (P1-05b), live drag ghost, landscape layout.
+
+### [ ] P1-05b Audio waveforms
+- Decode audio peaks in the background (MediaExtractor + MediaCodec to PCM), cache per media in the bundle's
+  `proxies/`, draw on audio lanes.
 
 ### [ ] P1-06 Edit commands and undo/redo
 - Split at playhead, delete, trim, move, lock, ripple toggle wired to `Edits`.

@@ -1,0 +1,237 @@
+package dev.itedit.feature.editor
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import android.net.Uri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.ui.compose.PlayerSurface
+import dev.itedit.core.media.MediaImporter
+import dev.itedit.core.media.ThumbnailCache
+import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.Timeline
+import dev.itedit.core.timeline.Track
+
+/** App root: the projects home when nothing is open, otherwise the editor. */
+@Composable
+fun ITEditRoot(vm: EditorViewModel = viewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
+    }
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            val doc = state.document
+            if (doc == null) HomeScreen(vm) else EditorScreen(vm, state, doc)
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(vm: EditorViewModel) {
+    val recents by vm.recents.collectAsStateWithLifecycle()
+    val newProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(vm::newProject)
+    }
+    val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(vm::open)
+    }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ITEdit", style = MaterialTheme.typography.headlineLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = { newProject.launch(null) }) { Text("New project") }
+            OutlinedButton(onClick = { openProject.launch(null) }) { Text("Open .itedit folder") }
+        }
+        Text(
+            "New project: pick the folder where your projects live. Open: pick an existing .itedit folder.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text("Recent", style = MaterialTheme.typography.titleMedium)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(recents, key = { it.projectId }) { p ->
+                Card(Modifier.fillMaxWidth().clickable { vm.open(Uri.parse(p.bundleUri)) }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(p.name, style = MaterialTheme.typography.titleSmall)
+                        Text(formatTime(p.durationUs), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument) {
+    BackHandler { vm.close() }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    var thumbVersion by remember { mutableIntStateOf(0) }
+    val thumbnails = remember(doc.id) {
+        ThumbnailCache(context, with(density) { 60.dp.roundToPx() }) { thumbVersion++ }
+    }
+    DisposableEffect(Unit) { onDispose { vm.preview.pause() } }
+
+    val pickVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.import(it) }
+    val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
+
+    val actions = remember(vm) {
+        object : TimelineActions {
+            override fun seek(timeUs: Long) = vm.seekTo(timeUs)
+            override fun zoom(factor: Float) = vm.zoom(factor)
+            override fun select(clipId: String?) = vm.select(clipId)
+            override fun snapshot(): ProjectDocument? = vm.state.value.document
+            override fun previewEdit(edit: (Timeline) -> Timeline) = vm.previewEdit(edit)
+            override fun commitDrag(before: ProjectDocument) = vm.commitDrag(before)
+            override fun toggleLock(track: Track) = vm.edit { Edits.setTrackLocked(it, track.id, !track.locked) }
+            override fun toggleMute(track: Track) = vm.edit { Edits.setTrackMuted(it, track.id, !track.muted) }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // Top bar: back, name, undo, redo, export.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = vm::close) { Text("‹ Back") }
+            Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = vm::undo, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
+            TextButton(onClick = vm::redo, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
+            Button(onClick = {}, enabled = false) { Text("Export") } // P1-09
+        }
+
+        // Preview: tap to play/pause.
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).clickable { vm.togglePlay() },
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
+            if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
+        }
+
+        // Transport: timecode, frame step, play, ripple toggle.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${formatTime(state.playheadUs)} / ${formatTime(doc.timeline.durationUs)}", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { vm.stepFrames(-1) }) { Text("◀|") }
+            TextButton(onClick = vm::togglePlay) { Text(if (state.isPlaying) "❚❚" else "▶", fontSize = 18.sp) }
+            TextButton(onClick = { vm.stepFrames(1) }) { Text("|▶") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }) {
+                Text(if (doc.timeline.rippleEnabled) "Ripple on" else "Ripple off", fontSize = 12.sp)
+            }
+        }
+
+        TimelineView(
+            doc = doc,
+            playheadUs = state.playheadUs,
+            pxPerSecond = state.pxPerSecond,
+            selectedClipId = state.selectedClipId,
+            thumbnails = thumbnails,
+            thumbnailVersion = thumbVersion,
+            actions = actions,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+
+        ToolRail(
+            clipSelected = state.selectedClipId != null,
+            onAddMedia = {
+                pickVisual.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            },
+            onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
+            onSplit = vm::splitAtPlayhead,
+            onDelete = vm::deleteSelected,
+            onDeselect = { vm.select(null) },
+        )
+    }
+}
+
+/** Two-level bottom rail (docs/UX.md): add tools, or clip tools when a clip is selected. */
+@Composable
+private fun ToolRail(
+    clipSelected: Boolean,
+    onAddMedia: () -> Unit,
+    onAddFiles: () -> Unit,
+    onSplit: () -> Unit,
+    onDelete: () -> Unit,
+    onDeselect: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (clipSelected) {
+            RailItem("‹", "Back", onDeselect)
+            RailItem("✂", "Split", onSplit)
+            RailItem("🗑", "Delete", onDelete)
+        } else {
+            RailItem("＋", "Media", onAddMedia)
+            RailItem("♪", "Audio", onAddFiles)
+            RailItem("CC", "Subtitles", onAddFiles)
+        }
+    }
+}
+
+@Composable
+private fun RailItem(glyph: String, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.width(64.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(glyph, fontSize = 18.sp)
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+internal fun formatTime(us: Long): String {
+    val totalMs = us / 1_000
+    val m = totalMs / 60_000
+    val s = (totalMs / 1_000) % 60
+    val cs = (totalMs % 1_000) / 10
+    return "%d:%02d.%02d".format(m, s, cs)
+}

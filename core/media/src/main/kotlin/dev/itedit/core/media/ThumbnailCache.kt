@@ -1,0 +1,69 @@
+package dev.itedit.core.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.util.LruCache
+import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.MediaRef
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Small timeline thumbnails, keyed by media and a 1-second bucket of source time. [get] never blocks:
+ * it returns null and loads in the background, then calls [onLoaded] so the timeline redraws.
+ */
+class ThumbnailCache(private val context: Context, private val heightPx: Int, private val onLoaded: () -> Unit) {
+
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+    private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val permits = Semaphore(2)
+
+    fun get(media: MediaRef, sourceTimeUs: Long): Bitmap? {
+        val bucket = if (media.kind == MediaKind.IMAGE) 0 else sourceTimeUs / 1_000_000
+        val key = "${media.id}@$bucket"
+        cache.get(key)?.let { return it }
+        if (inFlight.add(key)) {
+            scope.launch {
+                permits.withPermit {
+                    runCatching { load(media, bucket * 1_000_000) }.getOrNull()?.let { cache.put(key, it) }
+                }
+                inFlight.remove(key)
+                onLoaded()
+            }
+        }
+        return null
+    }
+
+    private fun load(media: MediaRef, timeUs: Long): Bitmap? {
+        val uri = Uri.parse(media.bundledPath ?: media.originalUri)
+        if (media.kind == MediaKind.IMAGE) {
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = ((media.height.takeIf { it > 0 } ?: heightPx) / heightPx).coerceAtLeast(1)
+            }
+            return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        }
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            val h = heightPx
+            val w = if (media.height > 0) (h * media.width.toFloat() / media.height).toInt().coerceAtLeast(1) else h
+            val rotated = media.rotationDegrees % 180 != 0
+            retriever.getScaledFrameAtTime(
+                timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, if (rotated) h else w, if (rotated) w else h,
+            )
+        } finally {
+            retriever.release()
+        }
+    }
+}
