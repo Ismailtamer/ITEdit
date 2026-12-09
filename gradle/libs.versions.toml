@@ -61,6 +61,7 @@ media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media
 media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
 media3-ui-compose = { module = "androidx.media3:media3-ui-compose", version.ref = "media3" }
 media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
+media3-inspector = { module = "androidx.media3:media3-inspector", version.ref = "media3" }
 
 # Persistence (Room 3 is KSP-only and needs a SQLite driver)
 room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
