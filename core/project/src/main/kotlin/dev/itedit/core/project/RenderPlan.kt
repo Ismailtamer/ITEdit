@@ -1,6 +1,7 @@
 package dev.itedit.core.project
 
 import dev.itedit.core.timeline.AudioFx
+import dev.itedit.core.timeline.Mask
 import dev.itedit.core.timeline.ChromaKey
 import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.ClipProps
@@ -45,6 +46,7 @@ data class RenderPlan(
             val transitionOut: Transition? = null,
             val chromaKey: ChromaKey? = null,
             val audioFx: AudioFx = AudioFx(),
+            val mask: Mask? = null,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -116,6 +118,7 @@ data class RenderPlan(
                     transitionOut = next?.let { transition(clip, it) },
                     chromaKey = clip.chromaKey,
                     audioFx = clip.audio,
+                    mask = clip.mask,
                 )
                 cursor = clip.endUs
             }

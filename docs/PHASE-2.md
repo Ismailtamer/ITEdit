@@ -104,11 +104,14 @@ Ismail's NLE spec (2026-12-09) adds the rows below; it is requirements, not a pr
 Priority after P2-07: P2-12 masks, P2-13 Bezier keys, P2-14 stack+presets, P2-17 timeline modes, P2-18 reverse/
 freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 mixer, P2-05c, P2-21, P2-16, P2-08.
 
-### [ ] P2-12 Masking suite
+### [x] P2-12 Masking suite
 - Per-clip masks: linear, mirror (band), circle/ellipse, rectangle (rounded), heart, star, and a freehand
   Bezier path. Each with position, size, rotation, feather and invert, all keyframable. Mask math pure JVM
   (signed distance per shape, tested), one GLSL shader for preview = export. On-preview handles to move,
   resize, rotate and feather.
+- Done: linear, mirror, circle, rectangle (rounded), heart, star with position, size, rotation, feather and
+  invert (`MaskMath`, tested; `MaskEffect` GLSL). Layers get alpha, the main track fades to black. Follow-ups:
+  keyframes (P2-13), freehand Bezier path and on-preview handles.
 
 ### [ ] P2-13 Universal Bezier keyframes and graph editor
 - Every numeric parameter is `Animated` (color, effect intensity, chroma key, crop, mask, title style, audio
