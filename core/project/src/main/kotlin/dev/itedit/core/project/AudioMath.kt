@@ -97,6 +97,14 @@ object AudioMath {
                 )
             }
 
+            /** Butterworth high-pass (Q 0.707): cuts rumble and handling noise below [freq]. */
+            fun highPass(freq: Double, fs: Double): Biquad {
+                val w = 2 * PI * freq / fs
+                val alpha = sin(w) / (2 * 0.70710678)
+                val c = cos(w)
+                return make((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + alpha, -2 * c, 1 - alpha)
+            }
+
             fun peaking(freq: Double, gainDb: Double, q: Double, fs: Double): Biquad {
                 val a = 10.0.pow(gainDb / 40)
                 val w = 2 * PI * freq / fs
@@ -104,6 +112,34 @@ object AudioMath {
                 val c = cos(w)
                 return make(1 + alpha * a, -2 * c, 1 - alpha * a, 1 + alpha / a, -2 * c, 1 - alpha / a)
             }
+        }
+    }
+
+    /**
+     * Soft downward expander for "Clean voice" (P2-19): below [thresholdDb] the level drops 2:1, never by more
+     * than [floorDb], so hiss and room tone between words fade without chopping speech. Opens in ~5 ms, closes in
+     * ~150 ms. One instance per channel; not thread-safe.
+     */
+    class NoiseGate(fs: Double, thresholdDb: Float = -45f, floorDb: Float = -18f) {
+        private val threshold = dbToGain(thresholdDb).toDouble()
+        private val floor = dbToGain(floorDb).toDouble()
+        private val envRelease = kotlin.math.exp(-1.0 / (0.05 * fs))
+        private val open = 1 - kotlin.math.exp(-1.0 / (0.005 * fs))
+        private val close = 1 - kotlin.math.exp(-1.0 / (0.15 * fs))
+        private var env = 0.0
+        private var gain = 1.0
+
+        fun process(x: Double): Double {
+            val a = kotlin.math.abs(x)
+            env = if (a > env) a else env * envRelease
+            val target = if (env >= threshold) 1.0 else maxOf(floor, env / threshold)
+            gain += (target - gain) * if (target > gain) open else close
+            return x * gain
+        }
+
+        fun reset() {
+            env = 0.0
+            gain = 1.0
         }
     }
 

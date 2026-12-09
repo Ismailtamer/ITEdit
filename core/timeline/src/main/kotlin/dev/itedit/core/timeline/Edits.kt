@@ -324,6 +324,18 @@ object Edits {
     fun setTrackMuted(timeline: Timeline, trackId: String, muted: Boolean): Timeline =
         timeline.replaceTrack(timeline.track(trackId).copy(muted = muted))
 
+    /** Mixer lane settings (P2-19). Only lanes that carry sound (video, overlay, audio) can be mixed. */
+    fun setTrackMix(timeline: Timeline, trackId: String, gainDb: Float, solo: Boolean, audioMuted: Boolean): Timeline {
+        val track = timeline.track(trackId)
+        if (track.kind !in MIXABLE) throw EditException("This track has no sound")
+        return timeline.replaceTrack(
+            track.copy(gainDb = gainDb.coerceIn(Track.MIN_GAIN_DB, Track.MAX_GAIN_DB), solo = solo, audioMuted = audioMuted),
+        )
+    }
+
+    /** Track kinds whose clips play sound. */
+    val MIXABLE = setOf(TrackKind.VIDEO, TrackKind.OVERLAY, TrackKind.AUDIO)
+
     fun setRipple(timeline: Timeline, enabled: Boolean): Timeline = timeline.copy(rippleEnabled = enabled)
 
     fun setTrackLocked(timeline: Timeline, trackId: String, locked: Boolean): Timeline =

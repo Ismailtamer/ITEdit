@@ -26,7 +26,7 @@ import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Clip
 import kotlin.math.roundToInt
 
-/** Audio panel (P2-07): fade in/out, 3-band EQ with presets, and auto-ducking under the main video's sound. */
+/** Audio panel (P2-07): fade in/out, 3-band EQ with presets, auto-ducking under the main video's sound, clean voice. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AudioSheet(vm: EditorViewModel, clip: Clip, canDuck: Boolean, onDismiss: () -> Unit) {
@@ -62,6 +62,16 @@ internal fun AudioSheet(vm: EditorViewModel, clip: Clip, canDuck: Boolean, onDis
                     }
                     Switch(checked = fx.duck, onCheckedChange = { set(fx.copy(duck = it)) })
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Clean voice")
+                    Text(
+                        "Cuts rumble and softens hiss and room noise between words",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(checked = fx.cleanVoice, onCheckedChange = { set(fx.copy(cleanVoice = it)) })
             }
         }
     }

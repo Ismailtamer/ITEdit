@@ -12,6 +12,8 @@ data class AudioFx(
     val highDb: Float = 0f,
     /** Lower this clip while main-track video clips play their sound (music under voice). */
     val duck: Boolean = false,
+    /** Clean voice (P2-19): rumble cut below 80 Hz plus a soft noise gate for hiss and room tone between words. */
+    val cleanVoice: Boolean = false,
 ) {
     init {
         require(fadeInUs >= 0 && fadeOutUs >= 0) { "Negative fade" }

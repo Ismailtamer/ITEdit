@@ -172,9 +172,13 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
 - Done: freeze frame ("❄ Freeze": exact frame to PNG via `FrameGrabber`, inserted as a 3 s still at the playhead,
   copied into the project). Reverse, frame blending and stabilization wait for the FFmpeg module (P2-08).
 
-### [ ] P2-19 Audio mixer
+### [x] P2-19 Audio mixer
 - Mixer sheet with live per-lane dB meters, lane volume/mute/solo, parametric EQ view, noise reduction
   (RNNoise, free/BSD) and voice isolation option.
+- Done: `Track.gainDb/solo/audioMuted` + `Edits.setTrackMix`, `Mixer.laneGain` applied in `ClipAudioProcessor`
+  for preview and export (no ducking under a silenced main lane), Pro rail "Mixer" sheet with waveform-based dB
+  meters at the playhead, per-clip "Clean voice" (80 Hz high-pass + soft 2:1 gate). Follow-up: RNNoise JNI and
+  AI voice isolation move to Phase 3 (P3-03); an EQ curve view.
 
 ### [x] P2-20 Multi-layer titler and caption styling
 - A title clip holds several text blocks, shapes and icons; save/apply title and caption style presets;

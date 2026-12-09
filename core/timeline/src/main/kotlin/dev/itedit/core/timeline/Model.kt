@@ -70,9 +70,24 @@ data class Track(
     /** Locked tracks are never changed by edits, including ripple edits on other tracks. */
     val locked: Boolean = false,
     val muted: Boolean = false,
+    /** Mixer (P2-19): lane level in dB, [MIN_GAIN_DB]..[MAX_GAIN_DB]. Additive fields, no schema bump. */
+    val gainDb: Float = 0f,
+    /** Mixer solo: while any lane is soloed, only soloed lanes are heard. */
+    val solo: Boolean = false,
+    /** Mixer mute: silences the lane's sound but keeps its picture (unlike [muted], which hides the track). */
+    val audioMuted: Boolean = false,
 ) {
+    init {
+        require(gainDb in MIN_GAIN_DB..MAX_GAIN_DB) { "Lane gain out of range" }
+    }
+
     /** Clips sorted by start time. Invariant: clips on one track never overlap. */
     val sortedClips: List<Clip> get() = clips.sortedBy { it.startUs }
+
+    companion object {
+        const val MIN_GAIN_DB = -60f
+        const val MAX_GAIN_DB = 12f
+    }
 }
 
 @Serializable
