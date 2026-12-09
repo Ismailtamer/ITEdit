@@ -22,6 +22,8 @@ data class Clip(
     val speed: Speed = Speed(),
     /** Color grade and LUT (P2-04). */
     val color: ColorAdjust = ColorAdjust(),
+    /** Video effects in apply order (P2-10). */
+    val effects: List<ClipEffect> = emptyList(),
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

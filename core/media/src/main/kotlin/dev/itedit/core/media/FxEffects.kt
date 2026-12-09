@@ -1,0 +1,165 @@
+package dev.itedit.core.media
+
+import android.content.Context
+import android.graphics.Matrix
+import android.opengl.GLES20
+import androidx.annotation.OptIn
+import androidx.media3.common.Effect
+import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlProgram
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.GaussianBlur
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.RgbMatrix
+import dev.itedit.core.project.ColorGrade
+import dev.itedit.core.project.EffectMath
+import dev.itedit.core.timeline.ClipEffect
+import dev.itedit.core.timeline.ColorAdjust
+import dev.itedit.core.timeline.EffectKind
+
+/**
+ * Clip video effects (P2-10). Motion and light effects reuse Media3 matrix effects; glitch-style looks are small
+ * GLSL programs ([FxShader]). Times are composition time, so effects animate the same in preview and export.
+ */
+@OptIn(UnstableApi::class)
+internal object FxEffects {
+
+    fun video(effects: List<ClipEffect>): List<Effect> = effects.filter { it.intensity > 0f }.mapNotNull { e ->
+        val i = e.intensity
+        when (e.kind) {
+            EffectKind.BLUR -> GaussianBlur(1f + 14f * i)
+            EffectKind.SHAKE -> MatrixTransformation { t ->
+                val (dx, dy, rot) = EffectMath.shake(t, i)
+                Matrix().apply {
+                    val z = EffectMath.shakeZoom(i)
+                    postScale(z, z)
+                    postRotate(rot)
+                    postTranslate(dx, dy)
+                }
+            }
+            EffectKind.ZOOM_PULSE -> MatrixTransformation { t ->
+                val z = EffectMath.zoomPulse(t, i)
+                Matrix().apply { postScale(z, z) }
+            }
+            EffectKind.FLASH -> RgbMatrix { t, _ ->
+                val f = EffectMath.flash(t, i)
+                floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, f, f, f, 1f)
+            }
+            EffectKind.BLACK_WHITE -> ColorGrade.matrix(ColorAdjust(saturation = -i)).let { m -> RgbMatrix { _, _ -> m } }
+            EffectKind.INVERT -> {
+                val k = 1f - 2f * i
+                val m = floatArrayOf(k, 0f, 0f, 0f, 0f, k, 0f, 0f, 0f, 0f, k, 0f, i, i, i, 1f)
+                RgbMatrix { _, _ -> m }
+            }
+            EffectKind.GLITCH, EffectKind.RGB_SPLIT, EffectKind.GRAIN, EffectKind.PIXELATE, EffectKind.MIRROR -> FxShader(e.kind, i)
+        }
+    }
+}
+
+/** A full-frame fragment shader effect with time and intensity uniforms. */
+@OptIn(UnstableApi::class)
+internal class FxShader(private val kind: EffectKind, private val intensity: Float) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(kind, intensity, useHdr)
+
+    private class Program(private val kind: EffectKind, private val intensity: Float, useHdr: Boolean) :
+        BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+
+        private val program: GlProgram = try {
+            GlProgram(VERTEX, FRAGMENT_HEADER + body(kind) + "}\n")
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+
+        init {
+            program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+        }
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            program.setFloatsUniform("uRes", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+            try {
+                program.use()
+                program.setSamplerTexIdUniform("uTex", inputTexId, 0)
+                program.setFloatUniform("uTime", presentationTimeUs / 1_000_000f)
+                program.setFloatUniform("uI", intensity)
+                program.setFloatUniform("uBurst", EffectMath.glitchBurst(presentationTimeUs, intensity))
+                program.bindAttributesAndUniforms()
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            } catch (e: GlUtil.GlException) {
+                throw VideoFrameProcessingException(e, presentationTimeUs)
+            }
+        }
+
+        override fun release() {
+            super.release()
+            try {
+                program.delete()
+            } catch (e: GlUtil.GlException) {
+                throw VideoFrameProcessingException(e)
+            }
+        }
+    }
+
+    private companion object {
+        const val VERTEX = """
+attribute vec4 aFramePosition;
+varying vec2 vUv;
+void main() {
+  gl_Position = aFramePosition;
+  vUv = aFramePosition.xy * 0.5 + 0.5;
+}
+"""
+        const val FRAGMENT_HEADER = """
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uI;
+uniform float uBurst;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec4 tex(vec2 uv) { return texture2D(uTex, clamp(uv, 0.0, 1.0)); }
+void main() {
+"""
+
+        fun body(kind: EffectKind): String = when (kind) {
+            EffectKind.GLITCH -> """
+  float row = floor(vUv.y * 24.0);
+  float h = hash(vec2(row, floor(uTime * 12.0)));
+  float shift = (h - 0.5) * 0.15 * uBurst * step(0.55, h);
+  vec2 uv = vec2(vUv.x + shift, vUv.y);
+  float off = 0.015 * uBurst;
+  vec4 c = tex(uv);
+  gl_FragColor = vec4(tex(uv + vec2(off, 0.0)).r, c.g, tex(uv - vec2(off, 0.0)).b, c.a);
+"""
+            EffectKind.RGB_SPLIT -> """
+  float off = (0.004 + 0.02 * uI) * (0.7 + 0.3 * sin(uTime * 6.0));
+  vec4 c = tex(vUv);
+  gl_FragColor = vec4(tex(vUv + vec2(off, 0.0)).r, c.g, tex(vUv - vec2(off, 0.0)).b, c.a);
+"""
+            EffectKind.GRAIN -> """
+  vec4 c = tex(vUv);
+  float n = hash(floor(vUv * uRes) + vec2(floor(uTime * 24.0) * 7.0, 3.0));
+  gl_FragColor = vec4(clamp(c.rgb + (n - 0.5) * 0.3 * uI, 0.0, 1.0), c.a);
+"""
+            EffectKind.PIXELATE -> """
+  float cells = mix(160.0, 14.0, uI);
+  vec2 grid = vec2(cells, cells * uRes.y / uRes.x);
+  gl_FragColor = tex((floor(vUv * grid) + 0.5) / grid);
+"""
+            EffectKind.MIRROR -> """
+  vec2 uv = vec2(vUv.x < 0.5 ? vUv.x : 1.0 - vUv.x, vUv.y);
+  gl_FragColor = mix(tex(vUv), tex(uv), step(0.01, uI));
+"""
+            else -> "  gl_FragColor = tex(vUv);\n"
+        }
+    }
+}

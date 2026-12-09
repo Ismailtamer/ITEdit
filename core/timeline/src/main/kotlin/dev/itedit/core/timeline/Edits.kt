@@ -68,6 +68,19 @@ object Edits {
         }
     }
 
+    /** Turns [kind] on (at [intensity]) or updates its intensity; null [intensity] removes it. One of each kind. */
+    fun setEffect(timeline: Timeline, clipId: String, kind: EffectKind, intensity: Float?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val others = clip.effects.filter { it.kind != kind }
+        val next = if (intensity == null) others else {
+            val e = ClipEffect(kind, intensity.coerceIn(0f, 1f))
+            val i = clip.effects.indexOfFirst { it.kind == kind }
+            if (i < 0) clip.effects + e else clip.effects.toMutableList().also { it[i] = e }
+        }
+        return timeline.replaceClip(track, clip.copy(effects = next))
+    }
+
     /** Replace a clip's color grade. Length and position do not change. */
     fun setColor(timeline: Timeline, clipId: String, color: ColorAdjust): Timeline {
         val (track, clip) = timeline.findClip(clipId)

@@ -38,7 +38,7 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
   alignment; position/scale/rotation on the preview with keyframes; in/out/loop animations (fade, pop, slide,
   typewriter). Rendered by one bitmap overlay path shared with burned-in captions.
 
-### [ ] P2-10 Video effects
+### [x] P2-10 Video effects
 - Effect clips or per-clip effects with intensity: blur, glitch, shake, RGB split, zoom pulse, flash, film
   grain, mirror. GLSL, keyframe-aware, preview = export.
 
