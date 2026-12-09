@@ -71,6 +71,7 @@ import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.Titles
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Track
 
@@ -233,6 +234,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showEffects && colorClip != null) {
         EffectsSheet(vm, colorClip, onDismiss = { showEffects = false })
     }
+    var showKey by remember { mutableStateOf(false) }
+    val keyClip = colorClip?.takeIf { c -> doc.timeline.tracks.any { t -> t.kind == TrackKind.OVERLAY && t.clips.any { it.id == c.id } } }
+    if (showKey && keyClip != null) {
+        ChromaKeySheet(vm, keyClip, onDismiss = { showKey = false })
+    }
     var showTransition by remember { mutableStateOf(false) }
     val transitionClip = colorClip?.takeIf { Edits.nextAdjacent(doc.timeline, it.id) != null }
     if (showTransition && transitionClip != null) {
@@ -371,6 +377,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAddTitle = { vm.addTitle(); showTitle = true },
                 onColor = { showColor = true },
                 onEffects = { showEffects = true },
+                keyAvailable = keyClip != null,
+                onKey = { showKey = true },
                 transitionAvailable = transitionClip != null,
                 onTransition = { showTransition = true },
                 speedAvailable = speedClip != null,
@@ -406,6 +414,8 @@ private fun ToolRail(
     colorAvailable: Boolean,
     onColor: () -> Unit,
     onEffects: () -> Unit,
+    keyAvailable: Boolean,
+    onKey: () -> Unit,
     transitionAvailable: Boolean,
     onTransition: () -> Unit,
     speedAvailable: Boolean,
@@ -428,6 +438,7 @@ private fun ToolRail(
             if (titleSelected) RailItem("T", "Edit text", onEditTitle)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
+            if (keyAvailable) RailItem("▩", "Green screen", onKey)
             if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             RailItem("✂", "Split", onSplit)

@@ -26,6 +26,8 @@ data class Clip(
     val effects: List<ClipEffect> = emptyList(),
     /** Transition into the next adjacent clip on this track (P2-11). Ignored when no clip follows directly. */
     val transitionOut: Transition? = null,
+    /** Green-screen key, for layer clips (P2-05b). */
+    val chromaKey: ChromaKey? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

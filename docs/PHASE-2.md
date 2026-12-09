@@ -29,9 +29,13 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
   the playhead; Media3 multi-input compositor (`LayerCompositorSettings`: overlays top-first, main last, all lanes
   padded to full length). Drag/pinch/rotate the selected clip or layer on the preview (one undo step).
 
-### [ ] P2-05b Blend modes and chroma key
-- Blend modes for layers (GLSL compositor or per-layer shader), green-screen key with spill suppression and
-  edge softness. Crop handles on the preview.
+### [x] P2-05b Chroma key
+- "Green screen" for layer clips: green/blue key in CbCr (`ChromaMath`, tested; same math in GLSL), edge
+  softness and spill removal.
+
+### [ ] P2-05c Blend modes and crop handles
+- Blend modes need a custom Media3 `VideoCompositor` (the default one only alpha-blends). Crop handles on the
+  preview.
 
 ### [x] P2-09 Text titles
 - Text layers on their own track: font (from the font library), size, color, outline, shadow, background box,
