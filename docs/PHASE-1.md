@@ -120,9 +120,9 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
   `READ_EXTERNAL_STORAGE` up to 32). Files tab lists subtitles and fonts from one folder picked once (`FileShelf`),
   because Android hides non-media files from MediaStore. Links from apps that cannot grant lasting access are
   copied into the bundle at import. New projects go to the remembered projects folder (asked on first use).
-- Formats: MPEG-TS/MTS/M2TS, MPEG-PS, AMR, AC-3, MKA, AVIF and more by extension. AVI/FLV need a probe through
-  Media3's `MetadataRetriever`, which moved to the new `media3-inspector` artifact in 1.11 (pending approval as a
-  new dependency). Subtitles: ASS/SSA and SBV readers
+- Formats: AVI, FLV, MPEG-TS/MTS/M2TS, MPEG-PS, AMR, AC-3, MKA, AVIF and more by extension. `MediaProber` falls
+  back to Media3's `MetadataRetriever` (`media3-inspector`, approved by Ismail 2026-12-09) when the framework
+  extractor cannot read a container. Subtitles: ASS/SSA and SBV readers
   (text and timing only). Still needs FFmpeg (Phase 2): codecs the phone has no decoder for, animated GIF, WMV,
   ASS styling.
 
