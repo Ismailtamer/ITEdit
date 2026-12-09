@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /**
- * Fonts from the user's "ITEdit Assets" folder (`<assets>/fonts/*.ttf|*.otf`, see docs/ARCHITECTURE.md).
+ * Fonts from the user's "ITEdit Assets" folder (.ttf and .otf files in its `fonts` subfolder, see docs/ARCHITECTURE.md).
  * The folder is picked once with OpenDocumentTree; its URI and read grant are persisted.
  */
 class FontLibrary(context: Context) {
