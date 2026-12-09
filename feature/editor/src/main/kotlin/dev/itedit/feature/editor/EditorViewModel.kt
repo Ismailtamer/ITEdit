@@ -8,11 +8,14 @@ import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
 import dev.itedit.core.project.History
 import dev.itedit.core.project.ImportPlanner
+import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.Relink
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.storage.FontLibrary
+import dev.itedit.core.storage.MediaLocator
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.storage.ProjectDatabase
 import dev.itedit.core.storage.ProjectStore
@@ -55,8 +58,16 @@ data class EditorUiState(
     /** Font chosen in the font picker (document URI); subtitle styling (P1-08) uses it. */
     val fontKey: String? = null,
     val fontsRefreshing: Boolean = false,
+    /** Where each media item is readable right now (bundle copy or original), from [MediaLocator]. */
+    val mediaUris: Map<String, String> = emptyMap(),
+    val missingMedia: List<MediaRef> = emptyList(),
+    val showRelink: Boolean = false,
 ) {
     val document: ProjectDocument? get() = history?.present
+
+    /** The document as preview, export and the timeline see it: resolved URIs, missing media left out. */
+    val playable: ProjectDocument?
+        get() = document?.let { doc -> Relink.playable(doc, mediaUris, missingMedia.mapTo(HashSet()) { it.id }) }
 }
 
 /**
@@ -69,6 +80,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val importer = MediaImporter(app)
     val preview = PreviewController(app)
     val fonts = FontLibrary(app)
+    private val locator = MediaLocator(app)
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
@@ -81,6 +93,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val journalLock = Mutex()
     private var journalFailureShown = false
     private var positionJob: Job? = null
+    private var locateJob: Job? = null
 
     // ---- Projects -------------------------------------------------------------------------------------------
 
@@ -114,8 +127,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openLoaded(uri: Uri, doc: ProjectDocument, note: String?) {
         _state.value = EditorUiState(history = History(present = doc), bundleUri = uri, message = note)
-        preview.setPlan(RenderPlan.from(doc))
+        preview.setPlan(planFor(doc))
         preview.seekTo(0)
+        locateMedia(offerRelink = true)
         positionJob?.cancel()
         positionJob = viewModelScope.launch {
             preview.positionUpdates().collect { pos ->
@@ -226,7 +240,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val settings = _state.value.exportSettings
                 val track = Captions.primaryTrack(doc).takeIf { settings.burnCaptions }
                 ExportManager.Request(
-                    RenderPlan.from(doc), settings, destination, doc.name,
+                    planFor(doc), settings, destination, doc.name,
                     captions = track?.let { Captions.cues(doc, it.id) }.orEmpty().filter { it.text.isNotBlank() },
                     captionStyle = track?.let { Captions.style(doc, it.id) } ?: SubtitleStyle(),
                 )
@@ -310,6 +324,79 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun newId(): String = UUID.randomUUID().toString()
 
+    // ---- Missing media ---------------------------------------------------------------------------------------
+
+    private fun planFor(doc: ProjectDocument): RenderPlan {
+        val s = _state.value
+        return RenderPlan.from(Relink.playable(doc, s.mediaUris, s.missingMedia.mapTo(HashSet()) { it.id }))
+    }
+
+    /** Re-checks every media item; on open, offers the relink sheet when something is missing. */
+    private fun locateMedia(offerRelink: Boolean = false) {
+        val uri = _state.value.bundleUri
+        val doc = currentDoc() ?: return
+        locateJob?.cancel()
+        locateJob = viewModelScope.launch {
+            val found = locator.locate(uri, doc)
+            if (currentDoc()?.media != doc.media) return@launch // media changed meanwhile; a newer check runs
+            _state.update {
+                it.copy(
+                    mediaUris = found.uris,
+                    missingMedia = found.missing,
+                    showRelink = if (offerRelink) found.missing.isNotEmpty() else it.showRelink && found.missing.isNotEmpty(),
+                )
+            }
+            currentDoc()?.let { preview.setPlan(planFor(it)) }
+        }
+    }
+
+    fun showRelink(show: Boolean) = _state.update { it.copy(showRelink = show) }
+
+    /** Scan a folder the user picked and relink every missing item that has a confident match. */
+    fun relinkFromFolder(tree: Uri) = launchBusy {
+        val missing = _state.value.missingMedia
+        val links = Relink.bestMatches(missing, locator.scan(tree))
+        val doc = currentDoc() ?: return@launchBusy
+        if (links.isEmpty()) {
+            toast("No matching files in that folder (same size, or same name and duration)")
+            return@launchBusy
+        }
+        applyLinks(doc, links.mapValues { it.value.uri })
+        toast("Relinked ${links.size} of ${missing.size}")
+    }
+
+    /** The user pointed at a file for one missing item. */
+    fun relinkOne(mediaId: String, file: Uri) {
+        runCatching {
+            getApplication<Application>().contentResolver
+                .takePersistableUriPermission(file, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val doc = currentDoc() ?: return
+        applyLinks(doc, mapOf(mediaId to file.toString()))
+    }
+
+    /** Mark the new links playable before committing, so the preview rebuilds with them straight away. */
+    private fun applyLinks(doc: ProjectDocument, links: Map<String, String>) {
+        _state.update { s ->
+            s.copy(mediaUris = s.mediaUris + links, missingMedia = s.missingMedia.filter { it.id !in links })
+        }
+        commit(Relink.apply(doc, links))
+        locateMedia()
+    }
+
+    /** Copy all sources into the project folder so it survives files being moved or deleted. */
+    fun collectMedia() = launchBusy {
+        val uri = _state.value.bundleUri ?: return@launchBusy
+        val doc = currentDoc() ?: return@launchBusy
+        val (next, failed) = locator.collect(uri, doc, _state.value.mediaUris) { done, total ->
+            toast("Copying media $done of $total")
+        }
+        commit(next)
+        flushSave()
+        locateMedia()
+        toast(if (failed == 0) "All media copied into the project" else "$failed files could not be copied")
+    }
+
     fun deleteSelected() {
         val id = _state.value.selectedClipId ?: return
         edit { Edits.delete(it, id) }
@@ -348,7 +435,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onDocumentChanged(doc: ProjectDocument) {
-        preview.setPlan(RenderPlan.from(doc))
+        preview.setPlan(planFor(doc))
         // Crash safety: journal first (one small DB row), then the debounced bundle save.
         val seq = ++journalSeq
         viewModelScope.launch {
