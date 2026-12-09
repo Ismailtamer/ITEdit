@@ -16,11 +16,14 @@ internal object Woff {
             val offset = b.u32(rec + 4).toInt()
             val compLength = b.u32(rec + 8).toInt()
             val origLength = b.u32(rec + 12).toInt()
+            if (origLength !in 0..MAX_TABLE_BYTES) throw FontFormatException("WOFF table is too large")
             val raw = b.slice(offset, compLength)
             tables[b.tag(rec)] = if (compLength < origLength) inflate(raw, origLength) else raw
         }
         return Sfnt.write(flavor, tables)
     }
+
+    const val MAX_TABLE_BYTES = 64 * 1024 * 1024
 
     private fun inflate(data: ByteArray, size: Int): ByteArray {
         val inflater = Inflater()
@@ -90,7 +93,20 @@ internal object Woff2 {
         } else {
             listOf(flavor to entries.indices.toList())
         }
-        val stream = BrotliInputStream(bytes.inputStream(b.pos, compressedSize)).use { it.readBytes() }
+        val expected = entries.sumOf { it.streamLength.toLong() }
+        if (expected > Woff.MAX_TABLE_BYTES) throw FontFormatException("WOFF2 font is too large")
+        if (b.pos + compressedSize > bytes.size || compressedSize < 0) throw FontFormatException("WOFF2 data is truncated")
+        val stream = BrotliInputStream(bytes.inputStream(b.pos, compressedSize)).use { input ->
+            // Never decompress more than the directory promises (guards against Brotli bombs).
+            val out = ByteArray(expected.toInt())
+            var n = 0
+            while (n < out.size) {
+                val got = input.read(out, n, out.size - n)
+                if (got < 0) break
+                n += got
+            }
+            out.copyOf(n)
+        }
         var at = 0
         for (e in entries) {
             if (at + e.streamLength > stream.size) throw FontFormatException("WOFF2 data is truncated")
@@ -146,7 +162,7 @@ internal object Woff2 {
             val byte = b.u8()
             if (i == 0 && byte == 0x80) throw FontFormatException("Bad WOFF2 number")
             value = (value shl 7) or (byte and 0x7f).toLong()
-            if (value > 0xffffffffL) throw FontFormatException("Bad WOFF2 number")
+            if (value > Int.MAX_VALUE) throw FontFormatException("Bad WOFF2 number")
             if (byte and 0x80 == 0) return value.toInt()
         }
         throw FontFormatException("Bad WOFF2 number")
@@ -238,6 +254,8 @@ internal object GlyfTransform {
         val ends = IntArray(contours)
         var total = 0
         for (c in 0 until contours) { total += Woff2.u255(nPoints); ends[c] = total - 1 }
+        // Each point needs a flag byte, so this bounds the arrays below by the input size.
+        if (total > flagStream.data.size - flagStream.pos) throw FontFormatException("WOFF2 glyph data is damaged")
         val xs = IntArray(total)
         val ys = IntArray(total)
         val onCurve = BooleanArray(total)

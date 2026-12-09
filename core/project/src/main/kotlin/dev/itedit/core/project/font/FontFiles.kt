@@ -60,7 +60,18 @@ object FontFiles {
         val style = names[17] ?: names[2] ?: "Regular"
         val covers = tables["cmap"]?.let(::cmap) ?: { _: Int -> false }
         val scripts = FontScript.coverage(covers)
-        return FontFaceInfo(family.trim(), style.trim(), scripts.firstOrNull(), scripts, flavor == Sfnt.CFF)
+        return FontFaceInfo(family.trim(), style.trim(), primary(scripts, family), scripts, flavor == Sfnt.CFF)
+    }
+
+    /** Pan-CJK fonts (Noto CJK, Source Han) cover Korean, Japanese and Chinese; the family name tells which it is for. */
+    private fun primary(scripts: List<FontScript>, family: String): FontScript? {
+        val cjk = listOf(FontScript.KOREAN, FontScript.JAPANESE, FontScript.CHINESE)
+        if (!scripts.containsAll(cjk)) return scripts.firstOrNull()
+        return when {
+            Regex("""\b(KR|K|Korean)\b|Hangul""", RegexOption.IGNORE_CASE).containsMatchIn(family) -> FontScript.KOREAN
+            Regex("""\b(JP|J|Japanese)\b""", RegexOption.IGNORE_CASE).containsMatchIn(family) -> FontScript.JAPANESE
+            else -> FontScript.CHINESE
+        }
     }
 
     /** nameID to string, preferring Windows English, then any Windows or Unicode record, then Mac Roman. */
@@ -114,14 +125,16 @@ object FontFiles {
     }
 
     private fun format12(b: Bytes, at: Int): (Int) -> Boolean {
-        val groups = b.u32(at + 12).toInt()
-        val starts = LongArray(groups) { b.u32(at + 16 + it * 12) }
-        val ends = LongArray(groups) { b.u32(at + 20 + it * 12) }
-        val glyphs = LongArray(groups) { b.u32(at + 24 + it * 12) }
+        val groups = b.u32(at + 12)
+        if (groups > (b.data.size - at - 16) / 12) throw FontFormatException("Font cmap is damaged")
+        val n = groups.toInt()
+        val starts = LongArray(n) { b.u32(at + 16 + it * 12) }
+        val ends = LongArray(n) { b.u32(at + 20 + it * 12) }
+        val glyphs = LongArray(n) { b.u32(at + 24 + it * 12) }
         return { cp ->
             val c = cp.toLong()
             var lo = 0
-            var hi = groups - 1
+            var hi = n - 1
             var hit = false
             while (lo <= hi) {
                 val mid = (lo + hi) ushr 1

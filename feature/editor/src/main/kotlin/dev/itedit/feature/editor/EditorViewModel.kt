@@ -375,15 +375,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             _state.update { it.copy(fontNotice = FontNotice.of(result)) }
             // A first font saved with nothing chosen yet becomes the caption font, so it shows up right away.
-            if (_state.value.fontKey == null) result.saved.firstOrNull()?.let { pickFont(it.key) }
+            if (currentFontKey() == null) result.saved.firstOrNull()?.let { pickFont(it.key) }
         }
     }
 
+    /** Removes a library font; captions that used it go back to the default font (undoable). */
     fun removeFont(key: String) {
         viewModelScope.launch {
             fonts.remove(key)
             if (_state.value.fontKey == key) _state.update { it.copy(fontKey = null) }
+            val doc = currentDoc() ?: return@launch
+            val track = Captions.primaryTrack(doc) ?: return@launch
+            val style = Captions.style(doc, track.id)
+            if (style.fontKey == key) commit(Captions.setStyle(doc, track.id, style.copy(fontKey = null)))
         }
+    }
+
+    /** The caption font in use: picked this session, else the open project's caption style. */
+    private fun currentFontKey(): String? = _state.value.fontKey ?: currentDoc()?.let { doc ->
+        Captions.primaryTrack(doc)?.let { Captions.style(doc, it.id).fontKey }
     }
 
     fun loadFontCatalog(force: Boolean = false) {

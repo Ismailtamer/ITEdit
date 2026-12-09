@@ -51,8 +51,8 @@ class FontLibrary(context: Context) {
     private val indexFile = File(dir, "library.json")
     private val writeLock = Mutex()
 
-    private var library: List<LibraryFont> = emptyList()
-    private var folder: List<FontEntry> = emptyList()
+    @Volatile private var library: List<LibraryFont> = emptyList()
+    @Volatile private var folder: List<FontEntry> = emptyList()
 
     private val _fonts = MutableStateFlow<List<FontEntry>>(emptyList())
     /** Library fonts first (newest import/download sources together), then assets-folder fonts. */
@@ -72,9 +72,12 @@ class FontLibrary(context: Context) {
 
     /** Reloads the library index and re-lists the assets folder. */
     suspend fun refresh(): List<FontEntry> = withContext(Dispatchers.IO) {
-        library = if (indexFile.exists()) FontLibraryIndex.decode(indexFile.readText()).filter { File(dir, it.file).exists() } else emptyList()
-        folder = listFolder()
-        publish()
+        val listed = listFolder()
+        writeLock.withLock {
+            library = if (indexFile.exists()) FontLibraryIndex.decode(indexFile.readText()).filter { File(dir, it.file).exists() } else emptyList()
+            folder = listed
+            publish()
+        }
     }
 
     private fun publish(): List<FontEntry> {
@@ -94,7 +97,7 @@ class FontLibrary(context: Context) {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readCapped(MAX_FONT_BYTES) }
                     ?: throw IOException("could not open the file")
-                saved += save(bytes, FontSource.IMPORTED, familyOverride = null)
+                saved += save(bytes, FontSource.IMPORTED, familyOverride = null, scriptOverride = null)
             } catch (e: Exception) {
                 failed += "$name: ${e.message ?: e.javaClass.simpleName}"
             }
@@ -107,7 +110,7 @@ class FontLibrary(context: Context) {
         try {
             val css = httpText(GoogleFonts.cssUrl(family))
             val url = GoogleFonts.fontUrl(css) ?: throw IOException("Google Fonts sent no file")
-            FontAddResult(save(httpBytes(url), FontSource.GOOGLE, familyOverride = family.family), emptyList())
+            FontAddResult(save(httpBytes(url), FontSource.GOOGLE, familyOverride = family.family, scriptOverride = family.script), emptyList())
         } catch (e: Exception) {
             FontAddResult(emptyList(), listOf("${family.family}: ${e.message ?: e.javaClass.simpleName}"))
         }
@@ -125,27 +128,37 @@ class FontLibrary(context: Context) {
         }
     }
 
-    private suspend fun save(bytes: ByteArray, source: FontSource, familyOverride: String?): List<FontEntry> {
+    private suspend fun save(bytes: ByteArray, source: FontSource, familyOverride: String?, scriptOverride: FontScript?): List<FontEntry> {
         val faces = FontFiles.faces(bytes) // throws FontFormatException with a readable reason
         return writeLock.withLock {
             val added = ArrayList<LibraryFont>()
+            val written = ArrayList<File>()
             val taken = library.map { it.file }.toMutableSet()
-            for (face in faces) {
-                val info = FontFiles.info(face)
-                val family = familyOverride ?: info.family
-                val fileName = FontLibraryIndex.fileName(family, info.style, info.isCff, taken)
-                val file = File(dir, fileName)
-                file.writeBytes(face)
-                // Android's own loader must accept it too, or it would fail later in preview and export.
-                try {
-                    Font.Builder(file).build()
-                } catch (e: Exception) {
-                    file.delete()
-                    throw FontFormatException("Android cannot load this font (${e.message})")
+            try {
+                for (face in faces) {
+                    val info = FontFiles.info(face)
+                    val family = familyOverride ?: info.family
+                    // The same family and style again keeps its file name, so projects that use it keep working.
+                    val existing = library.firstOrNull { it.family.equals(family, true) && it.style.equals(info.style, true) }
+                    val fileName = existing?.file ?: FontLibraryIndex.fileName(family, info.style, info.isCff, taken)
+                    val tmp = File(dir, "$fileName.tmp")
+                    tmp.writeBytes(face)
+                    written += tmp
+                    // Android's own loader must accept it too, or it would fail later in preview and export.
+                    try {
+                        Font.Builder(tmp).build()
+                    } catch (e: Exception) {
+                        throw FontFormatException("Android cannot load this font (${e.message})")
+                    }
+                    taken += fileName
+                    added += LibraryFont(fileName, family, info.style, scriptOverride ?: info.script, source, System.currentTimeMillis())
                 }
-                taken += fileName
-                added += LibraryFont(fileName, family, info.style, info.script, source, System.currentTimeMillis())
+            } catch (e: Exception) {
+                written.forEach { it.delete() }
+                throw e
             }
+            // Rename into place only once every face is valid. A rename swaps the file, so fonts already open keep theirs.
+            added.forEach { File(dir, "${it.file}.tmp").renameTo(File(dir, it.file)); typefaces.remove(keyOf(it.file)) }
             val (merged, replaced) = FontLibraryIndex.merge(library, added)
             val keep = merged.map { it.file }.toSet()
             replaced.filter { it !in keep }.forEach { File(dir, it).delete(); typefaces.remove(keyOf(it)) }
@@ -166,13 +179,17 @@ class FontLibrary(context: Context) {
     suspend fun loadCatalog(force: Boolean = false): List<GoogleFamily> = withContext(Dispatchers.IO) {
         val cache = File(context.filesDir, "google-fonts.json")
         val fresh = cache.exists() && System.currentTimeMillis() - cache.lastModified() < CATALOG_MAX_AGE_MS
-        val text = if (fresh && !force) {
-            cache.readText()
+        val catalog = if (fresh && !force) {
+            GoogleFonts.parseCatalog(cache.readText())
         } else {
-            runCatching { httpText(GoogleFonts.CATALOG_URL).also { cache.writeText(it) } }
-                .getOrElse { e -> if (cache.exists()) cache.readText() else throw e }
+            runCatching {
+                val text = httpText(GoogleFonts.CATALOG_URL)
+                GoogleFonts.parseCatalog(text).also { // cache only a catalog that parsed (not a Wi-Fi login page)
+                    File(context.filesDir, "google-fonts.json.tmp").apply { writeText(text) }.renameTo(cache)
+                }
+            }.getOrElse { e -> if (cache.exists()) GoogleFonts.parseCatalog(cache.readText()) else throw e }
         }
-        GoogleFonts.parseCatalog(text).also { _catalog.value = it }
+        catalog.also { _catalog.value = it }
     }
 
     /** A tiny Google font holding only the sample characters, for catalog previews (a few KB each, cached). */
@@ -185,7 +202,9 @@ class FontLibrary(context: Context) {
                 if (!file.exists()) {
                     val css = httpText(GoogleFonts.cssUrl(family, text = GoogleFonts.previewText(family)))
                     val face = FontFiles.faces(httpBytes(GoogleFonts.fontUrl(css) ?: error("no font"))).first()
-                    file.writeBytes(face)
+                    val tmp = File.createTempFile("preview", ".tmp", file.parentFile)
+                    tmp.writeBytes(face)
+                    tmp.renameTo(file)
                 }
                 Typeface.Builder(file).build()
             }.getOrNull()?.also { typefaces.put(key, it) }
@@ -204,8 +223,13 @@ class FontLibrary(context: Context) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readCapped(MAX_FONT_BYTES) } ?: return@runCatching null
                     val face = FontFiles.faces(bytes).first()
                     scripts[key] = FontFiles.info(face).script
-                    val file = File(File(context.cacheDir, "folder-fonts").apply { mkdirs() }, sha1(key) + ".font")
-                    file.writeBytes(face)
+                    // Content-addressed, written once via rename: open Typefaces map these files, so never rewrite one.
+                    val file = File(File(context.cacheDir, "folder-fonts").apply { mkdirs() }, sha1(key) + "-" + face.size + ".font")
+                    if (!file.exists()) {
+                        val tmp = File.createTempFile("font", ".tmp", file.parentFile)
+                        tmp.writeBytes(face)
+                        tmp.renameTo(file)
+                    }
                     Typeface.Builder(file).build()
                 }
             }.getOrNull()?.also { typefaces.put(key, it) }
