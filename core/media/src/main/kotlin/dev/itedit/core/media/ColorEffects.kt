@@ -13,17 +13,23 @@ import androidx.media3.effect.SingleColorLut
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.effect.TextureOverlay
 import dev.itedit.core.project.ColorGrade
+import dev.itedit.core.project.RenderPlan.Segment
 import dev.itedit.core.project.CubeLut
-import dev.itedit.core.timeline.ColorAdjust
 
 /** Per-clip color effects (P2-04): one matrix for the sliders, the LUT, then the vignette. Preview = export. */
 @OptIn(UnstableApi::class)
 internal object ColorEffects {
 
-    fun video(color: ColorAdjust, luts: (String) -> CubeLut?): List<Effect> {
-        if (color.isIdentity) return emptyList()
+    fun video(item: Segment.Item, luts: (String) -> CubeLut?): List<Effect> {
+        val color = item.color
+        val animated = item.props.colorAnimated
+        if (color.isIdentity && !animated) return emptyList()
         val out = mutableListOf<Effect>()
-        if (color.hasMatrix) {
+        if (animated) {
+            // Keyframed sliders (P2-13): the matrix follows the clip's source time.
+            val clock = SourceClock(item)
+            out += RgbMatrix { t, _ -> ColorGrade.matrix(item.props.colorAt(color, clock.sourceUs(t))) }
+        } else if (color.hasMatrix) {
             val m = ColorGrade.matrix(color)
             out += RgbMatrix { _, _ -> m }
         }

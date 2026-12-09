@@ -1,5 +1,6 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.Bezier
 import dev.itedit.core.timeline.Easing
+import dev.itedit.core.timeline.PropGroup
+import dev.itedit.core.timeline.animated
 import dev.itedit.core.timeline.Fit
 import dev.itedit.core.timeline.Prop
 import kotlin.math.abs
@@ -34,12 +38,18 @@ import kotlin.math.abs
 private val LABELS = mapOf(
     Prop.X to "Position X", Prop.Y to "Position Y", Prop.SCALE to "Scale",
     Prop.ROTATION to "Rotation", Prop.OPACITY to "Opacity", Prop.VOLUME to "Volume",
+    Prop.BRIGHTNESS to "Brightness", Prop.CONTRAST to "Contrast", Prop.SATURATION to "Saturation",
+    Prop.TEMPERATURE to "Temperature", Prop.MASK_X to "Mask X", Prop.MASK_Y to "Mask Y",
+    Prop.MASK_WIDTH to "Mask width", Prop.MASK_HEIGHT to "Mask height", Prop.MASK_ROTATION to "Mask rotate",
+    Prop.MASK_FEATHER to "Feather",
 )
 
+private val SECTIONS = listOf(PropGroup.TRANSFORM to "Transform", PropGroup.COLOR to "Color", PropGroup.MASK to "Mask")
+
 private fun format(prop: Prop, v: Float): String = when (prop) {
-    Prop.ROTATION -> "${v.toInt()}°"
-    Prop.SCALE, Prop.OPACITY, Prop.VOLUME -> "${(v * 100).toInt()}%"
-    Prop.X, Prop.Y -> "%.2f".format(v)
+    Prop.ROTATION, Prop.MASK_ROTATION -> "${v.toInt()}°"
+    Prop.SCALE, Prop.OPACITY, Prop.VOLUME, Prop.MASK_FEATHER -> "${(v * 100).toInt()}%"
+    else -> "%.2f".format(v)
 }
 
 /**
@@ -51,7 +61,6 @@ private fun format(prop: Prop, v: Float): String = when (prop) {
 internal fun AdjustSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, playheadUs: Long, onDismiss: () -> Unit) {
     val sourceUs = clip.sourceAt(playheadUs)
     val halfFrame = doc.timeline.frameRate.timeOfFrame(1) / 2
-    val props = clip.props
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -63,30 +72,49 @@ internal fun AdjustSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, 
                 TextButton(onClick = { vm.resetClipProps(clip.id) }) { Text("Reset") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = props.fit == Fit.FIT, onClick = { vm.setClipFit(clip.id, Fit.FIT) }, label = { Text("Fit") })
-                FilterChip(selected = props.fit == Fit.FILL, onClick = { vm.setClipFit(clip.id, Fit.FILL) }, label = { Text("Fill") })
+                FilterChip(selected = clip.props.fit == Fit.FIT, onClick = { vm.setClipFit(clip.id, Fit.FIT) }, label = { Text("Fit") })
+                FilterChip(selected = clip.props.fit == Fit.FILL, onClick = { vm.setClipFit(clip.id, Fit.FILL) }, label = { Text("Fill") })
             }
             CropSection(vm, clip, doc.mediaById(clip.mediaId))
-            for (prop in Prop.entries) {
-                val animated = props.get(prop)
-                val keyHere = animated.keys.firstOrNull { abs(it.sourceUs - sourceUs) <= halfFrame }
-                PropRow(
-                    label = LABELS.getValue(prop),
-                    prop = prop,
-                    value = animated.at(sourceUs),
-                    hasKeyframes = animated.isAnimated,
-                    keyHere = keyHere != null,
-                    onDrag = { v -> vm.previewClipProp(clip.id, prop, v) },
-                    onDragEnd = vm::commitClipPropDrag,
-                    onToggleKey = { vm.toggleClipKeyframe(clip.id, prop) },
-                )
-                if (keyHere != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 8.dp)) {
-                        for (e in Easing.entries) {
+            // Mask keyframes only make sense once the clip has a mask (Mask panel).
+            for ((group, title) in SECTIONS.filter { it.first != PropGroup.MASK || clip.mask != null }) {
+                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                for (prop in group.props) {
+                    val animated = clip.animated(prop)
+                    val keyHere = animated.keys.firstOrNull { abs(it.sourceUs - sourceUs) <= halfFrame }
+                    PropRow(
+                        label = LABELS.getValue(prop),
+                        prop = prop,
+                        value = animated.at(sourceUs),
+                        hasKeyframes = animated.isAnimated,
+                        keyHere = keyHere != null,
+                        onDrag = { v -> vm.previewClipProp(clip.id, prop, v) },
+                        onDragEnd = vm::commitClipPropDrag,
+                        onToggleKey = { vm.toggleClipKeyframe(clip.id, prop) },
+                    )
+                    if (keyHere != null) {
+                        var editCurve by remember(clip.id, prop) { mutableStateOf(false) }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(start = 8.dp).horizontalScroll(rememberScrollState()),
+                        ) {
+                            for (e in Easing.entries) {
+                                FilterChip(
+                                    selected = keyHere.curve == null && keyHere.easing == e,
+                                    onClick = { vm.setClipEasing(clip.id, prop, e) },
+                                    label = { Text(e.name.lowercase().replace('_', ' '), fontSize = 11.sp) },
+                                )
+                            }
                             FilterChip(
-                                selected = keyHere.easing == e,
-                                onClick = { vm.setClipEasing(clip.id, prop, e) },
-                                label = { Text(e.name.lowercase().replace('_', ' '), fontSize = 11.sp) },
+                                selected = keyHere.curve != null || editCurve,
+                                onClick = { editCurve = !editCurve },
+                                label = { Text("curve…", fontSize = 11.sp) },
+                            )
+                        }
+                        if (editCurve) {
+                            CurveEditor(
+                                curve = keyHere.curve ?: Bezier.of(if (keyHere.easing == Easing.HOLD) Easing.LINEAR else keyHere.easing),
+                                onCommit = { vm.setClipCurve(clip.id, prop, it) },
                             )
                         }
                     }

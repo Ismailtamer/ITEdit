@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
+import dev.itedit.core.project.RenderPlan.Segment
 import dev.itedit.core.timeline.Mask
 import dev.itedit.core.timeline.MaskShape
 
@@ -19,10 +20,14 @@ import dev.itedit.core.timeline.MaskShape
  * track has nothing underneath, so it fades to black instead.
  */
 @OptIn(UnstableApi::class)
-internal class MaskEffect(private val mask: Mask, private val toBlack: Boolean) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(mask, toBlack, useHdr)
+internal class MaskEffect(private val mask: Mask, private val toBlack: Boolean, private val item: Segment.Item) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(mask, toBlack, item, useHdr)
 
-    private class Program(mask: Mask, toBlack: Boolean, useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+    private class Program(private val mask: Mask, toBlack: Boolean, private val item: Segment.Item, useHdr: Boolean) :
+        BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+        /** Set when mask settings are keyframed (P2-13): uniforms then follow the clip's source time. */
+        private val clock = if (item.props.maskAnimated) SourceClock(item) else null
+
         private val program: GlProgram = try {
             GlProgram(VERTEX, FRAGMENT)
         } catch (e: GlUtil.GlException) {
@@ -32,13 +37,17 @@ internal class MaskEffect(private val mask: Mask, private val toBlack: Boolean) 
         init {
             program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
             program.setIntUniform("uShape", mask.shape.ordinal)
-            program.setFloatsUniform("uCenter", floatArrayOf(mask.centerX, mask.centerY))
-            program.setFloatsUniform("uSize", floatArrayOf(mask.width, mask.height))
-            program.setFloatUniform("uRot", -mask.rotation * Math.PI.toFloat() / 180f)
-            program.setFloatUniform("uFeather", mask.feather * 0.5f + 1e-4f)
             program.setFloatUniform("uRound", mask.roundness)
+            setGeometry(mask)
             program.setFloatUniform("uInvert", if (mask.invert) 1f else 0f)
             program.setFloatUniform("uToBlack", if (toBlack) 1f else 0f)
+        }
+
+        private fun setGeometry(m: Mask) {
+            program.setFloatsUniform("uCenter", floatArrayOf(m.centerX, m.centerY))
+            program.setFloatsUniform("uSize", floatArrayOf(m.width, m.height))
+            program.setFloatUniform("uRot", -m.rotation * Math.PI.toFloat() / 180f)
+            program.setFloatUniform("uFeather", m.feather * 0.5f + 1e-4f)
         }
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -49,6 +58,7 @@ internal class MaskEffect(private val mask: Mask, private val toBlack: Boolean) 
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
                 program.use()
+                clock?.let { setGeometry(item.props.maskAt(mask, it.sourceUs(presentationTimeUs))) }
                 program.setSamplerTexIdUniform("uTex", inputTexId, 0)
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)

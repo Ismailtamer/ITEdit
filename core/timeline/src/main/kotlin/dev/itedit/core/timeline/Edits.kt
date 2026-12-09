@@ -102,7 +102,9 @@ object Edits {
     fun setMask(timeline: Timeline, clipId: String, mask: Mask?): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
-        return timeline.replaceClip(track, clip.copy(mask = mask))
+        // Removing the mask drops its keyframes too.
+        val more = if (mask == null) clip.props.more.filterKeys { it.group != PropGroup.MASK } else clip.props.more
+        return timeline.replaceClip(track, clip.copy(mask = mask, props = clip.props.copy(more = more)))
     }
 
     /** Turns [kind] on (at [intensity]) or updates its intensity; null [intensity] removes it. One of each kind. */
@@ -169,20 +171,25 @@ object Edits {
      * without, changes the static value. Values are clamped to the property's range.
      */
     fun setProp(timeline: Timeline, clipId: String, prop: Prop, atUs: Long, value: Float): Timeline =
-        updateProps(timeline, clipId) { clip, props ->
-            props.with(prop, props.get(prop).set(clip.sourceAt(atUs), value.coerceIn(prop.min, prop.max), halfFrame(timeline)))
-        }
+        updateAnimated(timeline, clipId, prop) { clip, a -> a.set(clip.sourceAt(atUs), value.coerceIn(prop.min, prop.max), halfFrame(timeline)) }
 
     /** Adds a keyframe for [prop] at the playhead holding its current value, or removes the keyframe there. */
     fun toggleKeyframe(timeline: Timeline, clipId: String, prop: Prop, atUs: Long): Timeline =
-        updateProps(timeline, clipId) { clip, props ->
-            props.with(prop, props.get(prop).toggleKeyframe(clip.sourceAt(atUs), halfFrame(timeline)))
-        }
+        updateAnimated(timeline, clipId, prop) { clip, a -> a.toggleKeyframe(clip.sourceAt(atUs), halfFrame(timeline)) }
 
     fun setEasing(timeline: Timeline, clipId: String, prop: Prop, atUs: Long, easing: Easing): Timeline =
-        updateProps(timeline, clipId) { clip, props ->
-            props.with(prop, props.get(prop).setEasing(clip.sourceAt(atUs), easing, halfFrame(timeline)))
-        }
+        updateAnimated(timeline, clipId, prop) { clip, a -> a.setEasing(clip.sourceAt(atUs), easing, halfFrame(timeline)) }
+
+    /** Custom Bezier easing for the keyframe of [prop] at the playhead (P2-13); null returns to the preset. */
+    fun setCurve(timeline: Timeline, clipId: String, prop: Prop, atUs: Long, curve: Bezier?): Timeline =
+        updateAnimated(timeline, clipId, prop) { clip, a -> a.setCurve(clip.sourceAt(atUs), curve, halfFrame(timeline)) }
+
+    private fun updateAnimated(timeline: Timeline, clipId: String, prop: Prop, change: (Clip, Animated) -> Animated): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (prop.group == PropGroup.MASK && clip.mask == null) throw EditException("Add a mask first")
+        return timeline.replaceClip(track, clip.withAnimated(prop, change(clip, clip.animated(prop))))
+    }
 
     fun setFit(timeline: Timeline, clipId: String, fit: Fit): Timeline =
         updateProps(timeline, clipId) { _, props -> props.copy(fit = fit) }

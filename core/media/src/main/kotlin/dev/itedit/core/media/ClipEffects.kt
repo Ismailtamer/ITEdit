@@ -36,7 +36,7 @@ internal object ClipEffects {
         val layout = if (props.fit == Fit.FILL) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT
         val out = mutableListOf<Effect>()
         crop(props.crop)?.let { out += it }
-        item.mask?.let { out += MaskEffect(it, toBlack = true) }
+        item.mask?.let { out += MaskEffect(it, toBlack = true, item) }
         out += Presentation.createForAspectRatio(outputAspect, layout)
         if (props.x.isAnimated || props.y.isAnimated || props.scale.isAnimated || props.rotation.isAnimated ||
             props.x.value != 0f || props.y.value != 0f || props.scale.value != 1f || props.rotation.value != 0f
@@ -55,7 +55,7 @@ internal object ClipEffects {
      * the compositor ([LayerCompositorSettings]), and no letterboxing, so the layer keeps its own shape.
      */
     fun overlayVideo(item: Segment.Item): List<Effect> =
-        listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect), item.mask?.let { MaskEffect(it, toBlack = false) })
+        listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect), item.mask?.let { MaskEffect(it, toBlack = false, item) })
 
     /** Media3 crop in NDC; null when nothing is cut. */
     private fun crop(c: dev.itedit.core.timeline.Crop): Effect? =

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Mask
 import dev.itedit.core.timeline.MaskShape
+import dev.itedit.core.timeline.Prop
 
 /** Mask panel (P2-12): shape, position, size, rotation, feather, corner roundness and invert. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,16 +47,15 @@ internal fun MaskSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
                 }
             }
             if (mask != null) {
-                MaskSlider("X", mask.centerX, 0f..1f, clip.id) { set(mask.copy(centerX = it)) }
-                MaskSlider("Y", mask.centerY, 0f..1f, clip.id) { set(mask.copy(centerY = it)) }
+                val slider = @Composable { label: String, prop: Prop -> MaskPropSlider(vm, clip, mask, label, prop) }
+                slider("X", Prop.MASK_X)
+                slider("Y", Prop.MASK_Y)
                 if (mask.shape != MaskShape.LINEAR) {
-                    if (mask.shape != MaskShape.MIRROR) {
-                        MaskSlider("Width", mask.width, 0.05f..3f, clip.id) { set(mask.copy(width = it)) }
-                    }
-                    MaskSlider("Height", mask.height, 0.05f..2f, clip.id) { set(mask.copy(height = it)) }
+                    if (mask.shape != MaskShape.MIRROR) slider("Width", Prop.MASK_WIDTH)
+                    slider("Height", Prop.MASK_HEIGHT)
                 }
-                MaskSlider("Rotate", mask.rotation, -180f..180f, clip.id) { set(mask.copy(rotation = it)) }
-                MaskSlider("Feather", mask.feather, 0f..1f, clip.id) { set(mask.copy(feather = it)) }
+                slider("Rotate", Prop.MASK_ROTATION)
+                slider("Feather", Prop.MASK_FEATHER)
                 if (mask.shape == MaskShape.RECT) {
                     MaskSlider("Round", mask.roundness, 0f..1f, clip.id) { set(mask.copy(roundness = it)) }
                 }
@@ -66,6 +66,18 @@ internal fun MaskSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+/** A mask setting; keyframed ones (P2-13, set in Adjust) show and edit the value at the playhead. */
+@Composable
+private fun MaskPropSlider(vm: EditorViewModel, clip: Clip, mask: Mask, label: String, prop: Prop) {
+    val keyed = prop in clip.props.more
+    MaskSlider(
+        if (keyed) "$label ◆" else label,
+        if (keyed) vm.propAtPlayhead(clip, prop) else prop.maskValue(mask),
+        prop.min..prop.max,
+        clip.id,
+    ) { if (keyed) vm.setClipPropNow(clip.id, prop, it) else vm.setClipMask(clip.id, prop.setMask(mask, it)) }
 }
 
 @Composable

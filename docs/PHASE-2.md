@@ -113,11 +113,16 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   invert (`MaskMath`, tested; `MaskEffect` GLSL). Layers get alpha, the main track fades to black. Follow-ups:
   keyframes (P2-13), freehand Bezier path and on-preview handles.
 
-### [ ] P2-13 Universal Bezier keyframes and graph editor
+### [x] P2-13 Universal Bezier keyframes and graph editor
 - Every numeric parameter is `Animated` (color, effect intensity, chroma key, crop, mask, title style, audio
   EQ/gain), not only transform/opacity/volume. Custom cubic Bezier per keyframe segment (two handles), plus
   the existing presets. Graph editor sheet: value curve between keyframes with draggable handles.
   Schema bump with a migration that wraps old plain values.
+- Done: keyframes for transform, opacity, volume, brightness/contrast/saturation/temperature and every mask
+  setting (`Prop` groups; color/mask keys in `ClipProps.more`, static values stay in `ColorAdjust`/`Mask`, so no
+  schema bump). New presets overshoot, anticipate, snap; per-keyframe custom `Bezier` from a graph editor with two
+  draggable handles. Color matrix and mask uniforms follow source time in preview and export. Follow-ups:
+  effect intensity, chroma, crop, title style and EQ keys; whole-clip value graph.
 
 ### [ ] P2-14 Effect stack and preset library
 - Effects become an ordered stack (same effect allowed twice, drag to reorder, per-item on/off).
