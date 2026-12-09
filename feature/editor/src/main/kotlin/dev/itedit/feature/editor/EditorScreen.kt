@@ -409,6 +409,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onEffects = { showEffects = true },
                 onMask = { showMask = true },
                 onTag = { showTag = true },
+                onFreeze = vm::freezeFrame,
                 keyAvailable = keyClip != null,
                 onKey = { showKey = true },
                 transitionAvailable = transitionClip != null,
@@ -450,6 +451,7 @@ private fun ToolRail(
     onEffects: () -> Unit,
     onMask: () -> Unit,
     onTag: () -> Unit,
+    onFreeze: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -480,6 +482,7 @@ private fun ToolRail(
             if (keyAvailable) RailItem("▩", "Green screen", onKey)
             if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
+            if (speedAvailable && colorAvailable) RailItem("❄", "Freeze", onFreeze)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
             RailItem("🏷", "Tag", onTag)
             RailItem("✂", "Split", onSplit)
