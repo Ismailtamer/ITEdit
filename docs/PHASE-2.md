@@ -76,3 +76,78 @@ Order after P2-05: P2-09, P2-10, P2-11, P2-05b, then P2-06, P2-07, P2-08.
 - Google Fonts: catalog from `fonts.google.com/metadata/fonts` (cached a week), files and tiny preview subsets
   from the CSS2 API. No API key. Adobe Fonts has no public download API: the tab explains it and offers import.
 
+
+## Master list: competitor flaws to beat (Ismail, 2026-12-09)
+| Competitor flaw | ITEdit answer | Where |
+|---|---|---|
+| CapCut: paywalls, bloated laggy UI | Local-first engine, no paywalled tool ever, Quick/Pro dual-mode UI, no forced AI clutter | hard rule 1, P2-15, P2-06 |
+| InVideo: credit-burning AI, destructive edits | Offline Whisper + BYOK free-tier AI; every AI result lands as a normal editable layer | Phase 3 (`docs/PHASE-3.md`) |
+| KineMaster: corruption on updates, watermark, no masks/Bezier | Versioned schema + migrations + `project.json.bak` (done in Phase 1), never a watermark, masking suite, Bezier graphs | P2-12, P2-13 |
+| LumaFusion: no auto-captions, steep curve, lost Drive sync | Offline Whisper to SRT, portrait Quick mode, any SAF location (local, SD/USB SSD, Drive) | Phase 3, P2-15, P2-16 |
+| VN: basic VFX, limited keyframing | Stackable reorderable per-clip effects, preset library, Bezier keyframes on every parameter | P2-13, P2-14 |
+
+Ismail's NLE spec (2026-12-09) adds the rows below; it is requirements, not a process (auto-merge still applies).
+
+| Spec requirement | Status / task |
+|---|---|
+| Versioned JSON schema, migrations, backup on save | done (Phase 1); portable archive in P2-16 |
+| SRT import/export, frame-accurate cues, custom TTF/OTF incl. Arabic | done (P1-08, P1-07, P2-F1) |
+| Chroma key with spill, `.cube` LUT import, stackable effects | done (P2-05b, P2-04, P2-10); LUT export + stack order in P2-14 |
+| Auto-duck, EQ, volume envelope | done (P2-07); mixer, meters, noise reduction in P2-19 |
+| Proxies for smooth 4K scrubbing | P2-06 |
+| Insert/Overwrite, anchor toggle, auto-ripple/linkage/snapping toggles, 6+6 tracks, color tags, markers | P2-17 |
+| Reverse, freeze frame, optical-flow speed, stabilization | P2-18 |
+| Multi-layer titler, style presets, caption "Apply to All" with exact size, karaoke words | P2-20 |
+| Blend modes, scopes (waveform/vectorscope), external monitor | P2-05c, P2-21 |
+| AI cutout, tracking, voice isolation, script-to-rough-cut as editable layers | Phase 3 |
+
+Priority after P2-07: P2-12 masks, P2-13 Bezier keys, P2-14 stack+presets, P2-17 timeline modes, P2-18 reverse/
+freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 mixer, P2-05c, P2-21, P2-16, P2-08.
+
+### [ ] P2-12 Masking suite
+- Per-clip masks: linear, mirror (band), circle/ellipse, rectangle (rounded), heart, star, and a freehand
+  Bezier path. Each with position, size, rotation, feather and invert, all keyframable. Mask math pure JVM
+  (signed distance per shape, tested), one GLSL shader for preview = export. On-preview handles to move,
+  resize, rotate and feather.
+
+### [ ] P2-13 Universal Bezier keyframes and graph editor
+- Every numeric parameter is `Animated` (color, effect intensity, chroma key, crop, mask, title style, audio
+  EQ/gain), not only transform/opacity/volume. Custom cubic Bezier per keyframe segment (two handles), plus
+  the existing presets. Graph editor sheet: value curve between keyframes with draggable handles.
+  Schema bump with a migration that wraps old plain values.
+
+### [ ] P2-14 Effect stack and preset library
+- Effects become an ordered stack (same effect allowed twice, drag to reorder, per-item on/off).
+- "Save as preset" stores a clip's look (color, LUT, effects, transitions, audio fx, speed ramp, title style) as
+  JSON in `files/presets`; apply to one clip or all selected; import/export preset files.
+
+### [ ] P2-15 Dual-mode UI: Quick and Pro
+- Quick mode: portrait, one track plus music and text, big buttons for trim, split, speed, filter, text,
+  captions, export. Pro mode: the full multi-track editor. Switch any time; same project file. No AI panels
+  unless the user opens them.
+
+### [ ] P2-16 Storage anywhere and portable archives
+- Open/save projects and import media from any SAF provider (internal, SD card, USB-C SSD, Google Drive,
+  Dropbox) without copying. One-tap `.itedit.zip` archive export/import (project.json + bundled media);
+  clear message when a cloud file is offline.
+
+### [ ] P2-17 Smart timeline
+- Insert and Overwrite edit modes; magnetic main track with per-clip Anchor/Un-anchor for linked layers and
+  audio; toggles for auto-ripple, track linkage and snapping; at least 6 video + 6 audio lanes with collapse;
+  clip color tags; timeline markers (add, name, jump).
+
+### [ ] P2-18 Reverse, freeze frame, smooth slow-mo, stabilization
+- Reverse (pre-rendered reversed proxy), freeze frame at playhead (still clip from the frame), frame blending
+  for slow speeds (optical flow via FFmpeg `minterpolate` in P2-08 for export), stabilization (FFmpeg vidstab).
+
+### [ ] P2-19 Audio mixer
+- Mixer sheet with live per-lane dB meters, lane volume/mute/solo, parametric EQ view, noise reduction
+  (RNNoise, free/BSD) and voice isolation option.
+
+### [ ] P2-20 Multi-layer titler and caption styling
+- A title clip holds several text blocks, shapes and icons; save/apply title and caption style presets;
+  captions "Apply to All" with exact numeric size; word-level karaoke highlight styles (from Whisper word times).
+
+### [ ] P2-21 Pro mode tools
+- Landscape multi-panel workspace (part of P2-15), color scopes (waveform, vectorscope, histogram) and external
+  display preview via Android Presentation API.
