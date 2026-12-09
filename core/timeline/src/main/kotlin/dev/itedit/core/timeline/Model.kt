@@ -18,19 +18,32 @@ data class Clip(
     val sourceEndUs: Long,
     /** Transform, opacity and volume, optionally keyframed (P2-01). Defaults keep old projects unchanged. */
     val props: ClipProps = ClipProps(),
+    /** Playback speed and ramp (P2-03). Timeline duration follows from it. */
+    val speed: Speed = Speed(),
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
         require(sourceEndUs > sourceStartUs) { "Clip $id has non-positive duration" }
     }
 
-    val durationUs: Long get() = sourceEndUs - sourceStartUs
+    /** Length of the source range used. */
+    val sourceDurationUs: Long get() = sourceEndUs - sourceStartUs
+
+    /** Length on the timeline, after speed. */
+    val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
     val endUs: Long get() = startUs + durationUs
 
     operator fun contains(timeUs: Long): Boolean = timeUs in startUs until endUs
 
     /** Source time shown at timeline time [timelineUs], clamped to the clip. */
-    fun sourceAt(timelineUs: Long): Long = sourceStartUs + (timelineUs - startUs).coerceIn(0, durationUs)
+    fun sourceAt(timelineUs: Long): Long =
+        sourceFor(timelineUs.coerceIn(startUs, endUs)).coerceIn(sourceStartUs, sourceEndUs)
+
+    /** Source time for timeline time [timelineUs], extrapolated past the clip edges (for trims). */
+    fun sourceFor(timelineUs: Long): Long = speed.sourceAfter(sourceStartUs, timelineUs - startUs)
+
+    /** Timeline time where source time [sourceUs] is shown. */
+    fun timelineAt(sourceUs: Long): Long = startUs + speed.timeOf(sourceUs) - speed.timeOf(sourceStartUs)
 }
 
 @Serializable

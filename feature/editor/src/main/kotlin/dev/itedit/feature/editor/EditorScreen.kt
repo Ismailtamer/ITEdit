@@ -65,6 +65,7 @@ import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.ThumbnailCache
 import dev.itedit.core.media.WaveformCache
 import dev.itedit.core.project.Captions
+import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Timeline
@@ -211,6 +212,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showAdjust && selectedMediaClip != null) {
         AdjustSheet(vm, doc, selectedMediaClip, state.playheadUs, onDismiss = { showAdjust = false })
     }
+    var showSpeed by remember { mutableStateOf(false) }
+    val speedClip = selectedMediaClip?.takeIf { doc.mediaById(it.mediaId)?.kind != MediaKind.IMAGE }
+    if (showSpeed && speedClip != null) {
+        SpeedSheet(vm, speedClip, onDismiss = { showSpeed = false })
+    }
     if (state.showRelink && state.missingMedia.isNotEmpty()) {
         RelinkSheet(vm, state.missingMedia, onDismiss = { vm.showRelink(false) })
     }
@@ -323,6 +329,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 captionSelected = selectedCaption != null,
                 onEditCaption = { selectedCaption?.let { captionPanel.edit(vm, it.id) } },
                 onAdjust = { showAdjust = true },
+                speedAvailable = speedClip != null,
+                onSpeed = { showSpeed = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
                 onNudge = vm::nudgeSelected,
@@ -347,6 +355,8 @@ private fun ToolRail(
     captionSelected: Boolean,
     onEditCaption: () -> Unit,
     onAdjust: () -> Unit,
+    speedAvailable: Boolean,
+    onSpeed: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
     onNudge: (Int) -> Unit,
@@ -362,6 +372,7 @@ private fun ToolRail(
         if (clipSelected) {
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
+            if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             RailItem("✂", "Split", onSplit)
             RailItem("⧉", "Duplicate", onDuplicate)
             RailItem("◀", "Nudge", { onNudge(-1) })

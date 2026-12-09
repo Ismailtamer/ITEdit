@@ -71,14 +71,15 @@ internal object ClipEffects {
     }
 }
 
-/** Maps a frame/sample time to the clip's source time. */
+/** Maps a frame/sample time (timeline time, after speed) to the clip's source time. */
 internal class SourceClock(private val item: Segment.Item) {
     private val duration = item.durationUs
 
     fun sourceUs(timeUs: Long): Long {
         val inTimeline = timeUs >= item.timelineStartUs - SLACK_US && timeUs <= item.timelineStartUs + duration + SLACK_US
         val local = if (inTimeline) timeUs - item.timelineStartUs else timeUs
-        return item.sourceStartUs + local.coerceIn(0, duration)
+        return item.speed.sourceAfter(item.sourceStartUs, local.coerceIn(0, duration))
+            .coerceIn(item.sourceStartUs, item.sourceEndUs)
     }
 
     private companion object {
