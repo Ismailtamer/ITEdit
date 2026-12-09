@@ -1,6 +1,5 @@
 package dev.itedit.core.project
 
-import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.FrameRate
 import dev.itedit.core.timeline.Timeline
@@ -21,12 +20,13 @@ class ProjectBundleTest {
         timeline = Timeline(
             tracks = listOf(
                 Track("v1", TrackKind.VIDEO, listOf(Clip("c1", "m1", 0, 0, 5_000_000))),
-                Track("s1", TrackKind.SUBTITLE, listOf(Clip("cap", "subtitle:s1", 0, 0, 1_000_000)), locked = true),
+                Track("s1", TrackKind.SUBTITLE, listOf(Clip("cap", "subtitle:cap", 0, 0, 1_000_000)), locked = true),
             ),
             frameRate = FrameRate.NTSC_29_97,
         ),
         media = listOf(media),
-        subtitles = mapOf("s1" to listOf(SubtitleCue(0, 1_000_000, "Hi"))),
+        captions = mapOf("subtitle:cap" to "Hi"),
+        subtitleStyles = mapOf("s1" to SubtitleStyle(color = 0xFFFFE14D.toInt())),
     )
 
     @Test fun jsonRoundTrip() {
@@ -39,7 +39,7 @@ class ProjectBundleTest {
     }
 
     @Test fun newerSchemaIsRejectedWithClearMessage() {
-        val text = ProjectCodec.encode(doc()).replace("\"schemaVersion\": 1", "\"schemaVersion\": 99")
+        val text = ProjectCodec.encode(doc()).replace("\"schemaVersion\": ${ProjectCodec.CURRENT_SCHEMA}", "\"schemaVersion\": 99")
         val e = assertFailsWith<ProjectFormatException> { ProjectCodec.decode(text) }
         assertTrue(e.message!!.contains("newer ITEdit"))
     }
@@ -68,7 +68,7 @@ class ProjectBundleTest {
         val bundle = ProjectBundle(fs)
         bundle.save(doc("old"))
         bundle.save(doc("new"))
-        fs.writeText(BundleLayout.PROJECT_JSON, fs.readText(BundleLayout.PROJECT_JSON).replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"))
+        fs.writeText(BundleLayout.PROJECT_JSON, fs.readText(BundleLayout.PROJECT_JSON).replace("\"schemaVersion\": ${ProjectCodec.CURRENT_SCHEMA}", "\"schemaVersion\": 99"))
         assertFailsWith<NewerSchemaException> { bundle.load() }
     }
 

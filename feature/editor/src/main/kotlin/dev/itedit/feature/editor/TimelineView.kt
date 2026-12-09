@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.itedit.core.media.ThumbnailCache
+import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Edits
@@ -313,8 +314,7 @@ fun TimelineView(
                             }
                         } else {
                             val label = when {
-                                clip.mediaId.startsWith(ProjectDocument.SUBTITLE_MEDIA_PREFIX) ->
-                                    doc.subtitles[track.id]?.firstOrNull { it.startUs == clip.startUs }?.text ?: "Caption"
+                                Captions.isCaption(clip) -> Captions.text(doc, clip).ifBlank { "Caption" }
                                 else -> media?.displayName ?: "Missing media"
                             }
                             if (r - l > 24f) {
