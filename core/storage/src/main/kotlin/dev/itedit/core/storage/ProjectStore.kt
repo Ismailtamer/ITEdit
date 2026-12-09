@@ -31,14 +31,23 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         get() {
             val saved = prefs.getString(KEY_PROJECTS_FOLDER, null) ?: return null
             return Uri.parse(saved).takeIf { uri ->
-                context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+                context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission } &&
+                    DocumentFile.fromTreeUri(context, uri)?.let { it.exists() && it.canWrite() } == true
             }
         }
 
+    fun setProjectsFolder(tree: Uri) {
+        persist(tree)
+        prefs.edit().putString(KEY_PROJECTS_FOLDER, tree.toString()).apply()
+    }
+
+    fun forgetProjectsFolder() {
+        prefs.edit().remove(KEY_PROJECTS_FOLDER).apply()
+    }
+
     /** Create `<name>.itedit` inside the user-picked [parentTreeUri] and write the first save. */
     suspend fun create(parentTreeUri: Uri, doc: ProjectDocument): Uri = withContext(Dispatchers.IO) {
-        persist(parentTreeUri)
-        prefs.edit().putString(KEY_PROJECTS_FOLDER, parentTreeUri.toString()).apply()
+        setProjectsFolder(parentTreeUri)
         val parent = DocumentFile.fromTreeUri(context, parentTreeUri) ?: throw FileNotFoundException("$parentTreeUri")
         // Never reuse an existing folder: that would overwrite another project.
         val folderName = uniqueName(sanitize(doc.name)) { parent.findFile(it + BundleLayout.EXTENSION) != null } +

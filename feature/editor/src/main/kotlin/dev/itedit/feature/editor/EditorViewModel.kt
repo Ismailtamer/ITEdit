@@ -100,6 +100,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Folder new projects are created in; null until the user picks one (asked once, then remembered). */
     val projectsFolder: Uri? get() = store.projectsFolder
 
+    fun setProjectsFolder(tree: Uri) = store.setProjectsFolder(tree)
+
     /** "New project" from the media picker: creates the project in [parentTree] and imports [uris] into it. */
     fun newProjectWith(parentTree: Uri, uris: List<Uri>) = launchBusy {
         createProject(parentTree)
@@ -113,7 +115,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             id = UUID.randomUUID().toString(), name = name, createdAtMs = now, modifiedAtMs = now,
             timeline = Timeline.empty(),
         )
-        val uri = store.create(parentTree, doc)
+        val uri = try {
+            store.create(parentTree, doc)
+        } catch (e: Exception) {
+            store.forgetProjectsFolder()
+            throw IllegalStateException("Could not create the project there. Tap New project to pick a folder again.", e)
+        }
         openLoaded(uri, doc, null)
     }
 
@@ -188,9 +195,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return
         val todo = batch.media.filter { it.id in batch.temporary }.associate { it.id to it.originalUri }
         if (todo.isEmpty()) return
-        val (next, failed) = locator.collect(bundle, doc, todo) { done, total -> toast("Copying into project $done of $total") }
+        val (copied, failed) = locator.collect(bundle, doc, todo) { done, total -> toast("Copying into project $done of $total") }
+        val paths = copied.media.filter { it.id in todo && it.bundledPath != null }.associate { it.id to it.bundledPath }
+        // The user may have edited while copying: apply only the new bundle paths to the document as it is now.
+        val now = currentDoc() ?: return
+        val next = now.copy(media = now.media.map { m -> paths[m.id]?.let { m.copy(bundledPath = it) } ?: m })
         _state.update { s -> s.copy(history = s.history?.replace(next)) }
         onDocumentChanged(next)
+        locateMedia()
         if (failed > 0) toast("$failed files from other apps could not be copied and may go missing after a restart")
     }
 

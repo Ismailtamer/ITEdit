@@ -50,5 +50,7 @@ class SubtitleFormatsTest {
     @Test fun unknownExtensionSniffsContent() {
         assertEquals(1, SubtitleFormats.parse("captions.txt", "WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n").size)
         assertEquals(1, SubtitleFormats.parse("captions", "1\n00:00:01,000 --> 00:00:02,000\nHi\n").size)
+        assertEquals(1, SubtitleFormats.parse("yt.txt", "0:00:01.000,0:00:02.000\nHi\n").size)
+        assertEquals(1, SubtitleFormats.parse("a.txt", "; comment\n[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,D,,0,0,0,,Hi\n").size)
     }
 }

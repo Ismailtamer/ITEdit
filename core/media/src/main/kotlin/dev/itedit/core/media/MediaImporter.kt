@@ -3,7 +3,6 @@ package dev.itedit.core.media
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import dev.itedit.core.project.ImportType
 import dev.itedit.core.project.MediaKind
@@ -43,7 +42,7 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
             try {
                 val (displayName, size) = nameAndSize(uri)
                 name = displayName
-                val lasting = persist(uri)
+                val persisted = persist(uri)
                 val kind = when (MediaTypes.classify(context.contentResolver.getType(uri), name)) {
                     ImportType.VIDEO -> MediaKind.VIDEO
                     ImportType.AUDIO -> MediaKind.AUDIO
@@ -55,7 +54,7 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
                 if (kind != null) {
                     val ref = prober.probe(uri, newId(), kind, name, size)
                     media += ref
-                    if (!lasting) temporary += ref.id
+                    if (!persisted && !gallery.keepsAccess(uri, kind)) temporary += ref.id
                 }
             } catch (e: UnsupportedMediaException) {
                 errors += e.message ?: name
@@ -87,16 +86,12 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
         return (uri.lastPathSegment ?: "file") to -1L
     }
 
-    /**
-     * Keeps read access across restarts (works for SAF and Photo Picker URIs). MediaStore URIs from the in-app
-     * gallery stay readable through the media permission. Returns false when access is only temporary.
-     */
-    private fun persist(uri: Uri): Boolean {
-        val taken = runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }.isSuccess
-        return taken || (uri.authority == MediaStore.AUTHORITY && uri.pathSegments.firstOrNull() != "picker")
-    }
+    /** Keeps read access across restarts (works for SAF and Photo Picker URIs). False when it is not possible. */
+    private fun persist(uri: Uri): Boolean = runCatching {
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }.isSuccess
+
+    private val gallery by lazy { MediaStoreGallery(context) }
 
     private fun newId() = UUID.randomUUID().toString()
 

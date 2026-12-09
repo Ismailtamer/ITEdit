@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,12 +79,13 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
         state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
     }
     // The media picker covers the whole screen: for a new project from home, or "Media" in the editor.
-    var picker by remember { mutableStateOf(false) }
-    var pendingNew by remember { mutableStateOf<List<Uri>?>(null) }
+    var picker by rememberSaveable { mutableStateOf(false) }
+    // Survives rotation / process death while the folder picker is open (stored as strings).
+    var pendingNew by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val chooseProjectsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val uris = pendingNew
         pendingNew = null
-        if (tree != null && uris != null) vm.newProjectWith(tree, uris)
+        if (tree != null && uris != null) vm.newProjectWith(tree, uris.map(Uri::parse))
     }
     fun startProject(uris: List<Uri>) {
         picker = false
@@ -92,7 +94,7 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
             vm.newProjectWith(folder, uris)
         } else {
             // First project only: ask where projects live; remembered afterwards.
-            pendingNew = uris
+            pendingNew = uris.map(Uri::toString)
             chooseProjectsFolder.launch(null)
         }
     }
@@ -127,12 +129,16 @@ private fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(vm::open)
     }
+    val changeFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(vm::setProjectsFolder)
+    }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("ITEdit", style = MaterialTheme.typography.headlineLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onNewProject) { Text("New project") }
             OutlinedButton(onClick = { openProject.launch(null) }) { Text("Open .itedit folder") }
         }
+        TextButton(onClick = { changeFolder.launch(null) }) { Text("Change where new projects are saved") }
         Text(
             "New project: pick videos, photos, music or subtitles to start with. Open: pick an existing .itedit folder.",
             style = MaterialTheme.typography.bodySmall,

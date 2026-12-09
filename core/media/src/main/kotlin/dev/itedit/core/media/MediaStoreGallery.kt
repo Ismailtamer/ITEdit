@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
+import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.PickerTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,6 +40,22 @@ class MediaStoreGallery(context: Context) {
     private val context = context.applicationContext
     private val thumbs = object : LruCache<String, Bitmap>(THUMB_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    /**
+     * True when [uri] is a MediaStore collection item that stays readable after a restart because the app holds
+     * full media access for its kind. Partial ("selected photos") access can be changed by the user, and
+     * picker URIs are temporary, so those return false and get copied into the project.
+     */
+    fun keepsAccess(uri: Uri, kind: MediaKind): Boolean {
+        if (uri.authority != MediaStore.AUTHORITY) return false
+        if (uri.pathSegments.firstOrNull() !in setOf(MediaStore.VOLUME_EXTERNAL, MediaStore.VOLUME_EXTERNAL_PRIMARY)) return false
+        val tab = when (kind) {
+            MediaKind.VIDEO -> PickerTab.VIDEOS
+            MediaKind.IMAGE -> PickerTab.IMAGES
+            MediaKind.AUDIO -> PickerTab.AUDIO
+        }
+        return access(tab) == GalleryAccess.FULL
     }
 
     fun access(tab: PickerTab): GalleryAccess {
