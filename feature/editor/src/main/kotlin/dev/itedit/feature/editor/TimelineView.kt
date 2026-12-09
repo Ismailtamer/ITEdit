@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.itedit.core.media.ThumbnailCache
+import dev.itedit.core.media.WaveformCache
+import dev.itedit.core.project.Waveform
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Clip
@@ -92,6 +94,8 @@ fun TimelineView(
     pxPerSecond: Float,
     selectedClipId: String?,
     thumbnails: ThumbnailCache,
+    waveforms: WaveformCache,
+    /** Bumped when thumbnails or waveforms finish loading, so the canvas redraws. */
     thumbnailVersion: Int,
     actions: TimelineActions,
     modifier: Modifier = Modifier,
@@ -313,6 +317,11 @@ fun TimelineView(
                                 }
                             }
                         } else {
+                            if (track.kind == TrackKind.AUDIO && media != null) {
+                                waveforms.get(media)?.let { wf ->
+                                    drawWaveform(wf, clip.sourceStartUs, l, r, top, h, pxPerSecond)
+                                }
+                            }
                             val label = when {
                                 Captions.isCaption(clip) -> Captions.text(doc, clip).ifBlank { "Caption" }
                                 else -> media?.displayName ?: "Missing media"
@@ -361,5 +370,22 @@ private fun DrawScope.drawRuler(
         val label = if (step < 1f) "%.2f".format(s) else "%d:%02d".format(s.toInt() / 60, s.toInt() % 60)
         drawText(measurer, label, topLeft = Offset(x + 3f, 0f), style = TextStyle(color = color, fontSize = 9.sp))
         s += step
+    }
+}
+
+/** Peak bars every 3 px across the visible part of an audio clip, mirrored around the lane's middle. */
+private fun DrawScope.drawWaveform(wf: Waveform, sourceStartUs: Long, l: Float, r: Float, top: Float, h: Float, pxPerSecond: Float) {
+    val step = 3f
+    val usPerPx = 1_000_000f / pxPerSecond
+    val mid = top + h / 2f
+    val color = Color(0xFF7FE0B8)
+    var x = maxOf(l, 0f)
+    val end = minOf(r, size.width)
+    while (x < end) {
+        val from = sourceStartUs + ((x - l) * usPerPx).toLong()
+        val peak = wf.peak(from, from + (step * usPerPx).toLong())
+        val half = maxOf(0.5f, peak * (h / 2f - 2f))
+        drawRect(color, Offset(x, mid - half), Size(step - 1f, half * 2f))
+        x += step
     }
 }
