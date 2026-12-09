@@ -11,7 +11,7 @@ import java.io.File
 data class LutEntry(val id: String, val name: String)
 
 /**
- * Bundled looks (`assets/luts/*.cube`, ids "asset:<file>") and imported `.cube` files copied into app storage
+ * Bundled looks (`.cube` files in the `luts` assets folder, ids "asset:<file>") and imported `.cube` files copied into app storage
  * (ids "file:<file>"). Parsed LUTs are cached; a missing or broken LUT loads as null and is skipped in render.
  */
 class LutLibrary(context: Context) {
