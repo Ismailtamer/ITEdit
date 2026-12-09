@@ -16,6 +16,8 @@ data class Clip(
     val startUs: Long,
     val sourceStartUs: Long,
     val sourceEndUs: Long,
+    /** Transform, opacity and volume, optionally keyframed (P2-01). Defaults keep old projects unchanged. */
+    val props: ClipProps = ClipProps(),
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
@@ -26,6 +28,9 @@ data class Clip(
     val endUs: Long get() = startUs + durationUs
 
     operator fun contains(timeUs: Long): Boolean = timeUs in startUs until endUs
+
+    /** Source time shown at timeline time [timelineUs], clamped to the clip. */
+    fun sourceAt(timelineUs: Long): Long = sourceStartUs + (timelineUs - startUs).coerceIn(0, durationUs)
 }
 
 @Serializable

@@ -76,6 +76,40 @@ object Edits {
         return timeline.replaceClip(track, placed)
     }
 
+    /**
+     * Sets [prop] at timeline time [atUs] (the playhead). With keyframes, updates or adds the one there;
+     * without, changes the static value. Values are clamped to the property's range.
+     */
+    fun setProp(timeline: Timeline, clipId: String, prop: Prop, atUs: Long, value: Float): Timeline =
+        updateProps(timeline, clipId) { clip, props ->
+            props.with(prop, props.get(prop).set(clip.sourceAt(atUs), value.coerceIn(prop.min, prop.max), halfFrame(timeline)))
+        }
+
+    /** Adds a keyframe for [prop] at the playhead holding its current value, or removes the keyframe there. */
+    fun toggleKeyframe(timeline: Timeline, clipId: String, prop: Prop, atUs: Long): Timeline =
+        updateProps(timeline, clipId) { clip, props ->
+            props.with(prop, props.get(prop).toggleKeyframe(clip.sourceAt(atUs), halfFrame(timeline)))
+        }
+
+    fun setEasing(timeline: Timeline, clipId: String, prop: Prop, atUs: Long, easing: Easing): Timeline =
+        updateProps(timeline, clipId) { clip, props ->
+            props.with(prop, props.get(prop).setEasing(clip.sourceAt(atUs), easing, halfFrame(timeline)))
+        }
+
+    fun setFit(timeline: Timeline, clipId: String, fit: Fit): Timeline =
+        updateProps(timeline, clipId) { _, props -> props.copy(fit = fit) }
+
+    /** Back to defaults: no transform, full opacity and volume, no keyframes. */
+    fun resetProps(timeline: Timeline, clipId: String): Timeline = updateProps(timeline, clipId) { _, _ -> ClipProps() }
+
+    private fun updateProps(timeline: Timeline, clipId: String, change: (Clip, ClipProps) -> ClipProps): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(props = change(clip, clip.props)))
+    }
+
+    private fun halfFrame(timeline: Timeline): Long = timeline.frameRate.timeOfFrame(1) / 2
+
     fun delete(timeline: Timeline, clipId: String): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
