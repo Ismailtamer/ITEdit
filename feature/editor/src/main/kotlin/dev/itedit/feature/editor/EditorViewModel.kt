@@ -93,6 +93,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val journalLock = Mutex()
     private var journalFailureShown = false
     private var positionJob: Job? = null
+    private var locateJob: Job? = null
 
     // ---- Projects -------------------------------------------------------------------------------------------
 
@@ -334,8 +335,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun locateMedia(offerRelink: Boolean = false) {
         val uri = _state.value.bundleUri
         val doc = currentDoc() ?: return
-        viewModelScope.launch {
+        locateJob?.cancel()
+        locateJob = viewModelScope.launch {
             val found = locator.locate(uri, doc)
+            if (currentDoc()?.media != doc.media) return@launch // media changed meanwhile; a newer check runs
             _state.update {
                 it.copy(
                     mediaUris = found.uris,
@@ -358,8 +361,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             toast("No matching files in that folder (same size, or same name and duration)")
             return@launchBusy
         }
-        commit(Relink.apply(doc, links.mapValues { it.value.uri }))
-        locateMedia()
+        applyLinks(doc, links.mapValues { it.value.uri })
         toast("Relinked ${links.size} of ${missing.size}")
     }
 
@@ -370,7 +372,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 .takePersistableUriPermission(file, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val doc = currentDoc() ?: return
-        commit(Relink.apply(doc, mapOf(mediaId to file.toString())))
+        applyLinks(doc, mapOf(mediaId to file.toString()))
+    }
+
+    /** Mark the new links playable before committing, so the preview rebuilds with them straight away. */
+    private fun applyLinks(doc: ProjectDocument, links: Map<String, String>) {
+        _state.update { s ->
+            s.copy(mediaUris = s.mediaUris + links, missingMedia = s.missingMedia.filter { it.id !in links })
+        }
+        commit(Relink.apply(doc, links))
         locateMedia()
     }
 
