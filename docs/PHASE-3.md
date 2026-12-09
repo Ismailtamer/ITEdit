@@ -13,5 +13,10 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   Text edits pass `SubtitleValidator.validateTextOnlyEdit` and show a diff before applying.
 
 ### [ ] P3-03 AI helpers as editable layers
-- Caption translation and cleanup, silence/filler cut suggestions (shown as proposed cuts to accept per item),
-  auto-reframe keyframes, title suggestions. Each lands as regular clips, keyframes or cues.
+- Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
+  item), auto-reframe keyframes, title suggestions, script-to-rough-cut. Each lands as regular clips, keyframes
+  or cues and can be regenerated one item at a time without touching the rest.
+
+### [ ] P3-04 On-device vision and audio AI
+- Background removal / auto-cutout (MediaPipe selfie or image segmentation, free) as a mask layer, object
+  tracking driving mask or overlay keyframes, voice isolation. All local, all editable output.
