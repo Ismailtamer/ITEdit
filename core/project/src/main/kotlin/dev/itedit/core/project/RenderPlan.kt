@@ -47,6 +47,8 @@ data class RenderPlan(
             val chromaKey: ChromaKey? = null,
             val audioFx: AudioFx = AudioFx(),
             val mask: Mask? = null,
+            /** Mixer lane gain (P2-19) from the clip's track: level, mute and solo. */
+            val laneGain: Float = 1f,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -63,12 +65,14 @@ data class RenderPlan(
         fun from(doc: ProjectDocument): RenderPlan {
             val tracks = doc.timeline.tracks.filter { !it.muted }
             val main = tracks.firstOrNull { it.kind == TrackKind.VIDEO }
-            val video = main?.let { segments(doc, it.sortedClips) } ?: emptyList()
+            val all = doc.timeline.tracks
+            fun lane(t: dev.itedit.core.timeline.Track) = segments(doc, t.sortedClips, Mixer.laneGain(t, all))
+            val video = main?.let(::lane) ?: emptyList()
             val audio = tracks.filter { it.kind == TrackKind.AUDIO }
-                .map { segments(doc, it.sortedClips) }
+                .map(::lane)
                 .filter { lane -> lane.any { it is Segment.Item } }
             val overlayLanes = if (video.isEmpty()) emptyList() else tracks.filter { it.kind == TrackKind.OVERLAY }
-                .map { segments(doc, it.sortedClips) }
+                .map(::lane)
                 .filter { lane -> lane.any { it is Segment.Item } }
             val duration = (listOf(video) + audio + overlayLanes).maxOfOrNull { lane -> lane.sumOf { it.durationUs } } ?: 0L
             // With layers, every video lane runs the full length so the compositor always has a frame from each.
@@ -77,7 +81,8 @@ data class RenderPlan(
                 return if (len < duration) lane + Segment.Gap(duration - len) else lane
             }
             val titles = Titles.layers(doc)
-            val duck = duckRanges(main?.sortedClips.orEmpty(), doc)
+            // Nothing to duck under when the main lane is silenced in the mixer.
+            val duck = if (main != null && Mixer.laneGain(main, all) > 0f) duckRanges(main.sortedClips, doc) else emptyList()
             if (overlayLanes.isEmpty()) return RenderPlan(video, audio, duration, titles = titles, duckRanges = duck)
             return RenderPlan(pad(video), audio, duration, overlayLanes.map(::pad), titles, duck)
         }
@@ -104,7 +109,7 @@ data class RenderPlan(
             return if (d < Transition.MIN_US) null else t.copy(durationUs = d)
         }
 
-        private fun segments(doc: ProjectDocument, clips: List<dev.itedit.core.timeline.Clip>): List<Segment> {
+        private fun segments(doc: ProjectDocument, clips: List<dev.itedit.core.timeline.Clip>, laneGain: Float): List<Segment> {
             val out = mutableListOf<Segment>()
             var cursor = 0L
             for ((i, clip) in clips.withIndex()) {
@@ -119,6 +124,7 @@ data class RenderPlan(
                     chromaKey = clip.chromaKey,
                     audioFx = clip.audio,
                     mask = clip.mask,
+                    laneGain = laneGain,
                 )
                 cursor = clip.endUs
             }
