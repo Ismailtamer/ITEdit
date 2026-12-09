@@ -1,0 +1,66 @@
+package dev.itedit.core.project
+
+import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.Speed
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class TranscriptsTest {
+    private val native = """
+        S	0	2000	 Hello there. How are you?
+        W	0	400	 Hello
+        W	400	900	 there.
+        W	1000	1500	 How
+        W	1500	1700	 are
+        W	1700	2000	 you?
+        S	2500	2600	 
+        bad line
+    """.trimIndent()
+
+    @Test fun parseGroupsWordsUnderSegmentsAndSkipsJunk() {
+        val segs = Transcripts.parse(native)
+        assertEquals(1, segs.size)
+        assertEquals(5, segs[0].words.size)
+        assertEquals("Hello there. How are you?", segs[0].text)
+    }
+
+    @Test fun cuesBreakAtSentencesAndLandOnTheTimeline() {
+        val clip = Clip(id = "c", mediaId = "m", startUs = 10_000_000, sourceStartUs = 3_000_000, sourceEndUs = 8_000_000)
+        val cues = Transcripts.cues(clip, Transcripts.parse(native))
+        assertEquals(listOf("Hello there.", "How are you?"), cues.map { it.text })
+        assertEquals(10_000_000L, cues[0].startUs)
+        assertEquals(10_900_000L, cues[0].endUs)
+        assertEquals(11_000_000L, cues[1].startUs)
+    }
+
+    @Test fun speedStretchesCueTimes() {
+        val clip = Clip(id = "c", mediaId = "m", startUs = 0, sourceStartUs = 0, sourceEndUs = 8_000_000, speed = Speed(factor = 2f))
+        val cues = Transcripts.cues(clip, Transcripts.parse(native))
+        assertEquals(500_000L, cues[1].startUs, "1 s of source at 2x is 0.5 s")
+    }
+
+    @Test fun longSentencesSplitByLength() {
+        val words = (0 until 20).map { Transcripts.Word(it * 300L, it * 300L + 250, " word$it") }
+        val clip = Clip(id = "c", mediaId = "m", startUs = 0, sourceStartUs = 0, sourceEndUs = 60_000_000)
+        val cues = Transcripts.cues(clip, listOf(Transcripts.Segment(0, 6000, "x", words)))
+        assertTrue(cues.size > 1)
+        assertTrue(cues.all { it.text.length <= 42 })
+        assertTrue(cues.zipWithNext().all { (a, b) -> a.endUs <= b.startUs })
+    }
+
+    @Test fun resampleToMono16k() {
+        val rate = 48_000
+        val stereo = FloatArray(rate * 2) { i -> if (i % 2 == 0) 0.5f else -0.5f }
+        val mono = Transcripts.toMono16k(stereo, 2, rate)
+        assertEquals(16_000, mono.size)
+        assertTrue(mono.all { abs(it) < 1e-6f }, "opposite channels cancel")
+        val tone = FloatArray(rate) { i -> sin(2 * PI * 440 * i / rate).toFloat() }
+        val down = Transcripts.toMono16k(tone, 1, rate)
+        assertEquals(16_000, down.size)
+        assertEquals(sin(2 * PI * 440 * 100 / 16_000).toFloat(), down[100], 0.1f)
+    }
+}
