@@ -78,7 +78,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = ProjectStore(app, ProjectDatabase.create(app))
     private val importer = MediaImporter(app)
-    val preview = PreviewController(app)
+    val preview = PreviewController(app).also { it.onProblem = { text -> toast(text) } }
     val fonts = FontLibrary(app)
     private val locator = MediaLocator(app)
 
@@ -132,11 +132,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         locateMedia(offerRelink = true)
         positionJob?.cancel()
         positionJob = viewModelScope.launch {
-            preview.positionUpdates().collect { pos ->
-                val playing = preview.isPlaying
+            // The playhead follows the player while it plays, and once more when it stops, so it rests where
+            // playback ended. While paused, scrubbing owns the playhead.
+            preview.positionUpdates().collect { (pos, playing) ->
                 _state.update { s ->
-                    if (playing) s.copy(playheadUs = pos, isPlaying = true)
-                    else if (s.isPlaying) s.copy(isPlaying = false) else s
+                    when {
+                        playing || s.isPlaying -> {
+                            val at = pos.coerceIn(0, s.document?.timeline?.durationUs ?: pos)
+                            if (s.playheadUs == at && s.isPlaying == playing) s else s.copy(playheadUs = at, isPlaying = playing)
+                        }
+                        else -> s
+                    }
                 }
             }
         }

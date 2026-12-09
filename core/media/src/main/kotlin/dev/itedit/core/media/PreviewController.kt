@@ -3,6 +3,7 @@ package dev.itedit.core.media
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
@@ -21,39 +22,105 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     val player: CompositionPlayer = CompositionPlayer.Builder(context.applicationContext).build()
 
+    /** Called on the main thread with a short, readable reason when the preview fails or stalls for good. */
+    var onProblem: (String) -> Unit = {}
+
     private var lastPlan: RenderPlan? = null
+    private val stalls = StallDetector()
+
+    /** Where the preview last played without trouble; an error rebuild resumes from here. */
+    private var lastGoodPositionMs = 0L
+
+    /** One rebuild per tap on play, so a file that always fails can't loop error -> rebuild -> error. */
+    private var rebuiltAfterError = false
+
+    /** False for an empty timeline: there is nothing to prepare or play. */
+    private var hasComposition = false
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                // The player is now idle and would stay frozen. Rebuild it at the last good position, paused.
+                player.pause()
+                val plan = lastPlan
+                if (plan != null && !rebuiltAfterError) {
+                    rebuiltAfterError = true
+                    lastPlan = null
+                    setPlan(plan, lastGoodPositionMs)
+                }
+                onProblem("Preview error (${error.errorCodeName}). Tap play to try again.")
+            }
+        })
+    }
 
     /** Rebuild the preview after an edit, keeping the playhead where it was. */
-    fun setPlan(plan: RenderPlan) {
+    fun setPlan(plan: RenderPlan, positionMs: Long = player.currentPosition) {
         if (plan == lastPlan) return
         lastPlan = plan
-        val position = player.currentPosition
+        stalls.reset()
         val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri)
+        hasComposition = composition != null
         if (composition == null) {
             player.stop()
             player.seekTo(0)
             return
         }
-        player.setComposition(composition)
+        // Start position goes in with the composition: a seek right after prepare can land the player in a
+        // state it never leaves (androidx/media#3452).
+        player.setComposition(composition, positionMs.coerceIn(0, plan.durationUs / 1_000))
         player.prepare()
-        player.seekTo(position.coerceAtMost(plan.durationUs / 1_000))
     }
 
-    fun play() = player.play()
+    fun play() {
+        if (!hasComposition) return
+        rebuiltAfterError = false
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+    }
+
     fun pause() = player.pause()
-    fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
+
+    /** Uses playWhenReady, not isPlaying: while the preview buffers, isPlaying is false but a tap should pause. */
+    fun togglePlay() = if (wantsToPlay) pause() else play()
+
+    /** True from a tap on play until pause or the end, including short buffering pauses. */
+    val wantsToPlay: Boolean
+        get() = player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
 
     /** Seek to a timeline position; callers snap [timeUs] to a frame first via FrameRate.snap. */
-    fun seekTo(timeUs: Long) = player.seekTo(timeUs / 1_000)
+    fun seekTo(timeUs: Long) {
+        lastGoodPositionMs = timeUs / 1_000
+        stalls.reset()
+        player.seekTo(timeUs / 1_000)
+    }
 
     val isPlaying: Boolean get() = player.isPlaying
     val positionUs: Long get() = player.currentPosition * 1_000
 
-    /** Playhead position while playing, for the timeline's moving playhead (~60 Hz). */
-    fun positionUpdates(): Flow<Long> = flow {
+    /** One poll of the preview clock, for the timeline's moving playhead. */
+    data class Status(val positionUs: Long, val playing: Boolean)
+
+    /**
+     * Playhead position and play state (~60 Hz while playing). Also watches for a frozen clock and nudges the
+     * player past the stuck point, see [StallDetector].
+     */
+    fun positionUpdates(): Flow<Status> = flow {
         while (true) {
-            emit(positionUs)
-            delay(if (player.playbackState == Player.STATE_READY && player.isPlaying) 16 else 100)
+            val playing = wantsToPlay
+            val pos = positionUs
+            if (playing && player.isPlaying) lastGoodPositionMs = pos / 1_000
+            emit(Status(pos, playing))
+            val durationUs = lastPlan?.durationUs ?: 0L
+            when (val action = stalls.tick(System.currentTimeMillis(), playing, pos, durationUs)) {
+                is StallDetector.Action.Reseek -> player.seekTo(action.positionUs / 1_000)
+                is StallDetector.Action.GiveUp -> {
+                    player.pause()
+                    onProblem("Preview got stuck here. Tap play to continue.")
+                }
+                StallDetector.Action.None -> Unit
+            }
+            delay(if (playing) 16 else 100)
         }
     }
 
