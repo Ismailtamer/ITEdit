@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,6 +67,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private var saveJob: Job? = null
     private var journalSeq = System.currentTimeMillis()
+    private val journalLock = Mutex()
+    private var journalFailureShown = false
     private var positionJob: Job? = null
 
     // ---- Projects -------------------------------------------------------------------------------------------
@@ -246,7 +250,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         preview.setPlan(RenderPlan.from(doc))
         // Crash safety: journal first (one small DB row), then the debounced bundle save.
         val seq = ++journalSeq
-        viewModelScope.launch { runCatching { store.journal(doc, seq) } }
+        viewModelScope.launch {
+            // Serialized so an older snapshot can never land after a newer one.
+            journalLock.withLock {
+                runCatching { store.journal(doc, seq) }.onFailure {
+                    if (!journalFailureShown) {
+                        journalFailureShown = true
+                        toast("Crash recovery copy could not be written: ${it.message}")
+                    }
+                }
+            }
+        }
         scheduleSave()
     }
 
