@@ -4,6 +4,7 @@ import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.ClipProps
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.timeline.Speed
+import dev.itedit.core.timeline.Transition
 import dev.itedit.core.timeline.TrackKind
 
 /**
@@ -34,6 +35,10 @@ data class RenderPlan(
             val speed: Speed = Speed(),
             val color: ColorAdjust = ColorAdjust(),
             val effects: List<ClipEffect> = emptyList(),
+            /** Transition from the previous clip, playing on this clip's head (P2-11). */
+            val transitionIn: Transition? = null,
+            /** Transition into the next clip, playing on this clip's tail. */
+            val transitionOut: Transition? = null,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -68,13 +73,27 @@ data class RenderPlan(
             return RenderPlan(pad(video), audio, duration, overlayLanes.map(::pad), titles)
         }
 
+        /** The transition at the cut [a] -> [b], shortened so each half fits inside its clip; null if not adjacent. */
+        fun transition(a: dev.itedit.core.timeline.Clip, b: dev.itedit.core.timeline.Clip): Transition? {
+            val t = a.transitionOut ?: return null
+            if (a.endUs != b.startUs) return null
+            val d = minOf(t.durationUs, 2 * a.durationUs, 2 * b.durationUs)
+            return if (d < Transition.MIN_US) null else t.copy(durationUs = d)
+        }
+
         private fun segments(doc: ProjectDocument, clips: List<dev.itedit.core.timeline.Clip>): List<Segment> {
             val out = mutableListOf<Segment>()
             var cursor = 0L
-            for (clip in clips) {
+            for ((i, clip) in clips.withIndex()) {
                 val media = doc.mediaById(clip.mediaId) ?: continue
                 if (clip.startUs > cursor) out += Segment.Gap(clip.startUs - cursor)
-                out += Segment.Item(media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props, clip.speed, clip.color, clip.effects)
+                val prev = clips.getOrNull(i - 1)?.takeIf { doc.mediaById(it.mediaId) != null }
+                val next = clips.getOrNull(i + 1)?.takeIf { doc.mediaById(it.mediaId) != null }
+                out += Segment.Item(
+                    media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props, clip.speed, clip.color, clip.effects,
+                    transitionIn = prev?.let { transition(it, clip) },
+                    transitionOut = next?.let { transition(clip, it) },
+                )
                 cursor = clip.endUs
             }
             return out

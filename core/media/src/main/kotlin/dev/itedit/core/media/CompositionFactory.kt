@@ -96,7 +96,7 @@ object CompositionFactory {
         val effects = Effects(
             ClipEffects.audio(segment),
             videoAspect?.let {
-                val layout = if (overlay) ClipEffects.overlayVideo(segment) else ClipEffects.video(segment, it)
+                val layout = if (overlay) ClipEffects.overlayVideo(segment) else ClipEffects.video(segment, it) + TransitionEffects.video(segment, it)
                 layout + ColorEffects.video(segment.color, luts) + FxEffects.video(segment.effects)
             }.orEmpty(),
         )

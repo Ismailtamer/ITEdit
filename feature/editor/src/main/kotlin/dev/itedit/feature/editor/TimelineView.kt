@@ -300,6 +300,14 @@ fun TimelineView(
                         }
                         val corner = CornerRadius(6f, 6f)
                         drawRoundRect(base.copy(alpha = if (track.muted) 0.4f else 1f), Offset(l, top), Size(r - l, h), corner)
+                        // Transition marker at the cut (P2-11): white diamond on the clip's out edge.
+                        if (clip.transitionOut != null) {
+                            val cy = top + h / 2f
+                            rotate(45f, pivot = Offset(r, cy)) {
+                                drawRect(Color.White, Offset(r - 9f, cy - 9f), Size(18f, 18f))
+                                drawRect(Color(0xFF3A3F55), Offset(r - 5f, cy - 5f), Size(10f, 10f))
+                            }
+                        }
                         val media = doc.mediaById(clip.mediaId)
                         if (isMain && media != null) {
                             clipRect(l, top, r, top + h) {

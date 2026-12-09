@@ -233,6 +233,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showEffects && colorClip != null) {
         EffectsSheet(vm, colorClip, onDismiss = { showEffects = false })
     }
+    var showTransition by remember { mutableStateOf(false) }
+    val transitionClip = colorClip?.takeIf { Edits.nextAdjacent(doc.timeline, it.id) != null }
+    if (showTransition && transitionClip != null) {
+        TransitionSheet(vm, transitionClip, onDismiss = { showTransition = false })
+    }
     var showSpeed by remember { mutableStateOf(false) }
     val speedClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     var showTitle by remember { mutableStateOf(false) }
@@ -366,6 +371,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAddTitle = { vm.addTitle(); showTitle = true },
                 onColor = { showColor = true },
                 onEffects = { showEffects = true },
+                transitionAvailable = transitionClip != null,
+                onTransition = { showTransition = true },
                 speedAvailable = speedClip != null,
                 onSpeed = { showSpeed = true },
                 onSplit = vm::splitAtPlayhead,
@@ -399,6 +406,8 @@ private fun ToolRail(
     colorAvailable: Boolean,
     onColor: () -> Unit,
     onEffects: () -> Unit,
+    transitionAvailable: Boolean,
+    onTransition: () -> Unit,
     speedAvailable: Boolean,
     onSpeed: () -> Unit,
     onSplit: () -> Unit,
@@ -418,6 +427,7 @@ private fun ToolRail(
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             if (titleSelected) RailItem("T", "Edit text", onEditTitle)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
+            if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             RailItem("✂", "Split", onSplit)

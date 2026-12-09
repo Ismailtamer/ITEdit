@@ -68,6 +68,20 @@ object Edits {
         }
     }
 
+    /** The clip that starts exactly where [clipId] ends on its track, if any. */
+    fun nextAdjacent(timeline: Timeline, clipId: String): Clip? {
+        val (track, clip) = timeline.findClip(clipId)
+        return track.clips.firstOrNull { it.id != clip.id && it.startUs == clip.endUs }
+    }
+
+    /** Sets or clears the transition after [clipId]. It needs a clip right after it on the same track. */
+    fun setTransition(timeline: Timeline, clipId: String, transition: Transition?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (transition != null && nextAdjacent(timeline, clipId) == null) throw EditException("Transitions need a clip right after this one")
+        return timeline.replaceClip(track, clip.copy(transitionOut = transition))
+    }
+
     /** Turns [kind] on (at [intensity]) or updates its intensity; null [intensity] removes it. One of each kind. */
     fun setEffect(timeline: Timeline, clipId: String, kind: EffectKind, intensity: Float?): Timeline {
         val (track, clip) = timeline.findClip(clipId)
