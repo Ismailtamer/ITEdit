@@ -95,8 +95,8 @@ class MediaProber(private val context: Context) {
             .getOrElse { format.getFloat(MediaFormat.KEY_FRAME_RATE) }
 
     private fun hasDecoder(format: MediaFormat): Boolean {
-        // findDecoderForFormat rejects formats that still carry a frame rate key on some API levels.
-        val copy = MediaFormat(format).apply { if (containsKey(MediaFormat.KEY_FRAME_RATE)) setString(MediaFormat.KEY_FRAME_RATE, null) }
+        // findDecoderForFormat rejects formats that carry a frame rate key on some API levels.
+        val copy = MediaFormat(format).apply { removeKey(MediaFormat.KEY_FRAME_RATE) }
         return codecs.findDecoderForFormat(copy) != null
     }
 

@@ -75,7 +75,9 @@ object ImportPlanner {
                 val index = tracks.indexOfFirst { it.kind == TrackKind.VIDEO && !it.locked }
                 if (index < 0) { skipped += ref; continue }
                 val main = tracks[index]
-                val start = main.clips.maxOfOrNull { it.endUs } ?: 0L
+                // Next frame boundary at or after the current end, so the new cut stays frame-aligned.
+                val end = main.clips.maxOfOrNull { it.endUs } ?: 0L
+                val start = if (frameRate.snap(end) == end) end else frameRate.timeOfFrame(frameRate.frameAt(end) + 1)
                 val clip = Clip(clipId, ref.id, start, 0, durationUs)
                 tracks = tracks.mapIndexed { i, t -> if (i == index) t.copy(clips = t.clips + clip) else t }
             }

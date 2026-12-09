@@ -35,9 +35,11 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
         val fonts = mutableListOf<Uri>()
         val errors = mutableListOf<String>()
         for (uri in uris) {
-            val (name, size) = nameAndSize(uri)
-            persist(uri)
+            var name = uri.lastPathSegment ?: "file"
             try {
+                val (displayName, size) = nameAndSize(uri)
+                name = displayName
+                persist(uri)
                 when (MediaTypes.classify(context.contentResolver.getType(uri), name)) {
                     ImportType.VIDEO -> media += prober.probe(uri, newId(), MediaKind.VIDEO, name, size)
                     ImportType.AUDIO -> media += prober.probe(uri, newId(), MediaKind.AUDIO, name, size)
@@ -50,6 +52,10 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
                 errors += e.message ?: name
             } catch (e: IllegalArgumentException) {
                 errors += "$name: ${e.message}"
+            } catch (e: SecurityException) {
+                errors += "$name: access was revoked, pick it again"
+            } catch (e: java.io.IOException) {
+                errors += "$name could not be read"
             }
         }
         Batch(media, subtitles, fonts, errors)
