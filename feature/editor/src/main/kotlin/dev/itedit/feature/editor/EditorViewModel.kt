@@ -34,6 +34,7 @@ import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.EffectKind
+import dev.itedit.core.timeline.Transition
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.timeline.Timeline
@@ -315,6 +316,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setClipSpeed(clipId: String, speed: Speed) = edit { Edits.setSpeed(it, clipId, speed) }
 
     val luts = LutLibrary(app)
+
+    fun setClipTransition(clipId: String, transition: Transition?) = edit { Edits.setTransition(it, clipId, transition) }
 
     fun setClipEffect(clipId: String, kind: EffectKind, intensity: Float?) =
         edit { Edits.setEffect(it, clipId, kind, intensity) }

@@ -42,9 +42,11 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 - Effect clips or per-clip effects with intensity: blur, glitch, shake, RGB split, zoom pulse, flash, film
   grain, mirror. GLSL, keyframe-aware, preview = export.
 
-### [ ] P2-11 Transitions
+### [x] P2-11 Transitions
 - Between adjacent main-track clips: fade/dissolve, dip to black/white, slide, push, zoom, wipe, blur.
-  Overlap handled in the render plan; duration handle on the timeline.
+  Implemented without overlap: the outgoing clip plays the first half on its tail, the incoming clip the second
+  half on its head (`TransitionEffects`). True cross-dissolve (A/B overlap through the layer compositor) is a
+  follow-up.
 
 Order after P2-05: P2-09, P2-10, P2-11, P2-05b, then P2-06, P2-07, P2-08.
 

@@ -24,6 +24,8 @@ data class Clip(
     val color: ColorAdjust = ColorAdjust(),
     /** Video effects in apply order (P2-10). */
     val effects: List<ClipEffect> = emptyList(),
+    /** Transition into the next adjacent clip on this track (P2-11). Ignored when no clip follows directly. */
+    val transitionOut: Transition? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
