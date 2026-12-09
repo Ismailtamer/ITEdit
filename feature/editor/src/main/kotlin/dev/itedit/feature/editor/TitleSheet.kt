@@ -112,7 +112,7 @@ internal fun TitleSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, o
                 }
             }
             Label("Color")
-            Swatches(TitleStyle.COLORS, style.color) { set(style.copy(color = it)) }
+            Swatches(TitleStyle.COLORS, style.color) { c -> c?.let { set(style.copy(color = it)) } }
             Label("Background")
             Swatches(TitleStyle.BOXES, style.boxColor) { set(style.copy(boxColor = it)) }
             Row(verticalAlignment = Alignment.CenterVertically) {
