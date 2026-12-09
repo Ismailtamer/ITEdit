@@ -58,12 +58,20 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         })
     }
 
+    /** Output frame shape (width / height) the preview lays clips out in; matches the export aspect (P2-15). */
+    var outputAspect: Float = 16f / 9f
+        set(value) {
+            if (field == value) return
+            field = value
+            lastPlan?.let { p -> lastPlan = null; setPlan(p) }
+        }
+
     /** Rebuild the preview after an edit, keeping the playhead where it was. */
     fun setPlan(plan: RenderPlan, positionMs: Long = player.currentPosition) {
         if (plan == lastPlan) return
         lastPlan = plan
         stalls.reset()
-        val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri, luts = luts::load)
+        val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri, outputAspect = outputAspect, luts = luts::load)
         hasComposition = composition != null
         if (composition == null) {
             player.stop()

@@ -133,10 +133,14 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   audio, speed and outgoing transition; apply to a clip or its whole track in one undo step; import/export
   `.itpreset.json`. Follow-ups: title style presets (P2-20), LUT file export.
 
-### [ ] P2-15 Dual-mode UI: Quick and Pro
+### [x] P2-15 Dual-mode UI: Quick and Pro
 - Quick mode: portrait, one track plus music and text, big buttons for trim, split, speed, filter, text,
   captions, export. Pro mode: the full multi-track editor. Switch any time; same project file. No AI panels
   unless the user opens them.
+- Done: Quick/Pro toggle in the top bar (remembered). Quick keeps Split, Speed, Filters, Effects, Transition,
+  Audio, Duplicate, Delete and "More (Pro)"; Pro adds Mask, Green screen, Freeze, Tag, Nudge, the Ripple toggle
+  and the marker/snap/edit-mode row. Frame shape chips (16:9, 9:16, 1:1, 4:5, 2.35:1) set preview and export
+  together, so a 9:16 edit previews as 9:16. Landscape multi-panel workspace stays in P2-21.
 
 ### [ ] P2-16 Storage anywhere and portable archives
 - Open/save projects and import media from any SAF provider (internal, SD card, USB-C SSD, Google Drive,
