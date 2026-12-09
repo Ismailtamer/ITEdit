@@ -28,13 +28,15 @@ data class ClipPreset(
     val audio: AudioFx? = null,
     val speed: Speed? = null,
     val transition: Transition? = null,
+    /** Title look (P2-20): everything but the words; applied to title clips only. */
+    val title: TitleStyle? = null,
     val version: Int = 1,
 ) {
     /** Short list of what the preset carries, for the list row. */
     val summary: String
         get() = listOfNotNull(
             color?.let { "color" }, effects?.let { "${it.size} effects" }, mask?.let { "mask" },
-            chromaKey?.let { "green screen" }, audio?.let { "audio" }, speed?.let { "speed" }, transition?.let { "transition" },
+            chromaKey?.let { "green screen" }, audio?.let { "audio" }, speed?.let { "speed" }, transition?.let { "transition" }, title?.let { "title style" },
         ).joinToString(", ").ifEmpty { "empty" }
 }
 
@@ -85,6 +87,13 @@ object Presets {
         p.transition?.let { tr -> if (Edits.nextAdjacent(t, id) != null) t = Edits.setTransition(t, id, tr) }
         return t
     }
+
+    /** A title-style preset: [style] without its words. */
+    fun captureTitle(name: String, style: TitleStyle): ClipPreset =
+        ClipPreset(name = name.trim().ifEmpty { "Title style" }, title = style.copy(text = ""))
+
+    /** [preset]'s title look on [current], keeping the words. */
+    fun titleStyle(current: TitleStyle, preset: ClipPreset): TitleStyle = preset.title?.copy(text = current.text) ?: current
 
     fun encode(preset: ClipPreset): String = json.encodeToString(ClipPreset.serializer(), preset)
 

@@ -16,6 +16,8 @@ import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.TextureOverlay
 import dev.itedit.core.project.TitleAlign
+import dev.itedit.core.project.TitleBlock
+import dev.itedit.core.project.TitleShape
 import dev.itedit.core.project.TitleAnimation
 import dev.itedit.core.project.TitleLayer
 import kotlin.math.ceil
@@ -75,6 +77,7 @@ object TitleRenderer {
         canvas.rotate(props.rotation.at(src))
         val s = props.scale.at(src) * anim.scale
         canvas.scale(s, s)
+        for (b in style.blocks) drawBlock(canvas, w, h, b, paint.typeface)
         canvas.translate(-layoutW / 2f, -measure.height / 2f)
         style.boxColor?.let { box ->
             val pad = style.sizeFraction * h * 0.35f
@@ -90,6 +93,33 @@ object TitleRenderer {
         }
         fill.draw(canvas)
         canvas.restoreToCount(save)
+    }
+}
+
+/** One extra title layer (P2-20), centered on its offset from the title's center. */
+private fun drawBlock(canvas: Canvas, w: Int, h: Int, b: TitleBlock, typeface: Typeface?) {
+    val size = b.sizeFraction * h
+    val cx = b.offsetX * w
+    val cy = b.offsetY * h
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = b.color }
+    when (b.shape) {
+        TitleShape.BAR -> canvas.drawRoundRect(RectF(cx - size * 12, cy - size / 2, cx + size * 12, cy + size / 2), size / 2, size / 2, fill)
+        TitleShape.BOX -> canvas.drawRoundRect(RectF(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2), size * 0.15f, size * 0.15f, fill)
+        TitleShape.CIRCLE -> canvas.drawCircle(cx, cy, size / 2, fill)
+        TitleShape.NONE -> {
+            if (b.text.isBlank()) return
+            val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = typeface ?: Typeface.DEFAULT_BOLD
+                textSize = size
+                color = b.color
+            }
+            val layout = StaticLayout.Builder.obtain(b.text, 0, b.text.length, p, (w * 0.9f).toInt().coerceAtLeast(1))
+                .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+            canvas.save()
+            canvas.translate(cx - layout.width / 2f, cy - layout.height / 2f)
+            layout.draw(canvas)
+            canvas.restore()
+        }
     }
 }
 

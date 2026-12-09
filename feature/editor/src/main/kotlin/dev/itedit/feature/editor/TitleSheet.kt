@@ -2,6 +2,13 @@ package dev.itedit.feature.editor
 
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import dev.itedit.core.project.TitleBlock
+import dev.itedit.core.project.TitleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -137,6 +144,74 @@ internal fun TitleSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, o
             Chips {
                 for (a in TitleAnim.entries) FilterChip(selected = style.animOut == a, onClick = { set(style.copy(animOut = a)) }, label = { Text(a.label) })
             }
+            TitleLayers(style, clip.id, set)
+            TitleStylePresets(vm, style, clip.id)
+        }
+    }
+}
+
+/** Extra text, emoji and shape layers inside the title (P2-20). */
+@Composable
+private fun TitleLayers(style: TitleStyle, clipId: String, set: (TitleStyle) -> Unit) {
+    fun update(i: Int, b: TitleBlock) = set(style.copy(blocks = style.blocks.toMutableList().also { it[i] = b }))
+    Label("Layers")
+    Chips {
+        FilterChip(selected = false, onClick = { set(style.copy(blocks = style.blocks + TitleBlock(text = "Text"))) }, label = { Text("+ Text") })
+        FilterChip(selected = false, onClick = { set(style.copy(blocks = style.blocks + TitleBlock(text = "★"))) }, label = { Text("+ Emoji/icon") })
+        for (shape in TitleShape.entries.drop(1)) {
+            FilterChip(
+                selected = false,
+                onClick = { set(style.copy(blocks = style.blocks + TitleBlock(shape = shape, color = 0x99000000.toInt(), sizeFraction = 0.1f, offsetY = 0f))) },
+                label = { Text("+ ${shape.label}") },
+            )
+        }
+    }
+    style.blocks.forEachIndexed { i, b ->
+        Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant).padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}. ${if (b.shape == TitleShape.NONE) "Text" else b.shape.label}", Modifier.weight(1f))
+                TextButton(onClick = { set(style.copy(blocks = style.blocks.filterIndexed { j, _ -> j != i })) }) { Text("✕") }
+            }
+            if (b.shape == TitleShape.NONE) {
+                var t by remember(clipId, i, b.text) { mutableStateOf(b.text) }
+                OutlinedTextField(
+                    value = t,
+                    onValueChange = { t = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { if (t != b.text) TextButton(onClick = { update(i, b.copy(text = t)) }) { Text("OK") } },
+                )
+            }
+            Swatches(TitleStyle.COLORS + listOf(0x99000000.toInt()), b.color) { c -> c?.let { update(i, b.copy(color = it)) } }
+            BlockSlider("Size", b.sizeFraction, 0.01f..0.4f, "$clipId$i") { update(i, b.copy(sizeFraction = it)) }
+            BlockSlider("Left/right", b.offsetX, -0.5f..0.5f, "$clipId$i") { update(i, b.copy(offsetX = it)) }
+            BlockSlider("Up/down", b.offsetY, -0.5f..0.5f, "$clipId$i") { update(i, b.copy(offsetY = it)) }
+        }
+    }
+}
+
+@Composable
+private fun BlockSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, key: String, onCommit: (Float) -> Unit) {
+    var drag by remember(key, value) { mutableFloatStateOf(value) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(80.dp), style = MaterialTheme.typography.labelMedium)
+        Slider(value = drag, onValueChange = { drag = it }, onValueChangeFinished = { onCommit(drag) }, valueRange = range, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Save this title's look and reuse it on other titles (P2-20); the words stay. */
+@Composable
+private fun TitleStylePresets(vm: EditorViewModel, style: TitleStyle, clipId: String) {
+    LaunchedEffect(Unit) { vm.loadPresets() }
+    val presets by vm.presets.collectAsState()
+    var name by remember { mutableStateOf("") }
+    Label("My title styles")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Style name") }, singleLine = true, modifier = Modifier.weight(1f))
+        TextButton(onClick = { vm.saveTitlePreset(style, name); name = "" }) { Text("Save") }
+    }
+    Chips {
+        for (p in presets.filter { it.title != null }) {
+            FilterChip(selected = false, onClick = { vm.applyTitlePreset(clipId, p) }, label = { Text(p.name) })
         }
     }
 }

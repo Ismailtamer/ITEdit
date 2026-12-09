@@ -448,6 +448,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportPreset(preset: ClipPreset, uri: Uri) = presetIo("Preset exported") { presetStore.export(preset, uri) }
 
+    fun saveTitlePreset(style: TitleStyle, name: String) {
+        val preset = Presets.captureTitle(name, style)
+        presetIo("Saved title style \"${preset.name}\"") { presetStore.save(preset) }
+    }
+
+    /** Puts a saved title look on [clipId], keeping its words (P2-20). */
+    fun applyTitlePreset(clipId: String, preset: ClipPreset) {
+        val doc = currentDoc() ?: return
+        val clip = runCatching { doc.timeline.findClip(clipId).second }.getOrNull() ?: return
+        setTitle(clipId, Presets.titleStyle(Titles.style(doc, clip), preset))
+    }
+
     /** Applies [preset] to [clipId], or to every clip on its track when [wholeTrack]. One undo step. */
     fun applyPreset(clipId: String, preset: ClipPreset, wholeTrack: Boolean) = edit { t ->
         val ids = if (wholeTrack) t.findClip(clipId).first.clips.map { it.id } else listOf(clipId)
