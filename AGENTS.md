@@ -22,7 +22,8 @@ Details live in `docs/`; read only the doc your task needs.
    the AI router and optional model downloads, behind explicit user action. No `INTERNET` permission before Phase 3.
 3. **No legacy FFmpegKit** (`com.arthenica:ffmpeg-kit-*`). FFmpeg is not in Phase 1; see ARCHITECTURE.md.
 4. **No `EncryptedSharedPreferences`** (deprecated). Secrets: Tink AEAD keyed by Android Keystore + DataStore.
-5. **Storage via SAF / Photo Picker only.** No `MANAGE_EXTERNAL_STORAGE`, no `READ_EXTERNAL_STORAGE`.
+5. **Storage via SAF, Photo Picker and read-only MediaStore.** The in-app picker may use `READ_MEDIA_*` (and
+   `READ_EXTERNAL_STORAGE` with `maxSdkVersion="32"`). Never `MANAGE_EXTERNAL_STORAGE`, never write permissions.
 6. **Never commit signing material** (`*.jks`, passwords). CI reads them from repository secrets.
 7. **Every dependency version lives in `gradle/libs.versions.toml`.** Do not hard-code versions in modules.
 

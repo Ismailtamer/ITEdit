@@ -2,7 +2,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Offline-first: no INTERNET permission until the Phase 3 AI router lands. -->
-    <!-- Media access is via the Storage Access Framework / Photo Picker: no broad storage permissions. -->
+    <!-- In-app media picker (MediaStore). Read-only, media files only; no MANAGE_EXTERNAL_STORAGE.
+         Android 14+ users can grant only selected photos/videos. Before Android 13 the legacy read permission
+         is the only way to list the gallery, so it is limited to those versions. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- Lets the picker show a "Google Photos" shortcut when that app is installed. -->
+    <queries>
+        <package android:name="com.google.android.apps.photos" />
+    </queries>
 
     <application
         android:name=".ITEditApp"
