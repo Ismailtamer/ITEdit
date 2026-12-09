@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.itedit.core.media.ThumbnailCache
 import dev.itedit.core.media.WaveformCache
+import dev.itedit.core.project.AudioMath
 import dev.itedit.core.project.Waveform
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.Titles
@@ -331,6 +333,7 @@ fun TimelineView(
                                 waveforms.get(media)?.let { wf ->
                                     drawWaveform(wf, clip, l, r, top, h, pxPerSecond)
                                 }
+                                drawVolumeEnvelope(clip, l, r, top, h, pxPerSecond)
                             }
                             val label = when {
                                 Captions.isCaption(clip) -> Captions.text(doc, clip).ifBlank { "Caption" }
@@ -369,6 +372,31 @@ fun TimelineView(
         }
     }
 }
+
+/**
+ * Volume envelope on audio lanes (P2-07): keyed volume x fades as a yellow line, 0 at the bottom and
+ * [MAX_ENVELOPE_GAIN] at the top, so fades read as ramps and keyframes as slopes.
+ */
+private fun DrawScope.drawVolumeEnvelope(clip: Clip, l: Float, r: Float, top: Float, h: Float, pxPerSecond: Float) {
+    if (clip.audio.fadeInUs == 0L && clip.audio.fadeOutUs == 0L && !clip.props.volume.isAnimated && clip.props.volume.value == 1f) return
+    val from = maxOf(l, 0f)
+    val to = minOf(r, size.width)
+    if (to <= from) return
+    val path = Path()
+    var x = from
+    while (true) {
+        val local = ((x - l) / pxPerSecond * 1_000_000f).toLong().coerceIn(0, clip.durationUs)
+        val gain = clip.props.volume.at(clip.sourceAt(clip.startUs + local)) *
+            AudioMath.fadeGain(local, clip.durationUs, clip.audio.fadeInUs, clip.audio.fadeOutUs)
+        val y = top + h - (gain / MAX_ENVELOPE_GAIN).coerceIn(0f, 1f) * (h - 4f) - 2f
+        if (x == from) path.moveTo(x, y) else path.lineTo(x, y)
+        if (x >= to) break
+        x = minOf(x + 4f, to)
+    }
+    drawPath(path, Color(0xFFFFD54F), style = Stroke(2f))
+}
+
+private const val MAX_ENVELOPE_GAIN = 2f
 
 /** Ruler with ticks spaced at least ~64 px apart, labelled in seconds. */
 private fun DrawScope.drawRuler(

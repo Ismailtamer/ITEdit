@@ -35,6 +35,7 @@ import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.EffectKind
 import dev.itedit.core.timeline.Transition
+import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.ChromaKey
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.media.LutLibrary
@@ -319,6 +320,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val luts = LutLibrary(app)
 
     fun setClipChromaKey(clipId: String, key: ChromaKey?) = edit { Edits.setChromaKey(it, clipId, key) }
+
+    fun setClipAudioFx(clipId: String, fx: AudioFx) = edit { Edits.setAudioFx(it, clipId, fx) }
 
     fun setClipTransition(clipId: String, transition: Transition?) = edit { Edits.setTransition(it, clipId, transition) }
 

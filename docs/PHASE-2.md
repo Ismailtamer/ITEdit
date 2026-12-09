@@ -57,8 +57,12 @@ Order after P2-05: P2-09, P2-10, P2-11, P2-05b, then P2-06, P2-07, P2-08.
 ### [ ] P2-06 Proxies for smooth 4K scrubbing
 - Background proxy generation (540p H.264) per heavy source; preview uses proxies, export uses originals.
 
-### [ ] P2-07 Audio: volume envelopes, fades, ducking, EQ
+### [x] P2-07 Audio: volume envelopes, fades, ducking, EQ
 - Keyframed volume (from P2-01) drawn on audio lanes, fade in/out handles, 3-band EQ, auto-ducking under voice.
+- Done: `AudioFx` per clip (fade chips 0.5-3 s, EQ presets + bass/mid/treble ±12 dB, duck switch), one
+  `ClipAudioProcessor` for preview and export (`AudioMath` RBJ biquads, S-curve fades, -12 dB duck with 250 ms
+  ramps under main-track video sound), yellow gain envelope on audio lanes. Follow-up: drag handles for fades
+  and duck under detected speech rather than all main-track sound.
 
 ### [ ] P2-08 FFmpeg module
 - `core:ffmpeg` behind an interface: GIF, WebM/VP9, MP3/WAV audio-only export, ASS subtitles, odd imports.

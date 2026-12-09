@@ -82,6 +82,15 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(transitionOut = transition))
     }
 
+    /** Replaces a clip's fades, EQ and ducking. Fades are capped so in + out fit the clip. */
+    fun setAudioFx(timeline: Timeline, clipId: String, fx: AudioFx): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val fadeIn = fx.fadeInUs.coerceAtMost(clip.durationUs)
+        val fadeOut = fx.fadeOutUs.coerceAtMost(clip.durationUs - fadeIn)
+        return timeline.replaceClip(track, clip.copy(audio = fx.copy(fadeInUs = fadeIn, fadeOutUs = fadeOut)))
+    }
+
     /** Sets or clears a clip's chroma key. */
     fun setChromaKey(timeline: Timeline, clipId: String, key: ChromaKey?): Timeline {
         val (track, clip) = timeline.findClip(clipId)

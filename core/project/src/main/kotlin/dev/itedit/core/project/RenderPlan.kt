@@ -1,5 +1,6 @@
 package dev.itedit.core.project
 
+import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.ChromaKey
 import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.ClipProps
@@ -23,6 +24,8 @@ data class RenderPlan(
     val overlays: List<List<Segment>> = emptyList(),
     /** Text titles (P2-09), bottom first, drawn over the composited video. */
     val titles: List<TitleLayer> = emptyList(),
+    /** Timeline spans where main-track video plays sound; clips with ducking on dip under them (P2-07). */
+    val duckRanges: List<LongRange> = emptyList(),
 ) {
     sealed interface Segment {
         val durationUs: Long
@@ -41,6 +44,7 @@ data class RenderPlan(
             /** Transition into the next clip, playing on this clip's tail. */
             val transitionOut: Transition? = null,
             val chromaKey: ChromaKey? = null,
+            val audioFx: AudioFx = AudioFx(),
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -71,8 +75,23 @@ data class RenderPlan(
                 return if (len < duration) lane + Segment.Gap(duration - len) else lane
             }
             val titles = Titles.layers(doc)
-            if (overlayLanes.isEmpty()) return RenderPlan(video, audio, duration, titles = titles)
-            return RenderPlan(pad(video), audio, duration, overlayLanes.map(::pad), titles)
+            val duck = duckRanges(main?.sortedClips.orEmpty(), doc)
+            if (overlayLanes.isEmpty()) return RenderPlan(video, audio, duration, titles = titles, duckRanges = duck)
+            return RenderPlan(pad(video), audio, duration, overlayLanes.map(::pad), titles, duck)
+        }
+
+        /** Merged spans of main-track video clips that play sound (volume not keyed to silence). */
+        fun duckRanges(clips: List<dev.itedit.core.timeline.Clip>, doc: ProjectDocument): List<LongRange> {
+            val spans = clips.filter { c ->
+                doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO &&
+                    (c.props.volume.value > 0f || c.props.volume.keys.any { it.value > 0f })
+            }.map { it.startUs until it.endUs }
+            val merged = mutableListOf<LongRange>()
+            for (r in spans.sortedBy { it.first }) {
+                val last = merged.lastOrNull()
+                if (last != null && r.first <= last.last + 1) merged[merged.size - 1] = last.first..maxOf(last.last, r.last) else merged += r
+            }
+            return merged
         }
 
         /** The transition at the cut [a] -> [b], shortened so each half fits inside its clip; null if not adjacent. */
@@ -96,6 +115,7 @@ data class RenderPlan(
                     transitionIn = prev?.let { transition(it, clip) },
                     transitionOut = next?.let { transition(clip, it) },
                     chromaKey = clip.chromaKey,
+                    audioFx = clip.audio,
                 )
                 cursor = clip.endUs
             }
