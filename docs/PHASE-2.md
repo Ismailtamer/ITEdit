@@ -33,7 +33,7 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 - Blend modes for layers (GLSL compositor or per-layer shader), green-screen key with spill suppression and
   edge softness. Crop handles on the preview.
 
-### [ ] P2-09 Text titles
+### [x] P2-09 Text titles
 - Text layers on their own track: font (from the font library), size, color, outline, shadow, background box,
   alignment; position/scale/rotation on the preview with keyframes; in/out/loop animations (fade, pop, slide,
   typewriter). Rendered by one bitmap overlay path shared with burned-in captions.

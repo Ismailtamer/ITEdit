@@ -18,6 +18,8 @@ data class RenderPlan(
      * transforms are applied by the compositor, not by item effects.
      */
     val overlays: List<List<Segment>> = emptyList(),
+    /** Text titles (P2-09), bottom first, drawn over the composited video. */
+    val titles: List<TitleLayer> = emptyList(),
 ) {
     sealed interface Segment {
         val durationUs: Long
@@ -59,8 +61,9 @@ data class RenderPlan(
                 val len = lane.sumOf { it.durationUs }
                 return if (len < duration) lane + Segment.Gap(duration - len) else lane
             }
-            if (overlayLanes.isEmpty()) return RenderPlan(video, audio, duration)
-            return RenderPlan(pad(video), audio, duration, overlayLanes.map(::pad))
+            val titles = Titles.layers(doc)
+            if (overlayLanes.isEmpty()) return RenderPlan(video, audio, duration, titles = titles)
+            return RenderPlan(pad(video), audio, duration, overlayLanes.map(::pad), titles)
         }
 
         private fun segments(doc: ProjectDocument, clips: List<dev.itedit.core.timeline.Clip>): List<Segment> {
