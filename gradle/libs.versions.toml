@@ -28,6 +28,7 @@ media3 = "1.11.1"
 room3 = "3.0.3"
 sqlite = "2.7.1"
 tink = "1.24.0"
+ffmpegKit = "8.1.9"                # dev.ffmpegkit-maintained (LGPL "full"), see core/ffmpeg
 
 junit = "4.13.2"
 brotli = "0.1.2"                   # org.brotli:dec, pure-Java Brotli decoder for WOFF2 fonts
@@ -72,6 +73,7 @@ room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 
 # Secrets at rest: Tink AEAD + DataStore (replaces deprecated EncryptedSharedPreferences)
+ffmpeg-kit-full = { module = "dev.ffmpegkit-maintained:ffmpeg-kit-full", version.ref = "ffmpegKit" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 
 # Networking (Phase 3: AI router)

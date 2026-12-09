@@ -1,0 +1,47 @@
+package dev.itedit.core.project
+
+/**
+ * FFmpeg command lines for the formats Media3 can't write (P2-08). Input is the MP4 the normal export renders.
+ * Only filters and encoders in the LGPL ffmpeg-kit "full" build are used (libvpx, libopus, libmp3lame, palettegen).
+ */
+object FfmpegArgs {
+
+    /** GIFs get big fast: cap the frame rate and the longest side. */
+    const val GIF_MAX_FPS = 15
+    const val GIF_MAX_SIDE = 480
+
+    fun convert(format: ExportFormat, input: String, output: String, settings: ExportSettings): List<String> {
+        val head = listOf("-y", "-hide_banner", "-i", input)
+        val body = when (format) {
+            ExportFormat.MP4 -> error("MP4 needs no conversion")
+            ExportFormat.WEBM -> listOf(
+                "-c:v", "libvpx-vp9", "-b:v", "${(settings.bitrateBps * WEBM_BITRATE_FACTOR).toInt()}",
+                "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1",
+                "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k",
+            )
+            ExportFormat.GIF -> listOf("-an", "-filter_complex", gifFilter(settings), "-loop", "0")
+            // The render's AAC track is kept as is: no second lossy encode.
+            ExportFormat.M4A -> listOf("-vn", "-c:a", "copy", "-movflags", "+faststart")
+            ExportFormat.MP3 -> listOf("-vn", "-c:a", "libmp3lame", "-q:a", "2")
+            ExportFormat.WAV -> listOf("-vn", "-c:a", "pcm_s16le")
+        }
+        return head + body + output
+    }
+
+    /** One-pass palette: a per-video palette keeps GIF colors clean without a second decode. */
+    fun gifFilter(settings: ExportSettings): String {
+        val (w, h) = settings.size
+        val fps = minOf(settings.fps, GIF_MAX_FPS)
+        // Scale the longer side down to the cap; -2 keeps the other side even and in proportion.
+        val scale = if (w >= h) "${minOf(w, GIF_MAX_SIDE)}:-2" else "-2:${minOf(h, GIF_MAX_SIDE)}"
+        return "[0:v]fps=$fps,scale=$scale:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];" +
+            "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
+    }
+
+    /** Progress 0..1 from FFmpeg's reported output time. */
+    fun progress(timeMs: Double, durationUs: Long): Float =
+        if (durationUs <= 0) 0f else (timeMs * 1000 / durationUs).toFloat().coerceIn(0f, 1f)
+
+    /** VP9 reaches H.264 quality at roughly two thirds of the bitrate. */
+    private const val WEBM_BITRATE_FACTOR = 0.67
+}
