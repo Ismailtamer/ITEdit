@@ -33,5 +33,4 @@ dependencies {
     ksp(libs.room3.compiler)
 
     testImplementation(libs.junit)
-    testImplementation(libs.kotlin.test)
 }
