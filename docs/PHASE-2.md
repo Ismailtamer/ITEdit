@@ -124,10 +124,14 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   draggable handles. Color matrix and mask uniforms follow source time in preview and export. Follow-ups:
   effect intensity, chroma, crop, title style and EQ keys; whole-clip value graph.
 
-### [ ] P2-14 Effect stack and preset library
+### [x] P2-14 Effect stack and preset library
 - Effects become an ordered stack (same effect allowed twice, drag to reorder, per-item on/off).
 - "Save as preset" stores a clip's look (color, LUT, effects, transitions, audio fx, speed ramp, title style) as
   JSON in `files/presets`; apply to one clip or all selected; import/export preset files.
+- Done: stack with add (duplicates ok), move up/down, on/off, strength, remove (`Edits.addEffect`/`updateEffect`/
+  `moveEffect`/`removeEffect`). `ClipPreset` (core:project, tested) carries color + LUT, effects, mask, green screen,
+  audio, speed and outgoing transition; apply to a clip or its whole track in one undo step; import/export
+  `.itpreset.json`. Follow-ups: title style presets (P2-20), LUT file export.
 
 ### [ ] P2-15 Dual-mode UI: Quick and Pro
 - Quick mode: portrait, one track plus music and text, big buttons for trim, split, speed, filter, text,

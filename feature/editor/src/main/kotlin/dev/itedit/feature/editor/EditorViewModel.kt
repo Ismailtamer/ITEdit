@@ -35,6 +35,8 @@ import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.EffectKind
 import dev.itedit.core.timeline.Transition
+import dev.itedit.core.project.ClipPreset
+import dev.itedit.core.project.Presets
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
 import dev.itedit.core.timeline.Clip
@@ -343,6 +345,56 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipEffect(clipId: String, kind: EffectKind, intensity: Float?) =
         edit { Edits.setEffect(it, clipId, kind, intensity) }
+
+    // ---- Effect stack and presets (P2-14) ----------------------------------------------------------------
+
+    fun addClipEffect(clipId: String, kind: EffectKind) = edit { Edits.addEffect(it, clipId, kind) }
+
+    fun updateClipEffect(clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null) =
+        edit { Edits.updateEffect(it, clipId, index, intensity, enabled) }
+
+    fun removeClipEffect(clipId: String, index: Int) = edit { Edits.removeEffect(it, clipId, index) }
+
+    fun moveClipEffect(clipId: String, from: Int, to: Int) = edit { Edits.moveEffect(it, clipId, from, to) }
+
+    private val presetStore = PresetStore(app)
+    private val _presets = MutableStateFlow<List<ClipPreset>>(emptyList())
+    val presets: StateFlow<List<ClipPreset>> = _presets.asStateFlow()
+
+    fun loadPresets() {
+        viewModelScope.launch { _presets.value = withContext(Dispatchers.IO) { presetStore.list() } }
+    }
+
+    private fun presetIo(done: String?, work: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { work() }
+                done?.let(::toast)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(e.message ?: "Preset failed")
+            }
+            _presets.value = withContext(Dispatchers.IO) { presetStore.list() }
+        }
+    }
+
+    fun savePreset(clip: Clip, name: String) {
+        val preset = Presets.capture(name, clip)
+        presetIo("Saved preset \"${preset.name}\" (${preset.summary})") { presetStore.save(preset) }
+    }
+
+    fun deletePreset(name: String) = presetIo(null) { presetStore.delete(name) }
+
+    fun importPreset(uri: Uri) = presetIo("Preset imported") { presetStore.import(uri) }
+
+    fun exportPreset(preset: ClipPreset, uri: Uri) = presetIo("Preset exported") { presetStore.export(preset, uri) }
+
+    /** Applies [preset] to [clipId], or to every clip on its track when [wholeTrack]. One undo step. */
+    fun applyPreset(clipId: String, preset: ClipPreset, wholeTrack: Boolean) = edit { t ->
+        val ids = if (wholeTrack) t.findClip(clipId).first.clips.map { it.id } else listOf(clipId)
+        Presets.apply(t, ids, preset)
+    }
 
     fun setClipColor(clipId: String, color: ColorAdjust) = edit { Edits.setColor(it, clipId, color) }
 
