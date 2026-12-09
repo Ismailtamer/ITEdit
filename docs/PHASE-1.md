@@ -63,11 +63,14 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Done: `FontIndex` (JVM) names families/styles from file names; `FontLibrary` (core:storage) lists with one
   DocumentsContract query per folder; fonts directly in the assets folder also count. Picker: "Fonts" in the rail.
 
-### [ ] P1-08 Subtitles: SRT/VTT import, edit, export
+### [x] P1-08 Subtitles: SRT/VTT import, edit, export
 - Import `.srt`/`.vtt` onto a subtitle track (`SrtCodec`, `VttCodec`), show cues as clips.
 - Cue editor: text, start/end with frame nudge; style: font, size, color, outline, position.
 - Export standalone `.srt`/`.vtt` via `CreateDocument`.
 - Accept: import then export of a 500-cue file is byte-stable after the first normalization.
+- Done: schema 2. Caption timing lives in subtitle-track clips (media id `subtitle:<id>`), text in
+  `ProjectDocument.captions`, style per track in `subtitleStyles`; so move/trim/ripple/split carry captions.
+  Split halves share text until one is edited. Live caption overlay on the preview. `Captions` (JVM) is tested.
 
 ### [x] P1-09 Basic export
 - Foreground service (`mediaProcessing`), Transformer export of the `Composition`.

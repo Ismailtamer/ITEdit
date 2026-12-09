@@ -87,4 +87,14 @@ class EditsTest {
         val t = Edits.nudge(sample(), "music", 3)
         assertEquals(FrameRate.FPS_30.timeOfFrame(153), t.findClip("music").second.startUs)
     }
+
+    @Test fun setSpanSnapsAndRejectsOverlap() {
+        val t = Edits.setTrackLocked(sample(), "s1", false)
+        val moved = Edits.setSpan(t, "cap", 7 * sec + 10, 8 * sec + 20)
+        val cap = moved.tracks.last().clips.single()
+        assertEquals(7 * sec, cap.startUs)
+        assertEquals(8 * sec, cap.endUs)
+        assertFailsWith<EditException> { Edits.setSpan(t, "cap", 2 * sec, 2 * sec) }
+        assertFailsWith<EditException> { Edits.setSpan(sample(), "cap", 0, sec) } // locked
+    }
 }

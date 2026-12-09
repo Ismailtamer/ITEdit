@@ -1,0 +1,59 @@
+package dev.itedit.core.project
+
+import dev.itedit.core.subtitle.SrtCodec
+import dev.itedit.core.subtitle.SubtitleCue
+import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.Timeline
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class CaptionsTest {
+    private var n = 0
+    private val ids = { "id${n++}" }
+    private fun empty() = ProjectDocument(id = "p", name = "P", createdAtMs = 0, modifiedAtMs = 0, timeline = Timeline.empty())
+
+    @Test fun importSnapsAndFollowsTimelineEdits() {
+        val (doc, added) = Captions.import(empty(), listOf(SubtitleCue(1_000_010, 2_000_000, "Hello")), ids)
+        assertEquals(1, added)
+        val clip = doc.timeline.tracks.single { it.id == "s1" }.clips.single()
+        assertEquals(1_000_000, clip.startUs)
+        val moved = doc.copy(timeline = Edits.move(doc.timeline, clip.id, 3_000_000))
+        assertEquals(listOf(SubtitleCue(3_000_000, 4_000_000, "Hello")), Captions.cues(moved, "s1"))
+    }
+
+    @Test fun splitHalvesShareTextUntilEdited() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 2_000_000, "Hi")), ids)
+        val id = doc.timeline.tracks.single { it.id == "s1" }.clips.single().id
+        val split = doc.copy(timeline = Edits.split(doc.timeline, id, 1_000_000, "half"))
+        assertEquals(listOf("Hi", "Hi"), Captions.cues(split, "s1").map { it.text })
+        val edited = Captions.setText(split, "half", "There", ids)
+        assertEquals(listOf("Hi", "There"), Captions.cues(edited, "s1").map { it.text })
+        val deleted = edited.copy(timeline = Edits.delete(edited.timeline, "half"))
+        assertEquals(1, Captions.prune(deleted).captions.size)
+    }
+
+    @Test fun fiveHundredCueRoundTripIsByteStable() {
+        val cues = (0 until 500).map { SubtitleCue(it * 2_000_000L + 123, it * 2_000_000L + 1_500_000, "Line $it\nsecond") }
+        val first = SrtCodec.serialize(Captions.cues(Captions.import(empty(), cues, ids).first, "s1"))
+        val second = SrtCodec.serialize(Captions.cues(Captions.import(empty(), SrtCodec.parse(first), ids).first, "s1"))
+        assertEquals(first, second)
+    }
+
+    @Test fun migratesV1Subtitles() {
+        val v1 = """
+            {"schemaVersion": 1, "id": "p", "name": "P", "createdAtMs": 0, "modifiedAtMs": 0,
+             "timeline": {"tracks": [{"id": "s1", "kind": "SUBTITLE",
+               "clips": [{"id": "c1", "mediaId": "subtitle:s1", "startUs": 0, "sourceStartUs": 0, "sourceEndUs": 1000000}]}]},
+             "subtitles": {"s1": [{"startUs": 0, "endUs": 1000000, "text": "Old"}]}}
+        """.trimIndent()
+        val doc = ProjectCodec.decode(v1)
+        assertEquals(listOf(SubtitleCue(0, 1_000_000, "Old")), Captions.cues(doc, "s1"))
+    }
+
+    @Test fun addBeforeExistingCaptionsAndSkipOverlaps() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(10_000_000, 12_000_000, "Late")), ids)
+        val early = Captions.add(doc, 2_000_000, 1_000_000, "Early", ids)
+        assertEquals(listOf("Early", "Late"), Captions.cues(early, "s1").map { it.text })
+        assertEquals(0, Captions.import(early, listOf(SubtitleCue(11_000_000, 13_000_000, "Clash")), ids).second)
+    }
+}

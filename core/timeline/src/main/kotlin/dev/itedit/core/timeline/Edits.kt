@@ -61,6 +61,21 @@ object Edits {
         }
     }
 
+    /**
+     * Place a clip that has no source media (subtitle cue, text) at an exact span, snapped to frames.
+     * Never ripples: retiming one caption must not move anything else.
+     */
+    fun setSpan(timeline: Timeline, clipId: String, startUs: Long, endUs: Long): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val start = timeline.frameRate.snap(startUs)
+        val end = timeline.frameRate.snap(endUs)
+        if (start < 0 || end <= start) throw EditException("Span must be at least one frame and not before 0")
+        val placed = clip.copy(startUs = start, sourceStartUs = 0, sourceEndUs = end - start)
+        checkNoOverlap(track, placed)
+        return timeline.replaceClip(track, placed)
+    }
+
     fun delete(timeline: Timeline, clipId: String): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)

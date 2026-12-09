@@ -59,6 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.ui.compose.PlayerSurface
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.ThumbnailCache
+import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Timeline
@@ -158,6 +159,33 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         )
     }
     var showFonts by remember { mutableStateOf(false) }
+    var showSubtitles by remember { mutableStateOf(false) }
+    var editCaption by remember { mutableStateOf(false) }
+    val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
+        .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
+    val saveSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
+        if (uri != null) vm.exportSubtitles(uri, vtt = false)
+    }
+    val saveVtt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/vtt")) { uri ->
+        if (uri != null) vm.exportSubtitles(uri, vtt = true)
+    }
+    if (showSubtitles) {
+        SubtitlesMenu(
+            hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
+            onImport = { showSubtitles = false; pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
+            onAdd = { showSubtitles = false; vm.addCaptionAtPlayhead(); editCaption = true },
+            onExportSrt = { showSubtitles = false; saveSrt.launch("${doc.name}.srt") },
+            onExportVtt = { showSubtitles = false; saveVtt.launch("${doc.name}.vtt") },
+            onDismiss = { showSubtitles = false },
+        )
+    }
+    if (editCaption && selectedCaption != null && !showFonts) {
+        CaptionEditorSheet(
+            vm, doc, selectedCaption,
+            onPickFont = { showFonts = true },
+            onDismiss = { editCaption = false },
+        )
+    }
     if (showFonts) FontPickerSheet(vm, state, onDismiss = { showFonts = false })
     ExportStatusDialog(exportStatus, onCancel = vm::cancelExport, onDismiss = ExportManager::clear)
 
@@ -193,6 +221,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             contentAlignment = Alignment.Center,
         ) {
             PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
+            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize())
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
         }
 
@@ -227,6 +256,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             },
             onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
             onFonts = { showFonts = true },
+            onSubtitles = { showSubtitles = true },
+            captionSelected = selectedCaption != null,
+            onEditCaption = { editCaption = true },
             onSplit = vm::splitAtPlayhead,
             onDuplicate = vm::duplicateSelected,
             onNudge = vm::nudgeSelected,
@@ -243,6 +275,9 @@ private fun ToolRail(
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
     onFonts: () -> Unit,
+    onSubtitles: () -> Unit,
+    captionSelected: Boolean,
+    onEditCaption: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
     onNudge: (Int) -> Unit,
@@ -257,6 +292,7 @@ private fun ToolRail(
     ) {
         if (clipSelected) {
             RailItem("‹", "Back", onDeselect)
+            if (captionSelected) RailItem("✎", "Edit text", onEditCaption)
             RailItem("✂", "Split", onSplit)
             RailItem("⧉", "Duplicate", onDuplicate)
             RailItem("◀", "Nudge", { onNudge(-1) })
@@ -265,7 +301,7 @@ private fun ToolRail(
         } else {
             RailItem("＋", "Media", onAddMedia)
             RailItem("♪", "Audio", onAddFiles)
-            RailItem("CC", "Subtitles", onAddFiles)
+            RailItem("CC", "Subtitles", onSubtitles)
             RailItem("Aa", "Fonts", onFonts)
         }
     }

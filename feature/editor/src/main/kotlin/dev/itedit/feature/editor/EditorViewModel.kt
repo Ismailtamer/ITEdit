@@ -9,18 +9,20 @@ import dev.itedit.core.media.PreviewController
 import dev.itedit.core.project.History
 import dev.itedit.core.project.ImportPlanner
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ExportSettings
+import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.storage.ProjectDatabase
 import dev.itedit.core.storage.ProjectStore
 import dev.itedit.core.storage.RecentProject
-import dev.itedit.core.subtitle.SubtitleCue
-import dev.itedit.core.timeline.Clip
+import dev.itedit.core.subtitle.SrtCodec
+import dev.itedit.core.subtitle.VttCodec
 import dev.itedit.core.timeline.EditException
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Timeline
-import dev.itedit.core.timeline.TrackKind
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -133,30 +136,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return@launchBusy
         val placed = ImportPlanner.place(doc, batch.media, _state.value.playheadUs) { UUID.randomUUID().toString() }
         var next = placed.document
-        batch.subtitles.forEach { (_, cues) -> next = addSubtitles(next, cues) }
+        val problems = (batch.errors + placed.skipped.map { "${it.displayName} has no duration" }).toMutableList()
+        batch.subtitles.forEach { (name, cues) ->
+            try {
+                val (withCues, added) = Captions.import(next, cues, ::newId)
+                next = withCues
+                if (added < cues.size) problems += "$name: ${cues.size - added} overlapping cues skipped"
+            } catch (e: EditException) {
+                problems += "$name: ${e.message}"
+            }
+        }
         commit(next)
-        val problems = batch.errors + placed.skipped.map { "${it.displayName} has no duration" }
         if (problems.isNotEmpty()) toast(problems.joinToString("\n"))
     }
 
     /** Subtitle cues go on the first subtitle track as one clip per cue; overlapping cues are clipped. */
-    private fun addSubtitles(doc: ProjectDocument, cues: List<SubtitleCue>): ProjectDocument {
-        val track = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.SUBTITLE && !it.locked } ?: return doc
-        val clips = track.clips.toMutableList()
-        val kept = mutableListOf<SubtitleCue>()
-        var lastEnd = clips.maxOfOrNull { it.endUs } ?: 0L
-        for (cue in cues.sortedBy { it.startUs }) {
-            val start = maxOf(cue.startUs, lastEnd)
-            if (cue.endUs <= start) continue
-            val fixed = cue.copy(startUs = start)
-            clips += Clip(UUID.randomUUID().toString(), ProjectDocument.SUBTITLE_MEDIA_PREFIX + track.id, start, 0, cue.endUs - start)
-            kept += fixed
-            lastEnd = cue.endUs
-        }
-        val timeline = doc.timeline.copy(tracks = doc.timeline.tracks.map { if (it.id == track.id) it.copy(clips = clips) else it })
-        val subs = doc.subtitles + (track.id to (doc.subtitles[track.id].orEmpty() + kept))
-        return doc.copy(timeline = timeline, subtitles = subs)
-    }
 
     // ---- Playback -------------------------------------------------------------------------------------------
 
@@ -255,7 +249,58 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun pickFont(key: String) = _state.update { it.copy(fontKey = key) }
+    /** Remembers the font and applies it to the captions' style, so picking a font restyles captions live. */
+    fun pickFont(key: String) {
+        _state.update { it.copy(fontKey = key) }
+        val doc = currentDoc() ?: return
+        val track = Captions.primaryTrack(doc) ?: return
+        commit(Captions.setStyle(doc, track.id, Captions.style(doc, track.id).copy(fontKey = key)))
+    }
+
+    // ---- Captions --------------------------------------------------------------------------------------------
+
+    fun addCaptionAtPlayhead() = docEdit { doc ->
+        val next = Captions.add(doc, _state.value.playheadUs, DEFAULT_CAPTION_US, "", ::newId)
+        val before = doc.timeline.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.id } }
+        val added = next.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id !in before }
+        _state.update { it.copy(selectedClipId = added?.id) }
+        next
+    }
+
+    fun setCaptionText(clipId: String, text: String) = docEdit { Captions.setText(it, clipId, text, ::newId) }
+
+    fun setCaptionSpan(clipId: String, startUs: Long, endUs: Long) =
+        docEdit { it.copy(timeline = Edits.setSpan(it.timeline, clipId, startUs, endUs)) }
+
+    fun setSubtitleStyle(style: SubtitleStyle) = docEdit { doc ->
+        val track = Captions.primaryTrack(doc) ?: throw EditException("No subtitle track")
+        Captions.setStyle(doc, track.id, style)
+    }
+
+    /** Writes the primary subtitle track as `.srt` or `.vtt` into a document the user created. */
+    fun exportSubtitles(destination: Uri, vtt: Boolean) = launchBusy {
+        val doc = currentDoc() ?: return@launchBusy
+        val track = Captions.primaryTrack(doc) ?: return@launchBusy
+        val cues = Captions.cues(doc, track.id)
+        val text = if (vtt) VttCodec.serialize(cues) else SrtCodec.serialize(cues)
+        withContext(Dispatchers.IO) {
+            val out = getApplication<Application>().contentResolver.openOutputStream(destination, "wt")
+                ?: error("Could not open the file for writing")
+            out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        }
+        toast("Saved ${cues.size} captions")
+    }
+
+    private fun docEdit(change: (ProjectDocument) -> ProjectDocument) {
+        val doc = currentDoc() ?: return
+        try {
+            commit(change(doc))
+        } catch (e: EditException) {
+            toast(e.message ?: "Edit not possible")
+        }
+    }
+
+    private fun newId(): String = UUID.randomUUID().toString()
 
     fun deleteSelected() {
         val id = _state.value.selectedClipId ?: return
@@ -364,6 +409,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        const val DEFAULT_CAPTION_US = 2_000_000L
         const val MIN_PX_PER_S = 8f
         const val MAX_PX_PER_S = 2_400f
         private const val SAVE_DEBOUNCE_MS = 800L

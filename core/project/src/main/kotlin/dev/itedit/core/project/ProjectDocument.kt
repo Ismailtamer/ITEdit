@@ -1,6 +1,5 @@
 package dev.itedit.core.project
 
-import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.timeline.Timeline
 import kotlinx.serialization.Serializable
 
@@ -15,8 +14,13 @@ data class ProjectDocument(
     val timeline: Timeline,
     /** Every media item referenced by a clip's `mediaId`. */
     val media: List<MediaRef> = emptyList(),
-    /** Subtitle cues per subtitle track id. Cue times are timeline microseconds. */
-    val subtitles: Map<String, List<SubtitleCue>> = emptyMap(),
+    /**
+     * Caption text by caption media id (`subtitle:<id>`). Timing lives in the subtitle-track clips that use that
+     * media id, so every timeline edit (move, trim, ripple, split) carries captions along. See [Captions].
+     */
+    val captions: Map<String, String> = emptyMap(),
+    /** Caption style per subtitle track id. */
+    val subtitleStyles: Map<String, SubtitleStyle> = emptyMap(),
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 
@@ -28,7 +32,7 @@ data class ProjectDocument(
     }
 
     companion object {
-        /** Clips on subtitle tracks use `subtitle:<trackId>` as media id; they have no media file. */
+        /** Clips on subtitle tracks use `subtitle:<captionId>` as media id; they have no media file. */
         const val SUBTITLE_MEDIA_PREFIX = "subtitle:"
     }
 }
