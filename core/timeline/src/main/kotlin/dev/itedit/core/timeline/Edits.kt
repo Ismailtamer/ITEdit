@@ -137,6 +137,13 @@ object Edits {
     fun setFit(timeline: Timeline, clipId: String, fit: Fit): Timeline =
         updateProps(timeline, clipId) { _, props -> props.copy(fit = fit) }
 
+    fun setCrop(timeline: Timeline, clipId: String, crop: Crop): Timeline =
+        updateProps(timeline, clipId) { _, props -> props.copy(crop = crop) }
+
+    /** Sets several properties at the playhead in one step (on-preview pinch/drag/rotate). */
+    fun setProps(timeline: Timeline, clipId: String, atUs: Long, values: Map<Prop, Float>): Timeline =
+        values.entries.fold(timeline) { t, (prop, v) -> setProp(t, clipId, prop, atUs, v) }
+
     /** Back to defaults: no transform, full opacity and volume, no keyframes. */
     fun resetProps(timeline: Timeline, clipId: String): Timeline = updateProps(timeline, clipId) { _, _ -> ClipProps() }
 

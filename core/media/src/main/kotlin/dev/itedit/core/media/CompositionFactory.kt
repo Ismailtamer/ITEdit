@@ -43,14 +43,22 @@ object CompositionFactory {
         luts: (String) -> CubeLut? = { null },
     ): Composition? {
         val sequences = mutableListOf<EditedMediaItemSequence>()
-        if (plan.video.any { it is Segment.Item }) {
+        val hasVideo = plan.video.any { it is Segment.Item }
+        // Layers first (Media3 draws the first input on top), main track last; see LayerCompositorSettings.
+        val layersTopFirst = if (hasVideo) plan.overlays.reversed() else emptyList()
+        layersTopFirst.forEach { lane ->
+            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, overlay = true)
+        }
+        if (hasVideo) {
             sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts)
         }
         plan.audio.take(maxAudioLanes).forEach { lane ->
             sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts)
         }
         if (sequences.isEmpty()) return null
-        return Composition.Builder(sequences)
+        val builder = Composition.Builder(sequences)
+        if (layersTopFirst.isNotEmpty()) builder.setVideoCompositorSettings(LayerCompositorSettings(layersTopFirst))
+        return builder
             .setEffects(effects)
             // SDR output everywhere: HDR sources are tone-mapped so every encoder can take the frames.
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
@@ -64,12 +72,13 @@ object CompositionFactory {
         resolveUri: (String) -> Uri,
         videoAspect: Float?,
         luts: (String) -> CubeLut?,
+        overlay: Boolean = false,
     ): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is Segment.Gap -> builder.addGap(segment.durationUs)
-                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts))
+                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, overlay))
             }
         }
         return builder.build()
@@ -80,12 +89,16 @@ object CompositionFactory {
         resolveUri: (String) -> Uri,
         videoAspect: Float?,
         luts: (String) -> CubeLut?,
+        overlay: Boolean,
     ): EditedMediaItem {
         val ref = segment.media
         val uri = resolveUri(ref.bundledPath ?: ref.originalUri)
         val effects = Effects(
             ClipEffects.audio(segment),
-            videoAspect?.let { ClipEffects.video(segment, it) + ColorEffects.video(segment.color, luts) }.orEmpty(),
+            videoAspect?.let {
+                val layout = if (overlay) ClipEffects.overlayVideo(segment) else ClipEffects.video(segment, it)
+                layout + ColorEffects.video(segment.color, luts)
+            }.orEmpty(),
         )
         return if (ref.kind == MediaKind.IMAGE) {
             val mediaItem = MediaItem.Builder()

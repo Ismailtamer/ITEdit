@@ -9,6 +9,7 @@ import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.AudioProcessor.StreamMetadata
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Crop
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
@@ -32,7 +33,9 @@ internal object ClipEffects {
         val props = item.props
         val clock = SourceClock(item)
         val layout = if (props.fit == Fit.FILL) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT
-        val out = mutableListOf<Effect>(Presentation.createForAspectRatio(outputAspect, layout))
+        val out = mutableListOf<Effect>()
+        crop(props.crop)?.let { out += it }
+        out += Presentation.createForAspectRatio(outputAspect, layout)
         if (props.x.isAnimated || props.y.isAnimated || props.scale.isAnimated || props.rotation.isAnimated ||
             props.x.value != 0f || props.y.value != 0f || props.scale.value != 1f || props.rotation.value != 0f
         ) {
@@ -44,6 +47,16 @@ internal object ClipEffects {
         }
         return out
     }
+
+    /**
+     * Effects for a picture-in-picture layer: crop only. Position, scale, rotation and opacity are applied by
+     * the compositor ([LayerCompositorSettings]), and no letterboxing, so the layer keeps its own shape.
+     */
+    fun overlayVideo(item: Segment.Item): List<Effect> = listOfNotNull(crop(item.props.crop))
+
+    /** Media3 crop in NDC; null when nothing is cut. */
+    private fun crop(c: dev.itedit.core.timeline.Crop): Effect? =
+        if (c.isNone) null else Crop(-1f + 2f * c.left, 1f - 2f * c.right, -1f + 2f * c.bottom, 1f - 2f * c.top)
 
     fun audio(item: Segment.Item): List<AudioProcessor> {
         val v = item.props.volume

@@ -28,6 +28,7 @@ import dev.itedit.core.timeline.Fit
 import dev.itedit.core.timeline.Prop
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Speed
+import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.timeline.Timeline
@@ -111,7 +112,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** "New project" from the media picker: creates the project in [parentTree] and imports [uris] into it. */
     fun newProjectWith(parentTree: Uri, uris: List<Uri>) = launchBusy {
         createProject(parentTree)
-        importNow(uris)
+        importNow(uris, overlay = false)
     }
 
     private suspend fun createProject(parentTree: Uri) {
@@ -172,13 +173,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Import ---------------------------------------------------------------------------------------------
 
-    fun import(uris: List<Uri>) = launchBusy { importNow(uris) }
+    fun import(uris: List<Uri>) = launchBusy { importNow(uris, overlay = false) }
 
-    private suspend fun importNow(uris: List<Uri>) {
+    /** Adds photos/videos as picture-in-picture layers at the playhead (P2-05) and selects the first one. */
+    fun importOverlay(uris: List<Uri>) = launchBusy { importNow(uris, overlay = true) }
+
+    private suspend fun importNow(uris: List<Uri>, overlay: Boolean) {
         if (uris.isEmpty()) return
         val batch = importer.import(uris)
         val doc = currentDoc() ?: return
-        val placed = ImportPlanner.place(doc, batch.media, _state.value.playheadUs) { UUID.randomUUID().toString() }
+        val newId = { UUID.randomUUID().toString() }
+        val placed = if (overlay) {
+            ImportPlanner.placeOverlay(doc, batch.media, _state.value.playheadUs, newId)
+        } else {
+            ImportPlanner.place(doc, batch.media, _state.value.playheadUs, newId)
+        }
         var next = placed.document
         val problems = (batch.errors + placed.skipped.map { "${it.displayName} has no duration" }).toMutableList()
         batch.subtitles.forEach { (name, cues) ->
@@ -191,6 +200,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         commit(next)
+        if (overlay) placed.newClipIds.firstOrNull()?.let(::select)
         copyTemporary(batch)
         if (problems.isNotEmpty()) toast(problems.joinToString("\n"))
     }
@@ -265,6 +275,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         previewEdit { Edits.setProp(it, clipId, prop, _state.value.playheadUs, value) }
         currentDoc()?.let { preview.setPlan(planFor(it)) }
     }
+
+    /** Live pinch/drag/rotate on the preview: several props in one preview step. */
+    fun previewClipProps(clipId: String, values: Map<Prop, Float>) {
+        if (propDragBefore == null) propDragBefore = currentDoc()
+        previewEdit { Edits.setProps(it, clipId, _state.value.playheadUs, values) }
+        currentDoc()?.let { preview.setPlan(planFor(it)) }
+    }
+
+    fun setClipCrop(clipId: String, crop: Crop) = edit { Edits.setCrop(it, clipId, crop) }
 
     fun commitClipPropDrag() {
         val before = propDragBefore ?: return
