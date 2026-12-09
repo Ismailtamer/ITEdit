@@ -133,13 +133,18 @@ private fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     val changeFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(vm::setProjectsFolder)
     }
+    var showFonts by rememberSaveable { mutableStateOf(false) }
+    if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("ITEdit", style = MaterialTheme.typography.headlineLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onNewProject) { Text("New project") }
             OutlinedButton(onClick = { openProject.launch(null) }) { Text("Open .itedit folder") }
         }
-        TextButton(onClick = { changeFolder.launch(null) }) { Text("Change where new projects are saved") }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { showFonts = true }) { Text("Aa  Fonts") }
+            TextButton(onClick = { changeFolder.launch(null) }) { Text("Change where new projects are saved") }
+        }
         Text(
             "New project: pick videos, photos, music or subtitles to start with. Open: pick an existing .itedit folder.",
             style = MaterialTheme.typography.bodySmall,
@@ -245,7 +250,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onDismiss = { showSubtitles = false },
         )
     }
-    if (showFonts) FontPickerSheet(vm, state, onDismiss = { showFonts = false })
+    if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     ExportStatusDialog(exportStatus, onCancel = vm::cancelExport, onDismiss = ExportManager::clear)
 
     val actions = remember(vm) {

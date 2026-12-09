@@ -14,6 +14,8 @@ import dev.itedit.core.project.Relink
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.project.font.GoogleFamily
+import dev.itedit.core.storage.FontAddResult
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.storage.MediaLocator
 import dev.itedit.core.project.RenderPlan
@@ -62,6 +64,12 @@ data class EditorUiState(
     /** Font chosen in the font picker (document URI); subtitle styling (P1-08) uses it. */
     val fontKey: String? = null,
     val fontsRefreshing: Boolean = false,
+    /** "Saved …" / "Could not add …" banner shown at the top of the font library. */
+    val fontNotice: FontNotice? = null,
+    /** Google Fonts families being downloaded, plus [IMPORTING] while phone files are copied in. */
+    val fontsBusy: Set<String> = emptySet(),
+    val catalogLoading: Boolean = false,
+    val catalogError: String? = null,
     /** Where each media item is readable right now (bundle copy or original), from [MediaLocator]. */
     val mediaUris: Map<String, String> = emptyMap(),
     val missingMedia: List<MediaRef> = emptyList(),
@@ -346,6 +354,54 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Copies picked font files into the font library and confirms what was saved. */
+    fun importFonts(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        fontJob(IMPORTING) { fonts.importFiles(uris) }
+    }
+
+    fun downloadGoogleFont(family: GoogleFamily) {
+        if (family.family in _state.value.fontsBusy) return
+        fontJob(family.family) { fonts.downloadGoogle(family) }
+    }
+
+    private fun fontJob(busyKey: String, work: suspend () -> FontAddResult) {
+        _state.update { it.copy(fontsBusy = it.fontsBusy + busyKey) }
+        viewModelScope.launch {
+            val result = try {
+                work()
+            } finally {
+                _state.update { it.copy(fontsBusy = it.fontsBusy - busyKey) }
+            }
+            _state.update { it.copy(fontNotice = FontNotice.of(result)) }
+            // A first font saved with nothing chosen yet becomes the caption font, so it shows up right away.
+            if (_state.value.fontKey == null) result.saved.firstOrNull()?.let { pickFont(it.key) }
+        }
+    }
+
+    fun removeFont(key: String) {
+        viewModelScope.launch {
+            fonts.remove(key)
+            if (_state.value.fontKey == key) _state.update { it.copy(fontKey = null) }
+        }
+    }
+
+    fun loadFontCatalog(force: Boolean = false) {
+        if (_state.value.catalogLoading || (!force && fonts.catalog.value.isNotEmpty())) return
+        _state.update { it.copy(catalogLoading = true, catalogError = null) }
+        viewModelScope.launch {
+            try {
+                fonts.loadCatalog(force)
+            } catch (e: Exception) {
+                _state.update { it.copy(catalogError = "Could not load Google Fonts (${e.message ?: "no connection"}). Check the internet connection and try again.") }
+            } finally {
+                _state.update { it.copy(catalogLoading = false) }
+            }
+        }
+    }
+
+    fun dismissFontNotice() = _state.update { it.copy(fontNotice = null) }
+
     /** Remembers the font and applies it to the captions' style, so picking a font restyles captions live. */
     fun pickFont(key: String) {
         _state.update { it.copy(fontKey = key) }
@@ -590,5 +646,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val MIN_PX_PER_S = 8f
         const val MAX_PX_PER_S = 2_400f
         private const val SAVE_DEBOUNCE_MS = 800L
+        /** [EditorUiState.fontsBusy] key while phone files are being imported. */
+        const val IMPORTING = "\u0000import"
     }
 }

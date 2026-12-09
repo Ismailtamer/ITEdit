@@ -36,3 +36,13 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 
 ### [ ] P2-08 FFmpeg module
 - `core:ffmpeg` behind an interface: GIF, WebM/VP9, MP3/WAV audio-only export, ASS subtitles, odd imports.
+
+### [x] P2-F1 Font library (requested by Ismail)
+- Fonts tab (home screen, editor rail, caption "Font…"): My fonts, Google Fonts, Adobe Fonts. Every row shows
+  two words in the font's own script (Arabic, Hebrew, Indic, Thai, CJK, Cyrillic, Greek, Latin...).
+- Import from the phone: TTF, OTF, TTC/OTC (split into faces), WOFF, WOFF2 (pure-Kotlin decoder, `org.brotli:dec`).
+  Files are converted to plain .ttf/.otf in app storage (`files/fonts`, index `library.json`). A banner confirms
+  what was saved. Type 1 and bitmap fonts are rejected with a reason.
+- Google Fonts: catalog from `fonts.google.com/metadata/fonts` (cached a week), files and tiny preview subsets
+  from the CSS2 API. No API key. Adobe Fonts has no public download API: the tab explains it and offers import.
+

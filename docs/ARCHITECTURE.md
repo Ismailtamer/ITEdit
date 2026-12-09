@@ -44,6 +44,7 @@ matches by file name + duration + size. Projects never fail to open because of m
 | Scrambled timeline | Track lock + ripple toggle enforced in `Edits`, covered by unit tests. |
 | 4K scrubbing lag | Background proxy generation with Transformer; preview uses proxies, export uses originals. |
 | Asset stores | User picks an "ITEdit Assets" folder; `fonts/`, `luts/`, `sfx/` are indexed locally. |
+| Fonts | `FontLibrary`: imported and Google Fonts files live in app storage as plain .ttf/.otf (WOFF/WOFF2/TTC converted by `core:project` `font/`); assets-folder fonts are read in place. Script detection from `cmap` picks the preview sample. |
 
 ## Risky decisions (decided or pending)
 1. **FFmpeg fork (pending, Phase 2).** The legacy FFmpegKit is retired. Options:
