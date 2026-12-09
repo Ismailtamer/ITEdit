@@ -1,0 +1,54 @@
+# UX spec (editor)
+
+Goal: feel as fast and direct as the best mobile editors (CapCut, VN, KineMaster, LumaFusion, InShot) while
+keeping our own look. Copy interaction patterns, never branding, icons, layouts pixel-for-pixel, or asset styles.
+
+## Layout (portrait)
+- **Top bar:** back, project name, undo, redo, export button. Export always one tap away.
+- **Preview (top ~40%):** aspect-correct canvas, tap = play/pause, double-tap = fullscreen, pinch on a selected
+  layer = scale, two-finger rotate, drag = move with center/edge snap guides and a light haptic tick.
+- **Transport row:** timecode `current / total` (tap to toggle frames), frame-step buttons, play.
+- **Timeline (middle):** fixed center playhead; the timeline scrolls under it. Main video track has
+  thumbnails; overlay, text, audio and subtitle lanes stack below and collapse to thin color bars when idle.
+- **Tool rail (bottom):** horizontally scrolling, two levels. Nothing selected = add tools (Media, Audio, Text,
+  Subtitles, Overlay, Effects, Ratio, Background). Clip selected = contextual tools (Split, Speed, Volume,
+  Animation, Keyframe, Color/LUT, Crop, Replace, Duplicate, Delete). Back arrow returns to the add rail.
+- Landscape/tablet: preview left, inspector right, timeline full width underneath.
+
+## Timeline gestures
+- Pinch = zoom from whole project down to single frames; the playhead stays put while zooming.
+- Tap clip = select (handles appear); tap empty space = deselect.
+- Drag clip edge handles = trim, with a live frame preview in the canvas and a duration bubble.
+- Long-press clip = lift and reorder; the main track collapses to equal-width thumbnails while dragging.
+- **Magnetic main track:** clips on the main track always close gaps (ripple on). Overlay/audio lanes are free.
+  The ripple toggle and per-track lock sit in the track header.
+- **Snapping** to playhead, clip edges, markers and beat marks, with a haptic tick; hold a second finger to
+  temporarily disable snapping.
+- Audio lanes always show waveforms so cuts land on speech gaps and beats.
+- Split = button and a quick gesture (swipe down across the playhead on the selected clip).
+- Lanes tagged "linked" (e.g. a clip's own audio) move with their parent; unlink from the clip toolbar.
+
+## Keyframes
+- Keyframe button (diamond) sits at the playhead in the clip toolbar: add/remove at current time.
+- Diamonds render on the selected clip in the timeline; tap one to jump, long-press for easing presets
+  (linear, ease in/out, Bezier curve editor).
+- Any property changed while the playhead is on an existing keyframe updates that keyframe; elsewhere it
+  creates one only if the property already has keyframes.
+
+## Text and captions
+- Text tool opens an in-place editor over the preview with style tabs: font (our local font folder first),
+  style presets, stroke, shadow, background, animation.
+- Captions open as a list view (cue text + times) next to the timeline lane; edits sync both ways.
+- AI and clipboard caption results always open as a side-by-side diff before applying.
+
+## Feedback and safety
+- Autosave on every edit (journal) with a subtle "Saved" indicator; no save button.
+- Undo/redo always visible; long-press undo shows history.
+- Long jobs (export, proxies, transcription) show progress in the UI and in a notification and never block
+  editing other projects.
+- Export sheet: preset chips (Original, 1080p, 4K, Story 9:16) plus an Advanced panel with the sliders, and an
+  estimated file size.
+
+## Performance targets
+- Timeline scroll and pinch at display refresh rate with 50+ clips (thumbnails cached, drawn on Canvas).
+- Seek-to-frame preview under 100 ms on 1080p; proxies used automatically for 4K/HDR.
