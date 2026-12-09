@@ -45,12 +45,8 @@ jobs:
         # One-time bootstrap: writes missing lint-baseline.xml files instead of failing.
         run: ./gradlew lintDebug --console=plain -Dlint.baselines.continue=true
 
-      - name: Upload lint baselines
-        uses: actions/upload-artifact@v4
-        with:
-          name: lint-baselines
-          path: '**/lint-baseline.xml'
-          retention-days: 3
+      - name: Print lint baselines
+        run: for f in $(find . -name lint-baseline.xml -not -path './.git/*'); do echo "=== $f"; cat "$f"; done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
