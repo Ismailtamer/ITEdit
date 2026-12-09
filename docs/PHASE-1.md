@@ -67,14 +67,20 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Export standalone `.srt`/`.vtt` via `CreateDocument`.
 - Accept: import then export of a 500-cue file is byte-stable after the first normalization.
 
-### [ ] P1-09 Basic export
+### [x] P1-09 Basic export
 - Foreground service (`mediaProcessing`), Transformer export of the `Composition`.
 - Settings: H.264/H.265, 720p/1080p/1440p/2160p (capped by device encoder caps), 24/25/30/60 fps,
   bitrate slider, aspect 16:9, 9:16, 1:1, 4:5, 2.35:1 (letterbox or crop).
-- Burned-in subtitles via Media3 text overlay using the chosen `Typeface`.
+- Burned-in subtitles: moved to P1-08b (needs the P1-07 font loader and P1-08 cues).
 - Progress notification, cancel, stall watchdog (no progress for 20 s: cancel, retry once with software
   encoder or lower resolution), output saved via SAF.
+- Done: letterbox only (crop arrives with Phase 2 transforms); fallback is the next lower resolution; render goes to
+  app cache, then is copied into the SAF document. HDR sources are tone-mapped to SDR.
 - Accept: 5-minute 1080p30 export completes without OOM on the test phone; A/V offset under 1 frame at the end.
+
+### [ ] P1-08b Burned-in subtitles
+- Export option to burn cues in via a Media3 text overlay, using the chosen `Typeface` and style.
+- Accept: burned captions match the preview position to the frame.
 
 ### [ ] P1-10 Missing-media relink
 - On open, unresolved media show a relink sheet; match candidates by name, size and duration.

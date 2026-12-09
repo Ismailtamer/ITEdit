@@ -1,0 +1,139 @@
+package dev.itedit.feature.editor
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.itedit.core.project.AspectRatio
+import dev.itedit.core.project.ExportSettings
+import dev.itedit.core.project.VideoCodec
+import kotlin.math.roundToInt
+
+private data class Preset(val label: String, val settings: ExportSettings)
+
+private val PRESETS = listOf(
+    Preset("Reels / Shorts", preset(1080, 30, VideoCodec.H264, AspectRatio.PORTRAIT_9_16)),
+    Preset("YouTube 1080p", preset(1080, 30, VideoCodec.H264, AspectRatio.LANDSCAPE_16_9)),
+    Preset("4K HEVC", preset(2160, 30, VideoCodec.H265, AspectRatio.LANDSCAPE_16_9)),
+    Preset("Small 720p", preset(720, 30, VideoCodec.H264, AspectRatio.LANDSCAPE_16_9)),
+)
+
+private fun preset(short: Int, fps: Int, codec: VideoCodec, aspect: AspectRatio) =
+    ExportSettings(codec, short, fps, ExportSettings.recommendedBitrate(short, fps, codec), aspect)
+
+/** Re-derive the bitrate whenever a quality-defining option changes, so choices stay sensible. */
+private fun ExportSettings.withRecommendedBitrate() = copy(bitrateBps = ExportSettings.recommendedBitrate(shortSide, fps, codec))
+
+/** Export options: presets first, then every knob, with a live size estimate (docs/UX.md). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ExportSheet(
+    settings: ExportSettings,
+    durationUs: Long,
+    onChange: (ExportSettings) -> Unit,
+    onExport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Export", style = MaterialTheme.typography.titleLarge)
+            ChipRow("Preset", PRESETS, { it.settings == settings }, { it.label }) { onChange(it.settings) }
+            ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) { onChange(settings.copy(aspect = it)) }
+            ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
+                onChange(settings.copy(shortSide = it).withRecommendedBitrate())
+            }
+            ChipRow("Frame rate", ExportSettings.FRAME_RATES, { it == settings.fps }, { "$it fps" }) {
+                onChange(settings.copy(fps = it).withRecommendedBitrate())
+            }
+            ChipRow("Codec", VideoCodec.entries, { it == settings.codec }, { if (it == VideoCodec.H264) "H.264" else "HEVC" }) {
+                onChange(settings.copy(codec = it).withRecommendedBitrate())
+            }
+            val mbps = settings.bitrateBps / 1_000_000f
+            Text("Bitrate ${"%.1f".format(mbps)} Mbps", style = MaterialTheme.typography.labelLarge)
+            Slider(
+                value = mbps,
+                onValueChange = { onChange(settings.copy(bitrateBps = (it * 1_000_000).roundToInt())) },
+                valueRange = MIN_MBPS..MAX_MBPS,
+            )
+            val (w, h) = settings.size
+            val mb = settings.estimatedBytes(durationUs) / 1_000_000.0
+            Text(
+                "$w × $h · ${formatTime(durationUs)} · about ${"%.0f".format(mb)} MB",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Choose where to save") }
+        }
+    }
+}
+
+@Composable
+private fun <T> ChipRow(label: String, items: List<T>, selected: (T) -> Boolean, text: (T) -> String, onPick: (T) -> Unit) {
+    Text(label, style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { item ->
+            FilterChip(selected = selected(item), onClick = { onPick(item) }, label = { Text(text(item)) })
+        }
+    }
+}
+
+/** Progress, result and error dialogs for the running export. */
+@Composable
+internal fun ExportStatusDialog(status: ExportManager.Status, onCancel: () -> Unit, onDismiss: () -> Unit) {
+    when (status) {
+        ExportManager.Status.Idle -> Unit
+        is ExportManager.Status.Running -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Exporting… ${status.percent}%") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LinearProgressIndicator(progress = { status.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                    Text("You can leave the app; the export keeps running.")
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+        )
+        is ExportManager.Status.Done -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Export finished") },
+            text = {
+                val (w, h) = status.used.size
+                val note = if (status.used != status.requested) {
+                    "\nThe first attempt stalled, so it was saved at a lower resolution."
+                } else {
+                    ""
+                }
+                Text("Saved at $w × $h.$note")
+            },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        )
+        is ExportManager.Status.Failed -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Export failed") },
+            text = { Text(status.reason) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        )
+    }
+}
+
+private const val MIN_MBPS = 2f
+private const val MAX_MBPS = 80f

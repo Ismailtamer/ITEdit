@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +47,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -124,6 +129,36 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val pickVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.import(it) }
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
 
+    var showExport by remember { mutableStateOf(false) }
+    val exportStatus by ExportManager.status.collectAsStateWithLifecycle()
+    val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
+        if (uri != null) vm.export(uri)
+    }
+    // The progress notification needs this on Android 13+; export runs either way.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        saveExport.launch("${doc.name}.mp4")
+    }
+    fun startExport() {
+        showExport = false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            saveExport.launch("${doc.name}.mp4")
+        }
+    }
+    if (showExport) {
+        ExportSheet(
+            settings = state.exportSettings,
+            durationUs = doc.timeline.durationUs,
+            onChange = vm::setExportSettings,
+            onExport = { startExport() },
+            onDismiss = { showExport = false },
+        )
+    }
+    ExportStatusDialog(exportStatus, onCancel = vm::cancelExport, onDismiss = ExportManager::clear)
+
     val actions = remember(vm) {
         object : TimelineActions {
             override fun seek(timeUs: Long) = vm.seekTo(timeUs)
@@ -144,7 +179,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             TextButton(onClick = vm::undo, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
             TextButton(onClick = vm::redo, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
-            Button(onClick = {}, enabled = false) { Text("Export") } // P1-09
+            Button(
+                onClick = { showExport = true },
+                enabled = doc.timeline.durationUs > 0 && exportStatus !is ExportManager.Status.Running,
+            ) { Text("Export") }
         }
 
         // Preview: tap to play/pause.
