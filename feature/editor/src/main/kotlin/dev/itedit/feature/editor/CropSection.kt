@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Crop
@@ -37,7 +38,8 @@ internal fun CropSection(vm: EditorViewModel, clip: Clip, media: MediaRef?, sour
         if (w > 0 && h > 0) w.toFloat() / h else null
     } ?: (16f / 9f)
     var onPicture by remember { mutableStateOf(false) }
-    val playable = vm.state.value.playable?.mediaById(clip.mediaId)
+    val state by vm.state.collectAsStateWithLifecycle()
+    val playable = state.playable?.mediaById(clip.mediaId)
     if (onPicture && playable != null) CropEditor(vm, clip, playable, sourceUs, onDismiss = { onPicture = false })
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
