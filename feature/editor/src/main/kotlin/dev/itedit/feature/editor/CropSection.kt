@@ -1,5 +1,7 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Crop
@@ -28,14 +31,21 @@ private val RATIOS = listOf("1:1" to 1f, "4:5" to 0.8f, "9:16" to 9f / 16f, "16:
 
 /** Crop controls in the Adjust panel (P2-05): ratio presets (centered) and per-side sliders. */
 @Composable
-internal fun CropSection(vm: EditorViewModel, clip: Clip, media: MediaRef?) {
+internal fun CropSection(vm: EditorViewModel, clip: Clip, media: MediaRef?, sourceUs: Long) {
     val crop = clip.props.crop
     val sourceAspect = media?.let {
         val (w, h) = if (it.rotationDegrees % 180 != 0) it.height to it.width else it.width to it.height
         if (w > 0 && h > 0) w.toFloat() / h else null
     } ?: (16f / 9f)
+    var onPicture by remember { mutableStateOf(false) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val playable = state.playable?.mediaById(clip.mediaId)
+    if (onPicture && playable != null) CropEditor(vm, clip, playable, sourceUs, onDismiss = { onPicture = false })
     Column {
-        Text("Crop", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Crop", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (playable != null) TextButton(onClick = { onPicture = true }) { Text("Crop on picture") }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = crop.isNone, onClick = { vm.setClipCrop(clip.id, Crop()) }, label = { Text("Original") })
             for ((name, ratio) in RATIOS) {

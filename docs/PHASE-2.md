@@ -33,9 +33,14 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 - "Green screen" for layer clips: green/blue key in CbCr (`ChromaMath`, tested; same math in GLSL), edge
   softness and spill removal.
 
-### [ ] P2-05c Blend modes and crop handles
-- Blend modes need a custom Media3 `VideoCompositor` (the default one only alpha-blends). Crop handles on the
-  preview.
+### [x] P2-05c Crop handles
+- Done: "Crop on picture" in the Adjust panel opens the clip's frame at the playhead with a box to drag by
+  corners and edges or move from inside (`Crop.dragged`, `CropHandle.at`, tested), rule-of-thirds grid, one
+  undo step on Apply.
+
+### [ ] P2-05d Blend modes
+- Multiply, screen, overlay, add, darken, lighten for overlay layers. Needs a custom Media3 `VideoCompositor`
+  (the default one only alpha-blends); first check the 1.11 compositor API in CI (javap) before building it.
 
 ### [x] P2-09 Text titles
 - Text layers on their own track: font (from the font library), size, color, outline, shadow, background box,
@@ -106,7 +111,7 @@ Ismail's NLE spec (2026-12-09) adds the rows below; it is requirements, not a pr
 | AI cutout, tracking, voice isolation, script-to-rough-cut as editable layers | Phase 3 |
 
 Priority after P2-07: P2-12 masks, P2-13 Bezier keys, P2-14 stack+presets, P2-17 timeline modes, P2-17b anchors, P2-18 reverse/
-freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 mixer, P2-05c, P2-21, P2-16, P2-08.
+freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 mixer, P2-05c, P2-05d, P2-21, P2-16, P2-08.
 
 ### [x] P2-12 Masking suite
 - Per-clip masks: linear, mirror (band), circle/ellipse, rectangle (rounded), heart, star, and a freehand
