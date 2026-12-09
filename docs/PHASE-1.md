@@ -23,11 +23,12 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Room 3 DB (`androidx.room3`, KSP, `sqlite-bundled`): recent projects index + undo journal.
 - Accept: CI builds. UI wiring (home screen with recents, create/open) lands with P1-05/P1-06.
 
-### [ ] P1-03 Media import
-- Photo Picker for video/images, `OpenMultipleDocuments` for audio/subtitles; persist URI permissions.
-- Probe duration, resolution, fps, rotation, HDR, audio sample rate with Media3 metadata APIs.
-- Accept: MP4, MOV, MKV, WebM, 3GP, MP3, WAV, FLAC, AAC, M4A, PNG, JPG, WebP import onto the right track type.
-  Unsupported codecs show a clear message (FFmpeg fallback is Phase 2).
+### [x] P1-03 Media import
+- `core:project` `MediaTypes` (MIME, then extension) and `ImportPlanner` (video/images append to the magnetic
+  main track, audio to the first free audio lane at the playhead, new lane if needed; images default 3 s).
+- `core:media` `MediaImporter` + `MediaProber`: persist URI grants, probe duration, size, fps, rotation, HDR,
+  sample rate; reject files with no on-device decoder with a clear message. SRT/VTT parsed, fonts collected.
+- GIF imports as a still image until the FFmpeg module (Phase 2). Picker buttons arrive with the editor UI (P1-05).
 
 ### [ ] P1-04 `core:media`: preview playback
 - Map `Timeline` to Media3 `Composition` (sequences per track, gaps as silence/blank).
