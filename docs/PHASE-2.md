@@ -157,6 +157,8 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
 ### [ ] P2-18 Reverse, freeze frame, smooth slow-mo, stabilization
 - Reverse (pre-rendered reversed proxy), freeze frame at playhead (still clip from the frame), frame blending
   for slow speeds (optical flow via FFmpeg `minterpolate` in P2-08 for export), stabilization (FFmpeg vidstab).
+- Done: freeze frame ("❄ Freeze": exact frame to PNG via `FrameGrabber`, inserted as a 3 s still at the playhead,
+  copied into the project). Reverse, frame blending and stabilization wait for the FFmpeg module (P2-08).
 
 ### [ ] P2-19 Audio mixer
 - Mixer sheet with live per-lane dB meters, lane volume/mute/solo, parametric EQ view, noise reduction

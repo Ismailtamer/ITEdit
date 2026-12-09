@@ -36,6 +36,10 @@ import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.EffectKind
 import dev.itedit.core.timeline.Transition
 import dev.itedit.core.project.ClipPreset
+import dev.itedit.core.project.MediaKind
+import dev.itedit.core.timeline.TrackKind
+import dev.itedit.core.timeline.EditMode
+import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.project.Presets
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
@@ -261,6 +265,43 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val t = doc.timeline.frameRate.snap(timeUs.coerceIn(0, doc.timeline.durationUs))
         _state.update { it.copy(playheadUs = t) }
         preview.seekTo(t)
+    }
+
+    /**
+     * Freeze frame (P2-18): the selected main-track video's frame at the playhead becomes a 3 s still, inserted
+     * there (the clip splits and later clips move along). Copied into the project like media from other apps.
+     */
+    fun freezeFrame() {
+        val doc = currentDoc() ?: return
+        val playhead = _state.value.playheadUs
+        val found = _state.value.selectedClipId?.let { id -> runCatching { doc.timeline.findClip(id) }.getOrNull() }
+        val (track, clip) = found ?: return toast("Select a video clip first")
+        val media = doc.mediaById(clip.mediaId)
+        if (track.kind != TrackKind.VIDEO || media?.kind != MediaKind.VIDEO) return toast("Freeze works on main-track videos")
+        if (playhead !in clip) return toast("Move the playhead over the clip")
+        viewModelScope.launch {
+            val ref = try {
+                withContext(Dispatchers.IO) {
+                    FrameGrabber.freeze(getApplication<Application>(), Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceAt(playhead), media.displayName)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@launch toast("Couldn't freeze this frame: ${e.message}")
+            }
+            val now = currentDoc() ?: return@launch
+            // The user may have edited or moved while the frame was read: only insert if nothing changed.
+            val same = runCatching { now.timeline.findClip(clip.id).second }.getOrNull() == clip && _state.value.playheadUs == playhead
+            if (!same) return@launch toast("The timeline changed; tap Freeze again")
+            val placed = try {
+                ImportPlanner.place(now.copy(timeline = now.timeline.copy(editMode = EditMode.INSERT)), listOf(ref), playhead) { UUID.randomUUID().toString() }
+            } catch (e: EditException) {
+                return@launch toast("Couldn't freeze here: ${e.message}")
+            }
+            commit(placed.document.copy(timeline = placed.document.timeline.copy(editMode = now.timeline.editMode)))
+            placed.newClipIds.firstOrNull()?.let(::select)
+            copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
+        }
     }
 
     /** Adds a marker at the playhead, or removes the one there (P2-17). */
