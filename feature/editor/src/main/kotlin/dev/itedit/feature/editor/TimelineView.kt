@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -340,6 +341,15 @@ fun TimelineView(
                             drawRoundRect(Color.White, Offset(l, top), Size(r - l, h), corner, style = Stroke(3f))
                             drawRect(Color.White, Offset(l, top), Size(handlePx / 2, h))
                             drawRect(Color.White, Offset(r - handlePx / 2, top), Size(handlePx / 2, h))
+                            // Keyframe ticks (P2-02): small diamonds along the bottom edge.
+                            for (k in clip.props.keyframeTimes) {
+                                if (k < clip.sourceStartUs || k > clip.sourceEndUs) continue
+                                val kx = usToX(clip.startUs + (k - clip.sourceStartUs))
+                                val ky = top + h - 7f
+                                rotate(45f, pivot = Offset(kx, ky)) {
+                                    drawRect(Color(0xFFFFD54F), Offset(kx - 4f, ky - 4f), Size(8f, 8f))
+                                }
+                            }
                         }
                     }
                 }

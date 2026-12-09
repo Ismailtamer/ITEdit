@@ -1,0 +1,136 @@
+package dev.itedit.core.media
+
+import android.graphics.Matrix
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Effect
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.AudioProcessor.AudioFormat
+import androidx.media3.common.audio.AudioProcessor.StreamMetadata
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.RgbMatrix
+import dev.itedit.core.project.RenderPlan.Segment
+import dev.itedit.core.timeline.ClipProps
+import dev.itedit.core.timeline.Fit
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * Per-clip Media3 effects built from [ClipProps] (P2-02). Shared by preview and export.
+ *
+ * Frame times reaching item effects are composition time (Transformer adds each item's sequence offset; the
+ * preview sink does the same), which on the main track equals timeline time, so [SourceClock] maps them back
+ * to the clip's source time where keyframes live. Item-relative times are accepted as a fallback.
+ */
+@OptIn(UnstableApi::class)
+internal object ClipEffects {
+
+    fun video(item: Segment.Item, outputAspect: Float): List<Effect> {
+        val props = item.props
+        val clock = SourceClock(item)
+        val layout = if (props.fit == Fit.FILL) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT
+        val out = mutableListOf<Effect>(Presentation.createForAspectRatio(outputAspect, layout))
+        if (props.x.isAnimated || props.y.isAnimated || props.scale.isAnimated || props.rotation.isAnimated ||
+            props.x.value != 0f || props.y.value != 0f || props.scale.value != 1f || props.rotation.value != 0f
+        ) {
+            out += MatrixTransformation { t -> transform(props, clock.sourceUs(t), outputAspect) }
+        }
+        if (props.opacity.isAnimated || props.opacity.value != 1f) {
+            // On the main track there is nothing underneath, so opacity fades to black (overlays get real alpha in P2-05).
+            out += RgbMatrix { t, _ -> scaleRgb(props.opacity.at(clock.sourceUs(t))) }
+        }
+        return out
+    }
+
+    fun audio(item: Segment.Item): List<AudioProcessor> {
+        val v = item.props.volume
+        return if (!v.isAnimated && v.value == 1f) emptyList() else listOf(VolumeProcessor(item))
+    }
+
+    /** Scale, then rotate about the center (aspect-corrected so it doesn't skew), then move. NDC, y up. */
+    private fun transform(props: ClipProps, sourceUs: Long, aspect: Float): Matrix = Matrix().apply {
+        val s = props.scale.at(sourceUs)
+        postScale(s, s)
+        postScale(aspect, 1f)
+        postRotate(-props.rotation.at(sourceUs))
+        postScale(1f / aspect, 1f)
+        postTranslate(props.x.at(sourceUs), -props.y.at(sourceUs))
+    }
+
+    private fun scaleRgb(o: Float): FloatArray {
+        val k = o.coerceIn(0f, 1f)
+        return floatArrayOf(
+            k, 0f, 0f, 0f,
+            0f, k, 0f, 0f,
+            0f, 0f, k, 0f,
+            0f, 0f, 0f, 1f,
+        )
+    }
+}
+
+/** Maps a frame/sample time to the clip's source time. */
+internal class SourceClock(private val item: Segment.Item) {
+    private val duration = item.durationUs
+
+    fun sourceUs(timeUs: Long): Long {
+        val inTimeline = timeUs >= item.timelineStartUs - SLACK_US && timeUs <= item.timelineStartUs + duration + SLACK_US
+        val local = if (inTimeline) timeUs - item.timelineStartUs else timeUs
+        return item.sourceStartUs + local.coerceIn(0, duration)
+    }
+
+    private companion object {
+        const val SLACK_US = 50_000L
+    }
+}
+
+/** Keyframed clip volume on 16-bit or float PCM. Position comes from the stream offset after each flush. */
+@OptIn(UnstableApi::class)
+internal class VolumeProcessor(item: Segment.Item) : BaseAudioProcessor() {
+    private val volume = item.props.volume
+    private val sourceStartUs = item.sourceStartUs
+    private val durationUs = item.durationUs
+    private var positionUs = 0L
+    private var frames = 0L
+
+    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
+            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
+        return inputAudioFormat
+    }
+
+    override fun onFlush(streamMetadata: StreamMetadata) {
+        positionUs = streamMetadata.positionOffsetUs
+        frames = 0
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val format = inputAudioFormat
+        val bytesPerFrame = format.bytesPerFrame
+        val count = inputBuffer.remaining() / bytesPerFrame
+        val out = replaceOutputBuffer(count * bytesPerFrame)
+        val input = inputBuffer.order(ByteOrder.nativeOrder())
+        val float = format.encoding == C.ENCODING_PCM_FLOAT
+        // Gain changes slowly: evaluate it every 64 frames.
+        var gain = 1f
+        for (f in 0 until count) {
+            if (f % 64 == 0) {
+                val t = positionUs + (frames + f) * 1_000_000L / format.sampleRate
+                gain = volume.at(sourceStartUs + t.coerceIn(0, durationUs))
+            }
+            repeat(format.channelCount) {
+                if (float) {
+                    out.putFloat(input.getFloat() * gain)
+                } else {
+                    out.putShort((input.getShort() * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+                }
+            }
+        }
+        frames += count
+        inputBuffer.position(inputBuffer.limit())
+        out.flip()
+    }
+}
