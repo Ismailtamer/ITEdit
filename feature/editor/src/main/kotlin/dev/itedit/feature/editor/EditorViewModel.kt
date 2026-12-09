@@ -9,6 +9,7 @@ import dev.itedit.core.media.PreviewController
 import dev.itedit.core.project.History
 import dev.itedit.core.project.ImportPlanner
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.storage.ProjectDatabase
 import dev.itedit.core.storage.ProjectStore
@@ -45,6 +46,8 @@ data class EditorUiState(
     val isPlaying: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
+    /** Last-used export settings for this session. */
+    val exportSettings: ExportSettings = ExportSettings(),
 ) {
     val document: ProjectDocument? get() = history?.present
 }
@@ -208,6 +211,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Save immediately (app going to background). */
     fun saveNow() = flushSave()
+
+    // ---- Export ----------------------------------------------------------------------------------------------
+
+    fun setExportSettings(settings: ExportSettings) = _state.update { it.copy(exportSettings = settings) }
+
+    /** Render the current document into [destination] (a SAF document the user just created). */
+    fun export(destination: Uri) {
+        val doc = currentDoc() ?: return
+        flushSave()
+        preview.pause()
+        ExportManager.start(
+            getApplication(),
+            ExportManager.Request(RenderPlan.from(doc), _state.value.exportSettings, destination, doc.name),
+        )
+    }
+
+    fun cancelExport() = ExportManager.cancel(getApplication())
 
     fun deleteSelected() {
         val id = _state.value.selectedClipId ?: return

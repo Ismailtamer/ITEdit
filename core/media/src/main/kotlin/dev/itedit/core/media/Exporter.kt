@@ -1,0 +1,134 @@
+package dev.itedit.core.media
+
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
+import dev.itedit.core.project.ExportSettings
+import dev.itedit.core.project.RenderPlan
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Renders a [RenderPlan] to an MP4 file with Media3 [Transformer]. Every audio lane is mixed.
+ *
+ * Anti-freeze: a watchdog cancels the export when progress stops moving, then retries once at the next lower
+ * resolution ([ExportSettings.fallback]). Transformer must run on a Looper thread, so this hops to Main.
+ */
+@OptIn(UnstableApi::class)
+class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::parse) {
+
+    private val context = context.applicationContext
+
+    class StalledException : IllegalStateException("Export stopped making progress")
+
+    /** @return the settings actually used (the fallback if the first attempt stalled). */
+    suspend fun export(
+        plan: RenderPlan,
+        settings: ExportSettings,
+        output: File,
+        onProgress: (Int) -> Unit,
+    ): ExportSettings = withContext(Dispatchers.Main) {
+        try {
+            runOnce(plan, settings, output, onProgress)
+            settings
+        } catch (e: StalledException) {
+            val lower = settings.fallback() ?: throw e
+            onProgress(0)
+            runOnce(plan, lower, output, onProgress)
+            lower
+        }
+    }
+
+    private suspend fun runOnce(plan: RenderPlan, settings: ExportSettings, output: File, onProgress: (Int) -> Unit) =
+        coroutineScope {
+            val (width, height) = settings.size
+            val effects = Effects(
+                /* audioProcessors = */ emptyList(),
+                /* videoEffects = */ listOf(
+                    FrameDropEffect.createDefaultFrameDropEffect(settings.fps.toFloat()),
+                    Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
+                ),
+            )
+            val composition = CompositionFactory.build(plan, Int.MAX_VALUE, resolveUri, effects)
+                ?: throw IllegalStateException("Nothing to export")
+
+            output.parentFile?.mkdirs()
+            output.delete()
+            val done = CompletableDeferred<Unit>()
+            val transformer = Transformer.Builder(context)
+                .setVideoMimeType(settings.codec.mimeType)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setEncoderFactory(
+                    DefaultEncoderFactory.Builder(context)
+                        .setRequestedVideoEncoderSettings(
+                            VideoEncoderSettings.Builder().setBitrate(settings.bitrateBps).build(),
+                        )
+                        .build(),
+                )
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        done.complete(Unit)
+                    }
+
+                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                        done.completeExceptionally(exportException)
+                    }
+                })
+                .build()
+            transformer.start(composition, output.absolutePath)
+
+            val watchdog = launch {
+                val holder = ProgressHolder()
+                var last = -1
+                var lastChange = SystemClock.elapsedRealtime()
+                while (true) {
+                    delay(POLL_MS)
+                    val now = SystemClock.elapsedRealtime()
+                    val available = transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE
+                    if (available && holder.progress != last) {
+                        last = holder.progress
+                        lastChange = now
+                        onProgress(last)
+                    } else if (now - lastChange > if (last < 0) STARTUP_STALL_MS else STALL_MS) {
+                        done.completeExceptionally(StalledException())
+                        return@launch
+                    }
+                }
+            }
+            try {
+                done.await()
+            } catch (e: Throwable) {
+                // Covers errors, stalls and coroutine cancellation (user cancel): stop the encoder, drop the file.
+                transformer.cancel()
+                output.delete()
+                throw e
+            } finally {
+                watchdog.cancel()
+            }
+            onProgress(100)
+        }
+
+    private companion object {
+        const val POLL_MS = 250L
+        const val STALL_MS = 20_000L
+        const val STARTUP_STALL_MS = 60_000L
+    }
+}

@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.project.RenderPlan.Segment
@@ -25,8 +26,14 @@ object CompositionFactory {
     /**
      * @param maxAudioLanes CompositionPlayer currently previews one video + one audio sequence; export passes
      *   Int.MAX_VALUE to mix every audio lane.
+     * @param effects composition-wide effects, e.g. the export's output size and frame rate.
      */
-    fun build(plan: RenderPlan, maxAudioLanes: Int, resolveUri: (String) -> Uri = Uri::parse): Composition? {
+    fun build(
+        plan: RenderPlan,
+        maxAudioLanes: Int,
+        resolveUri: (String) -> Uri = Uri::parse,
+        effects: Effects = Effects.EMPTY,
+    ): Composition? {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         if (plan.video.any { it is Segment.Item }) {
             sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri)
@@ -35,7 +42,11 @@ object CompositionFactory {
             sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri)
         }
         if (sequences.isEmpty()) return null
-        return Composition.Builder(sequences).build()
+        return Composition.Builder(sequences)
+            .setEffects(effects)
+            // SDR output everywhere: HDR sources are tone-mapped so every encoder can take the frames.
+            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            .build()
     }
 
     private fun sequence(segments: List<Segment>, trackTypes: Set<Int>, resolveUri: (String) -> Uri): EditedMediaItemSequence {
