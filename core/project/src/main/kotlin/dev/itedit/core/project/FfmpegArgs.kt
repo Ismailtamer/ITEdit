@@ -20,6 +20,8 @@ object FfmpegArgs {
                 "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k",
             )
             ExportFormat.GIF -> listOf("-an", "-filter_complex", gifFilter(settings), "-loop", "0")
+            // The render's AAC track is kept as is: no second lossy encode.
+            ExportFormat.M4A -> listOf("-vn", "-c:a", "copy", "-movflags", "+faststart")
             ExportFormat.MP3 -> listOf("-vn", "-c:a", "libmp3lame", "-q:a", "2")
             ExportFormat.WAV -> listOf("-vn", "-c:a", "pcm_s16le")
         }

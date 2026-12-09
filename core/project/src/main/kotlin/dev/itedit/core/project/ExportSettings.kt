@@ -11,6 +11,7 @@ enum class ExportFormat(val label: String, val extension: String, val mimeType: 
     MP4("MP4", "mp4", "video/mp4", true),
     WEBM("WebM (VP9)", "webm", "video/webm", true),
     GIF("GIF", "gif", "image/gif", true),
+    M4A("M4A audio (AAC)", "m4a", "audio/mp4", false),
     MP3("MP3 audio", "mp3", "audio/mpeg", false),
     WAV("WAV audio", "wav", "audio/wav", false),
 }

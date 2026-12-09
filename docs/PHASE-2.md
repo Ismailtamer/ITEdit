@@ -213,3 +213,9 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
 - Done: in landscape the editor splits into preview + transport (left) and tools + timeline (right). With an
   HDMI/USB-C monitor or cast display connected, the preview moves full screen to it (letterboxed to the frame
   shape) and a "📺" toggle in the transport row brings it back to the phone.
+
+### [ ] P2-22 Split audio (requested by Ismail 2026-12-09)
+- "Split audio" on a video clip: its sound becomes a linked clip on an audio track at the same time and source
+  range; the video clip is muted. Undo restores both. The pair moves together until unlinked (P2-17b anchors).
+  Pure edit in `Edits` with tests. Audio-only export (M4A, MP3, WAV) landed with P2-08.
+

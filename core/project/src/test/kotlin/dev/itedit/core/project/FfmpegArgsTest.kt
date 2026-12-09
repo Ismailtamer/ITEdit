@@ -34,6 +34,8 @@ class FfmpegArgsTest {
     fun audioOnlyDropsVideo() {
         val mp3 = FfmpegArgs.convert(ExportFormat.MP3, "i", "o.mp3", settings)
         assertTrue("-vn" in mp3 && "libmp3lame" in mp3)
+        val m4a = FfmpegArgs.convert(ExportFormat.M4A, "i", "o.m4a", settings)
+        assertEquals("copy", m4a[m4a.indexOf("-c:a") + 1])
         assertTrue("pcm_s16le" in FfmpegArgs.convert(ExportFormat.WAV, "i", "o.wav", settings))
         assertFailsWith<IllegalStateException> { FfmpegArgs.convert(ExportFormat.MP4, "i", "o", settings) }
     }
