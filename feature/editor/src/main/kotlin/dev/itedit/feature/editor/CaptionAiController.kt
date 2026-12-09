@@ -1,0 +1,145 @@
+package dev.itedit.feature.editor
+
+import android.content.Context
+import dev.itedit.core.ai.AiProvider
+import dev.itedit.core.ai.AiRequest
+import dev.itedit.core.ai.AiResult
+import dev.itedit.core.ai.AiRouter
+import dev.itedit.core.ai.CaptionAi
+import dev.itedit.core.ai.ProviderConfig
+import dev.itedit.core.ai.UrlConnectionTransport
+import dev.itedit.core.project.Captions
+import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.subtitle.SubtitleCue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Caption cleanup and translation through the BYOK router (P3-02). The AI only proposes text; the user reviews a
+ * diff and picks which lines to apply, in one undo step. Timings never change (SubtitleValidator).
+ */
+internal class CaptionAiController(
+    context: Context,
+    private val scope: CoroutineScope,
+    private val doc: () -> ProjectDocument?,
+    private val edit: ((ProjectDocument, () -> String) -> ProjectDocument) -> Unit,
+    private val toast: (String) -> Unit,
+) {
+    val settings = AiSettingsStore(context)
+    private val router = AiRouter(UrlConnectionTransport())
+
+    /** Captions being worked on: clip ids and their cues, same order. */
+    data class Source(val clipIds: List<String>, val cues: List<SubtitleCue>)
+
+    sealed interface State {
+        data object Idle : State
+        data class Working(val done: Int, val total: Int) : State
+        data class Paste(val source: Source, val prompt: String) : State
+        data class Review(val source: Source, val parsed: CaptionAi.Parsed, val via: String) : State
+    }
+
+    private val _state = MutableStateFlow<State>(State.Idle)
+    val state: StateFlow<State> = _state.asStateFlow()
+    private var job: Job? = null
+
+    private fun source(): Source? {
+        val d = doc() ?: return null
+        val track = Captions.primaryTrack(d) ?: return null
+        val clips = track.sortedClips.filter { Captions.isCaption(it) && Captions.text(d, it).isNotBlank() }
+        if (clips.isEmpty()) return null
+        return Source(clips.map { it.id }, clips.map { SubtitleCue(it.startUs, it.endUs, Captions.text(d, it)) })
+    }
+
+    fun run(task: CaptionAi.Task, language: String) {
+        if (job?.isActive == true) return
+        val src = source() ?: return toast("Add captions first")
+        job = scope.launch {
+            val configs = withContext(Dispatchers.IO) { settings.configs() }
+            val chunks = src.cues.chunked(CaptionAi.CHUNK)
+            val edited = ArrayList<SubtitleCue>(src.cues.size)
+            var via: AiProvider? = null
+            for ((i, chunk) in chunks.withIndex()) {
+                _state.value = State.Working(i, chunks.size)
+                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language)) }
+                when (result) {
+                    is AiResult.Clipboard -> {
+                        // One prompt with every caption, so a single paste covers it.
+                        val all = CaptionAi.request(task, src.cues, language)
+                        _state.value = State.Paste(src, "${all.system}\n\n${all.prompt}")
+                        return@launch
+                    }
+                    is AiResult.Failed -> return@launch fail(result.message)
+                    is AiResult.Ok -> {
+                        val parsed = CaptionAi.parse(chunk, result.text)
+                        if (!parsed.ok) return@launch fail("${result.provider.label} replied in the wrong shape; nothing changed. Try again.")
+                        edited += parsed.edited
+                        via = result.provider
+                    }
+                }
+            }
+            review(src, CaptionAi.compare(src.cues, edited), via?.label.orEmpty())
+        }
+    }
+
+    /** The user pasted the Claude app's reply. */
+    fun paste(reply: String) {
+        val s = _state.value as? State.Paste ?: return
+        val parsed = CaptionAi.parse(s.source.cues, reply)
+        if (!parsed.ok) return toast("That reply doesn't match the ${s.source.cues.size} captions. Copy the whole reply and try again.")
+        review(s.source, parsed, AiProvider.CLIPBOARD.label)
+    }
+
+    private fun review(src: Source, parsed: CaptionAi.Parsed, via: String) {
+        if (parsed.changes.isEmpty()) {
+            _state.value = State.Idle
+            toast("No changes suggested")
+        } else {
+            _state.value = State.Review(src, parsed, via)
+        }
+    }
+
+    /** Applies the chosen changes as one undo step, if the captions haven't changed since the request. */
+    fun apply(indices: Set<Int>) {
+        val s = _state.value as? State.Review ?: return
+        _state.value = State.Idle
+        if (source() != s.source) return toast("Captions changed while the AI was working; run it again")
+        val picked = s.parsed.changes.filter { it.index in indices }
+        if (picked.isEmpty()) return
+        edit { d, newId -> picked.fold(d) { acc, c -> Captions.setText(acc, s.source.clipIds[c.index], c.after, newId) } }
+        toast("Updated ${picked.size} captions")
+    }
+
+    fun dismiss() {
+        job?.cancel()
+        _state.value = State.Idle
+    }
+
+    /** Sends a one-line test through the router and reports which provider answered. */
+    fun test() {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                router.complete(settings.configs().filter { it.provider != AiProvider.CLIPBOARD }, AiRequest("Reply with the single word OK.", "Test"))
+            }
+            toast(
+                when (r) {
+                    is AiResult.Ok -> "${r.provider.label} works"
+                    is AiResult.Failed -> r.message
+                    is AiResult.Clipboard -> ""
+                },
+            )
+        }
+    }
+
+    suspend fun save(config: ProviderConfig, newKey: String?) = settings.save(config, newKey)
+
+    private fun fail(message: String) {
+        _state.value = State.Idle
+        toast(message)
+    }
+}

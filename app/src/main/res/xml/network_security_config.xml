@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain http is needed only for Ollama on the user's own network (P3-02). Android can't list IP ranges here, so
+     the AI router enforces it instead: ProviderConfig.problem() refuses http to any host outside private ranges.
+     Every other connection in the app uses https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

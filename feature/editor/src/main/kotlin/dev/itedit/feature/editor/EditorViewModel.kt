@@ -113,6 +113,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val importer = MediaImporter(app)
     val preview = PreviewController(app).also { it.onProblem = { text -> toast(text) } }
     val fonts = FontLibrary(app)
+
+    /** BYOK AI caption tools (P3-02). */
+    internal val captionAi by lazy { CaptionAiController(app, viewModelScope, ::currentDoc, ::editCaptions, ::toast) }
     private val locator = MediaLocator(app)
 
     private val _state = MutableStateFlow(EditorUiState())

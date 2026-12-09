@@ -10,9 +10,12 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 - Done: engine PR 53, Auto captions sheet + CaptionService (P3-01b). Follow-up: karaoke word styles from
   word timestamps.
 
-### [ ] P3-02 `core:ai` BYOK router
+### [x] P3-02 `core:ai` BYOK router
 - Gemini free tier, OpenRouter `:free`, Ollama on LAN, Claude Pro clipboard bridge. Keys entered by the user.
   Text edits pass `SubtitleValidator.validateTextOnlyEdit` and show a diff before applying.
+- Done: router falls through providers in order (Gemini `gemini-flash-latest`, OpenRouter `openrouter/free` or
+  `:free` only, Ollama with plain http limited to private hosts, then the Claude app bridge). Keys: Tink AEAD +
+  Keystore + DataStore. Editor rail AI: fix caption text, translate captions, per-line diff review.
 
 ### [ ] P3-03 AI helpers as editable layers
 - Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
