@@ -41,19 +41,21 @@ object CompositionFactory {
         outputAspect: Float = 16f / 9f,
         /** Loads a clip's LUT by id; null skips it. */
         luts: (String) -> CubeLut? = { null },
+        /** Preview only (P2-06): media id to a light proxy file URI that stands in for the original. */
+        proxies: Map<String, String> = emptyMap(),
     ): Composition? {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         val hasVideo = plan.video.any { it is Segment.Item }
         // Layers first (Media3 draws the first input on top), main track last; see LayerCompositorSettings.
         val layersTopFirst = if (hasVideo) plan.overlays.reversed() else emptyList()
         layersTopFirst.forEach { lane ->
-            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, overlay = true)
+            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies, overlay = true)
         }
         if (hasVideo) {
-            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges)
+            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies)
         }
         plan.audio.take(maxAudioLanes).forEach { lane ->
-            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts, plan.duckRanges)
+            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts, plan.duckRanges, proxies)
         }
         if (sequences.isEmpty()) return null
         val builder = Composition.Builder(sequences)
@@ -73,13 +75,14 @@ object CompositionFactory {
         videoAspect: Float?,
         luts: (String) -> CubeLut?,
         duckRanges: List<LongRange>,
+        proxies: Map<String, String>,
         overlay: Boolean = false,
     ): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is Segment.Gap -> builder.addGap(segment.durationUs)
-                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, duckRanges, overlay))
+                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, duckRanges, proxies, overlay))
             }
         }
         return builder.build()
@@ -91,10 +94,12 @@ object CompositionFactory {
         videoAspect: Float?,
         luts: (String) -> CubeLut?,
         duckRanges: List<LongRange>,
+        proxies: Map<String, String>,
         overlay: Boolean,
     ): EditedMediaItem {
         val ref = segment.media
-        val uri = resolveUri(ref.bundledPath ?: ref.originalUri)
+        // A proxy has the same timing as its source, so clipping and speed still use source time.
+        val uri = proxies[ref.id]?.let(Uri::parse) ?: resolveUri(ref.bundledPath ?: ref.originalUri)
         val effects = Effects(
             ClipEffects.audio(segment, duckRanges),
             videoAspect?.let {

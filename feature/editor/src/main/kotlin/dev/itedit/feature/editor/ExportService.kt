@@ -67,6 +67,7 @@ object ExportManager {
         if (isRunning) return
         pending = request
         _status.value = Status.Running(0, request.settings)
+        ProxyManager.yieldToExport()
         try {
             ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
         } catch (e: IllegalStateException) {

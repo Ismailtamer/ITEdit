@@ -47,6 +47,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
             override fun onPlayerError(error: PlaybackException) {
                 // The player is now idle and would stay frozen. Rebuild it at the last good position, paused.
                 player.pause()
+                // A bad proxy must never block editing: drop proxies for good and play the originals.
+                if (proxies.isNotEmpty()) proxiesFailed = true
                 val plan = lastPlan
                 if (plan != null && !rebuiltAfterError) {
                     rebuiltAfterError = true
@@ -66,12 +68,26 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
             lastPlan?.let { p -> lastPlan = null; setPlan(p) }
         }
 
+    /**
+     * Media id to proxy file URI (P2-06). Preview plays these light copies instead of heavy originals; export
+     * never sees them. Rebuilds the preview when the set changes.
+     */
+    var proxies: Map<String, String> = emptyMap()
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!proxiesFailed) lastPlan?.let { p -> lastPlan = null; setPlan(p) }
+        }
+
+    /** Set after a preview error while proxies were in use; the preview then sticks to originals. */
+    private var proxiesFailed = false
+
     /** Rebuild the preview after an edit, keeping the playhead where it was. */
     fun setPlan(plan: RenderPlan, positionMs: Long = player.currentPosition) {
         if (plan == lastPlan) return
         lastPlan = plan
         stalls.reset()
-        val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri, outputAspect = outputAspect, luts = luts::load)
+        val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri, outputAspect = outputAspect, luts = luts::load, proxies = if (proxiesFailed) emptyMap() else proxies)
         hasComposition = composition != null
         if (composition == null) {
             player.stop()
