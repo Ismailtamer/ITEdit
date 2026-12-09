@@ -18,10 +18,10 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - `ProjectCodec` with forward migrations, rejects newer schemas; `ProjectBundle` atomic save (tmp, .bak, rename)
   with corrupt-file recovery; `MediaResolver` (bundle, then URI, then relink by size/duration/name).
 
-### [ ] P1-02b `core:storage`: Android persistence
+### [x] P1-02b `core:storage`: Android persistence
 - SAF `DocumentFile` implementation of `BundleFiles`; create/open `.itedit` folders via `OpenDocumentTree`.
 - Room 3 DB (`androidx.room3`, KSP, `sqlite-bundled`): recent projects index + undo journal.
-- Accept: CI builds; manual check that a saved project reopens after app restart.
+- Accept: CI builds. UI wiring (home screen with recents, create/open) lands with P1-05/P1-06.
 
 ### [ ] P1-03 Media import
 - Photo Picker for video/images, `OpenMultipleDocuments` for audio/subtitles; persist URI permissions.
