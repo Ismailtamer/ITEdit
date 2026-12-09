@@ -261,7 +261,7 @@ object Edits {
         val withoutClip = timeline.replaceTrack(source.copy(clips = source.clips.filterNot { it.id == clipId }))
         val targetNow = withoutClip.track(target.id)
         checkNoOverlap(targetNow, moved)
-        return withoutClip.replaceTrack(targetNow.copy(clips = targetNow.clips + moved))
+        return followAnchors(timeline, withoutClip.replaceTrack(targetNow.copy(clips = targetNow.clips + moved)))
     }
 
     /**
@@ -302,7 +302,7 @@ object Edits {
             if (limit == null) wanted else minOf(wanted, limit - clip.durationUs)
         }
         if (target == clip.startUs) return timeline
-        return timeline.replaceClip(track, clip.copy(startUs = target))
+        return followAnchors(timeline, timeline.replaceClip(track, clip.copy(startUs = target)))
     }
 
     /**
@@ -318,7 +318,7 @@ object Edits {
         ordered.add(newIndex.coerceIn(0, ordered.size), clip)
         var cursor = origin
         val packed = ordered.map { c -> c.copy(startUs = cursor).also { cursor += c.durationUs } }
-        return timeline.replaceTrack(track.copy(clips = packed))
+        return followAnchors(timeline, timeline.replaceTrack(track.copy(clips = packed)))
     }
 
     fun setTrackMuted(timeline: Timeline, trackId: String, muted: Boolean): Timeline =
@@ -328,6 +328,59 @@ object Edits {
 
     fun setTrackLocked(timeline: Timeline, trackId: String, locked: Boolean): Timeline =
         timeline.replaceTrack(timeline.track(trackId).copy(locked = locked))
+
+    // ---- Anchors (P2-17b) -----------------------------------------------------------------------------------
+
+    /**
+     * Links [clipId] to the main-track clip under its start (or [anchorId] when given); null [anchorId] with
+     * [unlink] true removes the link. Main-track clips can't be anchored.
+     */
+    fun setAnchor(timeline: Timeline, clipId: String, anchorId: String?, unlink: Boolean = false): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        if (unlink) return timeline.replaceClip(track, clip.copy(anchorId = null))
+        val main = timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO } ?: throw EditException("No main track")
+        if (track.id == main.id) throw EditException("Main-track clips are the anchors")
+        val target = if (anchorId != null) {
+            main.clips.firstOrNull { it.id == anchorId } ?: throw EditException("No main-track clip $anchorId")
+        } else {
+            main.clips.firstOrNull { clip.startUs >= it.startUs && clip.startUs < it.endUs }
+        }
+            ?: throw EditException("No main-track clip under this clip's start")
+        return timeline.replaceClip(track, clip.copy(anchorId = target.id))
+    }
+
+    /**
+     * After an edit that moved main-track clips without rippling everything ([before] to [after]), moves each
+     * anchored clip by its anchor's shift. Clips whose anchor is gone are unlinked; a move that would overlap or
+     * touch a locked track is skipped, so the edit itself never fails because of an anchor.
+     */
+    internal fun followAnchors(before: Timeline, after: Timeline): Timeline {
+        val starts = before.tracks.flatMap { it.clips }.associate { it.id to it.startUs }
+        // Only clips still on the main track count as anchors.
+        val anchors = after.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips.orEmpty().associateBy { it.id }
+        val tracks = after.tracks.map { track ->
+            val moves = mutableMapOf<String, Clip>()
+            val cleared = track.clips.map { c ->
+                val a = c.anchorId ?: return@map c
+                val anchor = anchors[a] ?: return@map c.copy(anchorId = null)
+                val delta = anchor.startUs - (starts[a] ?: return@map c)
+                // Skip clips the edit already moved themselves, and locked tracks.
+                if (delta != 0L && !track.locked && starts[c.id] == c.startUs) {
+                    moves[c.id] = c.copy(startUs = (c.startUs + delta).coerceAtLeast(0))
+                }
+                c
+            }
+            if (moves.isEmpty()) return@map track.copy(clips = cleared)
+            // Place the whole linked group together: check against the clips that stay and each other.
+            val placed = cleared.filter { it.id !in moves }.toMutableList()
+            for (c in cleared.filter { it.id in moves }) {
+                val m = moves.getValue(c.id)
+                placed += if (placed.none { it.startUs < m.endUs && m.startUs < it.endUs }) m else c
+            }
+            track.copy(clips = placed)
+        }
+        return after.copy(tracks = tracks)
+    }
 
     // ---- Smart timeline (P2-17) ------------------------------------------------------------------------------
 

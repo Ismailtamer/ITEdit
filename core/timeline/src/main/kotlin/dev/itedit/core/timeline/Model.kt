@@ -34,6 +34,8 @@ data class Clip(
     val mask: Mask? = null,
     /** Color tag shown on the timeline (P2-17), ARGB; null = none. */
     val tag: Int? = null,
+    /** Main-track clip this layer/audio clip is linked to (P2-17b): it moves when that clip moves. */
+    val anchorId: String? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

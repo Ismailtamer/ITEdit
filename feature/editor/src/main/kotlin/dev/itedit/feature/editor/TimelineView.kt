@@ -304,6 +304,10 @@ fun TimelineView(
                         drawRoundRect(base.copy(alpha = if (track.muted) 0.4f else 1f), Offset(l, top), Size(r - l, h), corner)
                         // Color tag (P2-17): a stripe along the clip's top edge.
                         clip.tag?.let { drawRect(Color(it), Offset(l, top), Size(r - l, 6f)) }
+                        // Linked to a main-track clip (P2-17b): a small anchor at the clip's start.
+                        if (clip.anchorId != null && r - l > 20f) {
+                            drawText(measurer, "⚓", topLeft = Offset(l + 2f, top + h - 18f), style = TextStyle(color = Color.White, fontSize = 10.sp))
+                        }
                         // Transition marker at the cut (P2-11): white diamond on the clip's out edge.
                         if (clip.transitionOut != null) {
                             val cy = top + h / 2f

@@ -326,6 +326,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (m == null) toast(if (t.markers.isEmpty()) "No markers yet: tap ⚑ Marker" else "No more markers that way") else seekTo(m.timeUs)
     }
 
+    /** Links a layer or audio clip to the main-track clip under it, or unlinks it (P2-17b). */
+    fun toggleAnchor(clipId: String) = edit { t ->
+        val linked = t.findClip(clipId).second.anchorId != null
+        Edits.setAnchor(t, clipId, null, unlink = linked)
+    }
+
     fun setClipTag(clipId: String, tag: Int?) = edit { Edits.setTag(it, clipId, tag) }
 
     fun stepFrames(frames: Int) {

@@ -154,9 +154,13 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   and pushes unlocked tracks; `Edits.clearRange` cuts the range on the main track only). Snap on/off (markers are
   snap targets). Markers on the ruler with prev/next jump. 8 tag colors as a stripe on the clip.
 
-### [ ] P2-17b Anchors and more lanes
+### [x] P2-17b Anchors and more lanes
 - Magnetic main track with per-clip Anchor/Un-anchor for linked layers and audio (move/ripple with their main
   clip); track linkage toggle; at least 6 video + 6 audio lanes with collapse; rename markers in a sheet.
+- Done: "⚓ Link/Unlink" (Pro) ties a layer or audio clip to the main clip under its start; `Edits.followAnchors`
+  moves linked clips when their main clip is moved, reordered or nudged (skips overlaps, unlinks when the anchor
+  is gone); ⚓ drawn on linked clips. Lanes: overlay and audio tracks are already added as needed, no cap.
+  Follow-ups: lane collapse, marker rename sheet.
 
 ### [ ] P2-18 Reverse, freeze frame, smooth slow-mo, stabilization
 - Reverse (pre-rendered reversed proxy), freeze frame at playhead (still clip from the frame), frame blending
