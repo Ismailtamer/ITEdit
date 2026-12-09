@@ -17,9 +17,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.AspectRatio
@@ -48,6 +50,7 @@ private fun ExportSettings.withRecommendedBitrate() = copy(bitrateBps = ExportSe
 internal fun ExportSheet(
     settings: ExportSettings,
     durationUs: Long,
+    hasCaptions: Boolean,
     onChange: (ExportSettings) -> Unit,
     onExport: () -> Unit,
     onDismiss: () -> Unit,
@@ -55,7 +58,9 @@ internal fun ExportSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Export", style = MaterialTheme.typography.titleLarge)
-            ChipRow("Preset", PRESETS, { it.settings == settings }, { it.label }) { onChange(it.settings) }
+            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true) }, { it.label }) {
+                onChange(it.settings.copy(burnCaptions = settings.burnCaptions))
+            }
             ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) { onChange(settings.copy(aspect = it)) }
             ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
                 onChange(settings.copy(shortSide = it).withRecommendedBitrate())
@@ -73,6 +78,12 @@ internal fun ExportSheet(
                 onValueChange = { onChange(settings.copy(bitrateBps = (it * 1_000_000).roundToInt())) },
                 valueRange = MIN_MBPS..MAX_MBPS,
             )
+            if (hasCaptions) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Burn in captions", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = settings.burnCaptions, onCheckedChange = { onChange(settings.copy(burnCaptions = it)) })
+                }
+            }
             val (w, h) = settings.size
             val mb = settings.estimatedBytes(durationUs) / 1_000_000.0
             Text(

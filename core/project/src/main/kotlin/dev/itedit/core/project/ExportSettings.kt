@@ -21,6 +21,8 @@ data class ExportSettings(
     val fps: Int = 30,
     val bitrateBps: Int = recommendedBitrate(1080, 30, VideoCodec.H264),
     val aspect: AspectRatio = AspectRatio.LANDSCAPE_16_9,
+    /** Draw the primary subtitle track's captions into the video. */
+    val burnCaptions: Boolean = true,
 ) {
     /** Even width and height, as encoders require. */
     val size: Pair<Int, Int>

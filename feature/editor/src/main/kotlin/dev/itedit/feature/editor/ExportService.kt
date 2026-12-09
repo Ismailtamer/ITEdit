@@ -15,9 +15,13 @@ import android.provider.DocumentsContract
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import dev.itedit.core.media.BurnInCaptions
 import dev.itedit.core.media.Exporter
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.RenderPlan
+import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.storage.FontLibrary
+import dev.itedit.core.subtitle.SubtitleCue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +38,15 @@ import java.io.File
 /** Process-wide export state, shared by [ExportService] and the editor UI. One export at a time. */
 object ExportManager {
 
-    data class Request(val plan: RenderPlan, val settings: ExportSettings, val destination: Uri, val title: String)
+    data class Request(
+        val plan: RenderPlan,
+        val settings: ExportSettings,
+        val destination: Uri,
+        val title: String,
+        /** Cues to burn in (empty for none) and their style. */
+        val captions: List<SubtitleCue> = emptyList(),
+        val captionStyle: SubtitleStyle = SubtitleStyle(),
+    )
 
     sealed interface Status {
         data object Idle : Status
@@ -111,7 +123,11 @@ class ExportService : Service() {
             .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
         val temp = File(cacheDir, "export/render.mp4")
         try {
-            val used = Exporter(this).export(request.plan, request.settings, temp) { percent ->
+            val captions = request.captions.takeIf { it.isNotEmpty() }?.let { cues ->
+                val typeface = request.captionStyle.fontKey?.let { FontLibrary(this).typeface(it) }
+                BurnInCaptions(cues, request.captionStyle, typeface)
+            }
+            val used = Exporter(this).export(request.plan, request.settings, temp, captions) { percent ->
                 ExportManager.update(ExportManager.Status.Running(percent, request.settings))
                 if (percent / 5 != lastNotified / 5) goForeground(percent)
             }
