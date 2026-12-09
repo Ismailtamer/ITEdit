@@ -239,6 +239,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showKey && keyClip != null) {
         ChromaKeySheet(vm, keyClip, onDismiss = { showKey = false })
     }
+    var showMask by remember { mutableStateOf(false) }
+    if (showMask && colorClip != null) {
+        MaskSheet(vm, colorClip, onDismiss = { showMask = false })
+    }
     var showAudio by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     if (showAudio && audioClip != null) {
@@ -383,6 +387,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAddTitle = { vm.addTitle(); showTitle = true },
                 onColor = { showColor = true },
                 onEffects = { showEffects = true },
+                onMask = { showMask = true },
                 keyAvailable = keyClip != null,
                 onKey = { showKey = true },
                 transitionAvailable = transitionClip != null,
@@ -422,6 +427,7 @@ private fun ToolRail(
     colorAvailable: Boolean,
     onColor: () -> Unit,
     onEffects: () -> Unit,
+    onMask: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -447,6 +453,7 @@ private fun ToolRail(
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             if (titleSelected) RailItem("T", "Edit text", onEditTitle)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
+            if (colorAvailable) RailItem("◯", "Mask", onMask)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (keyAvailable) RailItem("▩", "Green screen", onKey)
             if (colorAvailable) RailItem("🎨", "Color", onColor)

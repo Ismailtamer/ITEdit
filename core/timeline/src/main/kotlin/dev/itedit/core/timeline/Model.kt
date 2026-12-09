@@ -30,6 +30,8 @@ data class Clip(
     val chromaKey: ChromaKey? = null,
     /** Fades, EQ and ducking (P2-07). */
     val audio: AudioFx = AudioFx(),
+    /** Shape mask (P2-12). */
+    val mask: Mask? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

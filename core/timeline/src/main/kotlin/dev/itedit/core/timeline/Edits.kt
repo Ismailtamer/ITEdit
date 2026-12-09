@@ -98,6 +98,13 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(chromaKey = key))
     }
 
+    /** Sets or clears a clip's shape mask (P2-12). */
+    fun setMask(timeline: Timeline, clipId: String, mask: Mask?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(mask = mask))
+    }
+
     /** Turns [kind] on (at [intensity]) or updates its intensity; null [intensity] removes it. One of each kind. */
     fun setEffect(timeline: Timeline, clipId: String, kind: EffectKind, intensity: Float?): Timeline {
         val (track, clip) = timeline.findClip(clipId)
