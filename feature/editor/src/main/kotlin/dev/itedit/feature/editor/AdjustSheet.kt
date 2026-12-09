@@ -75,7 +75,7 @@ internal fun AdjustSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, 
                 FilterChip(selected = clip.props.fit == Fit.FIT, onClick = { vm.setClipFit(clip.id, Fit.FIT) }, label = { Text("Fit") })
                 FilterChip(selected = clip.props.fit == Fit.FILL, onClick = { vm.setClipFit(clip.id, Fit.FILL) }, label = { Text("Fill") })
             }
-            CropSection(vm, clip, doc.mediaById(clip.mediaId))
+            CropSection(vm, clip, doc.mediaById(clip.mediaId), sourceUs)
             // Mask keyframes only make sense once the clip has a mask (Mask panel).
             for ((group, title) in SECTIONS.filter { it.first != PropGroup.MASK || clip.mask != null }) {
                 Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
