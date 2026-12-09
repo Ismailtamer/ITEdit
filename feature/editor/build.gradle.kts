@@ -32,6 +32,9 @@ dependencies {
     api(project(":core:media"))
     api(project(":core:storage"))
     implementation(project(":core:whisper"))
+    implementation(project(":core:ai"))
+    implementation(libs.tink.android)
+    implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

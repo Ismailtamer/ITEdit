@@ -273,6 +273,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showScopes by remember { mutableStateOf(false) }
     if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
+    var showAi by remember { mutableStateOf(false) }
+    if (showAi) AiSheet(vm.captionAi, onDismiss = { showAi = false })
+    CaptionAiDialogs(vm.captionAi)
     var showMixer by remember { mutableStateOf(false) }
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
@@ -464,6 +467,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onMissing = { vm.showRelink(true) },
                 onCollect = vm::collectMedia,
                 onArchive = { saveArchive.launch("${doc.name}.itedit.zip") },
+                onAi = { showAi = true },
                 onSubtitles = { showSubtitles = true },
                 captionSelected = selectedCaption != null,
                 onEditCaption = { selectedCaption?.let { captionPanel.edit(vm, it.id) } },
@@ -532,6 +536,7 @@ private fun ToolRail(
     onMissing: () -> Unit,
     onCollect: () -> Unit,
     onArchive: () -> Unit,
+    onAi: () -> Unit,
     onSubtitles: () -> Unit,
     captionSelected: Boolean,
     onEditCaption: () -> Unit,
@@ -603,6 +608,7 @@ private fun ToolRail(
             if (pro) RailItem("🎚", "Mixer", onMixer)
             if (pro) RailItem("📊", "Scopes", onScopes)
             RailItem("CC", "Subtitles", onSubtitles)
+            RailItem("✦", "AI", onAi)
             RailItem("Aa", "Fonts", onFonts)
             if (missingCount > 0) RailItem("⚠", "$missingCount missing", onMissing)
             RailItem("⇩", "Collect", onCollect)

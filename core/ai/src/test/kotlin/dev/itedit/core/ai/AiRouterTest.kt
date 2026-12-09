@@ -1,0 +1,109 @@
+package dev.itedit.core.ai
+
+import dev.itedit.core.subtitle.SubtitleCue
+import dev.itedit.core.subtitle.SubtitleValidator
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class AiRouterTest {
+
+    private val req = AiRequest("sys", "hello")
+    private val gemini = ProviderConfig(AiProvider.GEMINI, enabled = true, apiKey = "k1")
+    private val router = ProviderConfig(AiProvider.OPENROUTER, enabled = true, apiKey = "k2")
+
+    @Test
+    fun geminiCallAndReply() {
+        val call = ProviderCalls.build(gemini, req)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", call.url)
+        assertEquals("k1", call.headers["x-goog-api-key"])
+        assertTrue("\"systemInstruction\"" in call.body && "hello" in call.body)
+        val body = """{"candidates":[{"content":{"parts":[{"text":"Hi "},{"text":"there"}]}}]}"""
+        assertEquals("Hi there", ProviderCalls.parse(AiProvider.GEMINI, body))
+        assertNull(ProviderCalls.parse(AiProvider.GEMINI, """{"candidates":[]}"""))
+        assertNull(ProviderCalls.parse(AiProvider.GEMINI, "not json"))
+    }
+
+    @Test
+    fun openRouterAndOllamaShapes() {
+        val call = ProviderCalls.build(router, req)
+        assertEquals("https://openrouter.ai/api/v1/chat/completions", call.url)
+        assertEquals("Bearer k2", call.headers["Authorization"])
+        assertEquals("ok", ProviderCalls.parse(AiProvider.OPENROUTER, """{"choices":[{"message":{"content":"ok"}}]}"""))
+        val ollama = ProviderConfig(AiProvider.OLLAMA, enabled = true, baseUrl = "http://192.168.0.5:11434/")
+        val oc = ProviderCalls.build(ollama, req)
+        assertEquals("http://192.168.0.5:11434/api/chat", oc.url)
+        assertTrue("\"stream\":false" in oc.body)
+        assertEquals("yo", ProviderCalls.parse(AiProvider.OLLAMA, """{"message":{"role":"assistant","content":"yo"}}"""))
+    }
+
+    @Test
+    fun freeModelsAndLocalHttpOnly() {
+        assertNotNull(router.copy(model = "openai/gpt-5").problem())
+        assertNull(router.copy(model = "meta/llama:free").problem())
+        val ollama = ProviderConfig(AiProvider.OLLAMA, enabled = true)
+        assertNull(ollama.copy(baseUrl = "http://10.0.0.3:11434").problem())
+        assertNull(ollama.copy(baseUrl = "http://pc.local:11434").problem())
+        assertNotNull(ollama.copy(baseUrl = "http://example.com:11434").problem())
+        assertNull(ollama.copy(baseUrl = "https://example.com").problem())
+        assertFalse(ProviderConfig.isLocalHost("172.32.0.1"))
+        assertTrue(ProviderConfig.isLocalHost("172.20.0.1"))
+        assertFalse(ProviderConfig.isLocalHost("192.168.0.1.nip.io"))
+        assertFalse("k1" in gemini.toString())
+    }
+
+    @Test
+    fun fallsThroughFailuresInOrder() {
+        val seen = mutableListOf<String>()
+        val http = HttpTransport { call ->
+            seen += call.url
+            if ("generativelanguage" in call.url) HttpResponse(429, "{}")
+            else HttpResponse(200, """{"choices":[{"message":{"content":"done"}}]}""")
+        }
+        val result = AiRouter(http).complete(listOf(gemini, router), req)
+        assertEquals(AiResult.Ok("done", AiProvider.OPENROUTER), result)
+        assertEquals(2, seen.size)
+    }
+
+    @Test
+    fun clipboardAndNothingConfigured() {
+        val http = HttpTransport { throw java.io.IOException("offline") }
+        val clip = ProviderConfig(AiProvider.CLIPBOARD, enabled = true)
+        val r = AiRouter(http).complete(listOf(gemini, clip), req)
+        assertIs<AiResult.Clipboard>(r)
+        assertTrue(r.prompt.startsWith("sys") && "hello" in r.prompt)
+        val none = AiRouter(http).complete(listOf(gemini.copy(apiKey = "")), req)
+        assertIs<AiResult.Failed>(none)
+        val failed = AiRouter(http).complete(listOf(gemini), req)
+        assertIs<AiResult.Failed>(failed)
+        assertTrue("can't connect" in failed.message && "k1" !in failed.message)
+    }
+
+    private val cues = listOf(
+        SubtitleCue(0, 1_000_000, "helo world"),
+        SubtitleCue(1_000_000, 2_000_000, "line one\nline two"),
+        SubtitleCue(2_000_000, 3_000_000, "Fine."),
+    )
+
+    @Test
+    fun captionPromptRoundTrip() {
+        val r = CaptionAi.request(CaptionAi.Task.CLEANUP, cues)
+        assertEquals("1| helo world\n2| line one <br> line two\n3| Fine.", r.prompt)
+        val parsed = CaptionAi.parse(cues, "```\n1| Hello world.\n2. Line one <br> line two\n3| Fine.\n```")
+        assertTrue(parsed.ok)
+        assertEquals("Line one\nline two", parsed.edited[1].text)
+        assertEquals(listOf(0, 1), parsed.changes.map { it.index })
+        assertEquals(cues.map { it.startUs }, parsed.edited.map { it.startUs })
+    }
+
+    @Test
+    fun captionReplyWithMissingOrExtraLinesIsRejected() {
+        assertIs<SubtitleValidator.Problem.CountMismatch>(CaptionAi.parse(cues, "1| a\n3| c").problems.single())
+        assertFalse(CaptionAi.parse(cues, "1| a\n2| b\n3| c\n4| d").ok)
+        assertFalse(CaptionAi.parse(cues, "1| a\n2| \n3| c").ok)
+    }
+}
