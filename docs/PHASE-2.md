@@ -205,5 +205,8 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   main-track frame at the playhead, color grade applied (`Scopes.analyze`, tested). LUTs and effects are not
   included yet.
 
-### [ ] P2-21b Pro workspace
+### [x] P2-21b Pro workspace
 - Landscape multi-panel workspace (part of P2-15) and external display preview via Android Presentation API.
+- Done: in landscape the editor splits into preview + transport (left) and tools + timeline (right). With an
+  HDMI/USB-C monitor or cast display connected, the preview moves full screen to it (letterboxed to the frame
+  shape) and a "📺" toggle in the transport row brings it back to the phone.

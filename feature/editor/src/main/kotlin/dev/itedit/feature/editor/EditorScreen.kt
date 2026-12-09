@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -55,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.net.Uri
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.OptIn
@@ -333,7 +337,17 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
 
     val proMode by vm.proMode.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize()) {
+    // Landscape (P2-21b): preview and transport on the left, tools and timeline on the right.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // External monitor (P2-21b): offered when one is plugged in; the phone then keeps the tools.
+    val externalDisplay = rememberExternalDisplay()
+    var useExternal by rememberSaveable { mutableStateOf(true) }
+    val onExternal = externalDisplay != null && useExternal
+    if (onExternal && externalDisplay != null) ExternalPreview(
+        externalDisplay, vm.preview.player, state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h,
+        onFailed = { useExternal = false },
+    )
+    EditorFrame(landscape, left = {
         // Top bar: back, name, mode, undo, redo, export.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { captionPanel.close(vm); vm.close() }) { Text("‹ Back") }
@@ -349,17 +363,23 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
 
         // Preview: tap to play/pause; drag, pinch and rotate the selected clip or layer.
+        val frameAspect = state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h
+        Box(if (landscape) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.heightIn(max = 420.dp)
-                .aspectRatio(state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h, matchHeightConstraintsFirst = true)
-                .align(Alignment.CenterHorizontally).background(Color.Black)
+            (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
+                .background(Color.Black)
                 .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay),
             contentAlignment = Alignment.Center,
         ) {
-            PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
+            if (onExternal) {
+                Text("Playing on external display", color = Color.White)
+            } else {
+                PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
+            }
             TitlePreview(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
+        }
         }
 
         // Transport: timecode, frame step, play, ripple toggle.
@@ -370,12 +390,16 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             TextButton(onClick = vm::togglePlay) { Text(if (state.isPlaying) "❚❚" else "▶", fontSize = 18.sp) }
             TextButton(onClick = { vm.stepFrames(1) }) { Text("|▶") }
             Spacer(Modifier.weight(1f))
+            if (externalDisplay != null) {
+                TextButton(onClick = { useExternal = !useExternal }) { Text(if (useExternal) "📺 On TV" else "📺 Off", fontSize = 12.sp) }
+            }
             if (proMode) {
                 TextButton(onClick = { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }) {
                     Text(if (doc.timeline.rippleEnabled) "Ripple on" else "Ripple off", fontSize = 12.sp)
                 }
             }
         }
+    }, right = {
         // Frame shape for social formats (P2-15): sets the preview and the export together.
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
@@ -473,6 +497,22 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onDelete = vm::deleteSelected,
                 onDeselect = { vm.select(null) },
             )
+        }
+    })
+}
+
+/** Portrait: one column. Landscape: two columns side by side, each filling the height. */
+@Composable
+private fun EditorFrame(landscape: Boolean, left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
+    if (landscape) {
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight(), content = left)
+            Column(Modifier.weight(1f).fillMaxHeight(), content = right)
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            left()
+            right()
         }
     }
 }
