@@ -82,6 +82,27 @@ object Edits {
     }
 
     /**
+     * Duplicate a clip directly after itself. With ripple on, later clips on unlocked tracks shift right;
+     * with ripple off the copy needs free space after the original.
+     */
+    fun duplicate(timeline: Timeline, clipId: String, newClipId: String): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val copy = clip.copy(id = newClipId, startUs = clip.endUs)
+        val base = if (timeline.rippleEnabled) ripple(timeline, afterUs = clip.endUs, deltaUs = clip.durationUs) else timeline
+        val t = base.track(track.id)
+        checkNoOverlap(t, copy)
+        return base.replaceTrack(t.copy(clips = t.clips + copy))
+    }
+
+    /** Nudge a clip by whole frames (negative = left). Never ripples. */
+    fun nudge(timeline: Timeline, clipId: String, frames: Int): Timeline {
+        val (_, clip) = timeline.findClip(clipId)
+        val fr = timeline.frameRate
+        return move(timeline, clipId, fr.timeOfFrame(fr.frameAt(clip.startUs) + frames))
+    }
+
+    /**
      * Long-press reorder on a magnetic track: move [clipId] to position [newIndex] among the track's clips and
      * re-pack the track from its first clip's start, gap-free. Total length is unchanged, so other tracks stay put.
      */

@@ -64,6 +64,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         store.recents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var saveJob: Job? = null
+    private var journalSeq = System.currentTimeMillis()
     private var positionJob: Job? = null
 
     // ---- Projects -------------------------------------------------------------------------------------------
@@ -191,6 +192,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { Edits.split(it, id, _state.value.playheadUs, UUID.randomUUID().toString()) }
     }
 
+    fun duplicateSelected() {
+        val id = _state.value.selectedClipId ?: return
+        edit { Edits.duplicate(it, id, UUID.randomUUID().toString()) }
+    }
+
+    fun nudgeSelected(frames: Int) {
+        val id = _state.value.selectedClipId ?: return
+        edit { Edits.nudge(it, id, frames) }
+    }
+
+    /** Save immediately (app going to background). */
+    fun saveNow() = flushSave()
+
     fun deleteSelected() {
         val id = _state.value.selectedClipId ?: return
         edit { Edits.delete(it, id) }
@@ -230,6 +244,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onDocumentChanged(doc: ProjectDocument) {
         preview.setPlan(RenderPlan.from(doc))
+        // Crash safety: journal first (one small DB row), then the debounced bundle save.
+        val seq = ++journalSeq
+        viewModelScope.launch { runCatching { store.journal(doc, seq) } }
         scheduleSave()
     }
 
