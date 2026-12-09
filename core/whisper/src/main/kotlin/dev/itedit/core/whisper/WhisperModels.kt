@@ -1,0 +1,69 @@
+package dev.itedit.core.whisper
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Speech models (P3-01). Not bundled: downloaded once on an explicit tap from the whisper.cpp model repository on
+ * Hugging Face into app storage, then used offline. Multilingual (Arabic included).
+ */
+object WhisperModels {
+
+    enum class Model(val label: String, val file: String, val approxMb: Int) {
+        TINY("Tiny (fast)", "ggml-tiny.bin", 75),
+        BASE("Base (balanced)", "ggml-base.bin", 142),
+        SMALL("Small (best, slower)", "ggml-small.bin", 466),
+    }
+
+    private const val BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
+
+    fun dir(context: Context): File = File(context.filesDir, "whisper")
+
+    fun file(context: Context, model: Model): File = File(dir(context), model.file)
+
+    fun installed(context: Context): List<Model> = Model.entries.filter { file(context, it).length() > MIN_BYTES }
+
+    /** Downloads [model] (resumable is not needed: a failed download is simply retried). */
+    suspend fun download(context: Context, model: Model, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        val target = file(context, model)
+        target.parentFile?.mkdirs()
+        val part = File(target.parentFile, target.name + ".part")
+        val conn = URL(BASE_URL + model.file).openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = true
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 30_000
+        try {
+            if (conn.responseCode !in 200..299) error("Download failed (HTTP ${conn.responseCode})")
+            val total = conn.contentLengthLong
+            var done = 0L
+            var shown = -1
+            conn.inputStream.use { input ->
+                part.outputStream().use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                        if (pct != shown) { shown = pct; onProgress(pct) }
+                    }
+                }
+            }
+            if (done < MIN_BYTES || (total > 0 && done != total)) error("Download was incomplete. Try again.")
+            if (!part.renameTo(target)) error("Couldn't save the model")
+        } finally {
+            conn.disconnect()
+            part.delete()
+        }
+    }
+
+    private const val MIN_BYTES = 10L * 1024 * 1024
+}
