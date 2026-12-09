@@ -3,7 +3,7 @@
 # Claude-specific rules
 
 ## Save tokens (Claude Pro limits are the budget)
-- Start from the task ID in `docs/PHASE-1.md`. Read only the files that task names plus the files you change.
+- Start from the task ID in `docs/PHASE-2.md`. Read only the files that task names plus the files you change.
   Do not explore the whole repo or re-read files you already have.
 - Filter command output: `./gradlew ... --console=plain -q 2>&1 | tail -40`, or grep for `e: |FAILED|error:`.
   Never paste full Gradle logs or full test XML.

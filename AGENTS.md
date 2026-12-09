@@ -10,7 +10,7 @@ Details live in `docs/`; read only the doc your task needs.
 | Need | Read |
 |---|---|
 | Module map, data flow, risky decisions | `docs/ARCHITECTURE.md` |
-| What to build next, task IDs, acceptance criteria | `docs/PHASE-1.md` |
+| What to build next, task IDs, acceptance criteria | `docs/PHASE-2.md` (Phase 1 done: `docs/PHASE-1.md`) |
 | CI, signing, versioning, Obtainium | `docs/RELEASES.md` |
 | Editor layout, gestures, interaction rules | `docs/UX.md` |
 
