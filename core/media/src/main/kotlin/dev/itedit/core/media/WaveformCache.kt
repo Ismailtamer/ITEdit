@@ -9,6 +9,7 @@ import android.net.Uri
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.PeakAccumulator
 import dev.itedit.core.project.Waveform
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +46,14 @@ class WaveformCache(
         memory[key]?.let { return it }
         if (key !in failed && inFlight.add(key)) {
             scope.launch {
-                val wf = permits.withPermit { runCatching { loadOrDecode(key, media) }.getOrNull() }
+                val wf = try {
+                    permits.withPermit { loadOrDecode(key, media) }
+                } catch (e: CancellationException) {
+                    inFlight.remove(key)
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
                 if (wf != null) memory[key] = wf else failed.add(key)
                 inFlight.remove(key)
                 if (wf != null) onLoaded()
@@ -108,10 +116,13 @@ class WaveformCache(
                         val out = codec.outputFormat
                         floatPcm = out.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
                             out.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-                        acc = PeakAccumulator(
-                            out.getInteger(MediaFormat.KEY_SAMPLE_RATE),
-                            out.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
-                        )
+                        // Keep peaks already gathered if buffers arrived before the format change.
+                        if (acc == null) {
+                            acc = PeakAccumulator(
+                                out.getInteger(MediaFormat.KEY_SAMPLE_RATE),
+                                out.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
+                            )
+                        }
                     }
                     outIndex >= 0 -> {
                         val buf = codec.getOutputBuffer(outIndex)!!.order(ByteOrder.nativeOrder())

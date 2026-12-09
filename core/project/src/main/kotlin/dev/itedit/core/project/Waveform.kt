@@ -53,33 +53,45 @@ class Waveform(val peaksPerSecond: Int, val peaks: ByteArray) {
  * Turns decoded 16-bit PCM (interleaved, any channel count, any sample rate) into [Waveform] peaks.
  * Feed buffers in decode order, then call [finish].
  */
-class PeakAccumulator(sampleRate: Int, private val channels: Int, private val peaksPerSecond: Int = Waveform.DEFAULT_PEAKS_PER_SECOND) {
-    private val framesPerPeak = maxOf(1, sampleRate / peaksPerSecond)
+class PeakAccumulator(
+    private val sampleRate: Int,
+    private val channels: Int,
+    private val peaksPerSecond: Int = Waveform.DEFAULT_PEAKS_PER_SECOND,
+) {
     private val out = ByteArrayOutputStream()
-    private var frameInPeak = 0
+    private var frames = 0L
+    private var peakIndex = 0L
+    private var nextBoundary = boundary(1)
     private var channelInFrame = 0
+    private var inPeak = false
     private var max = 0
+
+    /** First frame of peak [k]; exact for any sample rate, so peaks never drift (e.g. 22050 Hz). */
+    private fun boundary(k: Long): Long = (k * sampleRate + peaksPerSecond - 1) / peaksPerSecond
 
     fun add(samples: ShortArray, count: Int = samples.size) {
         for (i in 0 until count) {
             val v = samples[i].toInt()
             val mag = if (v < 0) -v else v
             if (mag > max) max = mag
+            inPeak = true
             if (++channelInFrame == channels) {
                 channelInFrame = 0
-                if (++frameInPeak == framesPerPeak) flush()
+                if (++frames >= nextBoundary) flush()
             }
         }
     }
 
     private fun flush() {
         out.write(minOf(255, max * 255 / Short.MAX_VALUE))
-        frameInPeak = 0
+        peakIndex++
+        nextBoundary = boundary(peakIndex + 1)
+        inPeak = false
         max = 0
     }
 
     fun finish(): Waveform {
-        if (frameInPeak > 0) flush()
+        if (inPeak) flush()
         return Waveform(peaksPerSecond, out.toByteArray())
     }
 }

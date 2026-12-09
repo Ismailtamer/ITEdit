@@ -30,4 +30,10 @@ class WaveformTest {
     @Test fun peakOutsideDataIsZero() {
         assertEquals(0f, Waveform(100, ByteArray(10) { 50 }).peak(5_000_000, 6_000_000))
     }
+
+    @Test fun oddSampleRatesDoNotDrift() {
+        val acc = PeakAccumulator(sampleRate = 22_050, channels = 1)
+        repeat(600) { acc.add(ShortArray(22_050)) } // 10 minutes
+        assertEquals(60_000, acc.finish().peaks.size)
+    }
 }
