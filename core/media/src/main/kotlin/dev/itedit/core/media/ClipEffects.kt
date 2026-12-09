@@ -86,12 +86,14 @@ internal class SourceClock(private val item: Segment.Item) {
     }
 }
 
-/** Keyframed clip volume on 16-bit or float PCM. Position comes from the stream offset after each flush. */
+/**
+ * Keyframed clip volume on 16-bit or float PCM. Position = stream offset after each flush + frames since,
+ * mapped through [SourceClock] like the video effects.
+ */
 @OptIn(UnstableApi::class)
 internal class VolumeProcessor(item: Segment.Item) : BaseAudioProcessor() {
     private val volume = item.props.volume
-    private val sourceStartUs = item.sourceStartUs
-    private val durationUs = item.durationUs
+    private val clock = SourceClock(item)
     private var positionUs = 0L
     private var frames = 0L
 
@@ -119,7 +121,7 @@ internal class VolumeProcessor(item: Segment.Item) : BaseAudioProcessor() {
         for (f in 0 until count) {
             if (f % 64 == 0) {
                 val t = positionUs + (frames + f) * 1_000_000L / format.sampleRate
-                gain = volume.at(sourceStartUs + t.coerceIn(0, durationUs))
+                gain = volume.at(clock.sourceUs(t))
             }
             repeat(format.channelCount) {
                 if (float) {
