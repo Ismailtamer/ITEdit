@@ -62,7 +62,7 @@ import dev.itedit.core.storage.FontAddResult
 import kotlinx.coroutines.delay
 
 /** Banner text after fonts were added: what was saved and where to find it, plus anything that failed. */
-internal data class FontNotice(val text: String, val ok: Boolean) {
+data class FontNotice(val text: String, val ok: Boolean) {
     companion object {
         fun of(result: FontAddResult): FontNotice {
             val saved = result.saved.map { "${it.family} ${it.style}" }
