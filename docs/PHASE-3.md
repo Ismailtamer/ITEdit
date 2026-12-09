@@ -4,9 +4,11 @@ Rule: AI never edits destructively. Every AI result is a normal timeline item (c
 audio layer, mask) the user can edit, move, undo or delete. No credits: on-device models, or the user's own
 free-tier keys (BYOK) stored with Tink + DataStore.
 
-### [ ] P3-01 `core:whisper` offline captions
+### [x] P3-01 `core:whisper` offline captions
 - whisper.cpp JNI (arm64-v8a), model download on explicit tap (tiny/base/small), foreground-service
   transcription, word timestamps to a caption track, SRT/VTT export. Works in airplane mode.
+- Done: engine PR 53, Auto captions sheet + CaptionService (P3-01b). Follow-up: karaoke word styles from
+  word timestamps.
 
 ### [ ] P3-02 `core:ai` BYOK router
 - Gemini free tier, OpenRouter `:free`, Ollama on LAN, Claude Pro clipboard bridge. Keys entered by the user.

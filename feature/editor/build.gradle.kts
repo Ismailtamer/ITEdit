@@ -31,6 +31,7 @@ android {
 dependencies {
     api(project(":core:media"))
     api(project(":core:storage"))
+    implementation(project(":core:whisper"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

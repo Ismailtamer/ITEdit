@@ -144,7 +144,7 @@ class ProxyService : Service() {
         try {
             val dir = ProxyManager.dir(this)
             while (true) {
-                while (ExportManager.isRunning) delay(EXPORT_WAIT_MS)
+                while (ExportManager.isRunning || AutoCaptions.isRunning) delay(EXPORT_WAIT_MS)
                 val work = ProxyManager.next() ?: break
                 val output = File(dir, work.fileName)
                 var ok = false
