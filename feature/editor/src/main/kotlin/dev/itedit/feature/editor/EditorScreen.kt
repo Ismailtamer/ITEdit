@@ -153,6 +153,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         ExportSheet(
             settings = state.exportSettings,
             durationUs = doc.timeline.durationUs,
+            hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
             onChange = vm::setExportSettings,
             onExport = { startExport() },
             onDismiss = { showExport = false },

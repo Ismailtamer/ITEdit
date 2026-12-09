@@ -44,27 +44,36 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         plan: RenderPlan,
         settings: ExportSettings,
         output: File,
+        captions: BurnInCaptions? = null,
         onProgress: (Int) -> Unit,
     ): ExportSettings = withContext(Dispatchers.Main) {
         try {
-            runOnce(plan, settings, output, onProgress)
+            runOnce(plan, settings, output, captions, onProgress)
             settings
         } catch (e: StalledException) {
             val lower = settings.fallback() ?: throw e
             onProgress(0)
-            runOnce(plan, lower, output, onProgress)
+            runOnce(plan, lower, output, captions, onProgress)
             lower
         }
     }
 
-    private suspend fun runOnce(plan: RenderPlan, settings: ExportSettings, output: File, onProgress: (Int) -> Unit) =
+    private suspend fun runOnce(
+        plan: RenderPlan,
+        settings: ExportSettings,
+        output: File,
+        captions: BurnInCaptions?,
+        onProgress: (Int) -> Unit,
+    ) =
         coroutineScope {
             val (width, height) = settings.size
             val effects = Effects(
                 /* audioProcessors = */ emptyList(),
-                /* videoEffects = */ listOf(
+                /* videoEffects = */ listOfNotNull(
                     FrameDropEffect.createDefaultFrameDropEffect(settings.fps.toFloat()),
                     Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
+                    // After Presentation, so captions are drawn at output resolution in timeline time.
+                    captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
                 ),
             )
             val composition = CompositionFactory.build(plan, Int.MAX_VALUE, resolveUri, effects)

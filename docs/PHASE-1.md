@@ -83,9 +83,11 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
   app cache, then is copied into the SAF document. HDR sources are tone-mapped to SDR.
 - Accept: 5-minute 1080p30 export completes without OOM on the test phone; A/V offset under 1 frame at the end.
 
-### [ ] P1-08b Burned-in subtitles
+### [x] P1-08b Burned-in subtitles
 - Export option to burn cues in via a Media3 text overlay, using the chosen `Typeface` and style.
 - Accept: burned captions match the preview position to the frame.
+- Done: a Media3 `BitmapOverlay` after `Presentation` draws the active cue (StaticLayout, outline stroke, chosen
+  font) at output resolution; toggle "Burn in captions" in the export sheet (on by default).
 
 ### [ ] P1-10 Missing-media relink
 - On open, unresolved media show a relink sheet; match candidates by name, size and duration.

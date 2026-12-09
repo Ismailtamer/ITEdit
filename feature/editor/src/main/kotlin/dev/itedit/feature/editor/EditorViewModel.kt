@@ -222,7 +222,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         preview.pause()
         ExportManager.start(
             getApplication(),
-            ExportManager.Request(RenderPlan.from(doc), _state.value.exportSettings, destination, doc.name),
+            run {
+                val settings = _state.value.exportSettings
+                val track = Captions.primaryTrack(doc).takeIf { settings.burnCaptions }
+                ExportManager.Request(
+                    RenderPlan.from(doc), settings, destination, doc.name,
+                    captions = track?.let { Captions.cues(doc, it.id) }.orEmpty().filter { it.text.isNotBlank() },
+                    captionStyle = track?.let { Captions.style(doc, it.id) } ?: SubtitleStyle(),
+                )
+            },
         )
     }
 
