@@ -3,6 +3,8 @@ package dev.itedit.core.project
 import dev.itedit.core.subtitle.SubtitleFormats
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipProps
+import dev.itedit.core.timeline.EditMode
+import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Animated
 import dev.itedit.core.timeline.Track
 import dev.itedit.core.timeline.TrackKind
@@ -64,6 +66,7 @@ object ImportPlanner {
         val added = mutableListOf<String>()
         val skipped = mutableListOf<MediaRef>()
         val frameRate = doc.timeline.frameRate
+        var cursor = atUs
 
         for (ref in items) {
             val durationUs = when (ref.kind) {
@@ -88,11 +91,24 @@ object ImportPlanner {
                 val index = tracks.indexOfFirst { it.kind == TrackKind.VIDEO && !it.locked }
                 if (index < 0) { skipped += ref; continue }
                 val main = tracks[index]
-                // Next frame boundary at or after the current end, so the new cut stays frame-aligned.
-                val end = main.clips.maxOfOrNull { it.endUs } ?: 0L
-                val start = if (frameRate.snap(end) == end) end else frameRate.timeOfFrame(frameRate.frameAt(end) + 1)
+                val mode = doc.timeline.editMode
+                val start = if (mode == EditMode.APPEND) {
+                    // Next frame boundary at or after the current end, so the new cut stays frame-aligned.
+                    val end = main.clips.maxOfOrNull { it.endUs } ?: 0L
+                    if (frameRate.snap(end) == end) end else frameRate.timeOfFrame(frameRate.frameAt(end) + 1)
+                } else {
+                    // Insert/Overwrite (P2-17) land at the playhead, which moves past each item.
+                    frameRate.snap(cursor.coerceAtLeast(0))
+                }
                 val clip = Clip(clipId, ref.id, start, 0, durationUs)
-                tracks = tracks.mapIndexed { i, t -> if (i == index) t.copy(clips = t.clips + clip) else t }
+                var tl = doc.timeline.copy(tracks = tracks)
+                tl = when (mode) {
+                    EditMode.APPEND -> tl
+                    EditMode.INSERT -> Edits.insertGap(tl, start, clip.durationUs, newId)
+                    EditMode.OVERWRITE -> Edits.clearRange(tl, main.id, start, start + clip.durationUs, newId)
+                }
+                tracks = tl.tracks.map { t -> if (t.id == main.id) t.copy(clips = t.clips + clip) else t }
+                cursor = clip.endUs
             }
             if (media.none { it.id == ref.id }) media += ref
             added += clipId
