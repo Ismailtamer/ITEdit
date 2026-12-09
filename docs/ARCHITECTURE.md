@@ -8,7 +8,7 @@
 | `core:subtitle` | JVM | SRT/VTT codecs, cue validation for AI/clipboard edits | 1 (exists) |
 | `core:project` | JVM | `ProjectDocument` JSON, schema migration, crash-safe bundle save, media resolve/relink | 1 (exists) |
 | `core:storage` | Android lib | SAF `BundleFiles`, Room 3 recents + undo journal, asset-folder indexer (fonts, LUTs, SFX) | 1 |
-| `core:media` | Android lib | Timeline to Media3 `Composition`, preview player, export service, proxies | 1 |
+| `core:media` | Android lib | Import + probing (exists), Timeline to Media3 `Composition`, preview player, export service, proxies | 1 |
 | `feature:editor` | Android lib | Compose editor: Canvas timeline, preview, inspector | 1 |
 | `core:effects` | Android lib | GLSL `GlEffect`s: LUT, 24 blend modes, chroma key, keyframes | 2 |
 | `core:ffmpeg` | Android lib | FFmpeg wrapper behind an interface (GIF/VP9/MP3 export, ASS, odd formats) | 2 |

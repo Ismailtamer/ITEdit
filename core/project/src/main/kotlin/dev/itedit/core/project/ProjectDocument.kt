@@ -55,4 +55,6 @@ data class MediaRef(
     val frameRateMilli: Int = 0,
     val audioSampleRate: Int = 0,
     val isHdr: Boolean = false,
+    /** Display rotation from the container (0, 90, 180, 270). Additive field: no schema bump needed. */
+    val rotationDegrees: Int = 0,
 )
