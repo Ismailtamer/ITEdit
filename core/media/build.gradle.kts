@@ -21,4 +21,8 @@ android {
 dependencies {
     api(project(":core:project"))
     implementation(libs.kotlinx.coroutines.android)
+    api(libs.media3.transformer)
+    api(libs.media3.common)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.exoplayer)
 }

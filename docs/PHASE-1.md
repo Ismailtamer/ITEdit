@@ -30,10 +30,12 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
   sample rate; reject files with no on-device decoder with a clear message. SRT/VTT parsed, fonts collected.
 - GIF imports as a still image until the FFmpeg module (Phase 2). Picker buttons arrive with the editor UI (P1-05).
 
-### [ ] P1-04 `core:media`: preview playback
-- Map `Timeline` to Media3 `Composition` (sequences per track, gaps as silence/blank).
-- `CompositionPlayer` preview with frame-accurate seek; muted and locked flags respected.
-- Accept: scrubbing a 1080p 3-clip project stays responsive; seek lands on the requested frame.
+### [x] P1-04 `core:media`: preview playback
+- `RenderPlan` (JVM, tested): main video track + unmuted audio lanes, explicit gaps, muted tracks dropped.
+- `CompositionFactory` maps it to a Media3 `Composition` (clipping, image stills, gaps); shared with export.
+- `PreviewController` wraps `CompositionPlayer` (rebuild on edit, keep playhead, position updates).
+- Limit: CompositionPlayer previews one video + one audio sequence in Media3 1.11; only the first audio lane is
+  heard in preview, export mixes all. Revisit when Media3 adds multi-sequence preview.
 
 ### [ ] P1-05 `feature:editor`: timeline UI (parallel with P1-04)
 - Follow `docs/UX.md` (layout, gestures, two-level tool rail).
