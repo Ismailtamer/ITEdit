@@ -82,6 +82,13 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(transitionOut = transition))
     }
 
+    /** Sets or clears a clip's chroma key. */
+    fun setChromaKey(timeline: Timeline, clipId: String, key: ChromaKey?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(chromaKey = key))
+    }
+
     /** Turns [kind] on (at [intensity]) or updates its intensity; null [intensity] removes it. One of each kind. */
     fun setEffect(timeline: Timeline, clipId: String, kind: EffectKind, intensity: Float?): Timeline {
         val (track, clip) = timeline.findClip(clipId)

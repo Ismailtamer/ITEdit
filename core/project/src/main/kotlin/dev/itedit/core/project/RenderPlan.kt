@@ -1,5 +1,6 @@
 package dev.itedit.core.project
 
+import dev.itedit.core.timeline.ChromaKey
 import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.ClipProps
 import dev.itedit.core.timeline.ColorAdjust
@@ -39,6 +40,7 @@ data class RenderPlan(
             val transitionIn: Transition? = null,
             /** Transition into the next clip, playing on this clip's tail. */
             val transitionOut: Transition? = null,
+            val chromaKey: ChromaKey? = null,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -93,6 +95,7 @@ data class RenderPlan(
                     media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props, clip.speed, clip.color, clip.effects,
                     transitionIn = prev?.let { transition(it, clip) },
                     transitionOut = next?.let { transition(clip, it) },
+                    chromaKey = clip.chromaKey,
                 )
                 cursor = clip.endUs
             }

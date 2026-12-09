@@ -52,7 +52,8 @@ internal object ClipEffects {
      * Effects for a picture-in-picture layer: crop only. Position, scale, rotation and opacity are applied by
      * the compositor ([LayerCompositorSettings]), and no letterboxing, so the layer keeps its own shape.
      */
-    fun overlayVideo(item: Segment.Item): List<Effect> = listOfNotNull(crop(item.props.crop))
+    fun overlayVideo(item: Segment.Item): List<Effect> =
+        listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect))
 
     /** Media3 crop in NDC; null when nothing is cut. */
     private fun crop(c: dev.itedit.core.timeline.Crop): Effect? =
