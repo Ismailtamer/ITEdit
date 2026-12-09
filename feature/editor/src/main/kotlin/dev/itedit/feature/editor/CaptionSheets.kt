@@ -83,6 +83,7 @@ private fun rememberFontFamily(fonts: FontLibrary, key: String?): FontFamily? {
 internal fun SubtitlesMenu(
     hasCaptions: Boolean,
     onEditAll: () -> Unit,
+    onAuto: () -> Unit,
     onImport: () -> Unit,
     onAdd: () -> Unit,
     onExportSrt: () -> Unit,
@@ -92,7 +93,8 @@ internal fun SubtitlesMenu(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Subtitles", style = MaterialTheme.typography.titleLarge)
-            Button(onClick = onEditAll, modifier = Modifier.fillMaxWidth()) { Text("Edit captions (list, merge, split)") }
+            Button(onClick = onAuto, modifier = Modifier.fillMaxWidth()) { Text("Auto captions (offline)") }
+            OutlinedButton(onClick = onEditAll, modifier = Modifier.fillMaxWidth()) { Text("Edit captions (list, merge, split)") }
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add caption at playhead") }
             OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import .srt or .vtt") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,7 @@
 package dev.itedit.feature.editor
 
+import dev.itedit.core.project.Transcripts
+import dev.itedit.core.whisper.WhisperModels
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -129,6 +131,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Preview swaps heavy sources for their proxies as each one finishes.
         viewModelScope.launch { ProxyManager.ready.collect { preview.proxies = it } }
+        // Offline captions land as normal, editable caption clips in one undo step (P3-01).
+        viewModelScope.launch {
+            AutoCaptions.status.collect { s ->
+                when (s) {
+                    is AutoCaptions.Status.Done -> applyAutoCaptions(s)
+                    is AutoCaptions.Status.Failed -> { toast("Auto captions: ${s.reason}"); AutoCaptions.clear() }
+                    else -> Unit
+                }
+            }
+        }
     }
 
     // ---- Projects -------------------------------------------------------------------------------------------
@@ -184,6 +196,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         preview.setPlan(planFor(doc))
         preview.seekTo(0)
         locateMedia(offerRelink = true)
+        // Captions finished while another project was open.
+        (AutoCaptions.status.value as? AutoCaptions.Status.Done)?.let(::applyAutoCaptions)
         positionJob?.cancel()
         positionJob = viewModelScope.launch {
             // The playhead follows the player while it plays, and once more when it stops, so it rests where
@@ -774,6 +788,54 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Copy all sources into the project folder so it survives files being moved or deleted. */
+    // ---- Offline auto captions (P3-01) ------------------------------------------------------------------------
+
+    /**
+     * Transcribes the main track's video clips (and audio-track clips when [includeAudioTracks]) on the device.
+     * The model downloads first if it isn't installed yet.
+     */
+    fun startAutoCaptions(model: WhisperModels.Model, language: String, translate: Boolean, includeAudioTracks: Boolean) {
+        val doc = currentDoc() ?: return
+        val playable = _state.value.playable ?: return
+        val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.muted }
+        val lanes = listOfNotNull(main) + if (includeAudioTracks) doc.timeline.tracks.filter { it.kind == TrackKind.AUDIO && !it.muted } else emptyList()
+        val items = lanes.flatMap { it.sortedClips }.mapNotNull { clip ->
+            // Playable media carry a readable URI; anything still unresolved is skipped.
+            val media = playable.mediaById(clip.mediaId)?.takeIf { it.kind != MediaKind.IMAGE && it.bundledPath == null }
+                ?: return@mapNotNull null
+            AutoCaptions.Item(clip.id, media.originalUri, clip.sourceStartUs, clip.sourceEndUs)
+        }
+        if (items.isEmpty()) {
+            toast("Add a video or voice clip first")
+            return
+        }
+        flushSave()
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate))
+    }
+
+    fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())
+
+    private fun applyAutoCaptions(done: AutoCaptions.Status.Done) {
+        val doc = currentDoc()
+        if (doc == null || doc.id != done.docId) return // another project is open: keep the result for it
+        AutoCaptions.clear()
+        val cues = done.segments.flatMap { (clipId, segments) ->
+            val clip = doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId } } ?: return@flatMap emptyList()
+            Transcripts.cues(clip, segments)
+        }
+        if (cues.isEmpty()) {
+            toast("No speech found")
+            return
+        }
+        try {
+            val (next, added) = Captions.import(doc, cues, ::newId)
+            commit(next)
+            toast("Added $added captions. Tap one to fix a word.")
+        } catch (e: EditException) {
+            toast(e.message ?: "Captions could not be added")
+        }
+    }
+
     // ---- Portable archives (P2-16) ----------------------------------------------------------------------------
 
     /** Packs the open project and its media into the `.itedit.zip` the user just created at [destination]. */

@@ -1,0 +1,93 @@
+package dev.itedit.feature.editor
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.itedit.core.whisper.WhisperModels
+
+/**
+ * Auto captions (P3-01): pick a model and language, then whisper.cpp writes captions on the phone. Results are
+ * ordinary caption clips: edit, restyle, move or delete them like any other.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val status by AutoCaptions.status.collectAsStateWithLifecycle()
+    val installed = remember { WhisperModels.installed(context) }
+    var model by rememberSaveable { mutableStateOf(installed.lastOrNull() ?: WhisperModels.Model.BASE) }
+    var language by rememberSaveable { mutableStateOf("auto") }
+    var translate by rememberSaveable { mutableStateOf(false) }
+    var audioTracks by rememberSaveable { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Auto captions", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Runs on this phone, also offline. Nothing is uploaded. The first time, the speech model downloads once.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val running = status as? AutoCaptions.Status.Running
+            if (running != null) {
+                Text(running.stage)
+                if (running.percent > 0) {
+                    LinearProgressIndicator(progress = { running.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                return@Column
+            }
+            Text("Model", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WhisperModels.Model.entries.forEach { m ->
+                    val note = if (m in installed) "ready" else "${m.approxMb} MB"
+                    FilterChip(selected = model == m, onClick = { model = m }, label = { Text("${m.label} · $note") })
+                }
+            }
+            Text("Language", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AutoCaptions.LANGUAGES.forEach { (code, name) ->
+                    FilterChip(selected = language == code, onClick = { language = code }, label = { Text(name) })
+                }
+            }
+            SwitchRow("Translate to English", translate) { translate = it }
+            SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
+            Button(
+                onClick = { vm.startAutoCaptions(model, language, translate, audioTracks); onDismiss() },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (model in installed) "Make captions" else "Download model and make captions") }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

@@ -1,0 +1,228 @@
+package dev.itedit.feature.editor
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import dev.itedit.core.project.Transcripts
+import dev.itedit.core.whisper.AudioDecoder
+import dev.itedit.core.whisper.WhisperEngine
+import dev.itedit.core.whisper.WhisperModels
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Offline auto-captions job (P3-01), shared by [CaptionService] and the editor. Runs whisper.cpp on the device:
+ * downloads the chosen model first if needed (the only network use), then transcribes each clip's sound.
+ */
+object AutoCaptions {
+
+    /** One clip to transcribe: its playable source and source range. */
+    data class Item(val clipId: String, val uri: String, val sourceStartUs: Long, val sourceEndUs: Long)
+
+    data class Request(
+        val docId: String,
+        val items: List<Item>,
+        val model: WhisperModels.Model,
+        val language: String,
+        val translate: Boolean,
+    )
+
+    sealed interface Status {
+        data object Idle : Status
+        data class Running(val stage: String, val percent: Int) : Status
+        /** Segments per clip id, timed from each clip's source start. */
+        data class Done(val docId: String, val segments: Map<String, List<Transcripts.Segment>>) : Status
+        data class Failed(val reason: String) : Status
+    }
+
+    /** Languages offered (ISO code to name); "auto" lets Whisper detect it. */
+    val LANGUAGES = listOf(
+        "auto" to "Detect", "en" to "English", "ar" to "Arabic", "fr" to "French", "es" to "Spanish",
+        "de" to "German", "tr" to "Turkish", "ur" to "Urdu", "hi" to "Hindi", "id" to "Indonesian",
+        "pt" to "Portuguese", "ru" to "Russian", "it" to "Italian", "ja" to "Japanese", "zh" to "Chinese",
+    )
+
+    private val _status = MutableStateFlow<Status>(Status.Idle)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    @Volatile internal var pending: Request? = null
+        private set
+
+    val isRunning: Boolean get() = _status.value is Status.Running
+
+    fun start(context: Context, request: Request) {
+        if (isRunning) return
+        pending = request
+        _status.value = Status.Running("Starting", 0)
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, CaptionService::class.java))
+        } catch (e: IllegalStateException) {
+            pending = null
+            _status.value = Status.Failed(e.message ?: "Auto captions could not start")
+        }
+    }
+
+    fun cancel(context: Context) {
+        context.startService(Intent(context, CaptionService::class.java).setAction(CaptionService.ACTION_CANCEL))
+    }
+
+    /** The editor took the result (or dismissed a failure). */
+    fun clear() {
+        if (!isRunning) _status.value = Status.Idle
+    }
+
+    internal fun take(): Request? = pending.also { pending = null }
+    internal fun update(status: Status) {
+        _status.value = status
+    }
+}
+
+/** Foreground service for [AutoCaptions]: one heavy job at a time, waits for a running export. */
+class CaptionService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var job: Job? = null
+    @Volatile private var engine: WhisperEngine? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CANCEL) {
+            engine?.abort()
+            val running = job
+            if (running != null) running.cancel() else stopSelf()
+            return START_NOT_STICKY
+        }
+        goForeground("Starting", 0)
+        if (job?.isActive == true) return START_NOT_STICKY
+        val request = AutoCaptions.take() ?: run { stopSelf(); return START_NOT_STICKY }
+        job = scope.launch { run(request) }
+        return START_NOT_STICKY
+    }
+
+    private fun report(stage: String, percent: Int) {
+        AutoCaptions.update(AutoCaptions.Status.Running(stage, percent))
+        goForeground(stage, percent)
+    }
+
+    private suspend fun run(request: AutoCaptions.Request) {
+        val wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ITEdit:captions")
+            .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
+        try {
+            while (ExportManager.isRunning) {
+                report("Waiting for export to finish", 0)
+                delay(2_000)
+            }
+            val modelFile = WhisperModels.file(this, request.model)
+            if (request.model !in WhisperModels.installed(this)) {
+                WhisperModels.download(this, request.model) { p -> report("Downloading speech model", p.coerceAtLeast(0)) }
+            }
+            report("Loading speech model", 0)
+            val loaded = withContext(Dispatchers.IO) {
+                try {
+                    WhisperEngine.load(modelFile)
+                } catch (e: UnsatisfiedLinkError) {
+                    throw IllegalStateException("Auto captions need a 64-bit ARM phone")
+                }
+            }
+            engine = loaded
+            val results = HashMap<String, List<Transcripts.Segment>>()
+            loaded.use { whisper ->
+                request.items.forEachIndexed { index, item ->
+                    val label = "Clip ${index + 1} of ${request.items.size}"
+                    val segments = mutableListOf<Transcripts.Segment>()
+                    var from = item.sourceStartUs
+                    while (from < item.sourceEndUs) {
+                        val to = minOf(item.sourceEndUs, from + WINDOW_US)
+                        report("$label: reading sound", 0)
+                        val pcm = AudioDecoder.mono16k(this, Uri.parse(item.uri), from, to)
+                        if (pcm.size >= Transcripts.WHISPER_RATE / 2) {
+                            val found = withContext(Dispatchers.Default) {
+                                whisper.transcribe(pcm, request.language, request.translate) { p -> report("$label: listening", p) }
+                            } ?: throw CancellationException()
+                            // Window times are relative to the window: shift them to the clip's source start.
+                            val shift = (from - item.sourceStartUs) / 1_000
+                            segments += found.map { s ->
+                                s.copy(
+                                    startMs = s.startMs + shift, endMs = s.endMs + shift,
+                                    words = s.words.map { w -> w.copy(startMs = w.startMs + shift, endMs = w.endMs + shift) },
+                                )
+                            }
+                        }
+                        from = to
+                    }
+                    results[item.clipId] = segments
+                }
+            }
+            AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results))
+        } catch (e: CancellationException) {
+            AutoCaptions.update(AutoCaptions.Status.Idle)
+        } catch (e: Exception) {
+            AutoCaptions.update(AutoCaptions.Status.Failed(e.message ?: e.javaClass.simpleName))
+        } finally {
+            engine = null
+            if (wakeLock.isHeld) wakeLock.release()
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun goForeground(stage: String, percent: Int) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Auto captions", NotificationManager.IMPORTANCE_LOW))
+        val cancel = PendingIntent.getService(
+            this, 0, Intent(this, CaptionService::class.java).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Making captions")
+            .setContentText(if (percent > 0) "$stage, $percent%" else stage)
+            .setProgress(100, percent, percent <= 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, "Cancel", cancel)
+            .build()
+        val type = if (Build.VERSION.SDK_INT >= 35) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    }
+
+    override fun onDestroy() {
+        engine?.abort()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_CANCEL = "dev.itedit.captions.CANCEL"
+        private const val CHANNEL_ID = "captions"
+        private const val NOTIFICATION_ID = 11
+        private const val WINDOW_US = 10 * 60 * 1_000_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
+    }
+}

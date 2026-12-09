@@ -304,10 +304,13 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val saveVtt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/vtt")) { uri ->
         if (uri != null) vm.exportSubtitles(uri, vtt = true)
     }
+    var showAutoCaptions by remember { mutableStateOf(false) }
+    if (showAutoCaptions) AutoCaptionSheet(vm, onDismiss = { showAutoCaptions = false })
     if (showSubtitles) {
         SubtitlesMenu(
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
             onEditAll = { showSubtitles = false; captionPanel.showList(vm) },
+            onAuto = { showSubtitles = false; showAutoCaptions = true },
             onImport = { showSubtitles = false; pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
             onAdd = {
                 showSubtitles = false
