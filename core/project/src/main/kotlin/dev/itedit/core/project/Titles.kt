@@ -17,6 +17,24 @@ enum class TitleAnim(val label: String) {
     ZOOM("Zoom"), TYPEWRITER("Typewriter"),
 }
 
+/** Shapes a title can carry as extra layers (P2-20). */
+@Serializable
+enum class TitleShape(val label: String) { NONE("Text"), BAR("Bar"), BOX("Box"), CIRCLE("Circle") }
+
+/**
+ * An extra layer inside a title (P2-20): more text (emoji work as icons) or a shape, drawn behind the main text,
+ * moved with the title. Offsets are fractions of the frame (x right, y down) from the title's center.
+ */
+@Serializable
+data class TitleBlock(
+    val text: String = "",
+    val shape: TitleShape = TitleShape.NONE,
+    val color: Int = 0xFFFFFFFF.toInt(),
+    val sizeFraction: Float = 0.05f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0.1f,
+)
+
 /**
  * A text title's content and look. Position, scale, rotation and opacity are the clip's [ClipProps] (keyframable,
  * draggable on the preview); this holds everything else.
@@ -38,6 +56,8 @@ data class TitleStyle(
     val animIn: TitleAnim = TitleAnim.FADE,
     val animOut: TitleAnim = TitleAnim.FADE,
     val animDurationUs: Long = 400_000,
+    /** Extra text and shape layers (P2-20), drawn behind the main text in list order. */
+    val blocks: List<TitleBlock> = emptyList(),
 ) {
     companion object {
         val COLORS = listOf(0xFFFFFFFF, 0xFF000000, 0xFFFFE14D, 0xFFFF6B6B, 0xFF4DD2FF, 0xFF7CF29C, 0xFFB388FF).map { it.toInt() }
@@ -52,6 +72,17 @@ data class TitleStyle(
             "Sticker" to TitleStyle(color = 0xFF000000.toInt(), boxColor = 0xFFFFE14D.toInt(), shadow = false, animIn = TitleAnim.POP, animOut = TitleAnim.ZOOM),
             "Typewriter" to TitleStyle(sizeFraction = 0.06f, animIn = TitleAnim.TYPEWRITER, animOut = TitleAnim.FADE),
             "Big" to TitleStyle(sizeFraction = 0.16f, outlineFraction = 0.004f, animIn = TitleAnim.ZOOM),
+            "Lower third" to TitleStyle(
+                sizeFraction = 0.06f, align = TitleAlign.LEFT, shadow = false, animIn = TitleAnim.SLIDE_UP,
+                blocks = listOf(
+                    TitleBlock(shape = TitleShape.BAR, color = 0xFFFFE14D.toInt(), sizeFraction = 0.012f, offsetY = 0.05f),
+                    TitleBlock(text = "Subtitle", sizeFraction = 0.035f, offsetY = 0.09f),
+                ),
+            ),
+            "Badge" to TitleStyle(
+                color = 0xFF000000.toInt(), sizeFraction = 0.06f, shadow = false, animIn = TitleAnim.POP,
+                blocks = listOf(TitleBlock(shape = TitleShape.CIRCLE, color = 0xFFFFE14D.toInt(), sizeFraction = 0.22f, offsetY = 0f)),
+            ),
         )
     }
 }

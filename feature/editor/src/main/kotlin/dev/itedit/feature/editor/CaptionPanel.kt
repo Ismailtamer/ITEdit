@@ -36,6 +36,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
@@ -313,6 +317,18 @@ private fun CaptionEdit(
                     label = { Text(listOf("S", "M", "L", "XL")[i]) },
                 )
             }
+        }
+        // Exact size for every caption (P2-20): text height in pixels on a 1080p frame.
+        var sizeDrag by remember(style.sizeFraction) { mutableFloatStateOf(style.sizeFraction) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Size ${(sizeDrag * 1080).roundToInt()} px", Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium)
+            Slider(
+                value = sizeDrag,
+                onValueChange = { sizeDrag = (it * 1080).roundToInt() / 1080f },
+                onValueChangeFinished = { vm.setSubtitleStyle(style.copy(sizeFraction = sizeDrag)) },
+                valueRange = 0.02f..0.15f,
+                modifier = Modifier.weight(1f),
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             SubtitleStyle.COLORS.forEach { c ->

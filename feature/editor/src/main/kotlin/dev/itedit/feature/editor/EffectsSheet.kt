@@ -109,7 +109,7 @@ private fun PresetSection(vm: EditorViewModel, clip: Clip) {
         TextButton(onClick = { vm.savePreset(clip, name); name = "" }, enabled = parts.isNotEmpty()) { Text("Save") }
     }
     if (parts.isEmpty()) Text("Change the clip's color, effects or other settings first.", style = MaterialTheme.typography.bodySmall)
-    for (p in presets) {
+    for (p in presets.filter { it.title == null }) {
         Column {
             Text(p.name, style = MaterialTheme.typography.labelLarge)
             Text(p.summary, style = MaterialTheme.typography.labelSmall)

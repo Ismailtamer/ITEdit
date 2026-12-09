@@ -65,3 +65,16 @@ class PresetsTest {
         assertEquals(listOf(ClipEffect(EffectKind.BLUR, 0.5f)), p.effects)
     }
 }
+
+class TitlePresetTest {
+    @Test fun titlePresetKeepsWordsAndBlocks() {
+        val style = TitleStyle.PRESETS.first { it.first == "Lower third" }.second.copy(text = "Hello")
+        val p = Presets.decode(Presets.encode(Presets.captureTitle("Mine", style)))
+        assertEquals("", p.title?.text)
+        val applied = Presets.titleStyle(TitleStyle(text = "Keep me"), p)
+        assertEquals("Keep me", applied.text)
+        assertEquals(2, applied.blocks.size)
+        assertEquals(TitleShape.BAR, applied.blocks[0].shape)
+        assertEquals("title style", p.summary)
+    }
+}

@@ -164,9 +164,13 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
 - Mixer sheet with live per-lane dB meters, lane volume/mute/solo, parametric EQ view, noise reduction
   (RNNoise, free/BSD) and voice isolation option.
 
-### [ ] P2-20 Multi-layer titler and caption styling
+### [x] P2-20 Multi-layer titler and caption styling
 - A title clip holds several text blocks, shapes and icons; save/apply title and caption style presets;
   captions "Apply to All" with exact numeric size; word-level karaoke highlight styles (from Whisper word times).
+- Done: `TitleBlock` layers (text, emoji/icons, bar, box, circle) with color, size and offset, drawn behind the main
+  text by `TitleRenderer` (preview = export); new looks "Lower third" and "Badge"; title styles saved as presets
+  (words kept on apply); caption style applies to all captions with an exact px size slider. Karaoke moves to
+  Phase 3 with Whisper word times (P3-01).
 
 ### [ ] P2-21 Pro mode tools
 - Landscape multi-panel workspace (part of P2-15), color scopes (waveform, vectorscope, histogram) and external
