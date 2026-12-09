@@ -229,6 +229,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showColor && colorClip != null) {
         ColorSheet(vm, colorClip, onDismiss = { showColor = false })
     }
+    var showEffects by remember { mutableStateOf(false) }
+    if (showEffects && colorClip != null) {
+        EffectsSheet(vm, colorClip, onDismiss = { showEffects = false })
+    }
     var showSpeed by remember { mutableStateOf(false) }
     val speedClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     var showTitle by remember { mutableStateOf(false) }
@@ -361,6 +365,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onEditTitle = { showTitle = true },
                 onAddTitle = { vm.addTitle(); showTitle = true },
                 onColor = { showColor = true },
+                onEffects = { showEffects = true },
                 speedAvailable = speedClip != null,
                 onSpeed = { showSpeed = true },
                 onSplit = vm::splitAtPlayhead,
@@ -393,6 +398,7 @@ private fun ToolRail(
     onAddTitle: () -> Unit,
     colorAvailable: Boolean,
     onColor: () -> Unit,
+    onEffects: () -> Unit,
     speedAvailable: Boolean,
     onSpeed: () -> Unit,
     onSplit: () -> Unit,
@@ -411,6 +417,7 @@ private fun ToolRail(
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             if (titleSelected) RailItem("T", "Edit text", onEditTitle)
+            if (colorAvailable) RailItem("✨", "Effects", onEffects)
             if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             RailItem("✂", "Split", onSplit)

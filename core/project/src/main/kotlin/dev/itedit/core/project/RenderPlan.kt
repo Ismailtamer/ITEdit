@@ -1,5 +1,6 @@
 package dev.itedit.core.project
 
+import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.ClipProps
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.timeline.Speed
@@ -32,6 +33,7 @@ data class RenderPlan(
             val props: ClipProps = ClipProps(),
             val speed: Speed = Speed(),
             val color: ColorAdjust = ColorAdjust(),
+            val effects: List<ClipEffect> = emptyList(),
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -72,7 +74,7 @@ data class RenderPlan(
             for (clip in clips) {
                 val media = doc.mediaById(clip.mediaId) ?: continue
                 if (clip.startUs > cursor) out += Segment.Gap(clip.startUs - cursor)
-                out += Segment.Item(media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props, clip.speed, clip.color)
+                out += Segment.Item(media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props, clip.speed, clip.color, clip.effects)
                 cursor = clip.endUs
             }
             return out
