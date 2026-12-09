@@ -54,8 +54,12 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 
 Order after P2-05: P2-09, P2-10, P2-11, P2-05b, then P2-06, P2-07, P2-08.
 
-### [ ] P2-06 Proxies for smooth 4K scrubbing
+### [x] P2-06 Proxies for smooth 4K scrubbing
 - Background proxy generation (540p H.264) per heavy source; preview uses proxies, export uses originals.
+- Done: `Proxies.needsProxy` (above 1080p, or 720p+ above 60 fps), `ProxyGenerator` (Transformer, short side 540,
+  SDR, 30 fps cap for high frame rate), `ProxyService` foreground queue in `files/proxies`, interrupted by export
+  and redone after it. The preview falls back to originals after any proxy error. Follow-up: clean up proxies of
+  deleted projects; a manual "make proxy" toggle per clip.
 
 ### [x] P2-07 Audio: volume envelopes, fades, ducking, EQ
 - Keyframed volume (from P2-01) drawn on audio lanes, fade in/out handles, 3-band EQ, auto-ducking under voice.

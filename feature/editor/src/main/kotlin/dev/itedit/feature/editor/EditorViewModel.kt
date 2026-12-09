@@ -126,6 +126,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var positionJob: Job? = null
     private var locateJob: Job? = null
 
+    init {
+        // Preview swaps heavy sources for their proxies as each one finishes.
+        viewModelScope.launch { ProxyManager.ready.collect { preview.proxies = it } }
+    }
+
     // ---- Projects -------------------------------------------------------------------------------------------
 
     /** Folder new projects are created in; null until the user picks one (asked once, then remembered). */
@@ -723,7 +728,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             currentDoc()?.let { preview.setPlan(planFor(it)) }
+            requestProxies()
         }
+    }
+
+    /** Heavy sources (4K, high frame rate) get light preview copies in the background (P2-06). */
+    private fun requestProxies() {
+        _state.value.playable?.let { ProxyManager.request(getApplication(), it.media) }
     }
 
     fun showRelink(show: Boolean) = _state.update { it.copy(showRelink = show) }
@@ -812,6 +823,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onDocumentChanged(doc: ProjectDocument) {
         preview.setPlan(planFor(doc))
+        requestProxies()
         // Crash safety: journal first (one small DB row), then the debounced bundle save.
         val seq = ++journalSeq
         viewModelScope.launch {
