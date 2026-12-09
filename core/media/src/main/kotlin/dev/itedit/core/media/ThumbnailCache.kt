@@ -26,6 +26,7 @@ class ThumbnailCache(private val context: Context, private val heightPx: Int, pr
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val failed = ConcurrentHashMap.newKeySet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val permits = Semaphore(2)
 
@@ -33,13 +34,13 @@ class ThumbnailCache(private val context: Context, private val heightPx: Int, pr
         val bucket = if (media.kind == MediaKind.IMAGE) 0 else sourceTimeUs / 1_000_000
         val key = "${media.id}@$bucket"
         cache.get(key)?.let { return it }
-        if (inFlight.add(key)) {
+        if (key !in failed && inFlight.add(key)) {
             scope.launch {
-                permits.withPermit {
-                    runCatching { load(media, bucket * 1_000_000) }.getOrNull()?.let { cache.put(key, it) }
-                }
+                val bitmap = permits.withPermit { runCatching { load(media, bucket * 1_000_000) }.getOrNull() }
+                if (bitmap != null) cache.put(key, bitmap) else failed.add(key)
                 inFlight.remove(key)
-                onLoaded()
+                // Redraw only on success, otherwise a broken file would trigger an endless reload loop.
+                if (bitmap != null) onLoaded()
             }
         }
         return null

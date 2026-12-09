@@ -180,7 +180,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** End of a drag: turn the live state into one undo step relative to [before]. */
     fun commitDrag(before: ProjectDocument) {
         val h = _state.value.history ?: return
-        val after = h.present
+        if (h.present == before) return
+        val after = h.present.copy(modifiedAtMs = System.currentTimeMillis())
         _state.update { it.copy(history = h.replace(before).push(after)) }
         onDocumentChanged(after)
     }
@@ -242,17 +243,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Save now if a save is pending. Captures the document before the caller clears state. */
     private fun flushSave() {
         if (saveJob?.isActive == true) {
             saveJob?.cancel()
-            viewModelScope.launch { save() }
+            val s = _state.value
+            val doc = s.document ?: return
+            val uri = s.bundleUri ?: return
+            viewModelScope.launch { save(uri, doc) }
         }
     }
 
     private suspend fun save() {
         val s = _state.value
-        val doc = s.document ?: return
-        val uri = s.bundleUri ?: return
+        save(s.bundleUri ?: return, s.document ?: return)
+    }
+
+    private suspend fun save(uri: Uri, doc: ProjectDocument) {
         runCatching { store.save(uri, doc) }.onFailure { toast("Could not save: ${it.message}") }
     }
 
