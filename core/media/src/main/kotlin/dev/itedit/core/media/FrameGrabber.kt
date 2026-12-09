@@ -46,6 +46,8 @@ object FrameGrabber {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
                 val longest = maxOf(info.size.width, info.size.height)
                 decoder.setTargetSampleSize((longest / maxSide).coerceAtLeast(1))
+                // Software pixels so callers can read them (scopes).
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
         } else {
             MediaMetadataRetriever().run {

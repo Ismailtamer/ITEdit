@@ -257,6 +257,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         val onMain = doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == audioClip.id } }
         AudioSheet(vm, audioClip, canDuck = !onMain, onDismiss = { showAudio = false })
     }
+    var showScopes by remember { mutableStateOf(false) }
+    if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
     var showMixer by remember { mutableStateOf(false) }
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
@@ -453,6 +455,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 audioAvailable = audioClip != null,
                 onAudio = { showAudio = true },
                 onMixer = { showMixer = true },
+                onScopes = { showScopes = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
                 onNudge = vm::nudgeSelected,
@@ -501,6 +504,7 @@ private fun ToolRail(
     audioAvailable: Boolean,
     onAudio: () -> Unit,
     onMixer: () -> Unit,
+    onScopes: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
     onNudge: (Int) -> Unit,
@@ -542,6 +546,7 @@ private fun ToolRail(
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             if (pro) RailItem("🎚", "Mixer", onMixer)
+            if (pro) RailItem("📊", "Scopes", onScopes)
             RailItem("CC", "Subtitles", onSubtitles)
             RailItem("Aa", "Fonts", onFonts)
             if (missingCount > 0) RailItem("⚠", "$missingCount missing", onMissing)

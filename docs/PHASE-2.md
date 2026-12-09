@@ -193,6 +193,10 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   (words kept on apply); caption style applies to all captions with an exact px size slider. Karaoke moves to
   Phase 3 with Whisper word times (P3-01).
 
-### [ ] P2-21 Pro mode tools
-- Landscape multi-panel workspace (part of P2-15), color scopes (waveform, vectorscope, histogram) and external
-  display preview via Android Presentation API.
+### [x] P2-21 Color scopes
+- Done: Pro rail "Scopes" sheet with luma waveform, Cb/Cr vectorscope and RGB+luma histogram for the
+  main-track frame at the playhead, color grade applied (`Scopes.analyze`, tested). LUTs and effects are not
+  included yet.
+
+### [ ] P2-21b Pro workspace
+- Landscape multi-panel workspace (part of P2-15) and external display preview via Android Presentation API.
