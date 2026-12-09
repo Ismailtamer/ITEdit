@@ -3,29 +3,63 @@ package dev.itedit.core.storage
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.fonts.Font
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.LruCache
 import dev.itedit.core.project.FontEntry
 import dev.itedit.core.project.FontIndex
+import dev.itedit.core.project.font.FontFiles
+import dev.itedit.core.project.font.FontFormatException
+import dev.itedit.core.project.font.FontLibraryIndex
+import dev.itedit.core.project.font.FontScript
+import dev.itedit.core.project.font.FontSource
+import dev.itedit.core.project.font.GoogleFamily
+import dev.itedit.core.project.font.GoogleFonts
+import dev.itedit.core.project.font.LibraryFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/** Outcome of adding fonts, for the "saved" confirmation. */
+data class FontAddResult(val saved: List<FontEntry>, val failed: List<String>)
 
 /**
- * Fonts from the user's "ITEdit Assets" folder (.ttf and .otf files in its `fonts` subfolder, see docs/ARCHITECTURE.md).
- * The folder is picked once with OpenDocumentTree; its URI and read grant are persisted.
+ * Every font ITEdit can use:
+ * - the library in app storage (`files/fonts/`): fonts imported from the phone and fonts downloaded from Google Fonts,
+ *   converted to plain .ttf/.otf on the way in (WOFF, WOFF2 and TTC/OTC collections included);
+ * - an optional linked "ITEdit Assets" folder (its `fonts/` subfolder), read in place through SAF.
  */
 class FontLibrary(context: Context) {
 
     private val context = context.applicationContext
     private val prefs = this.context.getSharedPreferences("assets", Context.MODE_PRIVATE)
     private val typefaces = LruCache<String, Typeface>(TYPEFACE_CACHE_SIZE)
+    /** Scripts of assets-folder fonts, learned when each is first loaded (keys map to null when unknown). */
+    private val scripts: MutableMap<String, FontScript?> = java.util.Collections.synchronizedMap(HashMap())
+    private val dir = File(this.context.filesDir, "fonts").apply { mkdirs() }
+    private val indexFile = File(dir, "library.json")
+    private val writeLock = Mutex()
+
+    @Volatile private var library: List<LibraryFont> = emptyList()
+    @Volatile private var folder: List<FontEntry> = emptyList()
 
     private val _fonts = MutableStateFlow<List<FontEntry>>(emptyList())
+    /** Library fonts first (newest import/download sources together), then assets-folder fonts. */
     val fonts: StateFlow<List<FontEntry>> = _fonts.asStateFlow()
+
+    private val _catalog = MutableStateFlow<List<GoogleFamily>>(emptyList())
+    val catalog: StateFlow<List<GoogleFamily>> = _catalog.asStateFlow()
 
     val assetsFolder: Uri? get() = prefs.getString(KEY_TREE, null)?.let(Uri::parse)
 
@@ -36,36 +70,196 @@ class FontLibrary(context: Context) {
         prefs.edit().putString(KEY_TREE, tree.toString()).apply()
     }
 
-    /**
-     * Re-lists `fonts/` in the assets folder. Uses raw DocumentsContract queries (one per folder) because
-     * DocumentFile does a query per file, which is too slow for large font folders.
-     */
+    /** Reloads the library index and re-lists the assets folder. */
     suspend fun refresh(): List<FontEntry> = withContext(Dispatchers.IO) {
-        val tree = assetsFolder ?: return@withContext emptyList<FontEntry>().also { _fonts.value = it }
-        val root = DocumentsContract.getTreeDocumentId(tree)
-        val fontsDir = children(tree, root).firstOrNull { it.name.equals(FONTS_DIR, ignoreCase = true) && it.isDir }
-        // Fonts dropped straight into the assets folder count too, so a flat folder still works.
-        val files = (fontsDir?.let { children(tree, it.id) } ?: children(tree, root)).filterNot { it.isDir }
-        val entries = FontIndex.build(
-            files.map { DocumentsContract.buildDocumentUriUsingTree(tree, it.id).toString() to it.name },
-        )
-        _fonts.value = entries
-        entries
+        val listed = listFolder()
+        writeLock.withLock {
+            library = if (indexFile.exists()) FontLibraryIndex.decode(indexFile.readText()).filter { File(dir, it.file).exists() } else emptyList()
+            folder = listed
+            publish()
+        }
     }
 
-    /** Loads a font, cached by document URI. Returns null for unreadable or invalid files. */
+    private fun publish(): List<FontEntry> {
+        val entries = library.map { f ->
+            FontEntry(keyOf(f.file), f.file, f.family, f.style, f.source, f.script)
+        } + folder.map { it.copy(script = scripts[it.key] ?: it.script) }
+        _fonts.value = entries
+        return entries
+    }
+
+    /** Copies font files picked on the phone into the library. Any supported format; bad files are reported, not fatal. */
+    suspend fun importFiles(uris: List<Uri>): FontAddResult = withContext(Dispatchers.IO) {
+        val saved = ArrayList<FontEntry>()
+        val failed = ArrayList<String>()
+        for (uri in uris) {
+            val name = displayName(uri)
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readCapped(MAX_FONT_BYTES) }
+                    ?: throw IOException("could not open the file")
+                saved += save(bytes, FontSource.IMPORTED, familyOverride = null, scriptOverride = null)
+            } catch (e: Exception) {
+                failed += "$name: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        FontAddResult(saved, failed)
+    }
+
+    /** Downloads the regular face of a Google Fonts family into the library. Needs network; the user starts it. */
+    suspend fun downloadGoogle(family: GoogleFamily): FontAddResult = withContext(Dispatchers.IO) {
+        try {
+            val css = httpText(GoogleFonts.cssUrl(family))
+            val url = GoogleFonts.fontUrl(css) ?: throw IOException("Google Fonts sent no file")
+            FontAddResult(save(httpBytes(url), FontSource.GOOGLE, familyOverride = family.family, scriptOverride = family.script), emptyList())
+        } catch (e: Exception) {
+            FontAddResult(emptyList(), listOf("${family.family}: ${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
+    /** Removes a library font (assets-folder fonts are the user's files and are never deleted). */
+    suspend fun remove(key: String) = withContext(Dispatchers.IO) {
+        writeLock.withLock {
+            val file = library.firstOrNull { keyOf(it.file) == key } ?: return@withLock
+            library = library - file
+            writeIndex()
+            File(dir, file.file).delete()
+            typefaces.remove(key)
+            publish()
+        }
+    }
+
+    private suspend fun save(bytes: ByteArray, source: FontSource, familyOverride: String?, scriptOverride: FontScript?): List<FontEntry> {
+        val faces = FontFiles.faces(bytes) // throws FontFormatException with a readable reason
+        return writeLock.withLock {
+            val added = ArrayList<LibraryFont>()
+            val written = ArrayList<File>()
+            val taken = library.map { it.file }.toMutableSet()
+            try {
+                for (face in faces) {
+                    val info = FontFiles.info(face)
+                    val family = familyOverride ?: info.family
+                    // The same family and style again keeps its file name, so projects that use it keep working.
+                    val existing = library.firstOrNull { it.family.equals(family, true) && it.style.equals(info.style, true) }
+                    val fileName = existing?.file ?: FontLibraryIndex.fileName(family, info.style, info.isCff, taken)
+                    val tmp = File(dir, "$fileName.tmp")
+                    tmp.writeBytes(face)
+                    written += tmp
+                    // Android's own loader must accept it too, or it would fail later in preview and export.
+                    try {
+                        Font.Builder(tmp).build()
+                    } catch (e: Exception) {
+                        throw FontFormatException("Android cannot load this font (${e.message})")
+                    }
+                    taken += fileName
+                    added += LibraryFont(fileName, family, info.style, scriptOverride ?: info.script, source, System.currentTimeMillis())
+                }
+            } catch (e: Exception) {
+                written.forEach { it.delete() }
+                throw e
+            }
+            // Rename into place only once every face is valid. A rename swaps the file, so fonts already open keep theirs.
+            added.forEach { File(dir, "${it.file}.tmp").renameTo(File(dir, it.file)); typefaces.remove(keyOf(it.file)) }
+            val (merged, replaced) = FontLibraryIndex.merge(library, added)
+            val keep = merged.map { it.file }.toSet()
+            replaced.filter { it !in keep }.forEach { File(dir, it).delete(); typefaces.remove(keyOf(it)) }
+            library = merged
+            writeIndex()
+            publish()
+            added.map { FontEntry(keyOf(it.file), it.file, it.family, it.style, it.source, it.script) }
+        }
+    }
+
+    private fun writeIndex() {
+        val tmp = File(dir, "library.json.tmp")
+        tmp.writeText(FontLibraryIndex.encode(library))
+        tmp.renameTo(indexFile)
+    }
+
+    /** The Google Fonts catalog: cached for a week, refreshed from the network when older or when [force] is set. */
+    suspend fun loadCatalog(force: Boolean = false): List<GoogleFamily> = withContext(Dispatchers.IO) {
+        val cache = File(context.filesDir, "google-fonts.json")
+        val fresh = cache.exists() && System.currentTimeMillis() - cache.lastModified() < CATALOG_MAX_AGE_MS
+        val catalog = if (fresh && !force) {
+            GoogleFonts.parseCatalog(cache.readText())
+        } else {
+            runCatching {
+                val text = httpText(GoogleFonts.CATALOG_URL)
+                GoogleFonts.parseCatalog(text).also { // cache only a catalog that parsed (not a Wi-Fi login page)
+                    File(context.filesDir, "google-fonts.json.tmp").apply { writeText(text) }.renameTo(cache)
+                }
+            }.getOrElse { e -> if (cache.exists()) GoogleFonts.parseCatalog(cache.readText()) else throw e }
+        }
+        catalog.also { _catalog.value = it }
+    }
+
+    /** A tiny Google font holding only the sample characters, for catalog previews (a few KB each, cached). */
+    suspend fun preview(family: GoogleFamily): Typeface? {
+        val key = "gf:${family.family}"
+        typefaces.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val file = File(File(context.cacheDir, "font-previews").apply { mkdirs() }, sha1(family.family) + ".ttf")
+                if (!file.exists()) {
+                    val css = httpText(GoogleFonts.cssUrl(family, text = GoogleFonts.previewText(family)))
+                    val face = FontFiles.faces(httpBytes(GoogleFonts.fontUrl(css) ?: error("no font"))).first()
+                    val tmp = File.createTempFile("preview", ".tmp", file.parentFile)
+                    tmp.writeBytes(face)
+                    tmp.renameTo(file)
+                }
+                Typeface.Builder(file).build()
+            }.getOrNull()?.also { typefaces.put(key, it) }
+        }
+    }
+
+    /** Loads a font, cached by key. Assets-folder files in WOFF/WOFF2/TTC are converted on the fly. Null if unreadable. */
     suspend fun typeface(key: String): Typeface? {
         typefaces.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openFileDescriptor(Uri.parse(key), "r")?.use { pfd ->
-                    Typeface.Builder(pfd.fileDescriptor).build()
+                val uri = Uri.parse(key)
+                if (uri.scheme == "file") {
+                    Typeface.Builder(File(uri.path!!)).build()
+                } else {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readCapped(MAX_FONT_BYTES) } ?: return@runCatching null
+                    val face = FontFiles.faces(bytes).first()
+                    scripts[key] = FontFiles.info(face).script
+                    // Content-addressed, written once via rename: open Typefaces map these files, so never rewrite one.
+                    val file = File(File(context.cacheDir, "folder-fonts").apply { mkdirs() }, sha1(key) + "-" + face.size + ".font")
+                    if (!file.exists()) {
+                        val tmp = File.createTempFile("font", ".tmp", file.parentFile)
+                        tmp.writeBytes(face)
+                        tmp.renameTo(file)
+                    }
+                    Typeface.Builder(file).build()
                 }
             }.getOrNull()?.also { typefaces.put(key, it) }
         }
     }
 
+    /** The script a font was designed for, known once [typeface] has read it. */
+    fun scriptOf(entry: FontEntry): FontScript? = entry.script ?: scripts[entry.key]
+
+    private fun keyOf(file: String) = Uri.fromFile(File(dir, file)).toString()
+
+    private fun displayName(uri: Uri): String = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment ?: "file"
+
     private data class Child(val id: String, val name: String, val isDir: Boolean)
+
+    /**
+     * Lists `fonts/` in the assets folder (or the folder itself when it has no `fonts/`). Uses raw DocumentsContract
+     * queries (one per folder) because DocumentFile does a query per file, which is too slow for large font folders.
+     */
+    private fun listFolder(): List<FontEntry> {
+        val tree = assetsFolder ?: return emptyList()
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val fontsDir = children(tree, root).firstOrNull { it.name.equals(FONTS_DIR, ignoreCase = true) && it.isDir }
+        val files = (fontsDir?.let { children(tree, it.id) } ?: children(tree, root)).filterNot { it.isDir }
+        return FontIndex.build(files.map { DocumentsContract.buildDocumentUriUsingTree(tree, it.id).toString() to it.name })
+    }
 
     private fun children(tree: Uri, parentId: String): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
@@ -88,6 +282,38 @@ class FontLibrary(context: Context) {
     private companion object {
         const val KEY_TREE = "assets_tree"
         const val FONTS_DIR = "fonts"
-        const val TYPEFACE_CACHE_SIZE = 64
+        const val TYPEFACE_CACHE_SIZE = 96
+        const val MAX_FONT_BYTES = 64 * 1024 * 1024
+        const val CATALOG_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+        const val TIMEOUT_MS = 20_000
+
+        fun sha1(text: String): String =
+            MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+        fun httpBytes(url: String): ByteArray {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            try {
+                if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
+                return conn.inputStream.use { it.readCapped(MAX_FONT_BYTES) }
+            } finally {
+                conn.disconnect()
+            }
+        }
+
+        fun httpText(url: String): String = String(httpBytes(url), Charsets.UTF_8)
+
+        fun java.io.InputStream.readCapped(limit: Int): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                if (out.size() > limit) throw IOException("file is larger than ${limit / 1024 / 1024} MB")
+            }
+            return out.toByteArray()
+        }
     }
 }

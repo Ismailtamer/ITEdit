@@ -21,6 +21,7 @@ dependencies {
     api(project(":core:timeline"))
     api(project(":core:subtitle"))
     api(libs.kotlinx.serialization.json)
+    implementation(libs.brotli.dec)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
 }
