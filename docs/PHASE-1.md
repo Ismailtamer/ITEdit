@@ -56,10 +56,12 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
   background. Reopening a project restores a journal state newer than the saved file.
 - Follow-up: long-press undo to show the history list.
 
-### [ ] P1-07 Custom font loader
+### [x] P1-07 Custom font loader
 - User picks an "ITEdit Assets" folder once (`OpenDocumentTree`); index `fonts/*.ttf|*.otf` in the background.
 - `Typeface` cache keyed by document URI; font picker with live preview.
 - Accept: 50 fonts index in under 2 s; a font dropped into the folder appears after pull-to-refresh.
+- Done: `FontIndex` (JVM) names families/styles from file names; `FontLibrary` (core:storage) lists with one
+  DocumentsContract query per folder; fonts directly in the assets folder also count. Picker: "Fonts" in the rail.
 
 ### [ ] P1-08 Subtitles: SRT/VTT import, edit, export
 - Import `.srt`/`.vtt` onto a subtitle track (`SrtCodec`, `VttCodec`), show cues as clips.

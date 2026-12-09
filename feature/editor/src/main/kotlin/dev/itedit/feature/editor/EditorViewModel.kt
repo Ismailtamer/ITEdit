@@ -10,6 +10,7 @@ import dev.itedit.core.project.History
 import dev.itedit.core.project.ImportPlanner
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.ExportSettings
+import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.storage.ProjectDatabase
 import dev.itedit.core.storage.ProjectStore
@@ -48,6 +49,9 @@ data class EditorUiState(
     val message: String? = null,
     /** Last-used export settings for this session. */
     val exportSettings: ExportSettings = ExportSettings(),
+    /** Font chosen in the font picker (document URI); subtitle styling (P1-08) uses it. */
+    val fontKey: String? = null,
+    val fontsRefreshing: Boolean = false,
 ) {
     val document: ProjectDocument? get() = history?.present
 }
@@ -61,6 +65,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val store = ProjectStore(app, ProjectDatabase.create(app))
     private val importer = MediaImporter(app)
     val preview = PreviewController(app)
+    val fonts = FontLibrary(app)
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
@@ -228,6 +233,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelExport() = ExportManager.cancel(getApplication())
+
+    // ---- Fonts -----------------------------------------------------------------------------------------------
+
+    fun setAssetsFolder(tree: Uri) {
+        fonts.setAssetsFolder(tree)
+        refreshFonts()
+    }
+
+    fun refreshFonts() {
+        if (_state.value.fontsRefreshing) return
+        _state.update { it.copy(fontsRefreshing = true) }
+        viewModelScope.launch {
+            try {
+                fonts.refresh()
+            } catch (e: Exception) {
+                toast("Could not read the fonts folder: ${e.message}")
+            } finally {
+                _state.update { it.copy(fontsRefreshing = false) }
+            }
+        }
+    }
+
+    fun pickFont(key: String) = _state.update { it.copy(fontKey = key) }
 
     fun deleteSelected() {
         val id = _state.value.selectedClipId ?: return
