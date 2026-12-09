@@ -41,6 +41,17 @@ jobs:
       - name: Unit tests and debug APK
         run: ./gradlew test assembleDebug --console=plain
 
+      - name: Android lint
+        # One-time bootstrap: writes missing lint-baseline.xml files instead of failing.
+        run: ./gradlew lintDebug --console=plain -Dlint.baselines.continue=true
+
+      - name: Upload lint baselines
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-baselines
+          path: '**/lint-baseline.xml'
+          retention-days: 3
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
