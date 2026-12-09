@@ -1,5 +1,7 @@
 package dev.itedit.core.storage
 
+import java.util.UUID
+import dev.itedit.core.project.ProjectArchive
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -76,6 +78,57 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         db.journal().clear(doc.id)
         touchRecent(folder.uri, doc)
     }
+
+    /**
+     * Writes [doc] and its media to the `.itedit.zip` at [destination] (P2-16). [playable] is the same document
+     * with every reachable media item resolved to a readable URI; the rest are left as references.
+     */
+    suspend fun exportArchive(
+        doc: ProjectDocument,
+        playable: ProjectDocument,
+        destination: Uri,
+        onProgress: (Int, Int) -> Unit,
+    ): ProjectArchive.Written = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val out = resolver.openOutputStream(destination, "wt") ?: throw FileNotFoundException("Can't write there")
+        out.use {
+            ProjectArchive.write(doc, it, { ref ->
+                val m = playable.mediaById(ref.id)?.takeIf { p -> p.bundledPath == null } ?: return@write null
+                resolver.openInputStream(Uri.parse(m.originalUri))
+            }, onProgress)
+        }
+    }
+
+    /**
+     * Unpacks an archive into a new `<name>.itedit` folder inside [parentTreeUri] (name from the archive's file
+     * name) and opens nothing: returns the new bundle URI and document. A failed import removes the half-made folder.
+     */
+    suspend fun importArchive(parentTreeUri: Uri, archive: Uri): Pair<Uri, ProjectDocument> =
+        withContext(Dispatchers.IO) {
+            val name = DocumentFile.fromSingleUri(context, archive)?.name
+                ?.removeSuffix(".zip")?.removeSuffix(BundleLayout.EXTENSION)?.ifBlank { null } ?: "Imported project"
+            val parent = DocumentFile.fromTreeUri(context, parentTreeUri) ?: throw FileNotFoundException("$parentTreeUri")
+            val folderName = uniqueName(sanitize(name)) { parent.findFile(it + BundleLayout.EXTENSION) != null } +
+                BundleLayout.EXTENSION
+            val folder = parent.createDirectory(folderName) ?: throw FileNotFoundException("Cannot create $folderName")
+            try {
+                val media = folder.createDirectory(BundleLayout.MEDIA_DIR) ?: error("Cannot create media folder")
+                val input = context.contentResolver.openInputStream(archive) ?: throw FileNotFoundException("$archive")
+                val doc = input.use {
+                    ProjectArchive.read(it, UUID.randomUUID().toString()) { file ->
+                        val target = media.createFile("application/octet-stream", file) ?: error("Cannot create $file")
+                        val stream = context.contentResolver.openOutputStream(target.uri, "w") ?: error("Cannot write $file")
+                        stream to (target.name ?: file)
+                    }
+                }.let { it.copy(name = name, modifiedAtMs = System.currentTimeMillis()) }
+                ProjectBundle(SafBundleFiles(context, folder)).save(doc)
+                touchRecent(folder.uri, doc)
+                folder.uri to doc
+            } catch (e: Exception) {
+                folder.delete()
+                throw e
+            }
+        }
 
     /** Record an unsaved state after an edit. Cheap enough to call on every edit (one row, trimmed). */
     suspend fun journal(doc: ProjectDocument, seq: Long) {

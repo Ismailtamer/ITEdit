@@ -141,6 +141,9 @@ private fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     val changeFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(vm::setProjectsFolder)
     }
+    val importArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(vm::importArchive)
+    }
     var showFonts by rememberSaveable { mutableStateOf(false) }
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -150,11 +153,15 @@ private fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
             OutlinedButton(onClick = { openProject.launch(null) }) { Text("Open .itedit folder") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+                Text("Import archive")
+            }
             OutlinedButton(onClick = { showFonts = true }) { Text("Aa  Fonts") }
             TextButton(onClick = { changeFolder.launch(null) }) { Text("Change where new projects are saved") }
         }
         Text(
-            "New project: pick videos, photos, music or subtitles to start with. Open: pick an existing .itedit folder.",
+            "New project: pick videos, photos, music or subtitles to start with. Open: pick an existing .itedit folder. " +
+                "Import archive: open an .itedit.zip from any drive, SD card or cloud app.",
             style = MaterialTheme.typography.bodySmall,
         )
         Text("Recent", style = MaterialTheme.typography.titleMedium)
@@ -192,6 +199,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
     var showExport by remember { mutableStateOf(false) }
     val exportStatus by ExportManager.status.collectAsStateWithLifecycle()
+    val saveArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) vm.exportArchive(uri)
+    }
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
         if (uri != null) vm.export(uri)
     }
@@ -426,6 +436,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 missingCount = state.missingMedia.size,
                 onMissing = { vm.showRelink(true) },
                 onCollect = vm::collectMedia,
+                onArchive = { saveArchive.launch("${doc.name}.itedit.zip") },
                 onSubtitles = { showSubtitles = true },
                 captionSelected = selectedCaption != null,
                 onEditCaption = { selectedCaption?.let { captionPanel.edit(vm, it.id) } },
@@ -477,6 +488,7 @@ private fun ToolRail(
     missingCount: Int,
     onMissing: () -> Unit,
     onCollect: () -> Unit,
+    onArchive: () -> Unit,
     onSubtitles: () -> Unit,
     captionSelected: Boolean,
     onEditCaption: () -> Unit,
@@ -551,6 +563,7 @@ private fun ToolRail(
             RailItem("Aa", "Fonts", onFonts)
             if (missingCount > 0) RailItem("⚠", "$missingCount missing", onMissing)
             RailItem("⇩", "Collect", onCollect)
+            RailItem("📦", "Archive", onArchive)
         }
     }
 }
