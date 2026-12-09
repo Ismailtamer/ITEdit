@@ -120,6 +120,38 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(effects = next))
     }
 
+    /** Effect stack (P2-14): add [kind] on top of the stack (applied last). */
+    fun addEffect(timeline: Timeline, clipId: String, kind: EffectKind, intensity: Float = 0.6f): Timeline =
+        updateEffects(timeline, clipId) { it + ClipEffect(kind, intensity.coerceIn(0f, 1f)) }
+
+    /** Changes the effect at [index]; null arguments keep the current value. */
+    fun updateEffect(timeline: Timeline, clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null): Timeline =
+        updateEffects(timeline, clipId) { list ->
+            val e = list.getOrNull(index) ?: throw EditException("No effect $index")
+            list.toMutableList().also {
+                it[index] = e.copy(intensity = intensity?.coerceIn(0f, 1f) ?: e.intensity, enabled = enabled ?: e.enabled)
+            }
+        }
+
+    fun setEffects(timeline: Timeline, clipId: String, effects: List<ClipEffect>): Timeline =
+        updateEffects(timeline, clipId) { effects }
+
+    fun removeEffect(timeline: Timeline, clipId: String, index: Int): Timeline =
+        updateEffects(timeline, clipId) { list -> list.filterIndexed { i, _ -> i != index } }
+
+    /** Moves the effect at [from] to position [to] in the stack. */
+    fun moveEffect(timeline: Timeline, clipId: String, from: Int, to: Int): Timeline =
+        updateEffects(timeline, clipId) { list ->
+            if (from !in list.indices) throw EditException("No effect $from")
+            list.toMutableList().also { it.add(to.coerceIn(0, list.lastIndex), it.removeAt(from)) }
+        }
+
+    private fun updateEffects(timeline: Timeline, clipId: String, change: (List<ClipEffect>) -> List<ClipEffect>): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(effects = change(clip.effects)))
+    }
+
     /** Replace a clip's color grade. Length and position do not change. */
     fun setColor(timeline: Timeline, clipId: String, color: ColorAdjust): Timeline {
         val (track, clip) = timeline.findClip(clipId)

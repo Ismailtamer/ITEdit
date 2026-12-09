@@ -29,7 +29,7 @@ import dev.itedit.core.timeline.EffectKind
 @OptIn(UnstableApi::class)
 internal object FxEffects {
 
-    fun video(effects: List<ClipEffect>): List<Effect> = effects.filter { it.intensity > 0f }.mapNotNull { e ->
+    fun video(effects: List<ClipEffect>): List<Effect> = effects.filter { it.enabled && it.intensity > 0f }.mapNotNull { e ->
         val i = e.intensity
         when (e.kind) {
             EffectKind.BLUR -> GaussianBlur(1f + 14f * i)

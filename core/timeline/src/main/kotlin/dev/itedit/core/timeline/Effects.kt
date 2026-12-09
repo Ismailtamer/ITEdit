@@ -18,8 +18,9 @@ enum class EffectKind(val label: String) {
     INVERT("Invert"),
 }
 
+/** One entry of a clip's effect stack (P2-14): applied top to bottom; the same kind may appear twice. */
 @Serializable
-data class ClipEffect(val kind: EffectKind, val intensity: Float = 0.6f) {
+data class ClipEffect(val kind: EffectKind, val intensity: Float = 0.6f, val enabled: Boolean = true) {
     init {
         require(intensity in 0f..1f) { "Effect intensity $intensity out of range" }
     }

@@ -1,5 +1,7 @@
 package dev.itedit.feature.editor
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,25 +11,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.itedit.core.project.ClipPreset
+import dev.itedit.core.project.Presets
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.EffectKind
 import kotlin.math.roundToInt
 
-/** Effects panel (P2-10): tap an effect to toggle it, then set its strength. Effects stack in the order added. */
+/**
+ * Effects panel (P2-10, P2-14): tap an effect to add it to the stack (same effect twice is fine). The stack runs
+ * top to bottom; each row can move, switch off, change strength or go. Presets save and apply a clip's whole look.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
@@ -39,27 +53,73 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
             Text("Effects", style = MaterialTheme.typography.titleLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (kind in EffectKind.entries) {
-                    val on = clip.effects.any { it.kind == kind }
-                    FilterChip(
-                        selected = on,
-                        onClick = { vm.setClipEffect(clip.id, kind, if (on) null else 0.6f) },
-                        label = { Text(kind.label) },
-                    )
+                    AssistChip(onClick = { vm.addClipEffect(clip.id, kind) }, label = { Text("+ ${kind.label}") })
                 }
             }
-            for (e in clip.effects) {
-                var drag by remember(clip.id, e) { mutableFloatStateOf(e.intensity) }
+            if (clip.effects.isNotEmpty()) Text("Stack (applied top to bottom)", style = MaterialTheme.typography.titleSmall)
+            clip.effects.forEachIndexed { i, e ->
+                var drag by remember(clip.id, i, e) { mutableFloatStateOf(e.intensity) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.kind.label, Modifier.width(96.dp))
+                    Column(Modifier.width(88.dp)) {
+                        Text(e.kind.label, style = MaterialTheme.typography.labelLarge)
+                        Text("${(drag * 100).roundToInt()}", style = MaterialTheme.typography.labelSmall)
+                    }
                     Slider(
                         value = drag,
                         onValueChange = { drag = it },
-                        onValueChangeFinished = { vm.setClipEffect(clip.id, e.kind, drag) },
+                        onValueChangeFinished = { vm.updateClipEffect(clip.id, i, intensity = drag) },
+                        enabled = e.enabled,
                         modifier = Modifier.weight(1f),
                     )
-                    Text("${(drag * 100).roundToInt()}", Modifier.width(40.dp).padding(start = 8.dp))
+                    Switch(checked = e.enabled, onCheckedChange = { vm.updateClipEffect(clip.id, i, enabled = it) })
+                    TextButton(onClick = { vm.moveClipEffect(clip.id, i, i - 1) }, enabled = i > 0) { Text("▲") }
+                    TextButton(onClick = { vm.moveClipEffect(clip.id, i, i + 1) }, enabled = i < clip.effects.lastIndex) { Text("▼") }
+                    TextButton(onClick = { vm.removeClipEffect(clip.id, i) }) { Text("✕") }
                 }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            PresetSection(vm, clip)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PresetSection(vm: EditorViewModel, clip: Clip) {
+    LaunchedEffect(Unit) { vm.loadPresets() }
+    val presets by vm.presets.collectAsState()
+    var name by remember { mutableStateOf("") }
+    var exporting by remember { mutableStateOf<ClipPreset?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(vm::importPreset)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val p = exporting
+        if (uri != null && p != null) vm.exportPreset(p, uri)
+        exporting = null
+    }
+    val parts = Presets.partsOf(clip)
+    Text("Presets", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Save this clip's look (color, effects, mask, green screen, audio, speed, transition) and reuse it.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Preset name") }, singleLine = true, modifier = Modifier.weight(1f))
+        TextButton(onClick = { vm.savePreset(clip, name); name = "" }, enabled = parts.isNotEmpty()) { Text("Save") }
+    }
+    if (parts.isEmpty()) Text("Change the clip's color, effects or other settings first.", style = MaterialTheme.typography.bodySmall)
+    for (p in presets) {
+        Column {
+            Text(p.name, style = MaterialTheme.typography.labelLarge)
+            Text(p.summary, style = MaterialTheme.typography.labelSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { vm.applyPreset(clip.id, p, wholeTrack = false) }) { Text("Apply") }
+                TextButton(onClick = { vm.applyPreset(clip.id, p, wholeTrack = true) }) { Text("Apply to track") }
+                TextButton(onClick = { exporting = p; exportLauncher.launch(p.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "_") + ".itpreset.json") }) { Text("Export") }
+                TextButton(onClick = { vm.deletePreset(p.name) }) { Text("Delete") }
             }
         }
     }
+    TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }) { Text("Import preset file…") }
 }
