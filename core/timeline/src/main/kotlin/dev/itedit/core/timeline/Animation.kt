@@ -127,6 +127,8 @@ data class ClipProps(
     val opacity: Animated = Animated.ONE,
     val volume: Animated = Animated.ONE,
     val fit: Fit = Fit.FIT,
+    /** Static crop (P2-05). */
+    val crop: Crop = Crop(),
 ) {
     fun get(prop: Prop): Animated = when (prop) {
         Prop.X -> x

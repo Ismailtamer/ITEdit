@@ -13,6 +13,11 @@ data class RenderPlan(
     val video: List<Segment>,
     val audio: List<List<Segment>>,
     val durationUs: Long,
+    /**
+     * Picture-in-picture lanes (P2-05), bottom to top. Each is padded with gaps to [durationUs]; layer
+     * transforms are applied by the compositor, not by item effects.
+     */
+    val overlays: List<List<Segment>> = emptyList(),
 ) {
     sealed interface Segment {
         val durationUs: Long
@@ -45,8 +50,17 @@ data class RenderPlan(
             val audio = tracks.filter { it.kind == TrackKind.AUDIO }
                 .map { segments(doc, it.sortedClips) }
                 .filter { lane -> lane.any { it is Segment.Item } }
-            val duration = (listOf(video) + audio).maxOfOrNull { lane -> lane.sumOf { it.durationUs } } ?: 0L
-            return RenderPlan(video, audio, duration)
+            val overlayLanes = if (video.isEmpty()) emptyList() else tracks.filter { it.kind == TrackKind.OVERLAY }
+                .map { segments(doc, it.sortedClips) }
+                .filter { lane -> lane.any { it is Segment.Item } }
+            val duration = (listOf(video) + audio + overlayLanes).maxOfOrNull { lane -> lane.sumOf { it.durationUs } } ?: 0L
+            // With layers, every video lane runs the full length so the compositor always has a frame from each.
+            fun pad(lane: List<Segment>): List<Segment> {
+                val len = lane.sumOf { it.durationUs }
+                return if (len < duration) lane + Segment.Gap(duration - len) else lane
+            }
+            if (overlayLanes.isEmpty()) return RenderPlan(video, audio, duration)
+            return RenderPlan(pad(video), audio, duration, overlayLanes.map(::pad))
         }
 
         private fun segments(doc: ProjectDocument, clips: List<dev.itedit.core.timeline.Clip>): List<Segment> {

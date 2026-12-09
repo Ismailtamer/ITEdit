@@ -2,6 +2,8 @@ package dev.itedit.core.project
 
 import dev.itedit.core.subtitle.SubtitleFormats
 import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.ClipProps
+import dev.itedit.core.timeline.Animated
 import dev.itedit.core.timeline.Track
 import dev.itedit.core.timeline.TrackKind
 
@@ -97,6 +99,37 @@ object ImportPlanner {
         }
         val updated = doc.copy(timeline = doc.timeline.copy(tracks = tracks), media = media)
         return Result(updated, added, skipped)
+    }
+
+    /** Default size of a new picture-in-picture layer, as a fraction of the frame. */
+    const val OVERLAY_SCALE = 0.5f
+
+    /**
+     * Places videos and images as picture-in-picture layers at [atUs] (P2-05): on the first overlay track with
+     * room, else on a new overlay track above the others. Audio files are skipped.
+     */
+    fun placeOverlay(doc: ProjectDocument, items: List<MediaRef>, atUs: Long, newId: () -> String): Result {
+        var tracks = doc.timeline.tracks
+        val media = doc.media.toMutableList()
+        val added = mutableListOf<String>()
+        val skipped = mutableListOf<MediaRef>()
+        val start = doc.timeline.frameRate.snap(atUs.coerceAtLeast(0))
+        for (ref in items) {
+            val durationUs = if (ref.kind == MediaKind.IMAGE) DEFAULT_IMAGE_DURATION_US else ref.durationUs
+            if (ref.kind == MediaKind.AUDIO || durationUs <= 0) { skipped += ref; continue }
+            val clipId = newId()
+            val clip = Clip(clipId, ref.id, start, 0, durationUs, props = ClipProps(scale = Animated(OVERLAY_SCALE)))
+            val index = tracks.indexOfFirst { t -> t.kind == TrackKind.OVERLAY && !t.locked && t.clips.none { overlaps(it, clip) } }
+            tracks = if (index >= 0) {
+                tracks.mapIndexed { i, t -> if (i == index) t.copy(clips = t.clips + clip) else t }
+            } else {
+                val n = tracks.count { it.kind == TrackKind.OVERLAY } + 1
+                tracks + Track("o$n-${clipId.take(6)}", TrackKind.OVERLAY, listOf(clip))
+            }
+            if (media.none { it.id == ref.id }) media += ref
+            added += clipId
+        }
+        return Result(doc.copy(timeline = doc.timeline.copy(tracks = tracks), media = media), added, skipped)
     }
 
     private fun overlaps(a: Clip, b: Clip) = a.startUs < b.endUs && b.startUs < a.endUs

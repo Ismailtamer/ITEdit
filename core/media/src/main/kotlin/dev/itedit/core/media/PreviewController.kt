@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.MultipleInputVideoGraph
 import androidx.media3.transformer.CompositionPlayer
 import dev.itedit.core.project.RenderPlan
 import kotlinx.coroutines.delay
@@ -20,7 +21,10 @@ import kotlinx.coroutines.flow.flow
 @OptIn(UnstableApi::class, ExperimentalApi::class)
 class PreviewController(context: Context, private val resolveUri: (String) -> Uri = Uri::parse) {
 
-    val player: CompositionPlayer = CompositionPlayer.Builder(context.applicationContext).build()
+    /** Multi-input video graph so picture-in-picture layers (P2-05) preview like they export. */
+    val player: CompositionPlayer = CompositionPlayer.Builder(context.applicationContext)
+        .setVideoGraphFactory(MultipleInputVideoGraph.Factory())
+        .build()
     private val luts = LutLibrary(context)
 
     /** Called on the main thread with a short, readable reason when the preview fails or stalls for good. */

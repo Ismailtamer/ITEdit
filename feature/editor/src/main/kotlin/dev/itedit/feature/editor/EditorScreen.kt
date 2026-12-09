@@ -2,6 +2,7 @@ package dev.itedit.feature.editor
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -175,6 +177,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { captionPanel.commit(vm); vm.saveNow() }
 
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
+    val pickOverlay = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.importOverlay(it) }
 
     var showExport by remember { mutableStateOf(false) }
     val exportStatus by ExportManager.status.collectAsStateWithLifecycle()
@@ -209,6 +212,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showAdjust by remember { mutableStateOf(false) }
     val selectedMediaClip = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && !Captions.isCaption(it) }
+    val gestureClip by rememberUpdatedState(selectedMediaClip)
+    val gesturePlayhead by rememberUpdatedState(state.playheadUs)
     if (showAdjust && selectedMediaClip != null) {
         AdjustSheet(vm, doc, selectedMediaClip, state.playheadUs, onDismiss = { showAdjust = false })
     }
@@ -278,9 +283,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             ) { Text("Export") }
         }
 
-        // Preview: tap to play/pause.
+        // Preview: tap to play/pause; drag, pinch and rotate the selected clip or layer.
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).clickable { vm.togglePlay() },
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)
+                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay),
             contentAlignment = Alignment.Center,
         ) {
             PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
@@ -325,6 +331,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 clipSelected = state.selectedClipId != null,
                 onAddMedia = onAddMedia,
                 onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
+                onAddOverlay = {
+                    pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                },
                 onFonts = { showFonts = true },
                 missingCount = state.missingMedia.size,
                 onMissing = { vm.showRelink(true) },
@@ -353,6 +362,7 @@ private fun ToolRail(
     clipSelected: Boolean,
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
+    onAddOverlay: () -> Unit,
     onFonts: () -> Unit,
     missingCount: Int,
     onMissing: () -> Unit,
@@ -389,6 +399,7 @@ private fun ToolRail(
             RailItem("🗑", "Delete", onDelete)
         } else {
             RailItem("＋", "Media", onAddMedia)
+            RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             RailItem("CC", "Subtitles", onSubtitles)
             RailItem("Aa", "Fonts", onFonts)

@@ -66,6 +66,7 @@ internal fun AdjustSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, 
                 FilterChip(selected = props.fit == Fit.FIT, onClick = { vm.setClipFit(clip.id, Fit.FIT) }, label = { Text("Fit") })
                 FilterChip(selected = props.fit == Fit.FILL, onClick = { vm.setClipFit(clip.id, Fit.FILL) }, label = { Text("Fill") })
             }
+            CropSection(vm, clip, doc.mediaById(clip.mediaId))
             for (prop in Prop.entries) {
                 val animated = props.get(prop)
                 val keyHere = animated.keys.firstOrNull { abs(it.sourceUs - sourceUs) <= halfFrame }
