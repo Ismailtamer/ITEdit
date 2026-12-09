@@ -20,6 +20,8 @@ data class Clip(
     val props: ClipProps = ClipProps(),
     /** Playback speed and ramp (P2-03). Timeline duration follows from it. */
     val speed: Speed = Speed(),
+    /** Color grade and LUT (P2-04). */
+    val color: ColorAdjust = ColorAdjust(),
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

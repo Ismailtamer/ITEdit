@@ -68,6 +68,13 @@ object Edits {
         }
     }
 
+    /** Replace a clip's color grade. Length and position do not change. */
+    fun setColor(timeline: Timeline, clipId: String, color: ColorAdjust): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(color = color))
+    }
+
     /**
      * Change a clip's speed. Its source range stays; its timeline length changes, rippling later clips when
      * ripple is on. A new, unanchored ramp is stretched over the clip's current source range.

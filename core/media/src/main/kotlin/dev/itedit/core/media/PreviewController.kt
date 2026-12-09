@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flow
 class PreviewController(context: Context, private val resolveUri: (String) -> Uri = Uri::parse) {
 
     val player: CompositionPlayer = CompositionPlayer.Builder(context.applicationContext).build()
+    private val luts = LutLibrary(context)
 
     /** Called on the main thread with a short, readable reason when the preview fails or stalls for good. */
     var onProblem: (String) -> Unit = {}
@@ -58,7 +59,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         if (plan == lastPlan) return
         lastPlan = plan
         stalls.reset()
-        val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri)
+        val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri, luts = luts::load)
         hasComposition = composition != null
         if (composition == null) {
             player.stop()

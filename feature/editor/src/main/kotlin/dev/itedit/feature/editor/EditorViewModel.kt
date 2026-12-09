@@ -28,6 +28,8 @@ import dev.itedit.core.timeline.Fit
 import dev.itedit.core.timeline.Prop
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Speed
+import dev.itedit.core.timeline.ColorAdjust
+import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.timeline.Timeline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -281,6 +283,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun resetClipProps(clipId: String) = edit { Edits.resetProps(it, clipId) }
 
     fun setClipSpeed(clipId: String, speed: Speed) = edit { Edits.setSpeed(it, clipId, speed) }
+
+    val luts = LutLibrary(app)
+
+    fun setClipColor(clipId: String, color: ColorAdjust) = edit { Edits.setColor(it, clipId, color) }
+
+    /** Copies a picked `.cube` into the app and applies it to the clip at full strength. */
+    fun importLut(clipId: String, uri: Uri) {
+        viewModelScope.launch {
+            val id = try {
+                withContext(Dispatchers.IO) { luts.import(uri) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Couldn't import LUT: ${e.message}")
+                return@launch
+            }
+            edit { t ->
+                val clip = t.findClip(clipId).second
+                Edits.setColor(t, clipId, clip.color.copy(lut = id, lutIntensity = 1f))
+            }
+        }
+    }
 
     fun splitAtPlayhead() {
         val id = _state.value.selectedClipId ?: return

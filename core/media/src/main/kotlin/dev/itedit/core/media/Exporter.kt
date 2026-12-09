@@ -76,7 +76,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                     captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
                 ),
             )
-            val composition = CompositionFactory.build(plan, Int.MAX_VALUE, resolveUri, effects, width.toFloat() / height)
+            val composition = CompositionFactory.build(plan, Int.MAX_VALUE, resolveUri, effects, width.toFloat() / height, LutLibrary(context)::load)
                 ?: throw IllegalStateException("Nothing to export")
 
             output.parentFile?.mkdirs()
