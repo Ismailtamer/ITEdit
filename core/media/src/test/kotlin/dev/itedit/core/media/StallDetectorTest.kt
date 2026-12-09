@@ -1,8 +1,8 @@
 package dev.itedit.core.media
 
 import dev.itedit.core.media.StallDetector.Action
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import org.junit.Test
+import org.junit.Assert.assertEquals
 
 class StallDetectorTest {
     private val duration = 10_000_000L

@@ -31,6 +31,5 @@ dependencies {
     api(libs.media3.common)
     implementation(libs.media3.effect)
     implementation(libs.media3.exoplayer)
-    testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
 }
