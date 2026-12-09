@@ -52,10 +52,10 @@ android {
     }
 
     lint {
-        // Existing findings live in the baseline; anything new fails CI (P1-11).
-        baseline = file("lint-baseline.xml")
+        // Any lint error fails CI (P1-11). Version nags are Dependabot's job; targetSdk is chosen on purpose.
         abortOnError = true
         checkReleaseBuilds = false
+        disable += setOf("NewerVersionAvailable", "GradleDependency", "AndroidGradlePluginVersion", "OldTargetApi")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

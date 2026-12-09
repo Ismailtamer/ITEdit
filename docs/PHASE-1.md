@@ -99,8 +99,11 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
   show "Missing media". Relink sheet: scan a folder (size match, or name + duration) or locate one file.
   `Relink` (JVM, tested) never assigns one file twice. Preview/export/timeline use `Relink.playable`.
 
-### [ ] P1-11 CI hardening
+### [x] P1-11 CI hardening
 - Add `lintDebug` to CI, Android lint baseline, Compose UI smoke test on an emulator (optional, free runners).
+- Done: `lintDebug` runs on every build and any lint error fails it. The first run found 18 issues; all were fixed
+  (opt-ins, KTX, data-extraction rules) or are version nags disabled in config, so no baseline is needed.
+  Emulator smoke test skipped for now (about 10 min per PR on free runners).
 
 ## Phase 2 preview
 Proxies, speed ramps (Bezier presets), keyframes on all properties, LUTs (`.cube`), 24 blend modes, chroma key

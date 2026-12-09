@@ -1,6 +1,6 @@
 name: Android build
 
-# Every PR: unit tests + debug APK artifact.
+# Every PR: unit tests + Android lint + debug APK artifact.
 # Every push to main: the same, then a signed release APK published as a GitHub Release
 # (tag v0.1.<run_number>) so Obtainium can update the phone automatically.
 
@@ -38,15 +38,8 @@ jobs:
           # Only main writes the cache; PR branches read it. Keeps the free cache quota healthy.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Unit tests and debug APK
-        run: ./gradlew test assembleDebug --console=plain
-
-      - name: Android lint
-        # One-time bootstrap: writes missing lint-baseline.xml files instead of failing.
-        run: ./gradlew lintDebug --console=plain -Dlint.baselines.continue=true
-
-      - name: Print lint baselines
-        run: for f in $(find . -name lint-baseline.xml -not -path './.git/*'); do echo "=== $f"; cat "$f"; done
+      - name: Unit tests, lint and debug APK
+        run: ./gradlew test lintDebug assembleDebug --console=plain
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -60,7 +53,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: '**/build/reports/tests/'
+          path: |
+            **/build/reports/tests/
+            **/build/reports/lint-results-debug.html
           retention-days: 7
 
   release:

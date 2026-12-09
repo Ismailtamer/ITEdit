@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.CompositionPlayer
 import dev.itedit.core.project.RenderPlan
@@ -15,7 +16,7 @@ import kotlinx.coroutines.flow.flow
  * Owns the preview [CompositionPlayer]. Create and use it on the main thread only (Media3 requirement).
  * The editor UI renders [player] with media3-ui-compose `PlayerSurface`.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalApi::class)
 class PreviewController(context: Context, private val resolveUri: (String) -> Uri = Uri::parse) {
 
     val player: CompositionPlayer = CompositionPlayer.Builder(context.applicationContext).build()

@@ -51,7 +51,10 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,7 +108,7 @@ private fun HomeScreen(vm: EditorViewModel) {
         Text("Recent", style = MaterialTheme.typography.titleMedium)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(recents, key = { it.projectId }) { p ->
-                Card(Modifier.fillMaxWidth().clickable { vm.open(Uri.parse(p.bundleUri)) }) {
+                Card(Modifier.fillMaxWidth().clickable { vm.open(p.bundleUri.toUri()) }) {
                     Column(Modifier.padding(12.dp)) {
                         Text(p.name, style = MaterialTheme.typography.titleSmall)
                         Text(formatTime(p.durationUs), style = MaterialTheme.typography.bodySmall)
@@ -116,6 +119,7 @@ private fun HomeScreen(vm: EditorViewModel) {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument) {
     BackHandler { vm.close() }
