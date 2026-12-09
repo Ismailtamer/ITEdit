@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,7 +78,7 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
         state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
     }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             val doc = state.document
             if (doc == null) HomeScreen(vm) else EditorScreen(vm, state, doc)
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
@@ -170,7 +171,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         RelinkSheet(vm, state.missingMedia, onDismiss = { vm.showRelink(false) })
     }
     var showSubtitles by remember { mutableStateOf(false) }
-    var editCaption by remember { mutableStateOf(false) }
+    val captionPanel = remember(doc.id) { CaptionPanelState() }
     val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
     val saveSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
@@ -182,18 +183,17 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showSubtitles) {
         SubtitlesMenu(
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
+            onEditAll = { showSubtitles = false; captionPanel.showList(vm) },
             onImport = { showSubtitles = false; pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
-            onAdd = { showSubtitles = false; vm.addCaptionAtPlayhead(); editCaption = true },
+            onAdd = {
+                showSubtitles = false
+                val before = vm.state.value.selectedClipId
+                vm.addCaptionAtPlayhead()
+                vm.state.value.selectedClipId?.takeIf { it != before }?.let { captionPanel.edit(vm, it) }
+            },
             onExportSrt = { showSubtitles = false; saveSrt.launch("${doc.name}.srt") },
             onExportVtt = { showSubtitles = false; saveVtt.launch("${doc.name}.vtt") },
             onDismiss = { showSubtitles = false },
-        )
-    }
-    if (editCaption && selectedCaption != null && !showFonts) {
-        CaptionEditorSheet(
-            vm, doc, selectedCaption,
-            onPickFont = { showFonts = true },
-            onDismiss = { editCaption = false },
         )
     }
     if (showFonts) FontPickerSheet(vm, state, onDismiss = { showFonts = false })
@@ -231,7 +231,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             contentAlignment = Alignment.Center,
         ) {
             PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
-            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize())
+            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
         }
 
@@ -248,37 +248,46 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             }
         }
 
-        TimelineView(
-            doc = state.playable ?: doc,
-            playheadUs = state.playheadUs,
-            pxPerSecond = state.pxPerSecond,
-            selectedClipId = state.selectedClipId,
-            thumbnails = thumbnails,
-            waveforms = waveforms,
-            thumbnailVersion = thumbVersion,
-            actions = actions,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
+        // Caption editing replaces the timeline so the preview above shows every change live.
+        if (captionPanel.open) {
+            CaptionPanel(
+                vm, doc, state.playheadUs, captionPanel,
+                onPickFont = { showFonts = true },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        } else {
+            TimelineView(
+                doc = state.playable ?: doc,
+                playheadUs = state.playheadUs,
+                pxPerSecond = state.pxPerSecond,
+                selectedClipId = state.selectedClipId,
+                thumbnails = thumbnails,
+                waveforms = waveforms,
+                thumbnailVersion = thumbVersion,
+                actions = actions,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
 
-        ToolRail(
-            clipSelected = state.selectedClipId != null,
-            onAddMedia = {
-                pickVisual.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            },
-            onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
-            onFonts = { showFonts = true },
-            missingCount = state.missingMedia.size,
-            onMissing = { vm.showRelink(true) },
-            onCollect = vm::collectMedia,
-            onSubtitles = { showSubtitles = true },
-            captionSelected = selectedCaption != null,
-            onEditCaption = { editCaption = true },
-            onSplit = vm::splitAtPlayhead,
-            onDuplicate = vm::duplicateSelected,
-            onNudge = vm::nudgeSelected,
-            onDelete = vm::deleteSelected,
-            onDeselect = { vm.select(null) },
-        )
+            ToolRail(
+                clipSelected = state.selectedClipId != null,
+                onAddMedia = {
+                    pickVisual.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                },
+                onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
+                onFonts = { showFonts = true },
+                missingCount = state.missingMedia.size,
+                onMissing = { vm.showRelink(true) },
+                onCollect = vm::collectMedia,
+                onSubtitles = { showSubtitles = true },
+                captionSelected = selectedCaption != null,
+                onEditCaption = { selectedCaption?.let { captionPanel.edit(vm, it.id) } },
+                onSplit = vm::splitAtPlayhead,
+                onDuplicate = vm::duplicateSelected,
+                onNudge = vm::nudgeSelected,
+                onDelete = vm::deleteSelected,
+                onDeselect = { vm.select(null) },
+            )
+        }
     }
 }
 
@@ -309,7 +318,7 @@ private fun ToolRail(
     ) {
         if (clipSelected) {
             RailItem("‹", "Back", onDeselect)
-            if (captionSelected) RailItem("✎", "Edit text", onEditCaption)
+            if (captionSelected) RailItem("✎", "Edit caption", onEditCaption)
             RailItem("✂", "Split", onSplit)
             RailItem("⧉", "Duplicate", onDuplicate)
             RailItem("◀", "Nudge", { onNudge(-1) })
