@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.FilterChip
+import dev.itedit.core.project.AspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -313,11 +316,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
     }
 
+    val proMode by vm.proMode.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
-        // Top bar: back, name, undo, redo, export.
+        // Top bar: back, name, mode, undo, redo, export.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { captionPanel.close(vm); vm.close() }) { Text("‹ Back") }
             Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Quick/Pro (P2-15): same project, simpler or full tool set.
+            TextButton(onClick = { vm.setProMode(!proMode) }) { Text(if (proMode) "Pro" else "Quick", fontSize = 12.sp) }
             TextButton(onClick = { captionPanel.commit(vm); vm.undo(); captionPanel.reload(vm) }, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
             TextButton(onClick = { captionPanel.commit(vm); vm.redo(); captionPanel.reload(vm) }, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
             Button(
@@ -328,7 +334,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
         // Preview: tap to play/pause; drag, pinch and rotate the selected clip or layer.
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)
+            Modifier.heightIn(max = 420.dp)
+                .aspectRatio(state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h, matchHeightConstraintsFirst = true)
+                .align(Alignment.CenterHorizontally).background(Color.Black)
                 .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay),
             contentAlignment = Alignment.Center,
         ) {
@@ -346,12 +354,27 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             TextButton(onClick = vm::togglePlay) { Text(if (state.isPlaying) "❚❚" else "▶", fontSize = 18.sp) }
             TextButton(onClick = { vm.stepFrames(1) }) { Text("|▶") }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }) {
-                Text(if (doc.timeline.rippleEnabled) "Ripple on" else "Ripple off", fontSize = 12.sp)
+            if (proMode) {
+                TextButton(onClick = { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }) {
+                    Text(if (doc.timeline.rippleEnabled) "Ripple on" else "Ripple off", fontSize = 12.sp)
+                }
             }
         }
-        // Smart timeline (P2-17): markers, snapping and how new media lands on the main track.
+        // Frame shape for social formats (P2-15): sets the preview and the export together.
         Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (a in AspectRatio.entries) {
+                FilterChip(
+                    selected = state.exportSettings.aspect == a,
+                    onClick = { vm.setExportSettings(state.exportSettings.copy(aspect = a)) },
+                    label = { Text(a.label, fontSize = 11.sp) },
+                )
+            }
+        }
+        // Smart timeline (P2-17): markers, snapping and how new media lands on the main track. Pro mode only.
+        if (proMode) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -410,6 +433,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onMask = { showMask = true },
                 onTag = { showTag = true },
                 onFreeze = vm::freezeFrame,
+                pro = proMode,
+                onPro = { vm.setProMode(true) },
                 keyAvailable = keyClip != null,
                 onKey = { showKey = true },
                 transitionAvailable = transitionClip != null,
@@ -452,6 +477,8 @@ private fun ToolRail(
     onMask: () -> Unit,
     onTag: () -> Unit,
     onFreeze: () -> Unit,
+    pro: Boolean,
+    onPro: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -473,23 +500,27 @@ private fun ToolRail(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (clipSelected) {
+            // Quick mode keeps the everyday tools (VN/CapCut style); Pro shows everything.
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             if (titleSelected) RailItem("T", "Edit text", onEditTitle)
-            if (colorAvailable) RailItem("✨", "Effects", onEffects)
-            if (colorAvailable) RailItem("◯", "Mask", onMask)
-            if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
-            if (keyAvailable) RailItem("▩", "Green screen", onKey)
-            if (colorAvailable) RailItem("🎨", "Color", onColor)
-            if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
-            if (speedAvailable && colorAvailable) RailItem("❄", "Freeze", onFreeze)
-            if (audioAvailable) RailItem("♫", "Audio", onAudio)
-            RailItem("🏷", "Tag", onTag)
             RailItem("✂", "Split", onSplit)
+            if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
+            if (colorAvailable) RailItem("🎨", "Filters", onColor)
+            if (colorAvailable) RailItem("✨", "Effects", onEffects)
+            if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
+            if (audioAvailable) RailItem("♫", "Audio", onAudio)
+            if (pro) {
+                if (colorAvailable) RailItem("◯", "Mask", onMask)
+                if (keyAvailable) RailItem("▩", "Green screen", onKey)
+                if (speedAvailable && colorAvailable) RailItem("❄", "Freeze", onFreeze)
+                RailItem("🏷", "Tag", onTag)
+                RailItem("◀", "Nudge", { onNudge(-1) })
+                RailItem("▶", "Nudge", { onNudge(1) })
+            }
             RailItem("⧉", "Duplicate", onDuplicate)
-            RailItem("◀", "Nudge", { onNudge(-1) })
-            RailItem("▶", "Nudge", { onNudge(1) })
             RailItem("🗑", "Delete", onDelete)
+            if (!pro) RailItem("⋯", "More (Pro)", onPro)
         } else {
             RailItem("＋", "Media", onAddMedia)
             RailItem("T", "Text", onAddTitle)

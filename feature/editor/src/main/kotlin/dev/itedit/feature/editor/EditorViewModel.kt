@@ -174,6 +174,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openLoaded(uri: Uri, doc: ProjectDocument, note: String?) {
         _state.value = EditorUiState(history = History(present = doc), bundleUri = uri, message = note)
+        // New state starts at the default frame shape; keep the preview in step with it.
+        _state.value.exportSettings.aspect.let { preview.outputAspect = it.w.toFloat() / it.h }
         preview.setPlan(planFor(doc))
         preview.seekTo(0)
         locateMedia(offerRelink = true)
@@ -302,6 +304,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             placed.newClipIds.firstOrNull()?.let(::select)
             copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
         }
+    }
+
+    // ---- Quick / Pro mode (P2-15) ----------------------------------------------------------------------------
+
+    private val uiPrefs = app.getSharedPreferences("editor_ui", android.content.Context.MODE_PRIVATE)
+    private val _proMode = MutableStateFlow(uiPrefs.getBoolean("pro", true))
+    val proMode: StateFlow<Boolean> = _proMode.asStateFlow()
+
+    fun setProMode(pro: Boolean) {
+        _proMode.value = pro
+        uiPrefs.edit().putBoolean("pro", pro).apply()
     }
 
     /** Adds a marker at the playhead, or removes the one there (P2-17). */
@@ -506,7 +519,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Export ----------------------------------------------------------------------------------------------
 
-    fun setExportSettings(settings: ExportSettings) = _state.update { it.copy(exportSettings = settings) }
+    fun setExportSettings(settings: ExportSettings) {
+        _state.update { it.copy(exportSettings = settings) }
+        // The preview frame follows the chosen shape (9:16, 1:1, 16:9...) so it matches the export.
+        preview.outputAspect = settings.aspect.w.toFloat() / settings.aspect.h
+    }
 
     /** Render the current document into [destination] (a SAF document the user just created). */
     fun export(destination: Uri) {
