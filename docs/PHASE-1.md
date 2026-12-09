@@ -91,6 +91,13 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Done: a Media3 `BitmapOverlay` after `Presentation` draws the active cue (StaticLayout, outline stroke, chosen
   font) at output resolution; toggle "Burn in captions" in the export sheet (on by default).
 
+### [x] P1-08c Caption list, batch edits and live edit preview
+- Caption list (Subtitles → Edit captions) with multi-select: merge up, merge down, split in half, shift ±1 frame /
+  ±0.5 s, delete. Editing one caption keeps the video preview visible and shows the draft text and position live.
+- Done: `CaptionBatch` (core:project, tested) does merge/split/shift (whole frames)/delete without rippling; merged
+  text keeps two lines, longer merges join with spaces; split cuts text at the cursor or nearest word. The caption
+  panel replaces the timeline while open; typing is saved as one undo step when leaving the caption.
+
 ### [x] P1-10 Missing-media relink
 - On open, unresolved media show a relink sheet; match candidates by name, size and duration.
 - "Collect media" copies sources into the bundle.

@@ -300,6 +300,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setCaptionSpan(clipId: String, startUs: Long, endUs: Long) =
         docEdit { it.copy(timeline = Edits.setSpan(it.timeline, clipId, startUs, endUs)) }
 
+    /** One undo step for a caption list / batch edit (CaptionBatch). Clears a selection the edit removed. */
+    fun editCaptions(change: (ProjectDocument, () -> String) -> ProjectDocument) {
+        docEdit { change(it, ::newId) }
+        val sel = _state.value.selectedClipId ?: return
+        if (currentDoc()?.timeline?.tracks?.none { t -> t.clips.any { it.id == sel } } == true) select(null)
+    }
+
     fun setSubtitleStyle(style: SubtitleStyle) = docEdit { doc ->
         val track = Captions.primaryTrack(doc) ?: throw EditException("No subtitle track")
         Captions.setStyle(doc, track.id, style)

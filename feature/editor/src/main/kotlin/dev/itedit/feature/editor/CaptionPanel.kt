@@ -1,0 +1,358 @@
+package dev.itedit.feature.editor
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.itedit.core.project.CaptionBatch
+import dev.itedit.core.project.Captions
+import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.Track
+
+/** What the preview overlay shows instead of the saved caption while that caption is being edited. */
+internal data class CaptionOverride(val clipId: String, val text: String, val positionY: Float?)
+
+/**
+ * State of the caption panel, which replaces the timeline while open so the preview stays visible above it.
+ * Typing is kept as a draft (shown live on the preview) and saved as one undo step when leaving the caption.
+ */
+@Stable
+internal class CaptionPanelState {
+    var open by mutableStateOf(false)
+        private set
+    var editingId by mutableStateOf<String?>(null)
+        private set
+    var draft by mutableStateOf(TextFieldValue(""))
+    var dragPositionY by mutableStateOf<Float?>(null)
+    var selected by mutableStateOf<Set<String>>(emptySet())
+
+    val override: CaptionOverride? get() = editingId?.let { CaptionOverride(it, draft.text, dragPositionY) }
+
+    /** Save typing now (before leaving, exporting, undo/redo or going to the background). */
+    fun commit(vm: EditorViewModel) = saveDraft(vm)
+
+    /** After undo/redo: show the caption's text as it now is, or go back to the list if it is gone. */
+    fun reload(vm: EditorViewModel) {
+        val id = editingId ?: return
+        val doc = vm.state.value.document
+        val clip = doc?.let { findCaption(it, id) }
+        if (doc == null || clip == null) {
+            editingId = null
+        } else {
+            val text = Captions.text(doc, clip)
+            draft = TextFieldValue(text, TextRange(draft.selection.start.coerceAtMost(text.length)))
+        }
+    }
+
+    fun showList(vm: EditorViewModel) {
+        saveDraft(vm)
+        editingId = null
+        open = true
+    }
+
+    /** Edit one caption: load its text, pause, and park the playhead on it so the preview shows it. */
+    fun edit(vm: EditorViewModel, clipId: String) {
+        saveDraft(vm)
+        load(vm, clipId)
+    }
+
+    fun close(vm: EditorViewModel) {
+        saveDraft(vm)
+        editingId = null
+        selected = emptySet()
+        open = false
+    }
+
+    /** Run a structural edit on the caption being edited, then keep editing whatever caption now covers its start. */
+    fun restructure(vm: EditorViewModel, clip: Clip, change: (ProjectDocument, () -> String) -> ProjectDocument) {
+        saveDraft(vm)
+        editingId = null
+        vm.editCaptions(change)
+        val doc = vm.state.value.document ?: return
+        val trackId = trackOf(doc, clip.id)?.id ?: Captions.primaryTrack(doc)?.id
+        captionsOf(doc, trackId).firstOrNull { clip.startUs in it }?.let { load(vm, it.id) }
+    }
+
+    fun deleteEditing(vm: EditorViewModel, clip: Clip) {
+        editingId = null
+        vm.editCaptions { d, _ -> CaptionBatch.delete(d, listOf(clip.id)) }
+    }
+
+    private fun load(vm: EditorViewModel, clipId: String) {
+        val doc = vm.state.value.document ?: return
+        val clip = findCaption(doc, clipId) ?: return
+        val text = Captions.text(doc, clip)
+        draft = TextFieldValue(text, TextRange(text.length))
+        editingId = clipId
+        open = true
+        vm.preview.pause()
+        vm.select(clipId)
+        vm.seekTo(clip.startUs)
+    }
+
+    private fun saveDraft(vm: EditorViewModel) {
+        val id = editingId ?: return
+        val doc = vm.state.value.document ?: return
+        val clip = findCaption(doc, id) ?: return
+        if (draft.text != Captions.text(doc, clip)) vm.setCaptionText(id, draft.text)
+    }
+}
+
+/** Captions of one track in time order; the primary subtitle track when [trackId] is null. */
+internal fun captionsOf(doc: ProjectDocument, trackId: String? = null): List<Clip> {
+    val track = trackId?.let { id -> doc.timeline.tracks.firstOrNull { it.id == id } } ?: Captions.primaryTrack(doc)
+    return track?.sortedClips.orEmpty().filter(Captions::isCaption)
+}
+
+private fun trackOf(doc: ProjectDocument, clipId: String): Track? =
+    doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == clipId } }
+
+private fun findCaption(doc: ProjectDocument, clipId: String): Clip? =
+    doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId && Captions.isCaption(it) } }
+
+/** Caption list with multi-select batch tools, or the single-caption editor. */
+@Composable
+internal fun CaptionPanel(
+    vm: EditorViewModel,
+    doc: ProjectDocument,
+    playheadUs: Long,
+    panel: CaptionPanelState,
+    onPickFont: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val editing = panel.editingId?.let { findCaption(doc, it) }
+    Box(modifier.imePadding()) {
+        if (editing != null) {
+            BackHandler { panel.showList(vm) }
+            CaptionEdit(vm, doc, editing, playheadUs, panel, onPickFont)
+        } else {
+            BackHandler { panel.close(vm) }
+            CaptionList(vm, doc, playheadUs, panel)
+        }
+    }
+}
+
+@Composable
+private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: Long, panel: CaptionPanelState) {
+    val cues = captionsOf(doc)
+    val sel = panel.selected.intersect(cues.mapTo(HashSet()) { it.id })
+    val half = CaptionBatch.framesIn(doc.timeline.frameRate, SHIFT_SECONDS)
+    fun batch(clearSelection: Boolean, change: (ProjectDocument, () -> String) -> ProjectDocument) {
+        vm.editCaptions(change)
+        if (clearSelection) panel.selected = emptySet()
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Captions (${cues.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
+            TextButton(onClick = { panel.selected = if (sel.size == cues.size) emptySet() else cues.mapTo(HashSet()) { it.id } }) {
+                Text(if (sel.size == cues.size && cues.isNotEmpty()) "Clear" else "Select all")
+            }
+            TextButton(onClick = {
+                val before = vm.state.value.selectedClipId
+                vm.addCaptionAtPlayhead()
+                vm.state.value.selectedClipId?.takeIf { it != before }?.let { panel.edit(vm, it) }
+            }) { Text("＋ Add") }
+            TextButton(onClick = { panel.close(vm) }) { Text("Close") }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val any = sel.isNotEmpty()
+            OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.mergeUp(d, sel) } }, enabled = any) { Text("Merge ↑") }
+            OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.mergeDown(d, sel) } }, enabled = any) { Text("Merge ↓") }
+            OutlinedButton(onClick = { batch(true) { d, id -> CaptionBatch.splitInHalf(d, sel, id) } }, enabled = any) { Text("Split") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, -half) } }, enabled = any) { Text("−0.5s") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, -1) } }, enabled = any) { Text("−1f") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, 1) } }, enabled = any) { Text("+1f") }
+            OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, half) } }, enabled = any) { Text("+0.5s") }
+            OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.delete(d, sel) } }, enabled = any) { Text("Delete") }
+        }
+        if (cues.isEmpty()) {
+            Text(
+                "No captions yet. Tap ＋ Add, or import an .srt/.vtt from the Subtitles menu.",
+                Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            items(cues, key = { it.id }) { clip ->
+                val checked = clip.id in sel
+                val active = playheadUs in clip
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .clickable { panel.edit(vm, clip.id) }
+                        .padding(end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { panel.selected = if (it) sel + clip.id else sel - clip.id },
+                    )
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        Text("${formatTime(clip.startUs)} → ${formatTime(clip.endUs)}", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            Captions.text(doc, clip).ifBlank { "(empty)" },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptionEdit(
+    vm: EditorViewModel,
+    doc: ProjectDocument,
+    clip: Clip,
+    playheadUs: Long,
+    panel: CaptionPanelState,
+    onPickFont: () -> Unit,
+) {
+    val track = trackOf(doc, clip.id)
+    val cues = captionsOf(doc, track?.id)
+    val index = cues.indexOfFirst { it.id == clip.id }
+    val style = Captions.primaryTrack(doc)?.let { Captions.style(doc, it.id) } ?: SubtitleStyle()
+    val frameUs = doc.timeline.frameRate.timeOfFrame(1)
+    fun retime(startUs: Long, endUs: Long) {
+        vm.setCaptionSpan(clip.id, startUs, endUs)
+        vm.seekTo(startUs)
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { panel.showList(vm) }) { Text("‹ All captions") }
+            Text("${index + 1} of ${cues.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            TextButton(onClick = { panel.edit(vm, cues[index - 1].id) }, enabled = index > 0) { Text("◀ Prev") }
+            TextButton(onClick = { panel.edit(vm, cues[index + 1].id) }, enabled = index in 0 until cues.lastIndex) { Text("Next ▶") }
+        }
+        OutlinedTextField(
+            value = panel.draft,
+            onValueChange = { panel.draft = it },
+            label = { Text("Caption") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+        )
+        TimeRow("Start", clip.startUs, frameUs) { retime(it, clip.endUs) }
+        TimeRow("End", clip.endUs, frameUs) { retime(clip.startUs, it) }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = {
+                // Time: the playhead if it is inside the caption, else the middle. Text: the cursor if it is
+                // inside the text, else the word break nearest the same point.
+                val at = if (playheadUs > clip.startUs && playheadUs < clip.endUs) playheadUs else clip.startUs + clip.durationUs / 2
+                val cursor = panel.draft.selection.start.takeIf { it > 0 && it < panel.draft.text.length }
+                panel.restructure(vm, clip) { d, id -> CaptionBatch.split(d, clip.id, at, id, cursor).first }
+            }) { Text("Split here") }
+            OutlinedButton(onClick = { panel.restructure(vm, clip) { d, _ -> CaptionBatch.mergeUp(d, listOf(clip.id)) } }, enabled = index > 0) {
+                Text("Merge ↑")
+            }
+            OutlinedButton(
+                onClick = { panel.restructure(vm, clip) { d, _ -> CaptionBatch.mergeDown(d, listOf(clip.id)) } },
+                enabled = index in 0 until cues.lastIndex,
+            ) { Text("Merge ↓") }
+            OutlinedButton(onClick = { panel.deleteEditing(vm, clip) }) { Text("Delete") }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Style (all captions)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onPickFont) { Text("Font…") }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubtitleStyle.SIZES.forEachIndexed { i, size ->
+                FilterChip(
+                    selected = style.sizeFraction == size,
+                    onClick = { vm.setSubtitleStyle(style.copy(sizeFraction = size)) },
+                    label = { Text(listOf("S", "M", "L", "XL")[i]) },
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SubtitleStyle.COLORS.forEach { c ->
+                Box(
+                    Modifier.size(32.dp).background(Color(c), CircleShape)
+                        .border(if (style.color == c) 3.dp else 1.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                        .clickable { vm.setSubtitleStyle(style.copy(color = c)) },
+                )
+            }
+            Text("Outline", Modifier.padding(start = 8.dp))
+            Switch(
+                checked = style.outlineFraction > 0f,
+                onCheckedChange = { on ->
+                    vm.setSubtitleStyle(style.copy(outlineFraction = if (on) SubtitleStyle().outlineFraction else 0f))
+                },
+            )
+        }
+        Text("Position", style = MaterialTheme.typography.labelLarge)
+        // The preview follows the drag live; the style is saved on release, so one drag is one undo step.
+        Slider(
+            value = panel.dragPositionY ?: style.positionY,
+            onValueChange = { panel.dragPositionY = it },
+            onValueChangeFinished = {
+                panel.dragPositionY?.let { vm.setSubtitleStyle(style.copy(positionY = it)) }
+                panel.dragPositionY = null
+            },
+            valueRange = 0.08f..0.95f,
+        )
+        Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+    }
+}
+
+@Composable
+private fun TimeRow(label: String, timeUs: Long, frameUs: Long, onChange: (Long) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        TextButton(onClick = { onChange(timeUs - frameUs) }) { Text("◀ 1f") }
+        Text(formatTime(timeUs), style = MaterialTheme.typography.bodyLarge)
+        TextButton(onClick = { onChange(timeUs + frameUs) }) { Text("1f ▶") }
+    }
+}
+
+private const val SHIFT_SECONDS = 0.5
