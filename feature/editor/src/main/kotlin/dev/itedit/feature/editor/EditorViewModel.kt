@@ -12,6 +12,8 @@ import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.Relink
 import dev.itedit.core.project.Captions
+import dev.itedit.core.project.TitleStyle
+import dev.itedit.core.project.Titles
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.storage.FontLibrary
@@ -406,6 +408,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(selectedClipId = added?.id) }
         next
     }
+
+    /** Adds a text title at the playhead and selects it (P2-09). */
+    fun addTitle(style: TitleStyle = TitleStyle()) = docEdit { doc ->
+        val (next, clipId) = Titles.add(doc, _state.value.playheadUs, style, ::newId)
+        _state.update { it.copy(selectedClipId = clipId) }
+        next
+    }
+
+    fun setTitle(clipId: String, style: TitleStyle) = docEdit { Titles.set(it, clipId, style, ::newId) }
 
     fun setCaptionText(clipId: String, text: String) = docEdit { Captions.setText(it, clipId, text, ::newId) }
 

@@ -127,7 +127,10 @@ class ExportService : Service() {
                 val typeface = request.captionStyle.fontKey?.let { FontLibrary(this).typeface(it) }
                 BurnInCaptions(cues, request.captionStyle, typeface)
             }
-            val used = Exporter(this).export(request.plan, request.settings, temp, captions) { percent ->
+            val library = FontLibrary(this)
+            val titleFonts = request.plan.titles.mapNotNull { it.style.fontKey }.distinct()
+                .mapNotNull { key -> library.typeface(key)?.let { key to it } }.toMap()
+            val used = Exporter(this).export(request.plan, request.settings, temp, captions, titleFonts) { percent ->
                 ExportManager.update(ExportManager.Status.Running(percent, request.settings))
                 if (percent / 5 != lastNotified / 5) goForeground(percent)
             }

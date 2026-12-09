@@ -47,6 +47,7 @@ import dev.itedit.core.media.ThumbnailCache
 import dev.itedit.core.media.WaveformCache
 import dev.itedit.core.project.Waveform
 import dev.itedit.core.project.Captions
+import dev.itedit.core.project.Titles
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Edits
@@ -325,6 +326,7 @@ fun TimelineView(
                             }
                             val label = when {
                                 Captions.isCaption(clip) -> Captions.text(doc, clip).ifBlank { "Caption" }
+                                Titles.isTitle(clip) -> "T  " + Titles.style(doc, clip).text.ifBlank { "Title" }
                                 else -> media?.displayName ?: "Missing media"
                             }
                             if (r - l > 24f) {

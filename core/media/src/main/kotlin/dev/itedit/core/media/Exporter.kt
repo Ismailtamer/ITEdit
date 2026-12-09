@@ -1,6 +1,7 @@
 package dev.itedit.core.media
 
 import android.content.Context
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
@@ -45,15 +46,17 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         settings: ExportSettings,
         output: File,
         captions: BurnInCaptions? = null,
+        /** Typefaces for title font keys (P2-09); missing keys use the default bold font. */
+        titleFonts: Map<String, Typeface> = emptyMap(),
         onProgress: (Int) -> Unit,
     ): ExportSettings = withContext(Dispatchers.Main) {
         try {
-            runOnce(plan, settings, output, captions, onProgress)
+            runOnce(plan, settings, output, captions, titleFonts, onProgress)
             settings
         } catch (e: StalledException) {
             val lower = settings.fallback() ?: throw e
             onProgress(0)
-            runOnce(plan, lower, output, captions, onProgress)
+            runOnce(plan, lower, output, captions, titleFonts, onProgress)
             lower
         }
     }
@@ -63,6 +66,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         settings: ExportSettings,
         output: File,
         captions: BurnInCaptions?,
+        titleFonts: Map<String, Typeface>,
         onProgress: (Int) -> Unit,
     ) =
         coroutineScope {
@@ -73,6 +77,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                     FrameDropEffect.createDefaultFrameDropEffect(settings.fps.toFloat()),
                     Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
                     // After Presentation, so captions are drawn at output resolution in timeline time.
+                    plan.titles.takeIf { it.isNotEmpty() }?.let { TitleOverlay.effect(it, titleFonts, width, height) },
                     captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
                 ),
             )

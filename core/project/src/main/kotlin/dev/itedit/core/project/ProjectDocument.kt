@@ -21,6 +21,8 @@ data class ProjectDocument(
     val captions: Map<String, String> = emptyMap(),
     /** Caption style per subtitle track id. */
     val subtitleStyles: Map<String, SubtitleStyle> = emptyMap(),
+    /** Text titles by title media id (`title:<id>`), see [Titles]. Additive: no schema bump. */
+    val titles: Map<String, TitleStyle> = emptyMap(),
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 
@@ -28,12 +30,15 @@ data class ProjectDocument(
     fun danglingMediaIds(): Set<String> {
         val known = media.mapTo(HashSet()) { it.id }
         return timeline.tracks.flatMap { t -> t.clips.map { it.mediaId } }
-            .filterTo(HashSet()) { it !in known && !it.startsWith(SUBTITLE_MEDIA_PREFIX) }
+            .filterTo(HashSet()) { it !in known && !it.startsWith(SUBTITLE_MEDIA_PREFIX) && !it.startsWith(TITLE_MEDIA_PREFIX) }
     }
 
     companion object {
         /** Clips on subtitle tracks use `subtitle:<captionId>` as media id; they have no media file. */
         const val SUBTITLE_MEDIA_PREFIX = "subtitle:"
+
+        /** Clips on text tracks use `title:<id>` as media id; their text and look live in [titles]. */
+        const val TITLE_MEDIA_PREFIX = "title:"
     }
 }
 

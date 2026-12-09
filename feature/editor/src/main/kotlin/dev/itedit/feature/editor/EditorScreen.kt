@@ -68,6 +68,7 @@ import dev.itedit.core.media.ThumbnailCache
 import dev.itedit.core.media.WaveformCache
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.Titles
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Timeline
@@ -218,11 +219,18 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         AdjustSheet(vm, doc, selectedMediaClip, state.playheadUs, onDismiss = { showAdjust = false })
     }
     var showColor by remember { mutableStateOf(false) }
-    if (showColor && selectedMediaClip != null && doc.mediaById(selectedMediaClip.mediaId)?.kind != MediaKind.AUDIO) {
-        ColorSheet(vm, selectedMediaClip, onDismiss = { showColor = false })
+    val selectedMedia = selectedMediaClip?.let { doc.mediaById(it.mediaId) }
+    val colorClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.AUDIO }
+    if (showColor && colorClip != null) {
+        ColorSheet(vm, colorClip, onDismiss = { showColor = false })
     }
     var showSpeed by remember { mutableStateOf(false) }
-    val speedClip = selectedMediaClip?.takeIf { doc.mediaById(it.mediaId)?.kind != MediaKind.IMAGE }
+    val speedClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
+    var showTitle by remember { mutableStateOf(false) }
+    val titleClip = selectedMediaClip?.takeIf(Titles::isTitle)
+    if (showTitle && titleClip != null) {
+        TitleSheet(vm, doc, titleClip, onDismiss = { showTitle = false })
+    }
     if (showSpeed && speedClip != null) {
         SpeedSheet(vm, speedClip, onDismiss = { showSpeed = false })
     }
@@ -290,6 +298,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             contentAlignment = Alignment.Center,
         ) {
             PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
+            TitlePreview(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
         }
@@ -342,7 +351,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 captionSelected = selectedCaption != null,
                 onEditCaption = { selectedCaption?.let { captionPanel.edit(vm, it.id) } },
                 onAdjust = { showAdjust = true },
-                colorAvailable = selectedMediaClip != null && doc.mediaById(selectedMediaClip.mediaId)?.kind != MediaKind.AUDIO,
+                colorAvailable = colorClip != null,
+                titleSelected = titleClip != null,
+                onEditTitle = { showTitle = true },
+                onAddTitle = { vm.addTitle(); showTitle = true },
                 onColor = { showColor = true },
                 speedAvailable = speedClip != null,
                 onSpeed = { showSpeed = true },
@@ -371,6 +383,9 @@ private fun ToolRail(
     captionSelected: Boolean,
     onEditCaption: () -> Unit,
     onAdjust: () -> Unit,
+    titleSelected: Boolean,
+    onEditTitle: () -> Unit,
+    onAddTitle: () -> Unit,
     colorAvailable: Boolean,
     onColor: () -> Unit,
     speedAvailable: Boolean,
@@ -390,6 +405,7 @@ private fun ToolRail(
         if (clipSelected) {
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
+            if (titleSelected) RailItem("T", "Edit text", onEditTitle)
             if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             RailItem("✂", "Split", onSplit)
@@ -399,6 +415,7 @@ private fun ToolRail(
             RailItem("🗑", "Delete", onDelete)
         } else {
             RailItem("＋", "Media", onAddMedia)
+            RailItem("T", "Text", onAddTitle)
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             RailItem("CC", "Subtitles", onSubtitles)
