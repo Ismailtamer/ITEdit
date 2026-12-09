@@ -433,6 +433,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onMask = { showMask = true },
                 onTag = { showTag = true },
                 onFreeze = vm::freezeFrame,
+                anchorState = selectedMediaClip?.let { c ->
+                    val onMain = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.any { it.id == c.id } == true
+                    if (onMain) null else c.anchorId != null
+                },
+                onAnchor = { selectedMediaClip?.let { vm.toggleAnchor(it.id) } },
                 pro = proMode,
                 onPro = { vm.setProMode(true) },
                 keyAvailable = keyClip != null,
@@ -479,6 +484,9 @@ private fun ToolRail(
     onFreeze: () -> Unit,
     pro: Boolean,
     onPro: () -> Unit,
+    /** null: not a layer; true: linked to a main clip. */
+    anchorState: Boolean?,
+    onAnchor: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -515,6 +523,7 @@ private fun ToolRail(
                 if (keyAvailable) RailItem("▩", "Green screen", onKey)
                 if (speedAvailable && colorAvailable) RailItem("❄", "Freeze", onFreeze)
                 RailItem("🏷", "Tag", onTag)
+                anchorState?.let { RailItem("⚓", if (it) "Unlink" else "Link", onAnchor) }
                 RailItem("◀", "Nudge", { onNudge(-1) })
                 RailItem("▶", "Nudge", { onNudge(1) })
             }
