@@ -36,6 +36,9 @@ import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.EffectKind
 import dev.itedit.core.timeline.Transition
 import dev.itedit.core.timeline.AudioFx
+import dev.itedit.core.timeline.Bezier
+import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.animated
 import dev.itedit.core.timeline.ChromaKey
 import dev.itedit.core.timeline.Mask
 import dev.itedit.core.timeline.ColorAdjust
@@ -311,6 +314,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipEasing(clipId: String, prop: Prop, easing: Easing) =
         edit { Edits.setEasing(it, clipId, prop, _state.value.playheadUs, easing) }
+
+    /** One-step edit of any prop at the playhead (updates the keyframe there when the prop is keyframed). */
+    fun setClipPropNow(clipId: String, prop: Prop, value: Float) =
+        edit { Edits.setProp(it, clipId, prop, _state.value.playheadUs, value) }
+
+    /** Value of [prop] at the playhead, keyframes included. */
+    fun propAtPlayhead(clip: Clip, prop: Prop): Float = clip.animated(prop).at(clip.sourceAt(_state.value.playheadUs))
+
+    fun setClipCurve(clipId: String, prop: Prop, curve: Bezier?) =
+        edit { Edits.setCurve(it, clipId, prop, _state.value.playheadUs, curve) }
 
     fun setClipFit(clipId: String, fit: Fit) = edit { Edits.setFit(it, clipId, fit) }
 

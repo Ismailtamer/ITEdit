@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.timeline.ColorControl
+import dev.itedit.core.timeline.Prop
 import kotlin.math.roundToInt
 
 /**
@@ -70,7 +71,13 @@ internal fun ColorSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) 
                 ColorSlider("Strength", color.lutIntensity, 0f..1f, clip.id) { set(color.copy(lutIntensity = it)) }
             }
             for (c in ColorControl.entries) {
-                ColorSlider(c.label, color.get(c), c.min..c.max, clip.id) { set(color.with(c, it)) }
+                // Keyframed in Adjust (P2-13): show and edit the value at the playhead.
+                val keyed = Prop.entries.firstOrNull { it.color == c }?.takeIf { it in clip.props.more }
+                if (keyed != null) {
+                    ColorSlider("${c.label} ◆", vm.propAtPlayhead(clip, keyed), c.min..c.max, clip.id) { vm.setClipPropNow(clip.id, keyed, it) }
+                } else {
+                    ColorSlider(c.label, color.get(c), c.min..c.max, clip.id) { set(color.with(c, it)) }
+                }
             }
         }
     }
