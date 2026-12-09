@@ -20,7 +20,7 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 - Constant speed 0.25x to 4x and Bezier ramp presets (montage, hero, bullet, flash in/out) via Media3 speed
   provider. Clip duration = integral of 1/speed; edits stay frame-snapped. Pitch-preserved audio.
 
-### [ ] P2-04 Color: adjustments and LUTs
+### [x] P2-04 Color: adjustments and LUTs
 - Brightness, contrast, saturation, temperature, vignette. `.cube` LUT parser (JVM, tested) from the assets
   folder `luts/`, intensity slider. GL effects shared by preview and export.
 

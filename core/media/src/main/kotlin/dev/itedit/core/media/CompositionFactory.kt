@@ -12,6 +12,7 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
+import dev.itedit.core.project.CubeLut
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.project.RenderPlan.Segment
@@ -38,13 +39,15 @@ object CompositionFactory {
         effects: Effects = Effects.EMPTY,
         /** Output width / height; clip fit, fill and transforms are laid out in this frame. */
         outputAspect: Float = 16f / 9f,
+        /** Loads a clip's LUT by id; null skips it. */
+        luts: (String) -> CubeLut? = { null },
     ): Composition? {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         if (plan.video.any { it is Segment.Item }) {
-            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect)
+            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts)
         }
         plan.audio.take(maxAudioLanes).forEach { lane ->
-            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null)
+            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts)
         }
         if (sequences.isEmpty()) return null
         return Composition.Builder(sequences)
@@ -60,23 +63,29 @@ object CompositionFactory {
         trackTypes: Set<Int>,
         resolveUri: (String) -> Uri,
         videoAspect: Float?,
+        luts: (String) -> CubeLut?,
     ): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is Segment.Gap -> builder.addGap(segment.durationUs)
-                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect))
+                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts))
             }
         }
         return builder.build()
     }
 
-    private fun item(segment: Segment.Item, resolveUri: (String) -> Uri, videoAspect: Float?): EditedMediaItem {
+    private fun item(
+        segment: Segment.Item,
+        resolveUri: (String) -> Uri,
+        videoAspect: Float?,
+        luts: (String) -> CubeLut?,
+    ): EditedMediaItem {
         val ref = segment.media
         val uri = resolveUri(ref.bundledPath ?: ref.originalUri)
         val effects = Effects(
             ClipEffects.audio(segment),
-            videoAspect?.let { ClipEffects.video(segment, it) }.orEmpty(),
+            videoAspect?.let { ClipEffects.video(segment, it) + ColorEffects.video(segment.color, luts) }.orEmpty(),
         )
         return if (ref.kind == MediaKind.IMAGE) {
             val mediaItem = MediaItem.Builder()

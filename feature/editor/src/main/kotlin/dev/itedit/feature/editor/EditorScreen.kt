@@ -212,6 +212,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showAdjust && selectedMediaClip != null) {
         AdjustSheet(vm, doc, selectedMediaClip, state.playheadUs, onDismiss = { showAdjust = false })
     }
+    var showColor by remember { mutableStateOf(false) }
+    if (showColor && selectedMediaClip != null && doc.mediaById(selectedMediaClip.mediaId)?.kind != MediaKind.AUDIO) {
+        ColorSheet(vm, selectedMediaClip, onDismiss = { showColor = false })
+    }
     var showSpeed by remember { mutableStateOf(false) }
     val speedClip = selectedMediaClip?.takeIf { doc.mediaById(it.mediaId)?.kind != MediaKind.IMAGE }
     if (showSpeed && speedClip != null) {
@@ -329,6 +333,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 captionSelected = selectedCaption != null,
                 onEditCaption = { selectedCaption?.let { captionPanel.edit(vm, it.id) } },
                 onAdjust = { showAdjust = true },
+                colorAvailable = selectedMediaClip != null && doc.mediaById(selectedMediaClip.mediaId)?.kind != MediaKind.AUDIO,
+                onColor = { showColor = true },
                 speedAvailable = speedClip != null,
                 onSpeed = { showSpeed = true },
                 onSplit = vm::splitAtPlayhead,
@@ -355,6 +361,8 @@ private fun ToolRail(
     captionSelected: Boolean,
     onEditCaption: () -> Unit,
     onAdjust: () -> Unit,
+    colorAvailable: Boolean,
+    onColor: () -> Unit,
     speedAvailable: Boolean,
     onSpeed: () -> Unit,
     onSplit: () -> Unit,
@@ -372,6 +380,7 @@ private fun ToolRail(
         if (clipSelected) {
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
+            if (colorAvailable) RailItem("🎨", "Color", onColor)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             RailItem("✂", "Split", onSplit)
             RailItem("⧉", "Duplicate", onDuplicate)
