@@ -1,6 +1,7 @@
 package dev.itedit.core.project
 
 import dev.itedit.core.timeline.ClipProps
+import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.TrackKind
 
 /**
@@ -21,8 +22,10 @@ data class RenderPlan(
             /** Where the clip starts on the timeline; effects map frame times back to source time with it. */
             val timelineStartUs: Long = 0,
             val props: ClipProps = ClipProps(),
+            val speed: Speed = Speed(),
         ) : Segment {
-            override val durationUs: Long get() = sourceEndUs - sourceStartUs
+            /** Timeline length, after speed. */
+            override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
         }
         data class Gap(override val durationUs: Long) : Segment
     }
@@ -50,7 +53,7 @@ data class RenderPlan(
             for (clip in clips) {
                 val media = doc.mediaById(clip.mediaId) ?: continue
                 if (clip.startUs > cursor) out += Segment.Gap(clip.startUs - cursor)
-                out += Segment.Item(media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props)
+                out += Segment.Item(media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props, clip.speed)
                 cursor = clip.endUs
             }
             return out

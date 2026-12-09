@@ -16,7 +16,7 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
   `VolumeProcessor`. Item-effect timestamps are composition time (Transformer adds each item's sequence offset),
   mapped back to source time by `SourceClock`. Main-track opacity fades to black; true alpha comes with P2-05.
 
-### [ ] P2-03 Speed and speed ramps
+### [x] P2-03 Speed and speed ramps
 - Constant speed 0.25x to 4x and Bezier ramp presets (montage, hero, bullet, flash in/out) via Media3 speed
   provider. Clip duration = integral of 1/speed; edits stay frame-snapped. Pitch-preserved audio.
 

@@ -306,7 +306,7 @@ fun TimelineView(
                                 var x = l
                                 if (x + tileW < 0f) x += kotlin.math.floor(-x / tileW) * tileW
                                 while (x < r && x < size.width) {
-                                    val sourceUs = clip.sourceStartUs + ((x - l) / pxPerSecond * 1_000_000f).toLong()
+                                    val sourceUs = clip.sourceAt(clip.startUs + ((x - l) / pxPerSecond * 1_000_000f).toLong())
                                     thumbnails.get(media, sourceUs)?.let { bmp ->
                                         drawImage(
                                             bmp.asImageBitmap(),
@@ -320,7 +320,7 @@ fun TimelineView(
                         } else {
                             if (track.kind == TrackKind.AUDIO && media != null) {
                                 waveforms.get(media)?.let { wf ->
-                                    drawWaveform(wf, clip.sourceStartUs, l, r, top, h, pxPerSecond)
+                                    drawWaveform(wf, clip, l, r, top, h, pxPerSecond)
                                 }
                             }
                             val label = when {
@@ -344,7 +344,7 @@ fun TimelineView(
                             // Keyframe ticks (P2-02): small diamonds along the bottom edge.
                             for (k in clip.props.keyframeTimes) {
                                 if (k < clip.sourceStartUs || k > clip.sourceEndUs) continue
-                                val kx = usToX(clip.startUs + (k - clip.sourceStartUs))
+                                val kx = usToX(clip.timelineAt(k))
                                 val ky = top + h - 7f
                                 rotate(45f, pivot = Offset(kx, ky)) {
                                     drawRect(Color(0xFFFFD54F), Offset(kx - 4f, ky - 4f), Size(8f, 8f))
@@ -384,7 +384,7 @@ private fun DrawScope.drawRuler(
 }
 
 /** Peak bars every 3 px across the visible part of an audio clip, mirrored around the lane's middle. */
-private fun DrawScope.drawWaveform(wf: Waveform, sourceStartUs: Long, l: Float, r: Float, top: Float, h: Float, pxPerSecond: Float) {
+private fun DrawScope.drawWaveform(wf: Waveform, clip: Clip, l: Float, r: Float, top: Float, h: Float, pxPerSecond: Float) {
     val step = 3f
     val usPerPx = 1_000_000f / pxPerSecond
     val mid = top + h / 2f
@@ -392,8 +392,10 @@ private fun DrawScope.drawWaveform(wf: Waveform, sourceStartUs: Long, l: Float, 
     var x = maxOf(l, 0f)
     val end = minOf(r, size.width)
     while (x < end) {
-        val from = sourceStartUs + ((x - l) * usPerPx).toLong()
-        val peak = wf.peak(from, from + (step * usPerPx).toLong())
+        // Timeline pixels map to source time through the clip's speed.
+        val t = clip.startUs + ((x - l) * usPerPx).toLong()
+        val from = clip.sourceAt(t)
+        val peak = wf.peak(from, maxOf(from + 1, clip.sourceAt(t + (step * usPerPx).toLong())))
         val half = maxOf(0.5f, peak * (h / 2f - 2f))
         drawRect(color, Offset(x, mid - half), Size(step - 1f, half * 2f))
         x += step

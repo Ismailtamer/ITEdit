@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.SpeedParameters
+import androidx.media3.common.audio.SpeedProvider
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -17,7 +20,7 @@ import dev.itedit.core.project.RenderPlan.Segment
  * Maps a [RenderPlan] to a Media3 [Composition]. The same mapping feeds preview (CompositionPlayer)
  * and export (Transformer), so preview matches the render.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalApi::class)
 object CompositionFactory {
 
     /** Image stills are fed to the video graph at this rate. */
@@ -88,7 +91,21 @@ object CompositionFactory {
                 .build()
             val mediaItem = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
             // Media3 needs the full (unclipped) source duration for audio/video items.
-            EditedMediaItem.Builder(mediaItem).setDurationUs(ref.durationUs).setEffects(effects).build()
+            val builder = EditedMediaItem.Builder(mediaItem).setDurationUs(ref.durationUs).setEffects(effects)
+            if (!segment.speed.isNormal) builder.setSpeed(SpeedParameters(ClipSpeed(segment), segment.speed.keepPitch))
+            builder.build()
         }
     }
+}
+
+/**
+ * Media3 speed for one clip (P2-03). Times here are item-relative source time after clipping, so they are
+ * offset by the clip's source start to reach [dev.itedit.core.timeline.Speed]'s absolute ramp steps.
+ */
+@OptIn(UnstableApi::class)
+internal class ClipSpeed(private val item: Segment.Item) : SpeedProvider {
+    override fun getSpeed(timeUs: Long): Float = item.speed.speedAt(item.sourceStartUs + timeUs)
+
+    override fun getNextSpeedChangeTimeUs(timeUs: Long): Long =
+        item.speed.nextChangeUs(item.sourceStartUs + timeUs)?.let { it - item.sourceStartUs } ?: C.TIME_UNSET
 }

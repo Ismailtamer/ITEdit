@@ -27,6 +27,7 @@ import dev.itedit.core.timeline.Easing
 import dev.itedit.core.timeline.Fit
 import dev.itedit.core.timeline.Prop
 import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.Timeline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -278,6 +279,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setClipFit(clipId: String, fit: Fit) = edit { Edits.setFit(it, clipId, fit) }
 
     fun resetClipProps(clipId: String) = edit { Edits.resetProps(it, clipId) }
+
+    fun setClipSpeed(clipId: String, speed: Speed) = edit { Edits.setSpeed(it, clipId, speed) }
 
     fun splitAtPlayhead() {
         val id = _state.value.selectedClipId ?: return

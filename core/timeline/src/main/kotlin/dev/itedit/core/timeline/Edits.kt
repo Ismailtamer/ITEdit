@@ -20,44 +20,75 @@ object Edits {
         if (cut <= clip.startUs || cut >= clip.endUs) {
             throw EditException("Split point $cut is outside clip ${clip.id} [${clip.startUs}, ${clip.endUs})")
         }
-        val offset = cut - clip.startUs
-        val left = clip.copy(sourceEndUs = clip.sourceStartUs + offset)
-        val right = clip.copy(id = newClipId, startUs = cut, sourceStartUs = clip.sourceStartUs + offset)
+        // At non-1x speeds the cut lands within a few microseconds of [cut]; the right part starts where the left
+        // ends, so the pair covers exactly the original span.
+        val srcCut = clip.sourceAt(cut)
+        if (srcCut <= clip.sourceStartUs || srcCut >= clip.sourceEndUs) throw EditException("Split point too close to clip edge")
+        val left = clip.copy(sourceEndUs = srcCut)
+        val right = clip.copy(id = newClipId, startUs = left.endUs, sourceStartUs = srcCut)
         return timeline.replaceTrack(track.copy(clips = track.clips.flatMap { if (it.id == clipId) listOf(left, right) else listOf(it) }))
     }
 
-    /** Move the clip's in-point. Positive [deltaUs] shortens the clip from the head. */
+    /** Move the clip's in-point. Positive [deltaUs] (timeline time) shortens the clip from the head. */
     fun trimStart(timeline: Timeline, clipId: String, deltaUs: Long): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
         val d = snapDelta(timeline, deltaUs)
-        val newSourceStart = clip.sourceStartUs + d
+        val newSourceStart = clip.sourceFor(clip.startUs + d)
         if (newSourceStart < 0 || newSourceStart >= clip.sourceEndUs) throw EditException("Trim out of range")
+        val trimmed = clip.copy(sourceStartUs = newSourceStart)
+        if (trimmed.durationUs <= 0) throw EditException("Trim out of range")
+        val change = trimmed.durationUs - clip.durationUs
         return if (timeline.rippleEnabled) {
-            // Head trim with ripple: clip stays anchored at its start, downstream moves by -d.
-            val trimmed = clip.copy(sourceStartUs = newSourceStart)
+            // Head trim with ripple: clip stays anchored at its start, downstream moves by the length change.
             val t = timeline.replaceClip(track, trimmed)
-            ripple(t, afterUs = clip.endUs, deltaUs = -d, excludeClipId = clip.id)
+            ripple(t, afterUs = clip.endUs, deltaUs = change, excludeClipId = clip.id)
         } else {
-            val trimmed = clip.copy(startUs = clip.startUs + d, sourceStartUs = newSourceStart)
+            val placed = trimmed.copy(startUs = clip.endUs - trimmed.durationUs)
+            checkNoOverlap(track, placed)
+            timeline.replaceClip(track, placed)
+        }
+    }
+
+    /** Move the clip's out-point. Negative [deltaUs] (timeline time) shortens the clip from the tail. */
+    fun trimEnd(timeline: Timeline, clipId: String, deltaUs: Long): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val d = snapDelta(timeline, deltaUs)
+        val newSourceEnd = clip.sourceFor(clip.endUs + d)
+        if (newSourceEnd <= clip.sourceStartUs) throw EditException("Trim out of range")
+        val trimmed = clip.copy(sourceEndUs = newSourceEnd)
+        if (trimmed.durationUs <= 0) throw EditException("Trim out of range")
+        val change = trimmed.durationUs - clip.durationUs
+        return if (timeline.rippleEnabled) {
+            ripple(timeline.replaceClip(track, trimmed), afterUs = clip.endUs, deltaUs = change, excludeClipId = clip.id)
+        } else {
             checkNoOverlap(track, trimmed)
             timeline.replaceClip(track, trimmed)
         }
     }
 
-    /** Move the clip's out-point. Negative [deltaUs] shortens the clip from the tail. */
-    fun trimEnd(timeline: Timeline, clipId: String, deltaUs: Long): Timeline {
+    /**
+     * Change a clip's speed. Its source range stays; its timeline length changes, rippling later clips when
+     * ripple is on. A new, unanchored ramp is stretched over the clip's current source range.
+     */
+    fun setSpeed(timeline: Timeline, clipId: String, speed: Speed): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
-        val d = snapDelta(timeline, deltaUs)
-        val newSourceEnd = clip.sourceEndUs + d
-        if (newSourceEnd <= clip.sourceStartUs) throw EditException("Trim out of range")
-        val trimmed = clip.copy(sourceEndUs = newSourceEnd)
+        val sped = clip.copy(speed = speed.anchoredTo(clip.sourceStartUs, clip.sourceEndUs))
+        // Snap the new length down to whole frames by dropping a little source from the tail, so the clip end
+        // and everything rippled after it stay on the frame grid.
+        val fr = timeline.frameRate
+        val frames = fr.frameAt(sped.durationUs)
+        if (frames < 1) throw EditException("Speed too high for this clip")
+        val snappedEnd = sped.sourceFor(clip.startUs + fr.timeOfFrame(frames)).coerceIn(clip.sourceStartUs + 1, clip.sourceEndUs)
+        val changed = sped.copy(sourceEndUs = snappedEnd)
+        val change = changed.durationUs - clip.durationUs
         return if (timeline.rippleEnabled) {
-            ripple(timeline.replaceClip(track, trimmed), afterUs = clip.endUs, deltaUs = d, excludeClipId = clip.id)
+            ripple(timeline.replaceClip(track, changed), afterUs = clip.endUs, deltaUs = change, excludeClipId = clip.id)
         } else {
-            checkNoOverlap(track, trimmed)
-            timeline.replaceClip(track, trimmed)
+            checkNoOverlap(track, changed)
+            timeline.replaceClip(track, changed)
         }
     }
 
