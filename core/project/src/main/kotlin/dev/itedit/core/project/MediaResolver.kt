@@ -41,3 +41,39 @@ object MediaResolver {
         return s
     }
 }
+
+/** Pure relink planning (P1-10): pick one candidate per missing item and rewrite the document. */
+object Relink {
+
+    /** Best candidate per missing media id; a file is never assigned to two items. */
+    fun bestMatches(missing: List<MediaRef>, candidates: List<MediaCandidate>): Map<String, MediaCandidate> {
+        val used = HashSet<String>()
+        val out = LinkedHashMap<String, MediaCandidate>()
+        for (ref in missing) {
+            val pick = MediaResolver.relinkCandidates(ref, candidates).firstOrNull { it.uri !in used } ?: continue
+            used += pick.uri
+            out[ref.id] = pick
+        }
+        return out
+    }
+
+    /** Points each relinked item at its new file. A stale bundled copy reference is dropped. */
+    fun apply(doc: ProjectDocument, links: Map<String, String>): ProjectDocument =
+        doc.copy(media = doc.media.map { m -> links[m.id]?.let { m.copy(originalUri = it, bundledPath = null) } ?: m })
+
+    /**
+     * Copy of [doc] for preview, export and drawing (never saved): media point at their playable URIs, and
+     * [missing] items are left out so their clips render as gaps and show as missing.
+     */
+    fun playable(doc: ProjectDocument, uris: Map<String, String>, missing: Set<String>): ProjectDocument =
+        doc.copy(
+            media = doc.media.filter { it.id !in missing }
+                .map { m -> uris[m.id]?.let { m.copy(originalUri = it, bundledPath = null) } ?: m },
+        )
+
+    /** File name used for a collected copy inside the bundle's `media/` folder. */
+    fun collectedName(ref: MediaRef): String {
+        val ext = ref.displayName.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 5 }
+        return if (ext != null) "${ref.id}.$ext" else ref.id
+    }
+}

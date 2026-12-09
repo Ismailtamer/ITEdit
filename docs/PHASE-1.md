@@ -91,10 +91,13 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Done: a Media3 `BitmapOverlay` after `Presentation` draws the active cue (StaticLayout, outline stroke, chosen
   font) at output resolution; toggle "Burn in captions" in the export sheet (on by default).
 
-### [ ] P1-10 Missing-media relink
+### [x] P1-10 Missing-media relink
 - On open, unresolved media show a relink sheet; match candidates by name, size and duration.
 - "Collect media" copies sources into the bundle.
 - Accept: moving a source file then reopening offers a one-tap relink.
+- Done: `MediaLocator` (core:storage) resolves bundle copy, then original URI; missing clips render as gaps and
+  show "Missing media". Relink sheet: scan a folder (size match, or name + duration) or locate one file.
+  `Relink` (JVM, tested) never assigns one file twice. Preview/export/timeline use `Relink.playable`.
 
 ### [ ] P1-11 CI hardening
 - Add `lintDebug` to CI, Android lint baseline, Compose UI smoke test on an emulator (optional, free runners).

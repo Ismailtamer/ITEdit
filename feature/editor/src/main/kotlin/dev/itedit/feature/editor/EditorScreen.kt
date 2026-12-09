@@ -163,6 +163,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         )
     }
     var showFonts by remember { mutableStateOf(false) }
+    if (state.showRelink && state.missingMedia.isNotEmpty()) {
+        RelinkSheet(vm, state.missingMedia, onDismiss = { vm.showRelink(false) })
+    }
     var showSubtitles by remember { mutableStateOf(false) }
     var editCaption by remember { mutableStateOf(false) }
     val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
@@ -243,7 +246,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
 
         TimelineView(
-            doc = doc,
+            doc = state.playable ?: doc,
             playheadUs = state.playheadUs,
             pxPerSecond = state.pxPerSecond,
             selectedClipId = state.selectedClipId,
@@ -261,6 +264,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             },
             onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
             onFonts = { showFonts = true },
+            missingCount = state.missingMedia.size,
+            onMissing = { vm.showRelink(true) },
+            onCollect = vm::collectMedia,
             onSubtitles = { showSubtitles = true },
             captionSelected = selectedCaption != null,
             onEditCaption = { editCaption = true },
@@ -280,6 +286,9 @@ private fun ToolRail(
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
     onFonts: () -> Unit,
+    missingCount: Int,
+    onMissing: () -> Unit,
+    onCollect: () -> Unit,
     onSubtitles: () -> Unit,
     captionSelected: Boolean,
     onEditCaption: () -> Unit,
@@ -308,6 +317,8 @@ private fun ToolRail(
             RailItem("♪", "Audio", onAddFiles)
             RailItem("CC", "Subtitles", onSubtitles)
             RailItem("Aa", "Fonts", onFonts)
+            if (missingCount > 0) RailItem("⚠", "$missingCount missing", onMissing)
+            RailItem("⇩", "Collect", onCollect)
         }
     }
 }
