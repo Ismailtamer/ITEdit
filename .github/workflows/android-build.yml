@@ -38,6 +38,17 @@ jobs:
           # Only main writes the cache; PR branches read it. Keeps the free cache quota healthy.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Probe media3 compositor API
+        run: |
+          ./gradlew :core:media:compileDebugKotlin --console=plain -q || true
+          for jar in $(find ~/.gradle/caches -path '*media3*' \( -name 'media3-effect-1.11*.aar' -o -name 'media3-common-1.11*.aar' -o -name 'media3-transformer-1.11*.aar' \) | sort -u); do
+            d=$(mktemp -d); unzip -q -o "$jar" classes.jar -d "$d"
+            echo "== $jar"
+            unzip -l "$d/classes.jar" | grep -E 'Composit|VideoGraph|GlProgram' | awk '{print $4}'
+            for c in androidx/media3/effect/DefaultVideoCompositor androidx/media3/common/VideoCompositorSettings androidx/media3/effect/VideoCompositor 'androidx/media3/effect/MultipleInputVideoGraph$Factory' 'androidx/media3/effect/DefaultVideoCompositor$Settings' androidx/media3/effect/DefaultCompositorGlProgram androidx/media3/common/OverlaySettings androidx/media3/effect/StaticOverlaySettings 'androidx/media3/effect/StaticOverlaySettings$Builder' androidx/media3/effect/CompositorGlProgram 'androidx/media3/transformer/CompositionPlayer$Builder' 'androidx/media3/transformer/Transformer$Builder'; do
+              if unzip -l "$d/classes.jar" | grep -q " $c.class"; then echo "-- $c"; javap -p -cp "$d/classes.jar" "$c" | grep -v ' lambda\$' | head -60; fi
+            done
+          done
       - name: Unit tests, lint and debug APK
         run: ./gradlew test lintDebug assembleDebug --console=plain
 
