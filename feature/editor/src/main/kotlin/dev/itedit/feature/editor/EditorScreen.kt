@@ -206,12 +206,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val saveArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) vm.exportArchive(uri)
     }
-    val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
+    val saveExport = rememberLauncherForActivityResult(CreateTypedDocument()) { uri ->
         if (uri != null) vm.export(uri)
     }
     // The progress notification needs this on Android 13+; export runs either way.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        saveExport.launch("${doc.name}.mp4")
+        saveExport.launch(state.exportSettings.format.let { "${doc.name}.${it.extension}" to it.mimeType })
     }
     fun startExport() {
         showExport = false
@@ -220,7 +220,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            saveExport.launch("${doc.name}.mp4")
+            saveExport.launch(state.exportSettings.format.let { "${doc.name}.${it.extension}" to it.mimeType })
         }
     }
     if (showExport) {

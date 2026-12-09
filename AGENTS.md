@@ -20,7 +20,8 @@ Details live in `docs/`; read only the doc your task needs.
    no ads, no telemetry.
 2. **Offline core.** Import, edit, preview, render, normalize audio: all on-device. Network is allowed only in
    the AI router, Google Fonts (catalog and font downloads) and optional model downloads, behind explicit user action.
-3. **No legacy FFmpegKit** (`com.arthenica:ffmpeg-kit-*`). FFmpeg is not in Phase 1; see ARCHITECTURE.md.
+3. **No legacy FFmpegKit** (`com.arthenica:ffmpeg-kit-*`). FFmpeg is the LGPL `dev.ffmpegkit-maintained` build,
+   used only inside `core:ffmpeg` (ARCHITECTURE.md). No GPL builds.
 4. **No `EncryptedSharedPreferences`** (deprecated). Secrets: Tink AEAD keyed by Android Keystore + DataStore.
 5. **Storage via SAF, Photo Picker and read-only MediaStore.** The in-app picker may use `READ_MEDIA_*` (and
    `READ_EXTERNAL_STORAGE` with `maxSdkVersion="32"`). Never `MANAGE_EXTERNAL_STORAGE`, never write permissions.

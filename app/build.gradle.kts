@@ -23,6 +23,8 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = ciVersionCode
         versionName = ciVersionName
+        // Phones only: FFmpeg ships ~31 MB per ABI and whisper.cpp is arm64-only, so x86_64 is left out.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {

@@ -17,6 +17,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.itedit.core.media.BurnInCaptions
 import dev.itedit.core.media.Exporter
+import dev.itedit.core.ffmpeg.Ffmpeg
+import dev.itedit.core.project.ExportFormat
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.project.SubtitleStyle
@@ -101,6 +103,16 @@ class ExportService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private var lastNotified = -1
+    private var converting: File? = null
+
+    /** Progress from Media3 or FFmpeg threads; posted to main and dropped once the export has ended. */
+    private fun report(percent: Int, settings: ExportSettings) {
+        scope.launch {
+            if (!ExportManager.isRunning) return@launch
+            ExportManager.update(ExportManager.Status.Running(percent, settings))
+            if (percent / 5 != lastNotified / 5) goForeground(percent)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -131,14 +143,29 @@ class ExportService : Service() {
             val library = FontLibrary(this)
             val titleFonts = request.plan.titles.mapNotNull { it.style.fontKey }.distinct()
                 .mapNotNull { key -> library.typeface(key)?.let { key to it } }.toMap()
-            val used = Exporter(this).export(request.plan, request.settings, temp, captions, titleFonts) { percent ->
-                ExportManager.update(ExportManager.Status.Running(percent, request.settings))
-                if (percent / 5 != lastNotified / 5) goForeground(percent)
-            }
+            val format = request.settings.format
+            val converted = format != ExportFormat.MP4
+            // Audio-only formats don't need a sharp picture: render the cheapest video and keep the sound.
+            val render = if (format.video) request.settings else request.settings.copy(
+                shortSide = ExportSettings.SHORT_SIDES.first(),
+                bitrateBps = ExportSettings.recommendedBitrate(ExportSettings.SHORT_SIDES.first(), request.settings.fps, request.settings.codec),
+            )
+            val share = if (converted) RENDER_SHARE else 100
+            val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts) { percent ->
+                report(percent * share / 100, request.settings)
+            }.let { if (converted) request.settings else it }
+            val result = if (converted) {
+                File(Ffmpeg.workDir(this), "export.${format.extension}").also { out ->
+                    converting = out
+                    Ffmpeg.convert(temp, out, format, request.settings, request.plan.durationUs) { f ->
+                        report(share + (f * (100 - share)).toInt(), request.settings)
+                    }
+                }
+            } else temp
             withContext(Dispatchers.IO) {
                 val out = contentResolver.openOutputStream(request.destination, "wt")
                     ?: error("Could not open the chosen file for writing")
-                out.use { o -> temp.inputStream().use { it.copyTo(o) } }
+                out.use { o -> result.inputStream().use { it.copyTo(o) } }
             }
             ExportManager.update(ExportManager.Status.Done(request.destination, used, request.settings))
         } catch (e: CancellationException) {
@@ -149,6 +176,8 @@ class ExportService : Service() {
             ExportManager.update(ExportManager.Status.Failed(e.message ?: e.javaClass.simpleName))
         } finally {
             temp.delete()
+            converting?.delete()
+            converting = null
             if (wakeLock.isHeld) wakeLock.release()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -195,6 +224,8 @@ class ExportService : Service() {
         const val ACTION_CANCEL = "dev.itedit.export.CANCEL"
         private const val CHANNEL_ID = "export"
         private const val NOTIFICATION_ID = 9
+        /** Share of the progress bar for the Media3 render when FFmpeg converts afterwards. */
+        private const val RENDER_SHARE = 70
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
     }
 }

@@ -4,6 +4,17 @@ import kotlinx.serialization.Serializable
 
 enum class VideoCodec(val mimeType: String) { H264("video/avc"), H265("video/hevc") }
 
+/**
+ * Output file type. MP4 comes straight from Media3; the others are converted from that MP4 by FFmpeg (P2-08).
+ */
+enum class ExportFormat(val label: String, val extension: String, val mimeType: String, val video: Boolean) {
+    MP4("MP4", "mp4", "video/mp4", true),
+    WEBM("WebM (VP9)", "webm", "video/webm", true),
+    GIF("GIF", "gif", "image/gif", true),
+    MP3("MP3 audio", "mp3", "audio/mpeg", false),
+    WAV("WAV audio", "wav", "audio/wav", false),
+}
+
 /** Output frame shape. Content is letterboxed into it (crop-to-fill arrives with Phase 2 transforms). */
 enum class AspectRatio(val w: Int, val h: Int, val label: String) {
     LANDSCAPE_16_9(16, 9, "16:9"),
@@ -23,6 +34,7 @@ data class ExportSettings(
     val aspect: AspectRatio = AspectRatio.LANDSCAPE_16_9,
     /** Draw the primary subtitle track's captions into the video. */
     val burnCaptions: Boolean = true,
+    val format: ExportFormat = ExportFormat.MP4,
 ) {
     /** Even width and height, as encoders require. */
     val size: Pair<Int, Int>

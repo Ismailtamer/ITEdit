@@ -1,5 +1,10 @@
 package dev.itedit.feature.editor
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.VideoCodec
+import dev.itedit.core.project.ExportFormat
+import dev.itedit.core.project.FfmpegArgs
 import kotlin.math.roundToInt
 
 private data class Preset(val label: String, val settings: ExportSettings)
@@ -58,9 +65,11 @@ internal fun ExportSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Export", style = MaterialTheme.typography.titleLarge)
-            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true) }, { it.label }) {
-                onChange(it.settings.copy(burnCaptions = settings.burnCaptions))
+            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4) }, { it.label }) {
+                onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format))
             }
+            ChipRow("Format", ExportFormat.entries, { it == settings.format }, { it.label }) { onChange(settings.copy(format = it)) }
+            val format = settings.format
             ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) { onChange(settings.copy(aspect = it)) }
             ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
                 onChange(settings.copy(shortSide = it).withRecommendedBitrate())
@@ -68,16 +77,20 @@ internal fun ExportSheet(
             ChipRow("Frame rate", ExportSettings.FRAME_RATES, { it == settings.fps }, { "$it fps" }) {
                 onChange(settings.copy(fps = it).withRecommendedBitrate())
             }
-            ChipRow("Codec", VideoCodec.entries, { it == settings.codec }, { if (it == VideoCodec.H264) "H.264" else "HEVC" }) {
-                onChange(settings.copy(codec = it).withRecommendedBitrate())
+            if (format == ExportFormat.MP4) {
+                ChipRow("Codec", VideoCodec.entries, { it == settings.codec }, { if (it == VideoCodec.H264) "H.264" else "HEVC" }) {
+                    onChange(settings.copy(codec = it).withRecommendedBitrate())
+                }
             }
-            val mbps = settings.bitrateBps / 1_000_000f
-            Text("Bitrate ${"%.1f".format(mbps)} Mbps", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = mbps,
-                onValueChange = { onChange(settings.copy(bitrateBps = (it * 1_000_000).roundToInt())) },
-                valueRange = MIN_MBPS..MAX_MBPS,
-            )
+            if (format == ExportFormat.MP4 || format == ExportFormat.WEBM) {
+                val mbps = settings.bitrateBps / 1_000_000f
+                Text("Bitrate ${"%.1f".format(mbps)} Mbps", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = mbps,
+                    onValueChange = { onChange(settings.copy(bitrateBps = (it * 1_000_000).roundToInt())) },
+                    valueRange = MIN_MBPS..MAX_MBPS,
+                )
+            }
             if (hasCaptions) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Burn in captions", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
@@ -87,7 +100,12 @@ internal fun ExportSheet(
             val (w, h) = settings.size
             val mb = settings.estimatedBytes(durationUs) / 1_000_000.0
             Text(
-                "$w × $h · ${formatTime(durationUs)} · about ${"%.0f".format(mb)} MB",
+                when (format) {
+                    ExportFormat.MP4 -> "$w × $h · ${formatTime(durationUs)} · about ${"%.0f".format(mb)} MB"
+                    ExportFormat.WEBM -> "$w × $h · ${formatTime(durationUs)} · VP9 + Opus, converted after rendering"
+                    ExportFormat.GIF -> "Up to ${FfmpegArgs.GIF_MAX_SIDE} px, ${minOf(settings.fps, FfmpegArgs.GIF_MAX_FPS)} fps, no sound · ${formatTime(durationUs)}"
+                    else -> "Sound only · ${formatTime(durationUs)}"
+                },
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(4.dp))
@@ -148,3 +166,15 @@ internal fun ExportStatusDialog(status: ExportManager.Status, onCancel: () -> Un
 
 private const val MIN_MBPS = 2f
 private const val MAX_MBPS = 80f
+
+/** Like CreateDocument, but the MIME type is picked per launch (MP4, WebM, GIF, MP3, WAV): (file name, MIME type). */
+internal class CreateTypedDocument : ActivityResultContract<Pair<String, String>, Uri?>() {
+    override fun createIntent(context: Context, input: Pair<String, String>): Intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(input.second)
+            .putExtra(Intent.EXTRA_TITLE, input.first)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
+}

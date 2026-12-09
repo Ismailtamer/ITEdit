@@ -47,14 +47,12 @@ matches by file name + duration + size. Projects never fail to open because of m
 | Fonts | `FontLibrary`: imported and Google Fonts files live in app storage as plain .ttf/.otf (WOFF/WOFF2/TTC converted by `core:project` `font/`); assets-folder fonts are read in place. Script detection from `cmap` picks the preview sample. |
 
 ## Risky decisions (decided or pending)
-1. **FFmpeg fork (pending, Phase 2).** The legacy FFmpegKit is retired. Options:
-   - Official **FFmpegKitNext** (`arthenica/ffmpeg-kit-next`, v9.0.0, LGPL by default): publishes **no prebuilt
-     Android binaries**. We would build the AAR ourselves in a manual workflow and attach it to a GitHub Release.
-     Most trustworthy; slow one-off build.
-   - Community **`dev.ffmpegkit-maintained:ffmpeg-kit-*`** (8.1.x on Maven Central, 16 KB page aligned): one
-     unaffiliated maintainer, so a supply-chain trust risk for a native binary.
-   - Recommendation: FFmpegKitNext built in CI, LGPL build plus libass and lame. Phase 1 needs no FFmpeg:
-     Media3 covers import, trim/split, H.264/H.265 export and subtitle burn-in (`TextOverlay` + custom `Typeface`).
+1. **FFmpeg (decided 2026-12-09 by Ismail).** `dev.ffmpegkit-maintained:ffmpeg-kit-full` 8.1.x from Maven
+   Central: LGPL build (libvpx, opus, lame, libass, openh264; no GPL x264/vid.stab), 16 KB page aligned, same
+   `com.arthenica.ffmpegkit` API as the retired FFmpegKit. Trade-off accepted: one unaffiliated maintainer and
+   about 31 MB per ABI. It lives only in `core:ffmpeg`, behind `Ffmpeg.run`, so swapping to a CI-built
+   FFmpegKitNext later touches one module. Media3 still does import, preview and MP4 export; FFmpeg converts
+   the rendered MP4 to WebM, GIF, MP3 and WAV, and will do reverse and stabilize (`deshake`, LGPL).
 2. **whisper.cpp (Phase 3).** Build from source (v1.9.x) with CMake/NDK, **arm64-v8a only** to keep the APK
    small (native lib is a few MB). Models (tiny/base, quantized, roughly 30 to 150 MB) are never bundled: the
    user downloads one on demand or drops a `.bin` into `ITEdit Assets/models/`. Adds NDK time to CI; cache it.

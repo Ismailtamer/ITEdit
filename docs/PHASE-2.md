@@ -77,8 +77,11 @@ Order after P2-05: P2-09, P2-10, P2-11, P2-05b, then P2-06, P2-07, P2-08.
   ramps under main-track video sound), yellow gain envelope on audio lanes. Follow-up: drag handles for fades
   and duck under detected speech rather than all main-track sound.
 
-### [ ] P2-08 FFmpeg module
+### [x] P2-08 FFmpeg module
 - `core:ffmpeg` behind an interface: GIF, WebM/VP9, MP3/WAV audio-only export, ASS subtitles, odd imports.
+- Done: Export sheet Format row (MP4, WebM, GIF, MP3, WAV). Media3 renders the MP4, then `Ffmpeg.convert` runs
+  `FfmpegArgs` (tested): VP9 + Opus, one-pass palette GIF capped at 480 px / 15 fps, LAME V2, PCM 16-bit.
+  Follow-ups: ASS subtitle export, transcoding imports Media3 can't decode (AVI, WMV, FLV).
 
 ### [x] P2-F1 Font library (requested by Ismail)
 - Fonts tab (home screen, editor rail, caption "Font…"): My fonts, Google Fonts, Adobe Fonts. Every row shows
