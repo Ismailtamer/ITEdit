@@ -175,11 +175,31 @@ object Edits {
         return base.replaceTrack(t.copy(clips = t.clips + copy))
     }
 
-    /** Nudge a clip by whole frames (negative = left). Never ripples. */
+    /**
+     * Nudge a clip by whole frames (negative = left). Never ripples. If a neighbour or 0:00 is closer than
+     * [frames], the clip moves up to it; if it already touches it, the edit fails with a plain-words reason
+     * (e.g. on the gap-free main track, where clips sit edge to edge).
+     */
     fun nudge(timeline: Timeline, clipId: String, frames: Int): Timeline {
-        val (_, clip) = timeline.findClip(clipId)
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (frames == 0) return timeline
         val fr = timeline.frameRate
-        return move(timeline, clipId, fr.timeOfFrame(fr.frameAt(clip.startUs) + frames))
+        val others = track.clips.filter { it.id != clipId }
+        val wanted = fr.timeOfFrame(fr.frameAt(clip.startUs) + frames)
+        val target = if (frames < 0) {
+            val limit = others.filter { it.endUs <= clip.startUs }.maxOfOrNull { it.endUs } ?: 0L
+            if (clip.startUs <= limit) {
+                throw EditException(if (limit == 0L) "The clip is already at the start" else "No room: the clip touches the one before it")
+            }
+            maxOf(wanted, limit)
+        } else {
+            val limit = others.filter { it.startUs >= clip.endUs }.minOfOrNull { it.startUs }
+            if (limit != null && clip.endUs >= limit) throw EditException("No room: the clip touches the one after it")
+            if (limit == null) wanted else minOf(wanted, limit - clip.durationUs)
+        }
+        if (target == clip.startUs) return timeline
+        return timeline.replaceClip(track, clip.copy(startUs = target))
     }
 
     /**

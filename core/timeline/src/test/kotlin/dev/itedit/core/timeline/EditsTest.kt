@@ -88,6 +88,28 @@ class EditsTest {
         assertEquals(FrameRate.FPS_30.timeOfFrame(153), t.findClip("music").second.startUs)
     }
 
+    @Test fun nudgeOnTouchingClipsExplainsAndStopsAtNeighbours() {
+        // Main track clips sit edge to edge: nudging into a neighbour is refused with a readable reason.
+        assertEquals("No room: the clip touches the one after it", assertFailsWith<EditException> { Edits.nudge(sample(), "a", 1) }.message)
+        assertEquals("No room: the clip touches the one before it", assertFailsWith<EditException> { Edits.nudge(sample(), "b", -1) }.message)
+        assertEquals("The clip is already at the start", assertFailsWith<EditException> { Edits.nudge(sample(), "a", -1) }.message)
+        // The last clip can move right; with a 5-frame gap a 10-frame nudge back stops at the neighbour.
+        val right = Edits.nudge(sample(), "b", 5)
+        assertEquals(4 * sec + FrameRate.FPS_30.timeOfFrame(5), right.findClip("b").second.startUs)
+        assertEquals(4 * sec, Edits.nudge(right, "b", -10).findClip("b").second.startUs)
+        // Music starts at 5 s on its own track: a big left nudge stops at 0:00.
+        assertEquals(0L, Edits.nudge(sample(), "music", -1_000).findClip("music").second.startUs)
+    }
+
+    @Test fun nudgeMovesOneFrameAtNtsc() {
+        val fr = FrameRate.NTSC_29_97
+        var t = Timeline(listOf(Track("a1", TrackKind.AUDIO, listOf(Clip("m", "x", fr.timeOfFrame(1), 0, sec)))), frameRate = fr)
+        for (frame in 2L..6L) {
+            t = Edits.nudge(t, "m", 1)
+            assertEquals(fr.timeOfFrame(frame), t.findClip("m").second.startUs)
+        }
+    }
+
     @Test fun setSpanSnapsAndRejectsOverlap() {
         val t = Edits.setTrackLocked(sample(), "s1", false)
         val moved = Edits.setSpan(t, "cap", 7 * sec + 10, 8 * sec + 20)
