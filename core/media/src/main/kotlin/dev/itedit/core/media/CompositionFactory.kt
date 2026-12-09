@@ -60,8 +60,8 @@ object CompositionFactory {
             EditedMediaItem.Builder(mediaItem).setFrameRate(IMAGE_FRAME_RATE).build()
         } else {
             val clipping = MediaItem.ClippingConfiguration.Builder()
-                .setStartPositionMs(segment.sourceStartUs / 1_000)
-                .setEndPositionMs(segment.sourceEndUs / 1_000)
+                .setStartPositionUs(segment.sourceStartUs)
+                .setEndPositionUs(segment.sourceEndUs)
                 .build()
             val mediaItem = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
             // Media3 needs the full (unclipped) source duration for audio/video items.

@@ -30,6 +30,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri)
         if (composition == null) {
             player.stop()
+            player.seekTo(0)
             return
         }
         player.setComposition(composition)
