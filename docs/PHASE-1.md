@@ -43,11 +43,13 @@ Add signing secrets (docs/RELEASES.md), merge to `main`, install via Obtainium.
 - Canvas timeline: fixed center playhead, ruler, thumbnails on the main track, pinch zoom, drag to scrub,
   tap select, edge trims, lane clip moves, long-press reorder on the magnetic main track, snapping with haptics,
   track lock/mute headers. In-memory undo/redo (`History`, 100 steps), debounced autosave to the bundle.
-- Follow-ups: audio waveforms (P1-05b), live drag ghost, landscape layout.
+- Follow-ups: live drag ghost, landscape layout.
 
-### [ ] P1-05b Audio waveforms
+### [x] P1-05b Audio waveforms
 - Decode audio peaks in the background (MediaExtractor + MediaCodec to PCM), cache per media in the bundle's
   `proxies/`, draw on audio lanes.
+- Done: peaks (100/s, 1 byte each) via `PeakAccumulator`/`Waveform` (JVM, tested); cached in app cache
+  `waveforms/<mediaId>-<size>.wf` rather than the bundle (rebuildable, keeps SAF writes down). 16-bit and float PCM.
 
 ### [x] P1-06 Edit commands and undo/redo
 - Split at playhead, delete, duplicate (ripples), frame nudge, trim, move, reorder, lock, mute, ripple toggle,

@@ -59,6 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.ui.compose.PlayerSurface
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.ThumbnailCache
+import dev.itedit.core.media.WaveformCache
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.Edits
@@ -124,6 +125,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val thumbnails = remember(doc.id) {
         ThumbnailCache(context, with(density) { 60.dp.roundToPx() }) { thumbVersion++ }
     }
+    val waveforms = remember(doc.id) { WaveformCache(context) { thumbVersion++ } }
+    DisposableEffect(waveforms) { onDispose { waveforms.release() } }
     DisposableEffect(Unit) { onDispose { vm.preview.pause() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
 
@@ -245,6 +248,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             pxPerSecond = state.pxPerSecond,
             selectedClipId = state.selectedClipId,
             thumbnails = thumbnails,
+            waveforms = waveforms,
             thumbnailVersion = thumbVersion,
             actions = actions,
             modifier = Modifier.weight(1f).fillMaxWidth(),
