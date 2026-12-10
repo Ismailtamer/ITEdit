@@ -60,7 +60,11 @@ object ImportPlanner {
 
     data class Result(val document: ProjectDocument, val newClipIds: List<String>, val skipped: List<MediaRef>)
 
-    fun place(doc: ProjectDocument, items: List<MediaRef>, atUs: Long, newId: () -> String): Result {
+    fun place(doc: ProjectDocument, items: List<MediaRef>, atUs: Long, newId: () -> String): Result =
+        place(doc, items, atUs, null, newId)
+
+    /** [audioTrackId]: audio lane to use first when the clip fits there (the lane's + button). */
+    fun place(doc: ProjectDocument, items: List<MediaRef>, atUs: Long, audioTrackId: String?, newId: () -> String): Result {
         var tracks = doc.timeline.tracks
         val media = doc.media.toMutableList()
         val added = mutableListOf<String>()
@@ -78,7 +82,7 @@ object ImportPlanner {
             if (ref.kind == MediaKind.AUDIO) {
                 val start = frameRate.snap(atUs.coerceAtLeast(0))
                 val clip = Clip(clipId, ref.id, start, 0, durationUs)
-                val index = tracks.indexOfFirst { t ->
+                val index = tracks.preferredIndex(audioTrackId) { t ->
                     t.kind == TrackKind.AUDIO && !t.locked && t.clips.none { overlaps(it, clip) }
                 }
                 tracks = if (index >= 0) {
@@ -122,9 +126,13 @@ object ImportPlanner {
 
     /**
      * Places videos and images as picture-in-picture layers at [atUs] (P2-05): on the first overlay track with
-     * room, else on a new overlay track above the others. Audio files are skipped.
+     * room (trying [trackId] first), else on a new overlay track above the others. Audio files are skipped.
      */
-    fun placeOverlay(doc: ProjectDocument, items: List<MediaRef>, atUs: Long, newId: () -> String): Result {
+    fun placeOverlay(doc: ProjectDocument, items: List<MediaRef>, atUs: Long, newId: () -> String): Result =
+        placeOverlay(doc, items, atUs, null, newId)
+
+    /** Same, trying the overlay lane [trackId] first. */
+    fun placeOverlay(doc: ProjectDocument, items: List<MediaRef>, atUs: Long, trackId: String?, newId: () -> String): Result {
         var tracks = doc.timeline.tracks
         val media = doc.media.toMutableList()
         val added = mutableListOf<String>()
@@ -135,7 +143,7 @@ object ImportPlanner {
             if (ref.kind == MediaKind.AUDIO || durationUs <= 0) { skipped += ref; continue }
             val clipId = newId()
             val clip = Clip(clipId, ref.id, start, 0, durationUs, props = ClipProps(scale = Animated(OVERLAY_SCALE)))
-            val index = tracks.indexOfFirst { t -> t.kind == TrackKind.OVERLAY && !t.locked && t.clips.none { overlaps(it, clip) } }
+            val index = tracks.preferredIndex(trackId) { t -> t.kind == TrackKind.OVERLAY && !t.locked && t.clips.none { overlaps(it, clip) } }
             tracks = if (index >= 0) {
                 tracks.mapIndexed { i, t -> if (i == index) t.copy(clips = t.clips + clip) else t }
             } else {
@@ -149,4 +157,11 @@ object ImportPlanner {
     }
 
     private fun overlaps(a: Clip, b: Clip) = a.startUs < b.endUs && b.startUs < a.endUs
+}
+
+/** Index of the track [preferId] when it [fits], else of the first track that fits; -1 when none does. */
+internal fun List<Track>.preferredIndex(preferId: String?, fits: (Track) -> Boolean): Int {
+    val preferred = indexOfFirst { it.id == preferId }
+    if (preferred >= 0 && fits(this[preferred])) return preferred
+    return indexOfFirst(fits)
 }

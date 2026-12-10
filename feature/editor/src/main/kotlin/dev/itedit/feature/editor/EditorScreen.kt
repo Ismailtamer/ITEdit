@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -203,6 +206,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
     val pickOverlay = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.importOverlay(it) }
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
 
     var showExport by remember { mutableStateOf(false) }
     val exportStatus by ExportManager.status.collectAsStateWithLifecycle()
@@ -354,10 +358,37 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     ExportStatusDialog(exportStatus, onCancel = vm::cancelExport, onDismiss = ExportManager::clear)
 
+    val addMedia by rememberUpdatedState(onAddMedia)
+    var timelineWidth by remember { mutableFloatStateOf(0f) }
     val actions = remember(vm) {
         object : TimelineActions {
             override fun seek(timeUs: Long) = vm.seekTo(timeUs)
-            override fun zoom(factor: Float) = vm.zoom(factor)
+            override fun setZoom(pxPerSecond: Float) = vm.setZoom(pxPerSecond)
+            override fun addTrack(kind: TrackKind) = vm.addTrack(kind)
+            override fun removeTrack(track: Track) = vm.removeTrack(track.id)
+            override fun addTo(track: Track) {
+                when (track.kind) {
+                    TrackKind.VIDEO -> addMedia()
+                    TrackKind.OVERLAY -> {
+                        vm.importTo(track.id)
+                        pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    }
+                    TrackKind.AUDIO -> {
+                        vm.importTo(track.id)
+                        pickAudio.launch(arrayOf("audio/*"))
+                    }
+                    TrackKind.TEXT -> {
+                        val before = vm.state.value.selectedClipId
+                        vm.addTitle(trackId = track.id)
+                        if (vm.state.value.selectedClipId != before) showTitle = true
+                    }
+                    TrackKind.SUBTITLE -> {
+                        val before = vm.state.value.selectedClipId
+                        vm.addCaptionAtPlayhead(track.id)
+                        vm.state.value.selectedClipId?.takeIf { it != before }?.let { captionPanel.edit(vm, it) }
+                    }
+                }
+            }
             override fun select(clipId: String?) = vm.select(clipId)
             override fun snapshot(): ProjectDocument? = vm.state.value.document
             override fun previewEdit(edit: (Timeline) -> Timeline) = vm.previewEdit(edit)
@@ -446,20 +477,26 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 )
             }
         }
-        // Smart timeline (P2-17): markers, snapping and how new media lands on the main track. Pro mode only.
-        if (proMode) Row(
+        // Smart timeline (P2-17): fit, markers, snapping and how new media lands on the main track (Pro only).
+        Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { vm.jumpToMarker(forward = false) }) { Text("⚑◀", fontSize = 12.sp) }
-            TextButton(onClick = vm::toggleMarker) { Text("⚑ Marker", fontSize = 12.sp) }
-            TextButton(onClick = { vm.jumpToMarker(forward = true) }) { Text("▶⚑", fontSize = 12.sp) }
-            TextButton(onClick = { vm.edit { Edits.setSnap(it, !it.snapEnabled) } }) {
-                Text(if (doc.timeline.snapEnabled) "Snap on" else "Snap off", fontSize = 12.sp)
+            TextButton(onClick = { vm.fitToWidth(timelineWidth) }, enabled = doc.timeline.durationUs > 0) {
+                Icon(TrackIcons.Fit, contentDescription = null, Modifier.size(16.dp))
+                Text(" Fit", fontSize = 12.sp)
             }
-            TextButton(onClick = {
-                vm.edit { Edits.setEditMode(it, EditMode.entries[(it.editMode.ordinal + 1) % EditMode.entries.size]) }
-            }) { Text("Add: ${doc.timeline.editMode.label}", fontSize = 12.sp) }
+            if (proMode) {
+                TextButton(onClick = { vm.jumpToMarker(forward = false) }) { Text("⚑◀", fontSize = 12.sp) }
+                TextButton(onClick = vm::toggleMarker) { Text("⚑ Marker", fontSize = 12.sp) }
+                TextButton(onClick = { vm.jumpToMarker(forward = true) }) { Text("▶⚑", fontSize = 12.sp) }
+                TextButton(onClick = { vm.edit { Edits.setSnap(it, !it.snapEnabled) } }) {
+                    Text(if (doc.timeline.snapEnabled) "Snap on" else "Snap off", fontSize = 12.sp)
+                }
+                TextButton(onClick = {
+                    vm.edit { Edits.setEditMode(it, EditMode.entries[(it.editMode.ordinal + 1) % EditMode.entries.size]) }
+                }) { Text("Add: ${doc.timeline.editMode.label}", fontSize = 12.sp) }
+            }
         }
 
         // Caption editing replaces the timeline so the preview above shows every change live.
@@ -477,8 +514,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 selectedClipId = state.selectedClipId,
                 thumbnails = thumbnails,
                 waveforms = waveforms,
-                thumbnailVersion = thumbVersion,
+                thumbnailVersion = { thumbVersion },
                 actions = actions,
+                onWidth = { timelineWidth = it },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
 

@@ -17,6 +17,11 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
 
 ## Timeline gestures
 - Pinch = zoom from whole project down to single frames; the playhead stays put while zooming.
+- Drag empty space = scrub with fling (the canvas moves every frame; the preview seeks ~25x/s). Drag up/down =
+  scroll lanes. **Fit** (next to the markers) zooms so the whole project spans the width, playhead in the middle.
+- **Lane headers** show what a lane holds (video, video layer, audio, text, subtitles) with a +: tap to add that
+  kind of element to that lane. Long-press or ⋮ = lock, hide, new lane of that kind, remove an empty lane.
+  "+ Lane" under the headers adds a video layer, audio, text or subtitle lane.
 - Tap clip = select (handles appear); tap empty space = deselect.
 - Drag clip edge handles = trim, with a live frame preview in the canvas and a duration bubble.
 - Long-press clip = lift and reorder; the main track collapses to equal-width thumbnails while dragging.
