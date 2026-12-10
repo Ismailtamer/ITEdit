@@ -98,6 +98,13 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(chromaKey = key))
     }
 
+    /** Text/watermark removal areas (P3-08b); null or empty removes them. */
+    fun setErase(timeline: Timeline, clipId: String, erase: Erase?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(erase = erase?.takeUnless { it.isEmpty }))
+    }
+
     /** Blend mode for a layer clip (P2-05d); main-track and audio clips have nothing under them to blend with. */
     fun setBlend(timeline: Timeline, clipId: String, mode: BlendMode): Timeline {
         val (track, clip) = timeline.findClip(clipId)

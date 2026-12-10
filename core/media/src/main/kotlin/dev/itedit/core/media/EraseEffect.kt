@@ -1,0 +1,130 @@
+package dev.itedit.core.media
+
+import android.content.Context
+import android.opengl.GLES20
+import androidx.annotation.OptIn
+import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlProgram
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
+import dev.itedit.core.project.Erasing
+import dev.itedit.core.timeline.Erase
+import java.nio.ByteBuffer
+
+/**
+ * Text and watermark removal (P3-08b) on the GPU, same rule as `Erasing.fill`: every marked pixel is rebuilt from
+ * the nearest clean pixels along [Erasing.DIRECTIONS] rays. The marked areas become a small coverage texture
+ * once per input size.
+ */
+@OptIn(UnstableApi::class)
+internal class EraseEffect(private val erase: Erase) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(erase, useHdr)
+
+    private class Program(private val erase: Erase, useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+        private val program: GlProgram = try {
+            GlProgram(VERTEX, FRAGMENT)
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+        private var maskTex = 0
+
+        init {
+            program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+        }
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            val (w, h) = Erasing.fit(inputWidth, inputHeight, MASK_SIDE)
+            val coverage = Erasing.mask(erase, w, h)
+            val bytes = ByteBuffer.allocateDirect(w * h)
+            for (c in coverage) bytes.put((c * 255f + 0.5f).toInt().toByte())
+            bytes.position(0)
+            if (maskTex == 0) {
+                val ids = IntArray(1)
+                GLES20.glGenTextures(1, ids, 0)
+                maskTex = ids[0]
+            }
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTex)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, w, h, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, bytes)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            program.setFloatsUniform("uStep", floatArrayOf(1f / w, 1f / h))
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+            try {
+                program.use()
+                program.setSamplerTexIdUniform("uTex", inputTexId, 0)
+                program.setSamplerTexIdUniform("uMask", maskTex, 1)
+                program.bindAttributesAndUniforms()
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            } catch (e: GlUtil.GlException) {
+                throw VideoFrameProcessingException(e, presentationTimeUs)
+            }
+        }
+
+        override fun release() {
+            super.release()
+            try {
+                if (maskTex != 0) GLES20.glDeleteTextures(1, intArrayOf(maskTex), 0)
+                program.delete()
+            } catch (e: GlUtil.GlException) {
+                throw VideoFrameProcessingException(e)
+            }
+        }
+    }
+
+    private companion object {
+        /** Long side of the coverage texture: plenty for watermark edges, small enough to build on every resize. */
+        const val MASK_SIDE = 512
+
+        const val VERTEX = """
+attribute vec4 aFramePosition;
+varying vec2 vUv;
+void main() {
+  gl_Position = aFramePosition;
+  vUv = aFramePosition.xy * 0.5 + 0.5;
+}
+"""
+        // Coverage rows start at the top of the frame, so the mask is read at (x, 1 - y).
+        val FRAGMENT = """
+precision highp float;
+uniform sampler2D uTex;
+uniform sampler2D uMask;
+uniform vec2 uStep;
+varying vec2 vUv;
+float maskAt(vec2 p) { return texture2D(uMask, vec2(p.x, 1.0 - p.y)).r; }
+void main() {
+  vec4 c = texture2D(uTex, vUv);
+  float m = maskAt(vUv);
+  if (m < 0.002) { gl_FragColor = c; return; }
+  vec3 sum = vec3(0.0);
+  float ws = 0.0;
+  for (int d = 0; d < ${Erasing.DIRECTIONS}; d++) {
+    float a = float(d) * 6.2831853 / ${Erasing.DIRECTIONS}.0;
+    vec2 dir = vec2(cos(a), sin(a)) * uStep;
+    for (int i = 1; i <= ${Erasing.MAX_STEPS}; i++) {
+      vec2 p = vUv + dir * float(i);
+      if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break;
+      if (maskAt(p) < 0.01) {
+        float w = 1.0 / float(i);
+        sum += texture2D(uTex, p).rgb * w;
+        ws += w;
+        break;
+      }
+    }
+  }
+  if (ws > 0.0) c.rgb = mix(c.rgb, sum / ws, m);
+  gl_FragColor = c;
+}
+"""
+    }
+}
