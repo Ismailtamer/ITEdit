@@ -43,6 +43,9 @@ import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.EffectKind
 import dev.itedit.core.timeline.Transition
+import dev.itedit.core.project.BrandKit
+import dev.itedit.core.project.BrandLogo
+import dev.itedit.core.project.Branding
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.timeline.TrackKind
@@ -871,7 +874,60 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         next
     }
 
-    fun setTitle(clipId: String, style: TitleStyle) = docEdit { Titles.set(it, clipId, style, ::newId) }
+    fun setTitle(clipId: String, style: TitleStyle) = docEdit { Branding.restyle(it, clipId, style, frameAspect(), ::newId) }
+
+    // ---- Brand kit (P3-07a) ----------------------------------------------------------------------------------
+
+    internal val brand = BrandStore(app)
+    private val _brandKit = MutableStateFlow(BrandKit())
+    val brandKit: StateFlow<BrandKit> = _brandKit.asStateFlow()
+    /** Main colors of the logo imported last, offered as one-tap brand colors. */
+    private val _logoColors = MutableStateFlow<List<Int>>(emptyList())
+    val logoColors: StateFlow<List<Int>> = _logoColors.asStateFlow()
+
+    private fun frameAspect(): Float = _state.value.exportSettings.aspect.let { it.w.toFloat() / it.h }
+
+    fun loadBrandKit() {
+        viewModelScope.launch {
+            val kit = withContext(Dispatchers.IO) { brand.kit() }
+            _brandKit.value = kit
+            BrandColors.colors.value = kit.colors
+        }
+    }
+
+    fun setBrandKit(kit: BrandKit) {
+        _brandKit.value = kit
+        BrandColors.colors.value = kit.colors
+        viewModelScope.launch(Dispatchers.IO) { brand.save(kit) }
+    }
+
+    fun importLogo(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val (logo, colors) = withContext(Dispatchers.IO) { brand.importLogo(uri) }
+                setBrandKit(_brandKit.value.copy(logos = _brandKit.value.logos + logo))
+                _logoColors.value = colors.filter { it !in _brandKit.value.colors }
+            } catch (e: Exception) {
+                toast("Couldn't add the logo: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Adds [logo] at the playhead, or over the whole video, and selects it. */
+    fun addLogo(logo: BrandLogo, wholeVideo: Boolean) = docEdit { doc ->
+        val (next, clipId) = Branding.addLogo(doc, logo, _state.value.playheadUs, frameAspect(), wholeVideo, ::newId)
+        _state.update { it.copy(selectedClipId = clipId) }
+        next
+    }
+
+    /** Saves this logo layer's look as its brand-kit default. */
+    fun saveLogoLook(style: TitleStyle) {
+        val key = style.logo ?: return
+        val kit = _brandKit.value
+        if (kit.logos.none { it.key == key }) return toast("This logo is no longer in the brand kit")
+        setBrandKit(kit.copy(logos = kit.logos.map { if (it.key == key) it.copy(style = style) else it }))
+        toast("Saved as this logo's default look")
+    }
 
     fun setCaptionText(clipId: String, text: String) = docEdit { Captions.setText(it, clipId, text, ::newId) }
 

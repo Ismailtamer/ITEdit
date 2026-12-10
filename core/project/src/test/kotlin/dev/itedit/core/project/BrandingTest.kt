@@ -1,0 +1,109 @@
+package dev.itedit.core.project
+
+import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.ClipProps
+import dev.itedit.core.timeline.Timeline
+import dev.itedit.core.timeline.Track
+import dev.itedit.core.timeline.TrackKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BrandingTest {
+    private fun ids(): () -> String { var n = 0; return { "id${n++}" } }
+
+    @Test fun parsesHexAndRgb() {
+        assertEquals(0xFFFF8800.toInt(), Branding.parseColor("#FF8800"))
+        assertEquals(0xFFFF8800.toInt(), Branding.parseColor(" ff8800 "))
+        assertEquals(0xFFFF8800.toInt(), Branding.parseColor("#F80"))
+        assertEquals(0x80FF8800.toInt(), Branding.parseColor("#80FF8800"))
+        assertEquals(0xFF0A141E.toInt(), Branding.parseColor("10, 20, 30"))
+        assertNull(Branding.parseColor("#GG0000"))
+        assertNull(Branding.parseColor("#12345"))
+        assertNull(Branding.parseColor("300, 0, 0"))
+        assertEquals("#FF8800", Branding.hex(0xFFFF8800.toInt()))
+        assertEquals("#80FF8800", Branding.hex(0x80FF8800.toInt()))
+        assertEquals("255, 136, 0", Branding.rgb(0xFFFF8800.toInt()))
+    }
+
+    @Test fun cornerSpotsKeepTheMarginFromTheEdges() {
+        // 16:9 frame, square logo 0.1 frame heights tall, margin 0.05.
+        val style = Branding.defaultStyle("k", 1f).copy(logoMargin = 0.05f, logoSpot = LogoSpot.BOTTOM_RIGHT)
+        val a = 16f / 9f
+        val (x, y) = Branding.position(style, a)!!
+        // Right edge of the logo in frame heights: center + half width = a - margin.
+        val cx = (x + 1) / 2 * a
+        val cy = (y + 1) / 2
+        assertEquals(a - 0.05f, cx + 0.05f, 1e-4f)
+        assertEquals(1f - 0.05f, cy + 0.05f, 1e-4f)
+        assertEquals(0f to 0f, Branding.position(style.copy(logoSpot = LogoSpot.CENTER), a))
+        val (tlx, tly) = Branding.position(style.copy(logoSpot = LogoSpot.TOP_LEFT), a)!!
+        assertEquals(-x, tlx, 1e-4f)
+        assertEquals(-y, tly, 1e-4f)
+        assertNull(Branding.position(style.copy(logoSpot = null), a))
+    }
+
+    @Test fun plateWidensTheLogoAndScaleIsCounted() {
+        val style = Branding.defaultStyle("k", 2f).copy(sizeFraction = 0.1f)
+        assertEquals(0.2f to 0.1f, Branding.size(style))
+        val plated = style.copy(boxColor = 0xFF000000.toInt(), boxPadX = 0.5f, boxPadY = 0.25f)
+        val (w, h) = Branding.size(plated, scale = 2f)
+        assertEquals(0.6f, w, 1e-5f)
+        assertEquals(0.3f, h, 1e-5f)
+    }
+
+    @Test fun movesWithNewSizeOnlyWhileStillAtTheSpot() {
+        val style = Branding.defaultStyle("k", 1f)
+        val placed = Branding.placed(ClipProps(), style, 1f)
+        assertTrue(Branding.isAt(placed, style, 1f))
+        assertFalse(Branding.isAt(ClipProps(), style, 1f))
+    }
+
+    @Test fun paletteFindsMainColorsAndSkipsTransparent() {
+        val red = 0xFFE01010.toInt()
+        val blue = 0xFF1030E0.toInt()
+        val pixels = IntArray(1000) { i -> when { i < 600 -> red; i < 900 -> blue; i < 902 -> 0xFF00FF00.toInt(); else -> 0x00FFFFFF } }
+        // Slightly different red shades merge into one color.
+        pixels[0] = 0xFFE21212.toInt()
+        val p = Branding.palette(pixels)
+        assertEquals(2, p.size)
+        assertEquals(0xE0, (p[0] shr 16) and 0xFF)
+        assertEquals(blue, p[1])
+    }
+
+    @Test fun addLogoOverWholeVideoAtItsSpot() {
+        val video = Track("v1", TrackKind.VIDEO, listOf(Clip("c", "m", 0, 0, 5_000_000)))
+        val doc = ProjectDocument(id = "p", name = "P", createdAtMs = 0, modifiedAtMs = 0, timeline = Timeline(listOf(video)))
+        val logo = BrandLogo("k", "Logo", Branding.defaultStyle("k", 1f))
+        val (d, id) = Branding.addLogo(doc, logo, 1_000_000, 16f / 9f, wholeVideo = true, newId = ids())
+        val (_, clip) = d.timeline.findClip(id)
+        assertEquals(0L, clip.startUs)
+        assertEquals(5_000_000L, clip.durationUs)
+        assertTrue(clip.props.x.value > 0.8f && clip.props.y.value > 0.8f)
+        val layer = assertNotNull(Titles.layers(d).single())
+        assertEquals("k", layer.style.logo)
+        val kit = BrandKit(listOf(logo), listOf(0xFFFF0000.toInt()))
+        assertEquals(kit, Branding.decode(Branding.encode(kit)))
+    }
+
+    @Test fun restyleKeepsALogoAtItsSpotButNotWhenDragged() {
+        val doc = ProjectDocument(id = "p", name = "P", createdAtMs = 0, modifiedAtMs = 0, timeline = Timeline.empty())
+        val logo = BrandLogo("k", "Logo", Branding.defaultStyle("k", 1f))
+        val (d, id) = Branding.addLogo(doc, logo, 0, 1f, wholeVideo = false, newId = ids())
+        val bigger = logo.style.copy(sizeFraction = 0.3f)
+        val d2 = Branding.restyle(d, id, bigger, 1f, ids())
+        assertTrue(Branding.isAt(d2.timeline.findClip(id).second.props, bigger, 1f))
+        // Dragged away: a new size leaves it where it is.
+        val dragged = d2.copy(timeline = d2.timeline.copy(tracks = d2.timeline.tracks.map { t ->
+            t.copy(clips = t.clips.map { if (it.id == id) it.copy(props = ClipProps()) else it })
+        }))
+        val d3 = Branding.restyle(dragged, id, bigger.copy(sizeFraction = 0.2f), 1f, ids())
+        assertEquals(ClipProps(), d3.timeline.findClip(id).second.props)
+        // Picking a spot moves it again.
+        val d4 = Branding.restyle(d3, id, bigger.copy(logoSpot = LogoSpot.TOP_LEFT), 1f, ids())
+        assertTrue(d4.timeline.findClip(id).second.props.x.value < 0f)
+    }
+}

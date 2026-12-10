@@ -10,6 +10,8 @@ sherpaOnnx = "2.0.4"
 agp = "9.5.3"
 kotlin = "2.4.21"                  # pinned via the compose/serialization plugins; AGP 9 built-in Kotlin
 ksp = "2.3.15"
+# SVG logos for the brand kit (P3-07a), Apache-2.0.
+androidsvg = "1.4"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 ktor = "3.6.2"
@@ -36,6 +38,7 @@ junit = "4.13.2"
 brotli = "0.1.2"                   # org.brotli:dec, pure-Java Brotli decoder for WOFF2 fonts
 
 [libraries]
+androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
 # Kotlin / KotlinX
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }

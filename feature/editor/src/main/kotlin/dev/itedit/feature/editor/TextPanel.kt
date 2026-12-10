@@ -1,5 +1,6 @@
 package dev.itedit.feature.editor
 
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.itedit.core.media.TitleRenderer
+import dev.itedit.core.project.Branding
+import dev.itedit.core.project.LogoSpot
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleAlign
 import dev.itedit.core.project.TitleAnim
@@ -62,21 +66,27 @@ import dev.itedit.core.project.Titles
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipProps
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Draws the titles over the preview with the same renderer as export (P2-09). */
 @Composable
-internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, modifier: Modifier = Modifier) {
+internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, brand: BrandStore, modifier: Modifier = Modifier) {
     val layers = remember(doc) { Titles.layers(doc) }
     if (layers.none { it.isActive(playheadUs) }) return
     val keys = layers.mapNotNull { it.style.fontKey }.toSet()
     val faces by produceState(emptyMap<String, Typeface>(), keys) {
         value = keys.mapNotNull { k -> fonts.typeface(k)?.let { k to it } }.toMap()
     }
+    val logoKeys = layers.mapNotNull { it.style.logo }.toSet()
+    val logos by produceState(emptyMap<String, Bitmap>(), logoKeys) {
+        value = withContext(Dispatchers.IO) { logoKeys.mapNotNull { k -> brand.logo(k)?.let { k to it } }.toMap() }
+    }
     Canvas(modifier) {
         drawIntoCanvas { c ->
-            TitleRenderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, playheadUs) { k -> k?.let(faces::get) }
+            TitleRenderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, playheadUs, { logos[it] }) { k -> k?.let(faces::get) }
         }
     }
 }
@@ -94,10 +104,11 @@ internal class TextPanelState {
     fun open(id: String) { clipId = id; draft = null }
     fun close() { clipId = null; draft = null }
 
-    /** [doc] with the draft look on the edited title, for the preview. */
-    fun previewDoc(doc: ProjectDocument): ProjectDocument {
+    /** [doc] with the draft look on the edited title, for the preview; a logo follows its spot ([frameAspect] wide). */
+    fun previewDoc(doc: ProjectDocument, frameAspect: Float): ProjectDocument {
         val d = draft ?: return doc
         val clip = doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId } } ?: return doc
+        if (d.isLogo) runCatching { Branding.restyle(doc, clip.id, d, frameAspect) { "draft" } }.getOrNull()?.let { return it }
         return doc.copy(titles = doc.titles + (clip.mediaId to d))
     }
 }
@@ -105,7 +116,13 @@ internal class TextPanelState {
 private enum class TextTab(val glyph: String, val label: String) {
     LOOKS("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"),
     ANIMATION("✦", "Animation"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"),
+    POSITION("✥", "Position"), KIT("★", "Brand kit"),
 }
+
+private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.LAYERS, TextTab.SAVED)
+
+/** Logo layers (P3-07a): the color tab edits the plate. */
+private val LOGO_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION, TextTab.KIT)
 
 private enum class ColorTarget(val label: String) { TEXT("Text"), STROKE("Stroke"), SHADOW("Shadow"), BACKGROUND("Background"), GLOW("Glow"), GRADIENT("Gradient") }
 
@@ -131,7 +148,11 @@ internal fun TextPanel(
         if (s != saved) vm.setTitle(clip.id, s)
         panel.draft = null
     }
-    var tab by rememberSaveable { mutableStateOf(TextTab.LOOKS) }
+    val isLogo = saved.isLogo
+    val tabs = if (isLogo) LOGO_TABS else TEXT_TABS
+    var chosenTab by rememberSaveable { mutableStateOf(TextTab.LOOKS) }
+    val tab = chosenTab.takeIf { it in tabs } ?: tabs.first()
+    val logoBitmap by produceState<Bitmap?>(null, style.logo) { value = style.logo?.let { k -> withContext(Dispatchers.IO) { vm.brand.logo(k) } } }
     var text by remember(clip.id) { mutableStateOf(saved.text) }
     // Typing shows on the video at once and lands as one undo step after a short pause.
     LaunchedEffect(text) {
@@ -147,7 +168,9 @@ internal fun TextPanel(
 
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            if (isLogo) {
+                Text("Logo", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
+            } else OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.weight(1f),
@@ -161,15 +184,15 @@ internal fun TextPanel(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            for (t in TextTab.entries) {
+            for (t in tabs) {
                 val on = tab == t
                 val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 Column(
-                    Modifier.width(58.dp).clip(RoundedCornerShape(8.dp)).clickable { commit(); tab = t }.padding(vertical = 4.dp),
+                    Modifier.width(58.dp).clip(RoundedCornerShape(8.dp)).clickable { commit(); chosenTab = t }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (t == TextTab.COLOR) ColorWheel(Modifier.size(20.dp)) else Text(t.glyph, color = tint, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(t.label, color = tint, style = MaterialTheme.typography.labelSmall)
+                    Text(if (isLogo && t == TextTab.COLOR) "Plate" else t.label, color = tint, style = MaterialTheme.typography.labelSmall)
                     Box(Modifier.padding(top = 2.dp).size(16.dp, 2.dp).background(if (on) tint else Color.Transparent))
                 }
             }
@@ -181,7 +204,10 @@ internal fun TextPanel(
             when (tab) {
                 TextTab.LOOKS -> LooksTab(style, face) { commit(style.withLook(it)) }
                 TextTab.FONT -> FontTab(vm, style, onPickFont) { commit(style.copy(fontKey = it)) }
-                TextTab.SIZE -> {
+                TextTab.SIZE -> if (isLogo) {
+                    ValueSlider("Size", style.sizeFraction, 0.02f..0.5f, ::percent, { live(style.copy(sizeFraction = it)) }, { commit() })
+                    ValueSlider("Opacity", style.opacity, 0f..1f, ::percent, { live(style.copy(opacity = it)) }, { commit() })
+                } else {
                     ValueSlider("Size", style.sizeFraction, 0.02f..0.3f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(sizeFraction = it)) }, { commit() })
                     Chips {
                         for ((i, s) in TitleStyle.SIZES.withIndex()) {
@@ -189,11 +215,13 @@ internal fun TextPanel(
                         }
                     }
                 }
-                TextTab.COLOR -> ColorTab(style, ::live, ::commit)
+                TextTab.COLOR -> ColorTab(style, if (isLogo) listOf(ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
-                TextTab.ANIMATION -> AnimationTab(style, face, ::live, ::commit)
+                TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
+                TextTab.POSITION -> LogoPosition(style, ::live, ::commit)
+                TextTab.KIT -> LogoKit(vm, style, ::commit)
             }
         }
     }
@@ -210,10 +238,10 @@ private const val SAMPLE = "Title"
 
 /** One still or moving sample of a look, drawn by the export renderer. */
 @Composable
-private fun LookTile(style: TitleStyle, face: Typeface?, label: String, selected: Boolean, timeUs: Long = 1_500_000, durationUs: Long = 3_000_000, onClick: () -> Unit) {
+private fun LookTile(style: TitleStyle, face: Typeface?, label: String, selected: Boolean, timeUs: Long = 1_500_000, durationUs: Long = 3_000_000, logo: Bitmap? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val sample = remember(style) {
-        listOf(TitleLayer(0, durationUs, 0, ClipProps(), style.copy(text = style.text.ifBlank { SAMPLE }.take(12), sizeFraction = 0.3f, blocks = emptyList())))
+        listOf(TitleLayer(0, durationUs, 0, ClipProps(), style.copy(text = if (style.isLogo) "" else style.text.ifBlank { SAMPLE }.take(12), sizeFraction = if (style.isLogo) 0.5f else 0.3f, blocks = emptyList())))
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp).clickable(onClick = onClick)) {
         Canvas(
@@ -221,7 +249,7 @@ private fun LookTile(style: TitleStyle, face: Typeface?, label: String, selected
                 .background(Brush.verticalGradient(listOf(Color(0xFF3A4256), Color(0xFF161A22))))
                 .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF), shape),
         ) {
-            TitleRenderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), sample, timeUs) { face }
+            TitleRenderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), sample, timeUs, { logo }) { face }
         }
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -275,15 +303,16 @@ private fun FontRow(name: String, key: String?, selected: Boolean, text: String,
 }
 
 @Composable
-private fun ColorTab(style: TitleStyle, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
-    var target by rememberSaveable { mutableStateOf(ColorTarget.TEXT) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        for (t in ColorTarget.entries) {
+private fun ColorTab(style: TitleStyle, targets: List<ColorTarget>, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
+    var chosen by rememberSaveable { mutableStateOf(ColorTarget.TEXT) }
+    val target = chosen.takeIf { it in targets } ?: targets.first()
+    if (targets.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (t in targets) {
             Text(
                 t.label,
                 color = if (t == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clickable { target = t }.padding(vertical = 4.dp),
+                modifier = Modifier.clickable { chosen = t }.padding(vertical = 4.dp),
             )
         }
     }
@@ -354,6 +383,17 @@ private fun CustomColor(current: Int?, onColor: (Int, Boolean) -> Unit) {
         Text(if (open) "  Custom color" else "  Custom color…", style = MaterialTheme.typography.labelMedium)
     }
     if (open) {
+        var hex by remember(current) { mutableStateOf(current?.let { Branding.hex(it or 0xFF000000.toInt()) } ?: "") }
+        val parsed = Branding.parseColor(hex)
+        OutlinedTextField(
+            value = hex,
+            onValueChange = { hex = it; Branding.parseColor(it)?.let { c -> onColor(c, false) } },
+            label = { Text("#hex or R, G, B") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            supportingText = { Text(parsed?.let { "RGB ${Branding.rgb(it)}" } ?: "e.g. #1E90FF") },
+            trailingIcon = { TextButton(onClick = { parsed?.let { onColor(it, true) } }, enabled = parsed != null) { Text("Set") } },
+        )
         ValueSlider("Hue", hue, 0f..360f, { "${it.roundToInt()}°" }, { hue = it; onColor(color(), false) }, { onColor(color(), true) })
         ValueSlider("Light/dark", shade, -1f..1f, { "${(it * 100).roundToInt()}" }, { shade = it; onColor(color(), false) }, { onColor(color(), true) })
     }
@@ -377,7 +417,7 @@ private fun FormatTab(style: TitleStyle, live: (TitleStyle) -> Unit, commit: (Ti
 }
 
 @Composable
-private fun AnimationTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
+private fun AnimationTab(style: TitleStyle, face: Typeface?, logo: Bitmap?, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
     // One looping clock: each tile replays its entrance (or exit) so the motion is visible before picking.
     val loopUs = style.animDurationUs.coerceIn(200_000, 2_000_000) + 700_000
     val clockUs by produceState(0L, loopUs) {
@@ -388,7 +428,7 @@ private fun AnimationTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) 
     Label("In")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(TitleAnim.entries, key = { it.name }) { a ->
-            LookTile(style.copy(animIn = a, animOut = TitleAnim.NONE), face, a.label, style.animIn == a, timeUs = clockUs, durationUs = durationUs) {
+            LookTile(style.copy(animIn = a, animOut = TitleAnim.NONE), face, a.label, style.animIn == a, timeUs = clockUs, durationUs = durationUs, logo = logo) {
                 commit(style.copy(animIn = a))
             }
         }
@@ -397,7 +437,7 @@ private fun AnimationTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) 
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(TitleAnim.entries, key = { it.name }) { a ->
             val t = (durationUs - loopUs + clockUs).coerceAtMost(durationUs - 1)
-            LookTile(style.copy(animIn = TitleAnim.NONE, animOut = a), face, a.label, style.animOut == a, timeUs = t, durationUs = durationUs) {
+            LookTile(style.copy(animIn = TitleAnim.NONE, animOut = a), face, a.label, style.animOut == a, timeUs = t, durationUs = durationUs, logo = logo) {
                 commit(style.copy(animOut = a))
             }
         }
@@ -480,6 +520,59 @@ private fun TitleStylePresets(vm: EditorViewModel, style: TitleStyle, clipId: St
     }
 }
 
+/** Logo spot on a 3 x 3 grid, or free (where it was dragged), and the gap from the edges (P3-07a). */
+@Composable
+private fun LogoPosition(style: TitleStyle, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
+    Label("Position")
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.size(132.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A3040)).padding(4.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            for (row in 0..2) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (spot in LogoSpot.entries.filter { it.row == row }) {
+                        val on = style.logoSpot == spot
+                        Box(
+                            Modifier.size(34.dp, 22.dp).clip(RoundedCornerShape(4.dp))
+                                .background(if (on) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF))
+                                .clickable { commit(style.copy(logoSpot = spot)) },
+                        )
+                    }
+                }
+            }
+        }
+        Column {
+            Text(style.logoSpot?.label ?: "Free", style = MaterialTheme.typography.labelLarge)
+            Text("Drag on the video to fine-tune", style = MaterialTheme.typography.bodySmall)
+            FilterChip(selected = style.logoSpot == null, onClick = { commit(style.copy(logoSpot = null)) }, label = { Text("Free") })
+        }
+    }
+    if (style.logoSpot != null) {
+        ValueSlider("Margin", style.logoMargin, 0f..0.15f, ::percent, { live(style.copy(logoMargin = it)) }, { commit(style) })
+    }
+}
+
+/** Swap to another brand-kit logo, or save this look as the logo's default (P3-07a). */
+@Composable
+private fun LogoKit(vm: EditorViewModel, style: TitleStyle, commit: (TitleStyle) -> Unit) {
+    LaunchedEffect(Unit) { vm.loadBrandKit() }
+    val kit by vm.brandKit.collectAsState()
+    TextButton(onClick = { vm.saveLogoLook(style) }) { Text("☆ Save this look as the logo's default") }
+    if (kit.logos.size > 1) {
+        Label("Swap logo")
+        Chips {
+            for (l in kit.logos) {
+                FilterChip(
+                    selected = l.key == style.logo,
+                    onClick = { commit(style.copy(logo = l.key, logoAspect = l.style.logoAspect)) },
+                    label = { Text(l.name, maxLines = 1) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun Label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall)
 
@@ -489,8 +582,12 @@ private fun Chips(content: @Composable () -> Unit) =
 
 /** A sideways-scrolling swatch row; with [allowNone], a ∅ swatch turns the part off. */
 @Composable
-private fun Swatches(colors: List<Int>, selected: Int?, allowNone: Boolean, onPick: (Int?) -> Unit) {
+private fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, onPick: (Int?) -> Unit) {
     val opaque = selected?.let { it or 0xFF000000.toInt() }
+    // Brand colors (P3-07a) come first, marked with a dot.
+    val brandColors by BrandColors.colors.collectAsState()
+    val brand = brandColors.map { it or 0xFF000000.toInt() }
+    val colors = brand + palette.filter { it !in brand }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (allowNone) {
             item {
@@ -508,7 +605,8 @@ private fun Swatches(colors: List<Int>, selected: Int?, allowNone: Boolean, onPi
                 Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(c))
                     .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF), RoundedCornerShape(6.dp))
                     .clickable { onPick(c) },
-            )
+                contentAlignment = Alignment.BottomEnd,
+            ) { if (c in brand) Text("★", fontSize = 9.sp, color = if (Color(c).luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.padding(2.dp)) }
         }
     }
 }

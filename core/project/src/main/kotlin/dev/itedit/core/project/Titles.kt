@@ -80,7 +80,21 @@ data class TitleStyle(
     val gradientColor: Int? = null,
     /** Soft neon glow behind the letters, or null for none. */
     val glowColor: Int? = null,
+    // Logo layers (P3-07a). With [logo] set the title draws that brand-kit image instead of text, [sizeFraction]
+    // tall, on the background box (the "plate") when [boxColor] is set.
+    /** Brand-kit logo key, or null for a text title. */
+    val logo: String? = null,
+    /** Logo width / height. */
+    val logoAspect: Float = 1f,
+    /** Where the logo sits; null = wherever it was dragged. */
+    val logoSpot: LogoSpot? = null,
+    /** Gap from the frame edges, as a fraction of the frame height. */
+    val logoMargin: Float = 0.04f,
+    /** Whole-layer opacity, on top of the clip's keyframed opacity. */
+    val opacity: Float = 1f,
 ) {
+    val isLogo: Boolean get() = logo != null
+
     /** The words as drawn. */
     val shownText: String get() = if (uppercase) text.uppercase() else text
 
@@ -91,6 +105,7 @@ data class TitleStyle(
     fun withLook(look: TitleStyle): TitleStyle = look.copy(
         text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
         animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, blocks = blocks,
+        logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin,
     )
 
     companion object {
@@ -242,11 +257,19 @@ object Titles {
      * Adds a title at [atUs] on the first text track with room (trying [trackId] first), else a new text track on
      * top. Returns doc and clip id.
      */
-    fun add(doc: ProjectDocument, atUs: Long, style: TitleStyle, newId: () -> String, trackId: String? = null): Pair<ProjectDocument, String> {
+    fun add(
+        doc: ProjectDocument,
+        atUs: Long,
+        style: TitleStyle,
+        newId: () -> String,
+        trackId: String? = null,
+        durationUs: Long = DEFAULT_DURATION_US,
+        props: ClipProps = ClipProps(),
+    ): Pair<ProjectDocument, String> {
         val start = doc.timeline.frameRate.snap(atUs.coerceAtLeast(0))
         val clipId = newId()
         val mediaId = ProjectDocument.TITLE_MEDIA_PREFIX + newId()
-        val clip = Clip(clipId, mediaId, start, 0, DEFAULT_DURATION_US, props = ClipProps())
+        val clip = Clip(clipId, mediaId, start, 0, durationUs.coerceAtLeast(doc.timeline.frameRate.frameDurationUs), props = props)
         val tracks = doc.timeline.tracks
         val index = tracks.preferredIndex(trackId) { t ->
             t.kind == TrackKind.TEXT && !t.locked && t.clips.none { it.startUs < clip.endUs && clip.startUs < it.endUs }

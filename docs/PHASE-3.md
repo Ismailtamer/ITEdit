@@ -62,6 +62,15 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   audio), tinted lanes with "Tap + to add" hints, shape-only titles.
 - [ ] P3-06d Word-by-word effects (`WordFx`) on title layers, like VN's text animations.
 
+### [ ] P3-07 Brand kit, logos and text/watermark removal (requested by Ismail 2026-12-10)
+- [x] P3-07a Brand kit: logos (PNG/JPG/WebP, SVG via AndroidSVG) kept in app storage for every project; a logo lands
+  as a logo layer (a title with `TitleStyle.logo`) at a 3 x 3 spot with margin, size, opacity, plate (background
+  color, opacity, corner radius, padding) and in/out animation; "Whole video" spans the timeline. A logo at its
+  spot follows it when size or plate change (`Branding.restyle`). Brand colors as #hex or R, G, B, from the logo's
+  main colors or an eyedropper; they come first in every color picker (text, plate, captions, custom #hex field).
+- [ ] P3-07b Remove text and watermarks: box or brush the area, or auto-detect static text/logos; filled live on
+  video and photos.
+
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
 - "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and
   Groq get pieces of at most 28 s cut at pauses (`Transcripts.chunks`), each detected on its own; Gemini is told

@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":core:ai"))
     implementation(project(":core:ffmpeg"))
     implementation(libs.tink.android)
+    implementation(libs.androidsvg)
     implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.androidx.core.ktx)
