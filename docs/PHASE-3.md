@@ -54,7 +54,9 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   stroke width, shadow blur/offset, background radius and X/Y padding, custom hue), Format (align, bold, italic,
   underline, caps, letter and line spacing), Animation (12 in/out with looping thumbnails, duration), Layers, Saved.
   Sliders preview live and land as one undo step. New `TitleStyle` fields default to the old look.
-- [ ] P3-06b Long-press "More" quick actions on video and text clips (floating bubble + sheet).
+- [x] P3-06b Quick actions: a bubble over the timeline while a clip is selected (Edit, Keyframe, Split, Duplicate,
+  Delete, More) and the full grid on long-press or More: delete left/right of playhead, replace file, copy/paste
+  style, one-tap transform keyframe, lane up/down, lock lane, nudge, link, tag, plus the clip's tools.
 - [ ] P3-06c Elements lane look: lane icons and per-kind colors; word effects for title layers.
 
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)

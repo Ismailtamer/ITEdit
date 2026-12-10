@@ -356,6 +356,86 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         )
     }
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
+
+    // Quick actions (P3-06b): a bubble over the timeline while a clip is selected, and the full list on
+    // long-press or "More".
+    var showMore by remember { mutableStateOf(false) }
+    val copiedStyle by vm.copiedStyle.collectAsStateWithLifecycle()
+    val pickReplaceVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(vm::replaceSelected) }
+    val pickReplaceAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::replaceSelected) }
+    val anyClip = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == state.selectedClipId }
+    val anyTrack = anyClip?.let { c -> doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == c.id } } }
+    val editActions = buildList {
+        when {
+            selectedCaption != null -> add(QuickAction("✎", "Edit") { captionPanel.edit(vm, selectedCaption.id) })
+            titleClip != null -> add(QuickAction("✎", "Edit") { textPanel.open(titleClip.id) })
+            selectedMediaClip != null -> add(QuickAction("◐", "Adjust") { showAdjust = true })
+        }
+        add(QuickAction("◆", "Keyframe", vm::quickKeyframe))
+        add(QuickAction("✂", "Split", vm::splitAtPlayhead))
+        add(QuickAction("⧉", "Duplicate", vm::duplicateSelected))
+        add(QuickAction("⌫", "Delete", vm::deleteSelected))
+        add(QuickAction("⇤✕", "Delete left") { vm.trimSelectedToPlayhead(keepRight = true) })
+        add(QuickAction("✕⇥", "Delete right") { vm.trimSelectedToPlayhead(keepRight = false) })
+        if (selectedMediaClip != null && titleClip == null) {
+            val audio = doc.mediaById(selectedMediaClip.mediaId)?.kind == MediaKind.AUDIO
+            add(QuickAction("⇄", "Replace") {
+                if (audio) pickReplaceAudio.launch(arrayOf("audio/*")) else pickReplaceVisual.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            })
+        }
+    }
+    val styleActions = buildList {
+        if (titleClip != null) add(QuickAction("Aa", "Text style") { textPanel.open(titleClip.id) })
+        if (colorClip != null) {
+            add(QuickAction("🎨", "Filters") { showColor = true })
+            add(QuickAction("✨", "Effects") { showEffects = true })
+            add(QuickAction("◯", "Mask") { showMask = true })
+        }
+        if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
+        if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })
+        if (selectedCaption == null && anyClip != null) {
+            add(QuickAction("⎘", "Copy style", vm::copySelectedStyle))
+            if (copiedStyle != null) add(QuickAction("📋", "Paste style", vm::pasteStyleToSelected))
+        }
+    }
+    val videoActions = buildList {
+        if (speedClip != null) add(QuickAction("⏩", "Speed") { showSpeed = true })
+        if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
+        if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
+        val video = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
+        if (video != null) {
+            add(QuickAction("⏪", "Reverse") { vm.processClip(video.id, ClipProcess.REVERSE) })
+            add(QuickAction("≋", "Stabilize") { vm.processClip(video.id, ClipProcess.STABILIZE) })
+            if (video.speed.factor < 1f) add(QuickAction("∿", "Smooth slow-mo") { vm.processClip(video.id, ClipProcess.SMOOTH_SLOWMO) })
+        }
+        if (selectedMediaClip != null && (anyTrack?.kind == TrackKind.VIDEO || anyTrack?.kind == TrackKind.OVERLAY) &&
+            (doc.mediaById(selectedMediaClip.mediaId)?.audioSampleRate ?: 0) > 0
+        ) add(QuickAction("⇣♪", "Split audio") { vm.splitAudio(selectedMediaClip.id) })
+    }
+    val arrangeActions = buildList {
+        val main = anyTrack != null && anyTrack.id == doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.id
+        if (!main) {
+            add(QuickAction("⤒", "Lane up") { vm.moveSelectedLane(up = true) })
+            add(QuickAction("⤓", "Lane down") { vm.moveSelectedLane(up = false) })
+            if (selectedMediaClip != null) add(QuickAction("⚓", if (selectedMediaClip.anchorId != null) "Unlink" else "Link") { vm.toggleAnchor(selectedMediaClip.id) })
+        }
+        add(QuickAction("◀", "Nudge left") { vm.nudgeSelected(-1) })
+        add(QuickAction("▶", "Nudge right") { vm.nudgeSelected(1) })
+        if (anyTrack != null) add(QuickAction(if (anyTrack.locked) "🔓" else "🔒", if (anyTrack.locked) "Unlock lane" else "Lock lane", vm::toggleSelectedLock))
+        if (selectedMediaClip != null) add(QuickAction("🏷", "Tag") { showTag = true })
+    }
+    if (showMore && anyClip != null) {
+        val name = when {
+            selectedCaption != null -> "Caption"
+            titleClip != null -> "Text: " + Titles.style(doc, titleClip).text.take(30)
+            else -> selectedMediaClip?.let { doc.mediaById(it.mediaId)?.displayName } ?: "Clip"
+        }
+        QuickActionSheet(
+            name,
+            listOf("Edit" to editActions, "Style" to styleActions, "Video & audio" to videoActions, "Arrange" to arrangeActions),
+            onDismiss = { showMore = false },
+        )
+    }
     ExportStatusDialog(exportStatus, onCancel = vm::cancelExport, onDismiss = ExportManager::clear)
 
     val addMedia by rememberUpdatedState(onAddMedia)
@@ -390,6 +470,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 }
             }
             override fun select(clipId: String?) = vm.select(clipId)
+            override fun more(clipId: String) { showMore = true }
             override fun snapshot(): ProjectDocument? = vm.state.value.document
             override fun previewEdit(edit: (Timeline) -> Timeline) = vm.previewEdit(edit)
             override fun commitDrag(before: ProjectDocument) = vm.commitDrag(before)
@@ -510,6 +591,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             // Text styling replaces the timeline too, so the video stays in view (VN/CapCut pattern).
             TextPanel(vm, doc, textClip, textPanel, onPickFont = { showFonts = true }, modifier = Modifier.weight(1f).fillMaxWidth())
         } else {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             TimelineView(
                 doc = state.playable ?: doc,
                 playheadUs = state.playheadUs,
@@ -520,8 +602,21 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 thumbnailVersion = { thumbVersion },
                 actions = actions,
                 onWidth = { timelineWidth = it },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
             )
+            if (anyClip != null) {
+                QuickBubble(
+                    editActions.take(1) + listOf(
+                        QuickAction("◆", "Keyframe", vm::quickKeyframe),
+                        QuickAction("✂", "Split", vm::splitAtPlayhead),
+                        QuickAction("⧉", "Duplicate", vm::duplicateSelected),
+                        QuickAction("⌫", "Delete", vm::deleteSelected),
+                        QuickAction("⋯", "More") { showMore = true },
+                    ),
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                )
+            }
+            }
 
             ToolRail(
                 clipSelected = state.selectedClipId != null,

@@ -105,6 +105,8 @@ interface TimelineActions {
     fun addTo(track: Track)
     fun addTrack(kind: TrackKind)
     fun removeTrack(track: Track)
+    /** Long-press on a clip (P3-06b): open its quick actions. */
+    fun more(clipId: String) {}
 }
 
 private val RULER = 20.dp
@@ -397,10 +399,17 @@ fun TimelineView(
                             }
 
                             Phase.LONG_PRESS -> {
-                                if (hit == null || !hit.isMain || hit.track.locked) return@awaitEachGesture
-                                val before = actions.snapshot() ?: return@awaitEachGesture
+                                if (hit == null) return@awaitEachGesture
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 actions.select(hit.clip.id)
+                                // Lanes: long-press opens quick actions. Main track: drag to reorder, or let go
+                                // without moving for quick actions.
+                                if (!hit.isMain || hit.track.locked) {
+                                    actions.more(hit.clip.id)
+                                    return@awaitEachGesture
+                                }
+                                val before = actions.snapshot() ?: return@awaitEachGesture
+                                var moved = false
                                 val others = hit.track.sortedClips.filter { it.id != hit.clip.id }
                                 var index = hit.track.sortedClips.indexOf(hit.clip)
                                 while (true) {
@@ -412,11 +421,13 @@ fun TimelineView(
                                     val newIndex = others.count { (it.startUs + it.endUs) / 2 < t }
                                     if (newIndex != index) {
                                         index = newIndex
+                                        moved = true
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         actions.previewEdit { Edits.reorder(before.timeline, hit.clip.id, newIndex) }
                                     }
                                 }
                                 actions.commitDrag(before)
+                                if (!moved) actions.more(hit.clip.id)
                             }
                         }
                     }

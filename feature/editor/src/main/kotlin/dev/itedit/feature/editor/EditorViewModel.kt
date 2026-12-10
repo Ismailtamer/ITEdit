@@ -662,6 +662,78 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { Edits.nudge(it, id, frames) }
     }
 
+    // ---- Quick actions (P3-06b) ---------------------------------------------------------------------------
+
+    /** One-tap keyframe for position, scale, rotation and opacity at the playhead (add all, or remove all). */
+    fun quickKeyframe() {
+        val id = _state.value.selectedClipId ?: return
+        edit { Edits.toggleTransformKeyframes(it, id, _state.value.playheadUs) }
+    }
+
+    /** Delete the part of the selected clip left ([keepRight]) or right of the playhead. */
+    fun trimSelectedToPlayhead(keepRight: Boolean) {
+        val id = _state.value.selectedClipId ?: return
+        edit { Edits.trimToPlayhead(it, id, _state.value.playheadUs, keepRight) }
+    }
+
+    /** Moves the selected clip to the nearest free lane of its kind above or below. */
+    fun moveSelectedLane(up: Boolean) {
+        val id = _state.value.selectedClipId ?: return
+        edit { t ->
+            val lane = Edits.neighbourLane(t, id, up) ?: throw EditException("No free ${if (up) "lane above" else "lane below"}; add a lane first")
+            Edits.move(t, id, t.findClip(id).second.startUs, lane)
+        }
+    }
+
+    fun toggleSelectedLock() {
+        val id = _state.value.selectedClipId ?: return
+        edit { t -> t.findClip(id).first.let { Edits.setTrackLocked(t, it.id, !it.locked) } }
+    }
+
+    /** What "Copy style" took: a title's look, or a clip's look and effects as a preset. */
+    private val _copiedStyle = MutableStateFlow<Any?>(null)
+    val copiedStyle: StateFlow<Any?> = _copiedStyle.asStateFlow()
+
+    fun copySelectedStyle() {
+        val doc = currentDoc() ?: return
+        val clip = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == _state.value.selectedClipId } ?: return
+        _copiedStyle.value = if (Titles.isTitle(clip)) Titles.style(doc, clip) else Presets.capture("Copied style", clip)
+        toast("Style copied. Select another clip and tap Paste style")
+    }
+
+    fun pasteStyleToSelected() {
+        val doc = currentDoc() ?: return
+        val clip = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == _state.value.selectedClipId } ?: return
+        when (val copied = _copiedStyle.value) {
+            is TitleStyle -> if (Titles.isTitle(clip)) setTitle(clip.id, Titles.style(doc, clip).withLook(copied).copy(
+                animIn = copied.animIn, animOut = copied.animOut, animDurationUs = copied.animDurationUs,
+            )) else toast("That style is for text; select a text clip")
+            is ClipPreset -> if (!Titles.isTitle(clip)) applyPreset(clip.id, copied, wholeTrack = false) else toast("That style is for video; select a video or photo")
+            else -> toast("Copy a style first")
+        }
+    }
+
+    /** Swaps the selected clip's file for [uri], keeping its place, length, look and effects. */
+    fun replaceSelected(uri: Uri) = launchBusy {
+        val id = _state.value.selectedClipId ?: return@launchBusy
+        val batch = importer.import(listOf(uri))
+        val media = batch.media.firstOrNull() ?: run { toast(batch.errors.firstOrNull() ?: "Couldn't open that file"); return@launchBusy }
+        val doc = currentDoc() ?: return@launchBusy
+        val old = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == id }?.let { doc.mediaById(it.mediaId) }
+        if (old != null && (old.kind == MediaKind.AUDIO) != (media.kind == MediaKind.AUDIO)) {
+            toast(if (old.kind == MediaKind.AUDIO) "Pick an audio file" else "Pick a video or photo")
+            return@launchBusy
+        }
+        val available = if (media.kind == MediaKind.IMAGE || media.durationUs <= 0) Long.MAX_VALUE else media.durationUs
+        try {
+            commit(doc.copy(media = doc.media + media, timeline = Edits.replaceSource(doc.timeline, id, media.id, available)))
+        } catch (e: EditException) {
+            toast(e.message ?: "Couldn't replace")
+            return@launchBusy
+        }
+        copyTemporary(batch)
+    }
+
     /** Save immediately (app going to background). */
     fun saveNow() = flushSave()
 
