@@ -208,7 +208,7 @@ internal fun TextPanel(
                     ValueSlider("Size", style.sizeFraction, 0.02f..0.5f, ::percent, { live(style.copy(sizeFraction = it)) }, { commit() })
                     ValueSlider("Opacity", style.opacity, 0f..1f, ::percent, { live(style.copy(opacity = it)) }, { commit() })
                 } else {
-                    ValueSlider("Size", style.sizeFraction, 0.02f..0.3f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(sizeFraction = it)) }, { commit() })
+                    ValueSlider("Size", style.sizeFraction, 0.02f..0.3f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(sizeFraction = it)) }, { commit() }, scale = 1000f)
                     Chips {
                         for ((i, s) in TitleStyle.SIZES.withIndex()) {
                             FilterChip(selected = style.sizeFraction == s, onClick = { commit(style.copy(sizeFraction = s)) }, label = { Text(listOf("Content", "Subtitle", "Title", "Headline")[i]) })
@@ -346,12 +346,12 @@ private fun ColorTab(style: TitleStyle, targets: List<ColorTarget>, live: (Title
     }
     when (target) {
         ColorTarget.STROKE -> if (style.outlineFraction > 0f) {
-            ValueSlider("Width", style.outlineFraction, 0.001f..0.02f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(outlineFraction = it)) }, { commit(style) })
+            ValueSlider("Width", style.outlineFraction, 0.001f..0.02f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(outlineFraction = it)) }, { commit(style) }, scale = 1000f)
         }
         ColorTarget.SHADOW -> if (style.shadow) {
-            ValueSlider("Blur", style.shadowBlur, 0f..0.03f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(shadowBlur = it)) }, { commit(style) })
-            ValueSlider("X offset", style.shadowDx, -0.03f..0.03f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(shadowDx = it)) }, { commit(style) })
-            ValueSlider("Y offset", style.shadowDy, -0.03f..0.03f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(shadowDy = it)) }, { commit(style) })
+            ValueSlider("Blur", style.shadowBlur, 0f..0.03f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(shadowBlur = it)) }, { commit(style) }, scale = 1000f)
+            ValueSlider("X offset", style.shadowDx, -0.03f..0.03f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(shadowDx = it)) }, { commit(style) }, scale = 1000f)
+            ValueSlider("Y offset", style.shadowDy, -0.03f..0.03f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(shadowDy = it)) }, { commit(style) }, scale = 1000f)
         }
         ColorTarget.BACKGROUND -> if (style.boxColor != null) {
             ValueSlider("Radius", style.boxRadius, 0f..1f, ::percent, { live(style.copy(boxRadius = it)) }, { commit(style) })
@@ -394,7 +394,7 @@ private fun CustomColor(current: Int?, onColor: (Int, Boolean) -> Unit) {
             supportingText = { Text(parsed?.let { "RGB ${Branding.rgb(it)}" } ?: "e.g. #1E90FF") },
             trailingIcon = { TextButton(onClick = { parsed?.let { onColor(it, true) } }, enabled = parsed != null) { Text("Set") } },
         )
-        ValueSlider("Hue", hue, 0f..360f, { "${it.roundToInt()}°" }, { hue = it; onColor(color(), false) }, { onColor(color(), true) })
+        ValueSlider("Hue", hue, 0f..360f, { "${it.roundToInt()}°" }, { hue = it; onColor(color(), false) }, { onColor(color(), true) }, scale = 1f)
         ValueSlider("Light/dark", shade, -1f..1f, { "${(it * 100).roundToInt()}" }, { shade = it; onColor(color(), false) }, { onColor(color(), true) })
     }
 }
@@ -449,11 +449,11 @@ private fun percent(v: Float) = "${(v * 100).roundToInt()}%"
 
 /** Label, slider and value on one line; [onLive] while dragging, [onDone] when the finger lifts. */
 @Composable
-private fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String, onLive: (Float) -> Unit, onDone: () -> Unit) {
+private fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String, onLive: (Float) -> Unit, onDone: () -> Unit, scale: Float = 100f) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(36.dp)) {
         Text(label, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium)
         Slider(value = value.coerceIn(range), onValueChange = onLive, onValueChangeFinished = onDone, valueRange = range, modifier = Modifier.weight(1f))
-        Text(show(value), Modifier.width(48.dp).padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+        TypeInValue(show(value), Modifier.width(48.dp).padding(start = 6.dp)) { onLive((it / scale).coerceIn(range)); onDone() }
     }
 }
 

@@ -99,6 +99,6 @@ private fun ColorSlider(label: String, value: Float, range: ClosedFloatingPointR
             valueRange = range,
             modifier = Modifier.weight(1f),
         )
-        Text("${(drag * 100).roundToInt()}", Modifier.width(40.dp).padding(start = 8.dp))
+        TypeInValue("${(drag * 100).roundToInt()}", Modifier.width(40.dp).padding(start = 8.dp)) { onCommit((it / 100f).coerceIn(range)) }
     }
 }

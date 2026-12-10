@@ -149,7 +149,14 @@ private fun PropRow(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(96.dp)) {
             Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(format(prop, value), style = MaterialTheme.typography.labelSmall)
+            // Tap to type an exact value (N-31), in the units shown.
+            TypeInValue(format(prop, value)) { typed ->
+                val v = when (prop) {
+                    Prop.SCALE, Prop.OPACITY, Prop.VOLUME, Prop.MASK_FEATHER -> typed / 100f
+                    else -> typed
+                }.coerceIn(prop.min, prop.max)
+                onDrag(v); onDragEnd()
+            }
         }
         Slider(
             value = value.coerceIn(prop.min, prop.max),

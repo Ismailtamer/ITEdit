@@ -55,7 +55,9 @@ internal fun SpeedSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) 
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label((shown * 100).roundToInt() / 100f), Modifier.padding(end = 8.dp))
+                TypeInValue(label((shown * 100).roundToInt() / 100f), Modifier.padding(end = 8.dp)) {
+                    set(speed.copy(factor = it.coerceIn(Speed.MIN, Speed.MAX)))
+                }
                 Slider(
                     value = drag,
                     onValueChange = { drag = it },
