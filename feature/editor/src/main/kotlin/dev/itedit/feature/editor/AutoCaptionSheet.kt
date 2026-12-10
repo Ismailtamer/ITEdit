@@ -16,6 +16,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +39,7 @@ import dev.itedit.core.whisper.WhisperModels
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
+internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val status by AutoCaptions.status.collectAsStateWithLifecycle()
     val installed = remember { WhisperModels.installed(context) }
@@ -53,6 +54,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     var speakerCount by rememberSaveable { mutableStateOf(0) }
     val store = remember { AiSettingsStore(context) }
     val addedEngines by store.engines.collectAsStateWithLifecycle(initialValue = emptyList())
+    val savedKeys by store.saved.collectAsStateWithLifecycle(initialValue = emptyList())
     val speechEngines = addedEngines.map { it.engine }.filter { it.enabled && it.kind == AddedEngine.Kind.SPEECH }
     var addedId by rememberSaveable { mutableStateOf<String?>(null) }
     val added = speechEngines.firstOrNull { it.id == addedId }
@@ -82,14 +84,31 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                 return@Column
             }
-            Text("Engine", style = MaterialTheme.typography.titleSmall)
+            // Two clear groups: offline on the phone, and online services that need the user's own free key.
+            Text("On this phone · offline, no key", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpeechEngine.entries.forEach { e ->
+                SpeechEngine.entries.filter { it.provider == null }.forEach { e ->
                     FilterChip(selected = added == null && engine == e, onClick = { engine = e; addedId = null }, label = { Text(e.label) })
                 }
-                speechEngines.forEach { e ->
-                    val where = if (e.onPhone) "on this phone" else "online"
-                    FilterChip(selected = added?.id == e.id, onClick = { addedId = e.id }, label = { Text("${e.name} · $where") })
+                speechEngines.filter { it.onPhone }.forEach { e ->
+                    FilterChip(selected = added?.id == e.id, onClick = { addedId = e.id }, label = { Text(e.name) })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Online · free API key", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { onDismiss(); onKeys() }) { Text("Add keys") }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpeechEngine.entries.filter { it.provider != null }.forEach { e ->
+                    val ready = savedKeys.any { it.config.provider == e.provider && it.hasKey }
+                    FilterChip(
+                        selected = added == null && engine == e,
+                        onClick = { engine = e; addedId = null },
+                        label = { Text(e.label + if (ready) " ✓" else " · needs key") },
+                    )
+                }
+                speechEngines.filter { !it.onPhone }.forEach { e ->
+                    FilterChip(selected = added?.id == e.id, onClick = { addedId = e.id }, label = { Text(e.name) })
                 }
             }
             if (added == null && engine == SpeechEngine.WHISPER_LOCAL) {
