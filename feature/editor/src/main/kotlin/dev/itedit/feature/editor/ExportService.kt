@@ -21,9 +21,9 @@ import dev.itedit.core.ffmpeg.Ffmpeg
 import dev.itedit.core.project.ExportFormat
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.RenderPlan
+import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.storage.FontLibrary
-import dev.itedit.core.subtitle.SubtitleCue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +46,7 @@ object ExportManager {
         val destination: Uri,
         val title: String,
         /** Cues to burn in (empty for none) and their style. */
-        val captions: List<SubtitleCue> = emptyList(),
+        val captions: List<CaptionWords.Cue> = emptyList(),
         val captionStyle: SubtitleStyle = SubtitleStyle(),
     )
 
