@@ -313,6 +313,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
     var showVoiceover by remember { mutableStateOf(false) }
+    var showTts by remember { mutableStateOf(false) }
+    if (showTts) {
+        TtsSheet(vm, state.playheadUs, onDismiss = { showTts = false })
+    }
     if (showVoiceover) {
         VoiceoverSheet(vm, state.playheadUs, onDismiss = { showVoiceover = false })
     }
@@ -643,6 +647,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAddMedia = onAddMedia,
                 onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
                 onVoiceover = { showVoiceover = true },
+                onTts = { showTts = true },
                 onAddOverlay = {
                     pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
@@ -731,6 +736,7 @@ private fun ToolRail(
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
     onVoiceover: () -> Unit,
+    onTts: () -> Unit,
     onAddOverlay: () -> Unit,
     onFonts: () -> Unit,
     missingCount: Int,
@@ -821,6 +827,7 @@ private fun ToolRail(
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             RailItem("🎙", "Voiceover", onVoiceover)
+            RailItem("🗨", "Text to speech", onTts)
             if (pro) RailItem("🎚", "Mixer", onMixer)
             if (pro) RailItem("📊", "Scopes", onScopes)
             RailItem("CC", "Subtitles", onSubtitles)
