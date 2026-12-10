@@ -52,9 +52,11 @@ object TitleRenderer {
         val props = layer.props
         val alpha = (props.opacity.at(src) * anim.alpha).coerceIn(0f, 1f)
         val full = style.shownText
-        if (alpha <= 0f || full.isBlank()) return
+        // A title may be shapes only (Elements, P3-06c): then only its layers draw.
+        val hasText = full.isNotBlank()
+        if (alpha <= 0f || (!hasText && style.blocks.isEmpty())) return
         val text = if (anim.chars >= 1f) full else full.take(ceil(full.length * anim.chars).toInt())
-        if (text.isEmpty()) return
+        if (hasText && text.isEmpty()) return
 
         val size = style.sizeFraction * h
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -85,6 +87,10 @@ object TitleRenderer {
         val s = props.scale.at(src) * anim.scale
         canvas.scale(s * anim.scaleX, s)
         for (b in style.blocks) drawBlock(canvas, w, h, b, paint.typeface)
+        if (!hasText) {
+            canvas.restoreToCount(save)
+            return
+        }
         canvas.translate(-layoutW / 2f, -measure.height / 2f)
         style.boxColor?.let { box ->
             val px = style.boxPadX * size

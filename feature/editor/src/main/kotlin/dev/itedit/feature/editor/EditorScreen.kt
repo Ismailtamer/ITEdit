@@ -360,6 +360,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     // Quick actions (P3-06b): a bubble over the timeline while a clip is selected, and the full list on
     // long-press or "More".
     var showMore by remember { mutableStateOf(false) }
+    var showElements by remember { mutableStateOf(false) }
+    if (showElements) ElementsSheet(onPick = { vm.addTitle(it.style) }, onDismiss = { showElements = false })
     val copiedStyle by vm.copiedStyle.collectAsStateWithLifecycle()
     val pickReplaceVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(vm::replaceSelected) }
     val pickReplaceAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::replaceSelected) }
@@ -638,6 +640,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 colorAvailable = colorClip != null,
                 titleSelected = titleClip != null,
                 onEditTitle = { titleClip?.let { textPanel.open(it.id) } },
+                onElements = { showElements = true },
                 onAddTitle = {
                     val before = vm.state.value.selectedClipId
                     vm.addTitle()
@@ -720,6 +723,7 @@ private fun ToolRail(
     titleSelected: Boolean,
     onEditTitle: () -> Unit,
     onAddTitle: () -> Unit,
+    onElements: () -> Unit,
     colorAvailable: Boolean,
     onColor: () -> Unit,
     onEffects: () -> Unit,
@@ -788,6 +792,7 @@ private fun ToolRail(
         } else {
             RailItem("＋", "Media", onAddMedia)
             RailItem("T", "Text", onAddTitle)
+            RailItem("◆", "Elements", onElements)
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             if (pro) RailItem("🎚", "Mixer", onMixer)
