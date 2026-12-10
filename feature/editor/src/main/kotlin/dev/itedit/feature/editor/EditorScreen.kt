@@ -75,6 +75,7 @@ import dev.itedit.core.media.ThumbnailCache
 import dev.itedit.core.media.WaveformCache
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.EditMode
@@ -290,7 +291,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showSilences) {
         SilenceSheet(vm, doc, state.playable ?: doc, waveforms, thumbVersion, onDismiss = { showSilences = false })
     }
-    CaptionAiDialogs(vm.captionAi)
+    CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })

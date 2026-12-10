@@ -36,7 +36,10 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 - P3-03b Filler-word cuts: auto captions (English, Whisper or Groq) can be primed to keep "um"/"uh"; word timings
   are kept per media in source time (`ProjectDocument.words`, `Fillers`, tested), captions leave the fillers out,
   and the AI sheet lists each filler as a ticked ripple cut (optional "like / you know / I mean", unticked).
-  Still open: auto-reframe, title suggestions, script-to-rough-cut.
+- P3-03c Title ideas: AI sheet "Suggest titles from captions" sends the caption transcript (capped 12k chars) through
+  the BYOK router or the Claude bridge (`TitleAi`, tested); each idea has its own Add, which drops a normal title
+  layer at the playhead. "More ideas" asks again.
+  Still open: auto-reframe, script-to-rough-cut.
 
 ### [ ] P3-04 On-device vision and audio AI
 - Background removal / auto-cutout (MediaPipe selfie or image segmentation, free) as a mask layer, object

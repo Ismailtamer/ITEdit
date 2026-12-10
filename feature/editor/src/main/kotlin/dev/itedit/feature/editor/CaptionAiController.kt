@@ -7,6 +7,7 @@ import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.CaptionAi
 import dev.itedit.core.ai.ProviderConfig
+import dev.itedit.core.ai.TitleAi
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
@@ -42,6 +43,9 @@ internal class CaptionAiController(
         data class Working(val done: Int, val total: Int) : State
         data class Paste(val source: Source, val prompt: String) : State
         data class Review(val source: Source, val parsed: CaptionAi.Parsed, val via: String) : State
+        /** Title ideas (P3-03): the user adds the ones they like as title layers. */
+        data class TitleIdeas(val ideas: List<String>, val via: String) : State
+        data class TitlePaste(val prompt: String) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -87,8 +91,30 @@ internal class CaptionAiController(
         }
     }
 
+    /** Asks for title ideas from the captions; a new run replaces the old list. */
+    fun suggestTitles() {
+        if (job?.isActive == true) return
+        val src = source() ?: return toast("Make captions first, then ask for titles")
+        val request = TitleAi.request(src.cues)
+        job = scope.launch {
+            _state.value = State.Working(0, 1)
+            val configs = withContext(Dispatchers.IO) { settings.configs() }
+            when (val result = withContext(Dispatchers.IO) { router.complete(configs, request) }) {
+                is AiResult.Clipboard -> _state.value = State.TitlePaste("${request.system}\n\n${request.prompt}")
+                is AiResult.Failed -> fail(result.message)
+                is AiResult.Ok -> titleIdeas(result.text, result.provider.label)
+            }
+        }
+    }
+
+    private fun titleIdeas(reply: String, via: String) {
+        val ideas = TitleAi.parse(reply)
+        if (ideas.isEmpty()) fail("No titles in that reply. Try again.") else _state.value = State.TitleIdeas(ideas, via)
+    }
+
     /** The user pasted the Claude app's reply. */
     fun paste(reply: String) {
+        if (_state.value is State.TitlePaste) return titleIdeas(reply, AiProvider.CLIPBOARD.label)
         val s = _state.value as? State.Paste ?: return
         val parsed = CaptionAi.parse(s.source.cues, reply)
         if (!parsed.ok) return toast("That reply doesn't match the ${s.source.cues.size} captions. Copy the whole reply and try again.")
