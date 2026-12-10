@@ -115,7 +115,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [x] N-01 Voiceover recording onto an audio lane (countdown, live level, punch-in at playhead).
 - [x] N-02 1-tap noise cleanup: FFmpeg `afftdn` spectral denoiser (LGPL) rendered to a cleaned copy, strength
       chips; voice isolation preset (denoise + band-pass).
-- [ ] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
+- [x] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
 - [ ] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip.
 - [ ] N-05 Voice effects (robot, chipmunk, deep, echo, radio) via FFmpeg filters.
 - [ ] N-06 Loudness normalize to LUFS target at export (-14 / -16 / -23), constant-power crossfades, pan, limiter.
@@ -144,6 +144,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-38 Local agent interface (JSON-RPC over a local socket or intent, MCP-shaped tools), every call one undo step.
 - [ ] N-39 Stem separation (on-device model, optional download).
 - [ ] N-40 Roll trim; Multicam Studio.
+- [ ] N-42 Clear Social Export: 1080p30 H.264 High VBR (3-8 Mbps), Rec. 709, faststart, optional temporal denoise.
 - [ ] N-41 HDR / 10-bit opt-in: Media3 KEEP_HDR composition for HDR sources, HDR-aware shaders, 10-bit HEVC export, tone-map override.
 
 **M3 Editing depth**
