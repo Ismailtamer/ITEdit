@@ -18,6 +18,10 @@
             android:exported="false"
             android:foregroundServiceType="mediaProcessing|dataSync" />
         <service
+            android:name=".ClipJobService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing|dataSync" />
+        <service
             android:name=".ProxyService"
             android:exported="false"
             android:foregroundServiceType="mediaProcessing|dataSync" />

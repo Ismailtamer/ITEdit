@@ -2,6 +2,7 @@ package dev.itedit.core.ffmpeg
 
 import android.content.Context
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.ReturnCode
 import dev.itedit.core.project.ExportFormat
 import dev.itedit.core.project.ExportSettings
@@ -54,6 +55,10 @@ object Ffmpeg {
         run(FfmpegArgs.convert(format, input.absolutePath, output.absolutePath, settings), durationUs, onProgress)
         if (!output.isFile || output.length() == 0L) throw IOException("FFmpeg wrote no ${format.label} file")
     }
+
+    /** An FFmpeg input for [uri]: a plain path for app files, a SAF handle for content URIs. Call off the main thread. */
+    fun input(context: Context, uri: android.net.Uri): String =
+        if (uri.scheme == "file") requireNotNull(uri.path) else FFmpegKitConfig.getSafParameterForRead(context, uri)
 
     /** Scratch folder for FFmpeg outputs. */
     fun workDir(context: Context): File = File(context.cacheDir, "ffmpeg").apply { mkdirs() }
