@@ -35,7 +35,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
      * so the UI must follow [players], not keep one instance.
      */
     private val _players = MutableStateFlow(newPlayer(layered = false))
-    val players: StateFlow<CompositionPlayer> = _players.asStateFlow()
+    /** Typed as [Player] so UI callers need no opt-in to experimental Media3 APIs. */
+    val players: StateFlow<Player> = _players.asStateFlow()
     val player: CompositionPlayer get() = _players.value
 
     /** True while [player] runs the multi-input graph that layers need. */
