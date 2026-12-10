@@ -41,8 +41,9 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
   creates one only if the property already has keyframes.
 
 ## Text and captions
-- Text tool opens an in-place editor over the preview with style tabs: font (our local font folder first),
-  style presets, stroke, shadow, background, animation.
+- Text tool opens a docked text panel in place of the timeline (preview stays visible): words on top, tabs
+  Styles, Font, Size, Color (Text/Stroke/Shadow/Background/Glow/Gradient sub-tabs), Format, Animation, Layers,
+  Saved. Options are short sideways rows and sliders so nothing covers the video; sliders preview live. ✓ closes.
 - Captions open as a list view (cue text + times) next to the timeline lane; edits sync both ways.
 - AI and clipboard caption results always open as a side-by-side diff before applying.
 
