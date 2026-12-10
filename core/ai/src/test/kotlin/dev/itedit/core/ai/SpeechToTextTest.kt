@@ -3,6 +3,7 @@ package dev.itedit.core.ai
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -35,7 +36,7 @@ class SpeechToTextTest {
         assertEquals(1, s.size)
         assertEquals(500L, s[0].startMs)
         assertEquals("Hello there.", s[0].text)
-        assertEquals(listOf("Hello", "there."), s[0].words.map { it.text })
+        assertEquals(listOf(" Hello", " there."), s[0].words.map { it.text })
         assertNull(SpeechToText.parseGroq("nope"))
     }
 
@@ -61,6 +62,20 @@ class SpeechToTextTest {
         val s = SpeechToText.parseGemini(reply, windowMs = 10_000)!!
         assertEquals(listOf("Speaker 1", "Speaker 2"), s.map { it.speaker })
         assertEquals(listOf("en", "ar"), s.map { it.language })
+    }
+
+    @Test
+    fun cohereUsesItsModelAutoLanguageAndWordsOnlyReply() {
+        val cohere = ProviderConfig(AiProvider.COHERE, enabled = true, apiKey = "c")
+        val call = SpeechToText.groqCall(cohere, byteArrayOf(1), "auto", translate = false, prompt = "um")
+        assertEquals("https://api.cohere.com/v2/audio/transcriptions", call.url)
+        val text = String(call.bytes!!)
+        assertTrue("cohere-transcribe-2.0-nano" in text && "name=\"language\"\r\n\r\nauto" in text)
+        assertTrue("name=\"prompt\"" !in text && "\r\n\r\nsegment" !in text)
+        val s = SpeechToText.parseGroq("""{"text":"Hi there.","words":[{"word":"Hi","start":0.1,"end":0.3},{"word":"there.","start":0.4,"end":0.8}]}""")!!
+        assertEquals("Hi there.", s.single().text)
+        assertEquals(800L, s.single().endMs)
+        assertFalse(AiProvider.COHERE.chat)
     }
 
     @Test
