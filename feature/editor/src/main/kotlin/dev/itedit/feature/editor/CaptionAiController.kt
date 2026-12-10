@@ -107,6 +107,23 @@ internal class CaptionAiController(
         }
     }
 
+    /** Translates the captions with Google's on-device models (no key), then shows the same review. */
+    fun translateOnDevice(language: String, newTrack: Boolean) {
+        if (job?.isActive == true) return
+        val src = source() ?: return toast("Add captions first")
+        job = scope.launch {
+            try {
+                val out = GoogleTranslate.translate(src.cues.map { it.text }, language) { i -> _state.value = State.Working(i, src.cues.size) }
+                val edited = src.cues.mapIndexed { i, c -> c.copy(text = out[i]) }
+                review(src, CaptionAi.compare(src.cues, edited), "Google on this phone", newTrack)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e.message ?: "Google translation failed")
+            }
+        }
+    }
+
     /** Asks for title ideas from the captions; a new run replaces the old list. */
     fun suggestTitles() {
         if (job?.isActive == true) return

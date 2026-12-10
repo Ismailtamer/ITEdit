@@ -36,6 +36,10 @@ dependencies {
     implementation(project(":core:ffmpeg"))
     implementation(libs.tink.android)
     implementation(libs.androidsvg)
+    implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.language.id)
+    implementation(libs.mlkit.genai.speech)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.androidx.core.ktx)

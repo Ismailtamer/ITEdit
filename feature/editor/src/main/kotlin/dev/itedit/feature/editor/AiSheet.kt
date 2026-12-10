@@ -198,6 +198,7 @@ private fun AddedEngineCard(ai: CaptionAiController, saved: AiSettingsStore.Save
 @Composable
 private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.Saved>, hasAdded: Boolean, language: String, onLanguage: (String) -> Unit) {
     var engine by rememberSaveable { mutableStateOf<AiProvider?>(null) }
+    var google by rememberSaveable { mutableStateOf(false) }
     var newTrack by rememberSaveable { mutableStateOf(true) }
     val engines = saved.filter { it.config.enabled && it.config.provider.chat && (!it.config.provider.needsKey || it.hasKey) }.map { it.config.provider } +
         if (hasAdded) listOf(AiProvider.ADDED) else emptyList()
@@ -214,15 +215,17 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
             }
             Text("Engine", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(engine == null, { engine = null }, label = { Text("Auto (in order)") })
-                engines.forEach { p -> FilterChip(engine == p, { engine = p }, label = { Text(if (p == AiProvider.ADDED) "Added engines" else p.label.substringBefore(" (")) }) }
+                FilterChip(!google && engine == null, { engine = null; google = false }, label = { Text("Auto (in order)") })
+                FilterChip(google, { google = true }, label = { Text("Google · on this phone, no key") })
+                engines.forEach { p -> FilterChip(!google && engine == p, { engine = p; google = false }, label = { Text(if (p == AiProvider.ADDED) "Added engines" else p.label.substringBefore(" (")) }) }
             }
+            if (google) Text("Each language downloads once from Google (about 30 MB).", style = MaterialTheme.typography.bodySmall)
             if (engine == AiProvider.OPENAI) Text("OpenAI bills your own account for each use.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Keep the original captions (new track)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Switch(newTrack, { newTrack = it })
             }
-            Button(onClick = { ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, engine) }, enabled = language.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { if (google) ai.translateOnDevice(language, newTrack) else ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, engine) }, enabled = language.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                 Text("Translate captions")
             }
         }

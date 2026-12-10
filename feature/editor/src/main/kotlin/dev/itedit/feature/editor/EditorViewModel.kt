@@ -1181,13 +1181,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun collectMedia() = launchBusy {
         val uri = _state.value.bundleUri ?: return@launchBusy
         val doc = currentDoc() ?: return@launchBusy
-        val (next, failed) = locator.collect(uri, doc, _state.value.mediaUris) { done, total ->
+        val target = store.mediaCopyFolder
+        val (next, failed) = locator.collect(uri, doc, _state.value.mediaUris, target) { done, total ->
             toast("Copying media $done of $total")
         }
         commit(next)
         flushSave()
         locateMedia()
-        toast(if (failed == 0) "All media copied into the project" else "$failed files could not be copied")
+        val where = target?.let { "\"${store.folderName(it)}\"" } ?: "the project folder"
+        toast(if (failed == 0) "All media copied to $where" else "$failed files could not be copied")
+    }
+
+    /** Folder name "Copy media" saves into, or null for the project's own folder. */
+    private val _mediaCopyFolder = MutableStateFlow(store.mediaCopyFolder?.let(store::folderName))
+    val mediaCopyFolder: StateFlow<String?> = _mediaCopyFolder.asStateFlow()
+
+    /** Remembers where "Copy media" saves until changed; null goes back to the project folder. */
+    fun setMediaCopyFolder(tree: Uri?) {
+        store.setMediaCopyFolder(tree)
+        _mediaCopyFolder.value = store.mediaCopyFolder?.let(store::folderName)
     }
 
     fun deleteSelected() {

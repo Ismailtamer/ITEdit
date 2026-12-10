@@ -360,6 +360,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     // Quick actions (P3-06b): a bubble over the timeline while a clip is selected, and the full list on
     // long-press or "More".
     var showMore by remember { mutableStateOf(false) }
+    var showCopyMedia by remember { mutableStateOf(false) }
+    if (showCopyMedia) CopyMediaSheet(vm, onDismiss = { showCopyMedia = false })
     var showElements by remember { mutableStateOf(false) }
     if (showElements) ElementsSheet(onPick = { vm.addTitle(it.style) }, onDismiss = { showElements = false })
     var showBrand by remember { mutableStateOf(false) }
@@ -636,7 +638,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onFonts = { showFonts = true },
                 missingCount = state.missingMedia.size,
                 onMissing = { vm.showRelink(true) },
-                onCollect = vm::collectMedia,
+                onCollect = { showCopyMedia = true },
                 onArchive = { saveArchive.launch("${doc.name}.itedit.zip") },
                 onAi = { showAi = true },
                 onSubtitles = { showSubtitles = true },

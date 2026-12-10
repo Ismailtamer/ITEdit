@@ -43,6 +43,30 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         prefs.edit().putString(KEY_PROJECTS_FOLDER, tree.toString()).apply()
     }
 
+    /**
+     * Where "Copy media" puts copies; null means inside each project's own folder (`media/`). Kept until the user
+     * picks another folder or goes back to the project folder.
+     */
+    val mediaCopyFolder: Uri?
+        get() {
+            val saved = prefs.getString(KEY_MEDIA_COPY_FOLDER, null) ?: return null
+            return Uri.parse(saved).takeIf { uri ->
+                context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+            }
+        }
+
+    fun setMediaCopyFolder(tree: Uri?) {
+        if (tree == null) {
+            prefs.edit().remove(KEY_MEDIA_COPY_FOLDER).apply()
+        } else {
+            persist(tree)
+            prefs.edit().putString(KEY_MEDIA_COPY_FOLDER, tree.toString()).apply()
+        }
+    }
+
+    /** A folder's name as a file manager shows it. */
+    fun folderName(tree: Uri): String = DocumentFile.fromTreeUri(context, tree)?.name ?: tree.lastPathSegment.orEmpty()
+
     fun forgetProjectsFolder() {
         prefs.edit().remove(KEY_PROJECTS_FOLDER).apply()
     }
@@ -155,6 +179,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
     companion object {
         const val JOURNAL_KEEP = 20
         private const val KEY_PROJECTS_FOLDER = "projects_folder"
+        private const val KEY_MEDIA_COPY_FOLDER = "media_copy_folder"
         internal fun sanitize(name: String): String =
             name.replace(Regex("""[\\/:*?"<>|\x00-\x1F]"""), "_").trim().ifEmpty { "Untitled" }.take(80)
 

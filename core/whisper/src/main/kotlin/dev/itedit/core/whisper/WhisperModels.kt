@@ -29,6 +29,9 @@ object WhisperModels {
 
     fun installed(context: Context): List<Model> = Model.entries.filter { file(context, it).length() > MIN_BYTES }
 
+    /** Frees the space of a downloaded [model]; it downloads again when next used. */
+    fun delete(context: Context, model: Model) = file(context, model).delete()
+
     /** Downloads [model] (resumable is not needed: a failed download is simply retried). */
     suspend fun download(context: Context, model: Model, onProgress: (Int) -> Unit) =
         fetch(BASE_URL + model.file, file(context, model), MIN_BYTES, onProgress)

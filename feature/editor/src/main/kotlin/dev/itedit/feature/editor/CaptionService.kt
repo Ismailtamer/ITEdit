@@ -173,6 +173,8 @@ class CaptionService : Service() {
                 request.added?.onPhone == true -> local(request) {
                     EngineFinder.ensureModel(this, request.added) { p -> report("Downloading ${request.added.name}", p.coerceAtLeast(0)) }
                 }
+                request.added == null && request.engine == SpeechEngine.GOOGLE_LOCAL ->
+                    windows(request, WINDOW_US) { label, pcm -> GoogleSpeech.transcribe(request.language, pcm) { s -> report("$label: $s", 0) } }
                 request.added != null || request.engine != SpeechEngine.WHISPER_LOCAL -> cloud(request)
                 else -> local(request) {
                     if (request.model !in WhisperModels.installed(this)) {
