@@ -58,6 +58,7 @@ internal fun ExportSheet(
     settings: ExportSettings,
     durationUs: Long,
     hasCaptions: Boolean,
+    hasHdr: Boolean = false,
     onChange: (ExportSettings) -> Unit,
     onExport: () -> Unit,
     onDismiss: () -> Unit,
@@ -105,7 +106,7 @@ internal fun ExportSheet(
             }
             if (format == ExportFormat.MP4) {
                 ChipRow("Codec", VideoCodec.entries, { it == settings.codec }, { if (it == VideoCodec.H264) "H.264" else "HEVC" }) {
-                    onChange(settings.copy(codec = it, social = false).withRecommendedBitrate())
+                    onChange(settings.copy(codec = it, social = false, hdr = settings.hdr && it == VideoCodec.H265).withRecommendedBitrate())
                 }
             }
             if (format == ExportFormat.MP4 || format == ExportFormat.WEBM) {
@@ -116,6 +117,22 @@ internal fun ExportSheet(
                     onValueChange = { onChange(settings.copy(bitrateBps = (it * 1_000_000).roundToInt(), social = false)) },
                     valueRange = MIN_MBPS..MAX_MBPS,
                 )
+            }
+            if (hasHdr && format == ExportFormat.MP4) {
+                // N-41: HDR/10-bit sources can stay HDR (16-bit float pipeline, 10-bit HEVC) instead of tone-mapping.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Keep HDR (10-bit HEVC)", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = settings.hdr, onCheckedChange = { on ->
+                        onChange(if (on) settings.copy(hdr = true, codec = VideoCodec.H265, social = false).withRecommendedBitrate() else settings.copy(hdr = false))
+                    })
+                }
+                if (settings.hdr) {
+                    Text(
+                        "No banding on HDR/Log clips. Looks, tone sliders and vignette are left out in HDR; if the phone " +
+                            "can't encode 10-bit, the export falls back to SDR.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             if (hasCaptions) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

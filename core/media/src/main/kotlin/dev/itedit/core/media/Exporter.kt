@@ -57,6 +57,13 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         try {
             runOnce(plan, settings, output, captions, titleFonts, titleLogos, onProgress)
             settings
+        } catch (e: ExportException) {
+            // Keep HDR (N-41) needs a 10-bit HEVC encoder and HDR-capable effects; when the phone can't, export SDR.
+            if (!settings.hdr) throw e
+            val sdr = settings.copy(hdr = false)
+            onProgress(0)
+            runOnce(plan, sdr, output, captions, titleFonts, titleLogos, onProgress)
+            sdr
         } catch (e: StalledException) {
             val lower = settings.fallback() ?: throw e
             onProgress(0)
@@ -86,14 +93,14 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                     captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
                 ),
             )
-            val composition = CompositionFactory.build(plan, Int.MAX_VALUE, resolveUri, effects, width.toFloat() / height, LutLibrary(context)::load)
+            val composition = CompositionFactory.build(plan, Int.MAX_VALUE, resolveUri, effects, width.toFloat() / height, LutLibrary(context)::load, hdr = settings.hdr)
                 ?: throw IllegalStateException("Nothing to export")
 
             output.parentFile?.mkdirs()
             output.delete()
             val done = CompletableDeferred<Unit>()
             val transformer = Transformer.Builder(context)
-                .setVideoMimeType(settings.codec.mimeType)
+                .setVideoMimeType(if (settings.hdr) MimeTypes.VIDEO_H265 else settings.codec.mimeType)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .setEncoderFactory(
                     DefaultEncoderFactory.Builder(context)

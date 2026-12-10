@@ -43,6 +43,11 @@ data class ExportSettings(
     val social: Boolean = false,
     /** With [social]: light temporal denoise (hqdn3d) before the final encode, so grain doesn't eat bitrate. */
     val socialDenoise: Boolean = false,
+    /**
+     * Keep HDR / 10-bit (N-41): HDR sources stay HDR through Media3's 16-bit float pipeline and are written as
+     * 10-bit HEVC. Looks (LUTs), tone sliders and vignette are skipped in this mode; off = tone-map to SDR.
+     */
+    val hdr: Boolean = false,
 ) {
     /** Even width and height, as encoders require. */
     val size: Pair<Int, Int>
