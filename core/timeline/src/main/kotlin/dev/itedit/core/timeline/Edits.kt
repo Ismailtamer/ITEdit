@@ -255,11 +255,16 @@ object Edits {
 
     private fun halfFrame(timeline: Timeline): Long = timeline.frameRate.timeOfFrame(1) / 2
 
+    /**
+     * Delete a clip. Only a main-track delete ripples (closes the gap on every unlocked track); deleting from any
+     * other lane (text, captions, overlays, audio) just leaves a gap, so it can't shift cues into each other.
+     */
     fun delete(timeline: Timeline, clipId: String): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
         val t = timeline.replaceTrack(track.copy(clips = track.clips.filterNot { it.id == clipId }))
-        return if (timeline.rippleEnabled) ripple(t, afterUs = clip.endUs, deltaUs = -clip.durationUs) else t
+        val isMain = track.id == timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.id
+        return if (timeline.rippleEnabled && isMain) ripple(t, afterUs = clip.endUs, deltaUs = -clip.durationUs) else t
     }
 
     /** Move a clip to [newStartUs] on [targetTrackId] (same track if null). Never ripples. */
