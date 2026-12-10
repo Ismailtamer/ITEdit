@@ -37,14 +37,15 @@ internal class CaptionAiController(
     val settings = AiSettingsStore(context)
     private val router = AiRouter(UrlConnectionTransport())
 
-    /** Captions being worked on: clip ids and their cues, same order. */
-    data class Source(val clipIds: List<String>, val cues: List<SubtitleCue>)
+    /** Captions being worked on: their track, clip ids and cues, same order. */
+    data class Source(val trackId: String, val clipIds: List<String>, val cues: List<SubtitleCue>)
 
     sealed interface State {
         data object Idle : State
         data class Working(val done: Int, val total: Int) : State
-        data class Paste(val source: Source, val prompt: String) : State
-        data class Review(val source: Source, val parsed: CaptionAi.Parsed, val via: String) : State
+        data class Paste(val source: Source, val prompt: String, val newTrack: Boolean) : State
+        /** [newTrack]: the result goes on a new caption track above the original instead of replacing its text. */
+        data class Review(val source: Source, val parsed: CaptionAi.Parsed, val via: String, val newTrack: Boolean) : State
         /** Title ideas (P3-03): the user adds the ones they like as title layers. */
         data class TitleIdeas(val ideas: List<String>, val via: String) : State
         data class TitlePaste(val prompt: String) : State
@@ -62,10 +63,14 @@ internal class CaptionAiController(
         val track = Captions.primaryTrack(d) ?: return null
         val clips = track.sortedClips.filter { Captions.isCaption(it) && Captions.text(d, it).isNotBlank() }
         if (clips.isEmpty()) return null
-        return Source(clips.map { it.id }, clips.map { SubtitleCue(it.startUs, it.endUs, Captions.text(d, it)) })
+        return Source(track.id, clips.map { it.id }, clips.map { SubtitleCue(it.startUs, it.endUs, Captions.text(d, it), Captions.speaker(d, it)) })
     }
 
-    fun run(task: CaptionAi.Task, language: String) {
+    /**
+     * Cleans up or translates the shown captions. [newTrack] keeps the original track and puts the result on a new one;
+     * [only] uses just that provider instead of the whole chain.
+     */
+    fun run(task: CaptionAi.Task, language: String, newTrack: Boolean = false, only: AiProvider? = null) {
         if (job?.isActive == true) return
         val src = source() ?: return toast("Add captions first")
         job = scope.launch {
@@ -75,12 +80,12 @@ internal class CaptionAiController(
             var via: AiProvider? = null
             for ((i, chunk) in chunks.withIndex()) {
                 _state.value = State.Working(i, chunks.size)
-                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language)) }
+                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language), only) }
                 when (result) {
                     is AiResult.Clipboard -> {
                         // One prompt with every caption, so a single paste covers it.
                         val all = CaptionAi.request(task, src.cues, language)
-                        _state.value = State.Paste(src, "${all.system}\n\n${all.prompt}")
+                        _state.value = State.Paste(src, "${all.system}\n\n${all.prompt}", newTrack)
                         return@launch
                     }
                     is AiResult.Failed -> return@launch fail(result.message)
@@ -92,7 +97,7 @@ internal class CaptionAiController(
                     }
                 }
             }
-            review(src, CaptionAi.compare(src.cues, edited), via?.label.orEmpty())
+            review(src, CaptionAi.compare(src.cues, edited), via?.label.orEmpty(), newTrack)
         }
     }
 
@@ -155,15 +160,15 @@ internal class CaptionAiController(
         val s = _state.value as? State.Paste ?: return
         val parsed = CaptionAi.parse(s.source.cues, reply)
         if (!parsed.ok) return toast("That reply doesn't match the ${s.source.cues.size} captions. Copy the whole reply and try again.")
-        review(s.source, parsed, AiProvider.CLIPBOARD.label)
+        review(s.source, parsed, AiProvider.CLIPBOARD.label, s.newTrack)
     }
 
-    private fun review(src: Source, parsed: CaptionAi.Parsed, via: String) {
+    private fun review(src: Source, parsed: CaptionAi.Parsed, via: String, newTrack: Boolean) {
         if (parsed.changes.isEmpty()) {
             _state.value = State.Idle
             toast("No changes suggested")
         } else {
-            _state.value = State.Review(src, parsed, via)
+            _state.value = State.Review(src, parsed, via, newTrack)
         }
     }
 
@@ -174,6 +179,13 @@ internal class CaptionAiController(
         if (source() != s.source) return toast("Captions changed while the AI was working; run it again")
         val picked = s.parsed.changes.filter { it.index in indices }
         if (picked.isEmpty()) return
+        if (s.newTrack) {
+            // Unticked lines keep their original text, so the new track still covers every caption.
+            val after = picked.associate { it.index to it.after }
+            val cues = s.source.cues.mapIndexed { i, c -> after[i]?.let { t -> c.copy(text = t) } ?: c }
+            edit { d, newId -> Captions.addTrackAbove(d, s.source.trackId, "s-" + newId().take(8), cues, newId) }
+            return toast("Added a caption track with ${picked.size} translated lines; the original track is kept below it")
+        }
         edit { d, newId -> picked.fold(d) { acc, c -> Captions.setText(acc, s.source.clipIds[c.index], c.after, newId) } }
         toast("Updated ${picked.size} captions")
     }

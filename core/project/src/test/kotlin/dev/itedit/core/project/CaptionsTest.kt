@@ -32,6 +32,16 @@ class CaptionsTest {
         assertEquals(1, Captions.prune(deleted).captions.size)
     }
 
+    @Test fun translationTrackGoesAboveAndKeepsOriginal() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 1_000_000, "مرحبا", "A"), SubtitleCue(1_000_000, 2_000_000, "Hi")), ids)
+        val styled = Captions.setStyle(doc, "s1", SubtitleStyle(positionY = 0.5f))
+        val out = Captions.addTrackAbove(styled, "s1", "s-tr", listOf(SubtitleCue(0, 1_000_000, "Hello", "A"), SubtitleCue(1_000_000, 2_000_000, "Hi")), ids)
+        assertEquals("s-tr", Captions.primaryTrack(out)?.id)
+        assertEquals(listOf("A: Hello", "Hi"), Captions.cues(out, "s-tr").map { it.text })
+        assertEquals(listOf("A: مرحبا", "Hi"), Captions.cues(out, "s1").map { it.text })
+        assertEquals(0.5f, Captions.style(out, "s-tr").positionY)
+    }
+
     @Test fun fiveHundredCueRoundTripIsByteStable() {
         val cues = (0 until 500).map { SubtitleCue(it * 2_000_000L + 123, it * 2_000_000L + 1_500_000, "Line $it\nsecond") }
         val first = SrtCodec.serialize(Captions.cues(Captions.import(empty(), cues, ids).first, "s1"))

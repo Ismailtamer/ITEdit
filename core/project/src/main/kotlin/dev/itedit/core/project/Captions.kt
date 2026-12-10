@@ -113,6 +113,22 @@ object Captions {
         return doc.copy(timeline = timeline, captions = captions, captionSpeakers = speakers) to added
     }
 
+    /**
+     * Puts [cues] on a new subtitle track [newTrackId] just above [sourceTrackId], with the same look, so it becomes
+     * the shown track while the source track stays as it was (e.g. a translation that keeps the original).
+     */
+    fun addTrackAbove(doc: ProjectDocument, sourceTrackId: String, newTrackId: String, cues: List<SubtitleCue>, newId: () -> String): ProjectDocument {
+        val tracks = doc.timeline.tracks
+        val at = tracks.indexOfFirst { it.id == sourceTrackId && it.kind == TrackKind.SUBTITLE }
+        if (at < 0) throw EditException("No subtitle track $sourceTrackId")
+        if (tracks.any { it.id == newTrackId }) throw EditException("Track $newTrackId exists")
+        val withTrack = doc.copy(
+            timeline = doc.timeline.copy(tracks = tracks.toMutableList().apply { add(at, Track(newTrackId, TrackKind.SUBTITLE)) }),
+            subtitleStyles = doc.subtitleStyles + (newTrackId to style(doc, sourceTrackId)),
+        )
+        return import(withTrack, cues, newId, newTrackId).first
+    }
+
     /** Adds one empty-text caption of [durationUs] at [atUs] on the first unlocked subtitle track, or [trackId]. */
     fun add(doc: ProjectDocument, atUs: Long, durationUs: Long, text: String, newId: () -> String, trackId: String? = null): ProjectDocument {
         val (next, added) = import(doc, listOf(SubtitleCue(atUs, atUs + durationUs, text)), newId, trackId)
