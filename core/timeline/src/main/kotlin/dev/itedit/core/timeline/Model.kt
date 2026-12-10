@@ -38,6 +38,10 @@ data class Clip(
     val anchorId: String? = null,
     /** How a layer mixes with what is under it (P2-05d). Only overlay-track clips use it. */
     val blend: BlendMode = BlendMode.NORMAL,
+    /** Ken Burns pan and zoom (P3-07); never set together with [parallax]. */
+    val kenBurns: KenBurns? = null,
+    /** 2.5D parallax from a depth map (P3-07); never set together with [kenBurns]. */
+    val parallax: Parallax? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

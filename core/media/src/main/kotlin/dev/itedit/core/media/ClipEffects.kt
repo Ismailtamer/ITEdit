@@ -35,6 +35,8 @@ internal object ClipEffects {
         val clock = SourceClock(item)
         val layout = if (props.fit == Fit.FILL) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT
         val out = mutableListOf<Effect>()
+        // Photo motion moves the whole picture inside its own frame, before crop, mask and letterboxing (P3-07).
+        out += PhotoMotionEffects.video(item)
         crop(props.crop)?.let { out += it }
         item.mask?.let { out += MaskEffect(it, toBlack = true, item) }
         out += Presentation.createForAspectRatio(outputAspect, layout)
@@ -55,7 +57,8 @@ internal object ClipEffects {
      * the compositor ([LayerCompositorSettings]), and no letterboxing, so the layer keeps its own shape.
      */
     fun overlayVideo(item: Segment.Item): List<Effect> =
-        listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect), item.mask?.let { MaskEffect(it, toBlack = false, item) })
+        PhotoMotionEffects.video(item) +
+            listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect), item.mask?.let { MaskEffect(it, toBlack = false, item) })
 
     /** Media3 crop in NDC; null when nothing is cut. */
     private fun crop(c: dev.itedit.core.timeline.Crop): Effect? =

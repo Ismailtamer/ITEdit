@@ -557,6 +557,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipMask(clipId: String, mask: Mask?) = edit { Edits.setMask(it, clipId, mask) }
 
+    // ---- Photo motion (P3-07) ------------------------------------------------------------------------------
+
+    internal val photoMotion = PhotoMotionController(app, viewModelScope, ::toast)
+
+    fun setClipMotion(clipId: String, kenBurns: dev.itedit.core.timeline.KenBurns?, parallax: dev.itedit.core.timeline.Parallax?) =
+        edit { Edits.setMotion(it, clipId, kenBurns, parallax) }
+
+    /** The playable photo behind [clip], or null. */
+    fun photoOf(clip: Clip): MediaRef? = _state.value.playable?.mediaById(clip.mediaId)?.takeIf { it.kind == MediaKind.IMAGE }
+
+    /** Makes the depth layers [p] needs (if missing), then sets parallax on the clip. */
+    fun applyParallax(clipId: String, p: dev.itedit.core.timeline.Parallax) {
+        val clip = currentDoc()?.timeline?.let { t -> runCatching { t.findClip(clipId).second }.getOrNull() } ?: return
+        val media = photoOf(clip) ?: return toast("Parallax works on photos")
+        photoMotion.prepare(media, p) { setClipMotion(clipId, null, p) }
+    }
+
     fun setClipAudioFx(clipId: String, fx: AudioFx) = edit { Edits.setAudioFx(it, clipId, fx) }
 
     fun setClipBlend(clipId: String, mode: dev.itedit.core.timeline.BlendMode) = edit { Edits.setBlend(it, clipId, mode) }

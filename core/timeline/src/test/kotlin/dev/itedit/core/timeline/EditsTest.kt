@@ -138,3 +138,18 @@ class EditsTest {
         assertFailsWith<EditException> { Edits.setSpan(sample(), "cap", 0, sec) } // locked
     }
 }
+
+class MotionEditsTest {
+    private val t = Timeline(listOf(Track("v1", TrackKind.VIDEO, listOf(Clip("a", "m", 0, 0, US_PER_SECOND)))))
+
+    @Test fun setMotionSwapsKenBurnsAndParallax() {
+        val kb = KenBurns(ViewRect(), ViewRect(zoom = 1.3f))
+        val withKb = Edits.setMotion(t, "a", kb, null)
+        assertEquals(kb, withKb.findClip("a").second.kenBurns)
+        val withPx = Edits.setMotion(withKb, "a", null, Parallax())
+        assertEquals(null, withPx.findClip("a").second.kenBurns)
+        assertEquals(Parallax(), withPx.findClip("a").second.parallax)
+        assertFailsWith<IllegalArgumentException> { Edits.setMotion(t, "a", kb, Parallax()) }
+        assertFailsWith<IllegalArgumentException> { ViewRect(zoom = 0.5f) }
+    }
+}

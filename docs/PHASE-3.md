@@ -104,3 +104,15 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 ### [ ] P3-04 On-device vision and audio AI
 - Background removal / auto-cutout (MediaPipe selfie or image segmentation, free) as a mask layer, object
   tracking driving mask or overlay keyframes, voice isolation. All local, all editable output.
+
+### [x] P3-07 Photo motion: Ken Burns and 2.5D parallax (requested by Ismail 2026-12-10)
+- Ken Burns (`Clip.kenBurns`): start and end view windows (center + zoom), easing, 12 presets; zoom moves in log
+  space and windows are clamped inside the photo (`PhotoMotionMath`, tested). Rendered as a Media3 matrix before
+  crop, mask and letterboxing.
+- 3D parallax (`Clip.parallax`, photos only): Depth Anything 3 Small (LiteRT, GPU with CPU fallback, 55 MB,
+  downloaded once on request) -> `DepthLayers` (1D k-means depth bands, soft edges, push-pull inpainting of what
+  nearer layers hide; tested) -> layer PNGs in `files/parallax/<media>`; `ParallaxEffect` shader composites 2..4
+  layers along 10 camera paths (push in, orbit, vertigo, ...) with automatic overscan so no edge shows.
+- Motion panel ("Motion" quick action on a photo): preset tiles play each move on the clip's own photo.
+- Follow-ups: split keeps the full move on both halves; parallax layers are not in project archives (rebuilt on
+  another phone with one tap; until then the photo moves as one layer).
