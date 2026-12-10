@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.WhisperModels
 
 /**
@@ -40,6 +41,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     val status by AutoCaptions.status.collectAsStateWithLifecycle()
     val installed = remember { WhisperModels.installed(context) }
     var model by rememberSaveable { mutableStateOf(installed.lastOrNull() ?: WhisperModels.Model.BASE) }
+    var engine by rememberSaveable { mutableStateOf(SpeechEngine.WHISPER_LOCAL) }
     var language by rememberSaveable { mutableStateOf("auto") }
     var translate by rememberSaveable { mutableStateOf(false) }
     var audioTracks by rememberSaveable { mutableStateOf(false) }
@@ -47,7 +49,11 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Runs on this phone, also offline. Nothing is uploaded. The first time, the speech model downloads once.",
+                if (engine == SpeechEngine.WHISPER_LOCAL) {
+                    "Runs on this phone, also offline. Nothing is uploaded. The first time, the speech model downloads once."
+                } else {
+                    "Sends the clips' sound to ${engine.label} with your own key (AI tools). Free tier limits apply."
+                },
                 style = MaterialTheme.typography.bodySmall,
             )
             val running = status as? AutoCaptions.Status.Running
@@ -61,11 +67,19 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                 return@Column
             }
-            Text("Model", style = MaterialTheme.typography.titleSmall)
+            Text("Engine", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WhisperModels.Model.entries.forEach { m ->
-                    val note = if (m in installed) "ready" else "${m.approxMb} MB"
-                    FilterChip(selected = model == m, onClick = { model = m }, label = { Text("${m.label} · $note") })
+                SpeechEngine.entries.forEach { e ->
+                    FilterChip(selected = engine == e, onClick = { engine = e }, label = { Text(e.label) })
+                }
+            }
+            if (engine == SpeechEngine.WHISPER_LOCAL) {
+                Text("Model", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WhisperModels.Model.entries.forEach { m ->
+                        val note = if (m in installed) "ready" else "${m.approxMb} MB"
+                        FilterChip(selected = model == m, onClick = { model = m }, label = { Text("${m.label} · $note") })
+                    }
                 }
             }
             Text("Language", style = MaterialTheme.typography.titleSmall)
@@ -77,9 +91,9 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
             SwitchRow("Translate to English", translate) { translate = it }
             SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
             Button(
-                onClick = { vm.startAutoCaptions(model, language, translate, audioTracks); onDismiss() },
+                onClick = { vm.startAutoCaptions(engine, model, language, translate, audioTracks); onDismiss() },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (model in installed) "Make captions" else "Download model and make captions") }
+            ) { Text(if (engine != SpeechEngine.WHISPER_LOCAL || model in installed) "Make captions" else "Download model and make captions") }
         }
     }
 }

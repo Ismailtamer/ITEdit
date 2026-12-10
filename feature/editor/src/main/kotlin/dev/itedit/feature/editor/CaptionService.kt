@@ -14,6 +14,9 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import dev.itedit.core.ai.SpeechEngine
+import dev.itedit.core.ai.SpeechToText
+import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.whisper.AudioDecoder
 import dev.itedit.core.whisper.WhisperEngine
@@ -46,6 +49,7 @@ object AutoCaptions {
         val model: WhisperModels.Model,
         val language: String,
         val translate: Boolean,
+        val engine: SpeechEngine = SpeechEngine.WHISPER_LOCAL,
     )
 
     sealed interface Status {
@@ -135,47 +139,7 @@ class CaptionService : Service() {
                 report("Waiting for export to finish", 0)
                 delay(2_000)
             }
-            val modelFile = WhisperModels.file(this, request.model)
-            if (request.model !in WhisperModels.installed(this)) {
-                WhisperModels.download(this, request.model) { p -> report("Downloading speech model", p.coerceAtLeast(0)) }
-            }
-            report("Loading speech model", 0)
-            val loaded = withContext(Dispatchers.IO) {
-                try {
-                    WhisperEngine.load(modelFile)
-                } catch (e: UnsatisfiedLinkError) {
-                    throw IllegalStateException("Auto captions need a 64-bit ARM phone")
-                }
-            }
-            engine = loaded
-            val results = HashMap<String, List<Transcripts.Segment>>()
-            loaded.use { whisper ->
-                request.items.forEachIndexed { index, item ->
-                    val label = "Clip ${index + 1} of ${request.items.size}"
-                    val segments = mutableListOf<Transcripts.Segment>()
-                    var from = item.sourceStartUs
-                    while (from < item.sourceEndUs) {
-                        val to = minOf(item.sourceEndUs, from + WINDOW_US)
-                        report("$label: reading sound", 0)
-                        val pcm = AudioDecoder.mono16k(this, Uri.parse(item.uri), from, to)
-                        if (pcm.size >= Transcripts.WHISPER_RATE / 2) {
-                            val found = withContext(Dispatchers.Default) {
-                                whisper.transcribe(pcm, request.language, request.translate) { p -> report("$label: listening", p) }
-                            } ?: throw CancellationException()
-                            // Window times are relative to the window: shift them to the clip's source start.
-                            val shift = (from - item.sourceStartUs) / 1_000
-                            segments += found.map { s ->
-                                s.copy(
-                                    startMs = s.startMs + shift, endMs = s.endMs + shift,
-                                    words = s.words.map { w -> w.copy(startMs = w.startMs + shift, endMs = w.endMs + shift) },
-                                )
-                            }
-                        }
-                        from = to
-                    }
-                    results[item.clipId] = segments
-                }
-            }
+            val results = if (request.engine == SpeechEngine.WHISPER_LOCAL) local(request) else cloud(request)
             AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results))
         } catch (e: CancellationException) {
             AutoCaptions.update(AutoCaptions.Status.Idle)
@@ -187,6 +151,76 @@ class CaptionService : Service() {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
+    }
+
+    private suspend fun local(request: AutoCaptions.Request): Map<String, List<Transcripts.Segment>> {
+        val modelFile = WhisperModels.file(this, request.model)
+        if (request.model !in WhisperModels.installed(this)) {
+            WhisperModels.download(this, request.model) { p -> report("Downloading speech model", p.coerceAtLeast(0)) }
+        }
+        report("Loading speech model", 0)
+        val loaded = withContext(Dispatchers.IO) {
+            try {
+                WhisperEngine.load(modelFile)
+            } catch (e: UnsatisfiedLinkError) {
+                throw IllegalStateException("Auto captions need a 64-bit ARM phone")
+            }
+        }
+        engine = loaded
+        return loaded.use { whisper ->
+            windows(request, WINDOW_US) { label, pcm ->
+                withContext(Dispatchers.Default) {
+                    whisper.transcribe(pcm, request.language, request.translate) { p -> report("$label: listening", p) }
+                } ?: throw CancellationException()
+            }
+        }
+    }
+
+    /** Free-tier cloud engines (P3-01c): short WAV windows, sent only because the user picked the engine. */
+    private suspend fun cloud(request: AutoCaptions.Request): Map<String, List<Transcripts.Segment>> {
+        val provider = request.engine.provider ?: error("No provider")
+        val config = AiSettingsStore(this).configs().first { it.provider == provider }
+        val http = UrlConnectionTransport()
+        val windowUs = SpeechToText.CLOUD_WINDOW_S * 1_000_000L
+        return windows(request, windowUs) { label, pcm ->
+            report("$label: sending to ${request.engine.label}", 0)
+            withContext(Dispatchers.IO) {
+                SpeechToText.transcribe(http, request.engine, config, pcm, request.language, request.translate)
+            }
+        }
+    }
+
+    /** Decodes each clip in windows of [windowUs], runs [recognize] and shifts times to the clip's source start. */
+    private suspend fun windows(
+        request: AutoCaptions.Request,
+        windowUs: Long,
+        recognize: suspend (label: String, pcm: FloatArray) -> List<Transcripts.Segment>,
+    ): Map<String, List<Transcripts.Segment>> {
+        val results = HashMap<String, List<Transcripts.Segment>>()
+        request.items.forEachIndexed { index, item ->
+            val label = "Clip ${index + 1} of ${request.items.size}"
+            val segments = mutableListOf<Transcripts.Segment>()
+            var from = item.sourceStartUs
+            while (from < item.sourceEndUs) {
+                val to = minOf(item.sourceEndUs, from + windowUs)
+                report("$label: reading sound", 0)
+                val pcm = AudioDecoder.mono16k(this, Uri.parse(item.uri), from, to)
+                if (pcm.size >= Transcripts.WHISPER_RATE / 2) {
+                    val found = recognize(label, pcm)
+                    // Window times are relative to the window: shift them to the clip's source start.
+                    val shift = (from - item.sourceStartUs) / 1_000
+                    segments += found.map { s ->
+                        s.copy(
+                            startMs = s.startMs + shift, endMs = s.endMs + shift,
+                            words = s.words.map { w -> w.copy(startMs = w.startMs + shift, endMs = w.endMs + shift) },
+                        )
+                    }
+                }
+                from = to
+            }
+            results[item.clipId] = segments
+        }
+        return results
     }
 
     private fun goForeground(stage: String, percent: Int) {

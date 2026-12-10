@@ -14,7 +14,8 @@ import kotlinx.serialization.json.putJsonObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class HttpCall(val url: String, val headers: Map<String, String>, val body: String)
+/** One POST. [bytes], when set, is sent instead of [body] (multipart uploads); headers may set Content-Type. */
+class HttpCall(val url: String, val headers: Map<String, String>, val body: String, val bytes: ByteArray? = null)
 
 data class HttpResponse(val code: Int, val body: String)
 
@@ -34,7 +35,7 @@ class UrlConnectionTransport(private val timeoutMs: Int = 120_000) : HttpTranspo
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             call.headers.forEach(conn::setRequestProperty)
-            conn.outputStream.use { it.write(call.body.toByteArray()) }
+            conn.outputStream.use { it.write(call.bytes ?: call.body.toByteArray()) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             return HttpResponse(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
@@ -68,6 +69,11 @@ object ProviderCalls {
                 mapOf("Authorization" to "Bearer ${config.apiKey.trim()}", "X-Title" to "ITEdit"),
                 chatBody(config.model.trim(), req) {}.toString(),
             )
+            AiProvider.GROQ -> HttpCall(
+                "$base/chat/completions",
+                mapOf("Authorization" to "Bearer ${config.apiKey.trim()}"),
+                chatBody(config.model.trim(), req) {}.toString(),
+            )
             AiProvider.OLLAMA -> HttpCall(
                 "$base/api/chat",
                 emptyMap(),
@@ -95,7 +101,7 @@ object ProviderCalls {
                 ?.get("content")?.jsonObject?.get("parts")?.jsonArray
                 ?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
                 ?.joinToString("")
-            AiProvider.OPENROUTER -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            AiProvider.OPENROUTER, AiProvider.GROQ -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.OLLAMA -> root["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.CLIPBOARD -> null
