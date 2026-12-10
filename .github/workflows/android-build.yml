@@ -41,11 +41,6 @@ jobs:
       - name: Unit tests, lint and debug APK
         run: ./gradlew test lintDebug assembleDebug --console=plain
 
-      - name: Show foreground services in the merged manifest
-        run: |
-          m=$(find app/build/intermediates -path '*debug*' -name AndroidManifest.xml | grep -i merged | head -1)
-          echo "$m"; grep -n -A3 '<service' "$m" | grep -E 'service|foregroundServiceType' || true
-
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
