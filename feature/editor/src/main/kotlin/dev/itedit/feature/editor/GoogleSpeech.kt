@@ -34,7 +34,10 @@ internal object GoogleSpeech {
 
     private fun locale(language: String): Locale {
         val code = if (language == "auto") Locale.getDefault().language else language
-        return Locale.forLanguageTag(TAGS[code] ?: "en-US")
+        val tag = TAGS[code] ?: throw IllegalStateException(
+            "Google speech on the phone can't do ${Locale.forLanguageTag(code).displayName}; pick Whisper instead",
+        )
+        return Locale.forLanguageTag(tag)
     }
 
     /** Transcribes 16 kHz mono [pcm]; segments are timed from its start. */
@@ -81,6 +84,7 @@ internal object GoogleSpeech {
             }
         }
         val segments = mutableListOf<Transcripts.Segment>()
+        val untimed = mutableListOf<String>()
         try {
             val request = speechRecognizerRequest {
                 audioSource = source
@@ -98,9 +102,7 @@ internal object GoogleSpeech {
                             }
                             segments += Transcripts.Segment(words.first().startMs, words.last().endMs, r.text.trim(), words)
                         } else if (r.text.isNotBlank()) {
-                            // No timings came back: keep the text, spanning from the last caption to the window's end.
-                            val from = segments.lastOrNull()?.endMs ?: 0L
-                            segments += Transcripts.Segment(from, maxOf(from, pcm.size / 16L), r.text.trim(), emptyList())
+                            untimed += r.text.trim()
                         }
                     }
                     is SpeechRecognizerResponse.ErrorResponse -> throw IllegalStateException("Google speech: $r")
@@ -109,6 +111,11 @@ internal object GoogleSpeech {
             }
         } finally {
             source.close()
+        }
+        if (untimed.isNotEmpty()) {
+            // No timings came back: keep the text, spanning from the last timed caption to the window's end.
+            val from = segments.lastOrNull()?.endMs ?: 0L
+            segments += Transcripts.Segment(from, maxOf(from, pcm.size / 16L), untimed.joinToString(" "), emptyList())
         }
         segments
     }
