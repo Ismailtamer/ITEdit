@@ -19,6 +19,7 @@ import dev.itedit.core.media.BurnInCaptions
 import dev.itedit.core.media.Exporter
 import dev.itedit.core.ffmpeg.Ffmpeg
 import dev.itedit.core.project.ExportFormat
+import dev.itedit.core.project.FfmpegArgs
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.project.CaptionWords
@@ -153,7 +154,7 @@ class ExportService : Service() {
                 shortSide = ExportSettings.SHORT_SIDES.first(),
                 bitrateBps = ExportSettings.recommendedBitrate(ExportSettings.SHORT_SIDES.first(), request.settings.fps, request.settings.codec),
             )
-            val share = if (converted) RENDER_SHARE else 100
+            val share = if (converted) RENDER_SHARE else if (request.settings.social) SOCIAL_SHARE else 100
             val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts, titleLogos) { percent ->
                 report(percent * share / 100, request.settings)
             }.let { if (converted) request.settings else it }
@@ -163,6 +164,16 @@ class ExportService : Service() {
                     Ffmpeg.convert(temp, out, format, request.settings, request.plan.durationUs) { f ->
                         report(share + (f * (100 - share)).toInt(), request.settings)
                     }
+                }
+            } else if (request.settings.social) {
+                // Clear Social Export: Rec. 709 tags + faststart (and optional denoise) as a final FFmpeg pass.
+                File(Ffmpeg.workDir(this), "social.mp4").also { out ->
+                    converting = out
+                    out.delete()
+                    Ffmpeg.run(FfmpegArgs.socialFinish(temp.absolutePath, out.absolutePath, request.settings), request.plan.durationUs) { f ->
+                        report(SOCIAL_SHARE + (f * (100 - SOCIAL_SHARE)).toInt(), request.settings)
+                    }
+                    if (!out.isFile || out.length() == 0L) error("FFmpeg wrote no file")
                 }
             } else temp
             withContext(Dispatchers.IO) {
@@ -228,6 +239,8 @@ class ExportService : Service() {
         const val ACTION_CANCEL = "dev.itedit.export.CANCEL"
         private const val CHANNEL_ID = "export"
         private const val NOTIFICATION_ID = 9
+        /** Share of the progress bar for the render when the social finish pass follows. */
+        private const val SOCIAL_SHARE = 85
         /** Share of the progress bar for the Media3 render when FFmpeg converts afterwards. */
         private const val RENDER_SHARE = 70
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L

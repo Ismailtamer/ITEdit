@@ -323,11 +323,20 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         BeatSheet(vm, audioClip, beatMedia, waveforms, thumbVersion, onDismiss = { showBeats = false })
     }
     var showVoiceover by remember { mutableStateOf(false) }
+    var showTts by remember { mutableStateOf(false) }
+    if (showTts) {
+        TtsSheet(vm, state.playheadUs, onDismiss = { showTts = false })
+    }
     if (showVoiceover) {
         VoiceoverSheet(vm, state.playheadUs, onDismiss = { showVoiceover = false })
     }
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
+    }
+    var showCanvas by remember { mutableStateOf(false) }
+    val canvasClip = colorClip?.takeIf { c -> doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == c.id } } }
+    if (showCanvas && canvasClip != null) {
+        CanvasSheet(vm, canvasClip, onDismiss = { showCanvas = false })
     }
     var showTransition by remember { mutableStateOf(false) }
     val transitionClip = colorClip?.takeIf { Edits.nextAdjacent(doc.timeline, it.id) != null }
@@ -418,6 +427,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (colorClip != null) {
             add(QuickAction("🎨", "Filters") { showColor = true })
             add(QuickAction("✨", "Effects") { showEffects = true })
+            if (canvasClip != null) add(QuickAction("▦", "Canvas") { showCanvas = true })
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Motion") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
@@ -657,6 +667,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAddMedia = onAddMedia,
                 onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
                 onVoiceover = { showVoiceover = true },
+                onTts = { showTts = true },
                 onAddOverlay = {
                     pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
@@ -713,6 +724,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAudio = { showAudio = true },
                 onMixer = { showMixer = true },
                 onBeats = { showBeats = true },
+                canvasAvailable = canvasClip != null,
+                onCanvas = { showCanvas = true },
                 onScopes = { showScopes = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
@@ -747,6 +760,7 @@ private fun ToolRail(
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
     onVoiceover: () -> Unit,
+    onTts: () -> Unit,
     onAddOverlay: () -> Unit,
     onFonts: () -> Unit,
     missingCount: Int,
@@ -791,6 +805,8 @@ private fun ToolRail(
     onAudio: () -> Unit,
     onMixer: () -> Unit,
     onBeats: () -> Unit,
+    canvasAvailable: Boolean,
+    onCanvas: () -> Unit,
     onScopes: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -813,6 +829,7 @@ private fun ToolRail(
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
+            if (canvasAvailable) RailItem("▦", "Canvas", onCanvas)
             if (colorAvailable) RailItem("⌧", "Remove text", onErase)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
@@ -843,6 +860,7 @@ private fun ToolRail(
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             RailItem("🎙", "Voiceover", onVoiceover)
+            RailItem("🗨", "Text to speech", onTts)
             if (pro) RailItem("🎚", "Mixer", onMixer)
             if (pro) RailItem("📊", "Scopes", onScopes)
             RailItem("CC", "Subtitles", onSubtitles)

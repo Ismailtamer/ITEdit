@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.SystemClock
+import android.media.MediaCodecInfo
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -97,7 +98,13 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                 .setEncoderFactory(
                     DefaultEncoderFactory.Builder(context)
                         .setRequestedVideoEncoderSettings(
-                            VideoEncoderSettings.Builder().setBitrate(settings.bitrateBps).build(),
+                            VideoEncoderSettings.Builder().setBitrate(settings.bitrateBps).apply {
+                                if (settings.social) {
+                                    // Clear Social Export: VBR spends bits where the picture needs them; High profile.
+                                    setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+                                    setEncodingProfileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
+                                }
+                            }.build(),
                         )
                         .build(),
                 )

@@ -33,6 +33,8 @@ internal object ColorEffects {
             val m = ColorGrade.matrix(color)
             out += RgbMatrix { _, _ -> m }
         }
+        // Exposure, tone, HSL and curve (N-28) as one generated LUT, before the look LUT.
+        ColorGrade.toneLut(color)?.let { out += SingleColorLut.createFromCube(it.toArgbCube()) }
         if (color.hasLut) {
             color.lut?.let(luts)?.let { out += SingleColorLut.createFromCube(it.toArgbCube(color.lutIntensity)) }
         }

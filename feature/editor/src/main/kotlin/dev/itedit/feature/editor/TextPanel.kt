@@ -582,7 +582,7 @@ private fun Chips(content: @Composable () -> Unit) =
 
 /** A sideways-scrolling swatch row; with [allowNone], a ∅ swatch turns the part off. */
 @Composable
-private fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, onPick: (Int?) -> Unit) {
+internal fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, onPick: (Int?) -> Unit) {
     val opaque = selected?.let { it or 0xFF000000.toInt() }
     // Brand colors (P3-08a) come first, marked with a dot.
     val brandColors by BrandColors.colors.collectAsState()
