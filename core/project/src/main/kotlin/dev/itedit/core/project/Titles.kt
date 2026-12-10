@@ -80,7 +80,7 @@ data class TitleStyle(
     val gradientColor: Int? = null,
     /** Soft neon glow behind the letters, or null for none. */
     val glowColor: Int? = null,
-    // Logo layers (P3-07a). With [logo] set the title draws that brand-kit image instead of text, [sizeFraction]
+    // Logo layers (P3-08a). With [logo] set the title draws that brand-kit image instead of text, [sizeFraction]
     // tall, on the background box (the "plate") when [boxColor] is set.
     /** Brand-kit logo key, or null for a text title. */
     val logo: String? = null,

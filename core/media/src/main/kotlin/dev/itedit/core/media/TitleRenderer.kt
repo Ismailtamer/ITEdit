@@ -33,7 +33,7 @@ object TitleRenderer {
 
     /**
      * Draws every title active at [timeUs]. [fonts] maps a font key to its typeface (null = default bold); [logos]
-     * maps a brand-kit logo key to its picture (P3-07a).
+     * maps a brand-kit logo key to its picture (P3-08a).
      */
     fun draw(
         canvas: Canvas,

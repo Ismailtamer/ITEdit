@@ -62,14 +62,19 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   audio), tinted lanes with "Tap + to add" hints, shape-only titles.
 - [ ] P3-06d Word-by-word effects (`WordFx`) on title layers, like VN's text animations.
 
-### [ ] P3-07 Brand kit, logos and text/watermark removal (requested by Ismail 2026-12-10)
-- [x] P3-07a Brand kit: logos (PNG/JPG/WebP, SVG via AndroidSVG) kept in app storage for every project; a logo lands
+### [ ] P3-08 Brand kit, logos and text/watermark removal (requested by Ismail 2026-12-10)
+- [x] P3-08a Brand kit: logos (PNG/JPG/WebP, SVG via AndroidSVG) kept in app storage for every project; a logo lands
   as a logo layer (a title with `TitleStyle.logo`) at a 3 x 3 spot with margin, size, opacity, plate (background
   color, opacity, corner radius, padding) and in/out animation; "Whole video" spans the timeline. A logo at its
   spot follows it when size or plate change (`Branding.restyle`). Brand colors as #hex or R, G, B, from the logo's
   main colors or an eyedropper; they come first in every color picker (text, plate, captions, custom #hex field).
-- [ ] P3-07b Remove text and watermarks: box or brush the area, or auto-detect static text/logos; filled live on
-  video and photos.
+- [x] P3-08b Remove text and watermarks ("Remove text" on a selected video/photo): boxes, ovals or brush strokes on
+  the clip's frame (`Clip.erase`), or auto-detect (`Erasing.detectStatic`: edges present in all of six frames
+  while the picture moves; a text-line finder for photos and still shots). Filled live on every frame by
+  `EraseEffect` (each marked pixel rebuilt from the nearest clean pixels along 16 rays, soft edge), the same
+  math as the editor's still preview (`Erasing.fill`, tested). Non-destructive; the source file is untouched.
+- [ ] P3-08c AI fill: on-device LaMa (ONNX, optional download) for photos and still frames, for textured
+  backgrounds the ray fill smears.
 
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
 - "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and
