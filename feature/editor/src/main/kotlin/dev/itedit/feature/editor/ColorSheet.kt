@@ -60,12 +60,12 @@ internal fun ColorSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) 
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FxTile("None", color.lut == null, clip.mediaId to FxThumbnails.NONE, onClick = { set(color.copy(lut = null)) }) {
+                FxTile("None", color.lut == null, Triple(clip.mediaId, clip.sourceStartUs + clip.sourceEndUs, FxThumbnails.NONE), onClick = { set(color.copy(lut = null)) }) {
                     vm.fxThumb(clip, FxThumbnails.NONE)
                 }
                 for (look in looks) {
                     val id = FxThumbnails.look(look.id)
-                    FxTile(look.name, color.lut == look.id, clip.mediaId to id, onClick = { set(color.copy(lut = look.id, lutIntensity = 1f)) }) {
+                    FxTile(look.name, color.lut == look.id, Triple(clip.mediaId, clip.sourceStartUs + clip.sourceEndUs, id), onClick = { set(color.copy(lut = look.id, lutIntensity = 1f)) }) {
                         vm.fxThumb(clip, id)
                     }
                 }

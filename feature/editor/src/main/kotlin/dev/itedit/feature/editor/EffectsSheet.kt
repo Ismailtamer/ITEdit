@@ -57,7 +57,7 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
                     FxTile(
                         label = kind.label,
                         selected = clip.effects.any { it.kind == kind && it.enabled },
-                        key = clip.mediaId to id,
+                        key = Triple(clip.mediaId, clip.sourceStartUs + clip.sourceEndUs, id),
                         onClick = { vm.addClipEffect(clip.id, kind) },
                     ) { vm.fxThumb(clip, id) }
                 }
