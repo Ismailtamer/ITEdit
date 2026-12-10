@@ -88,7 +88,7 @@ internal fun ScriptSheet(vm: EditorViewModel, doc: ProjectDocument, onDismiss: (
                     }
                 }
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(p, key = { it.index }) { beat -> BeatRow(beat, chosen[beat.index], names) { chosen[beat.index] = it } }
+                    items(p, key = { it.index }) { beat -> BeatRow(beat, chosen[beat.index], names) { if (it == null) chosen.remove(beat.index) else chosen[beat.index] = it } }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = replace, onClick = { replace = true }, label = { Text("Replace main track") })
