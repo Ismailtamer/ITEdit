@@ -44,6 +44,7 @@ import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.Silences
 import dev.itedit.core.project.ClipProcess
 import dev.itedit.core.project.ClipProcessing
 import dev.itedit.core.timeline.AudioFx
@@ -407,6 +408,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setClipTag(clipId: String, tag: Int?) = edit { Edits.setTag(it, clipId, tag) }
+
+    /** Cuts the chosen pauses from every unlocked track and closes the gaps, in one undo step (P3-03). */
+    fun cutSilences(cuts: List<Silences.Cut>) = edit { Silences.apply(it, cuts, ::newId) }
 
     /** Moves a video clip's sound to its own audio clip, linked to it, and mutes the picture clip (P2-22). */
     fun splitAudio(clipId: String) = edit { Edits.splitAudio(it, clipId, ::newId).first }

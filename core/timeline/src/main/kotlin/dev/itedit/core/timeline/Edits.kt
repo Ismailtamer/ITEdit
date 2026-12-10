@@ -513,6 +513,20 @@ object Edits {
         return t
     }
 
+    /**
+     * Ripple cut: removes [startUs, endUs) from every unlocked track and closes the gap, so later material moves
+     * left by the cut's length (P3-03 silence cuts).
+     */
+    fun rippleCut(timeline: Timeline, startUs: Long, endUs: Long, newId: () -> String): Timeline {
+        val fr = timeline.frameRate
+        val a = fr.snap(startUs.coerceAtLeast(0))
+        val b = fr.snap(endUs)
+        if (b <= a) return timeline
+        var t = timeline
+        for (track in timeline.tracks) if (!track.locked) t = clearRange(t, track.id, a, b, newId)
+        return ripple(t, afterUs = b, deltaUs = -(b - a))
+    }
+
     /** Shift every clip on unlocked tracks that starts at or after [afterUs] by [deltaUs]. */
     internal fun ripple(timeline: Timeline, afterUs: Long, deltaUs: Long, excludeClipId: String? = null): Timeline {
         if (deltaUs == 0L) return timeline

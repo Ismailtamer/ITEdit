@@ -31,6 +31,10 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   item), auto-reframe keyframes, title suggestions, script-to-rough-cut. Each lands as regular clips, keyframes
   or cues and can be regenerated one item at a time without touching the rest.
 
+- Done so far (P3-03a): Remove silences, offline from waveforms (`Silences`, tested): per-pause ticks, accepted
+  pauses become ripple cuts (`Edits.rippleCut`) in one undo step. Caption fix/translate landed with P3-02.
+  Still open: filler-word cuts, auto-reframe, title suggestions, script-to-rough-cut.
+
 ### [ ] P3-04 On-device vision and audio AI
 - Background removal / auto-cutout (MediaPipe selfie or image segmentation, free) as a mask layer, object
   tracking driving mask or overlay keyframes, voice isolation. All local, all editable output.
