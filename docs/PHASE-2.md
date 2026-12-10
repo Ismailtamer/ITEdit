@@ -181,11 +181,14 @@ freeze/stabilize, P2-20 titler+captions, P2-15 Quick/Pro, P2-06 proxies, P2-19 m
   is gone); ⚓ drawn on linked clips. Lanes: overlay and audio tracks are already added as needed, no cap.
   Follow-ups: lane collapse, marker rename sheet.
 
-### [ ] P2-18 Reverse, freeze frame, smooth slow-mo, stabilization
+### [x] P2-18 Reverse, freeze frame, smooth slow-mo, stabilization
 - Reverse (pre-rendered reversed proxy), freeze frame at playhead (still clip from the frame), frame blending
   for slow speeds (optical flow via FFmpeg `minterpolate` in P2-08 for export), stabilization (FFmpeg vidstab).
 - Done: freeze frame ("❄ Freeze": exact frame to PNG via `FrameGrabber`, inserted as a 3 s still at the playhead,
   copied into the project). Reverse, frame blending and stabilization wait for the FFmpeg module (P2-08).
+- Done (FFmpeg): Pro rail Reverse (2 s chunks reversed then joined, video + sound), Stabilize (`deshake`; vid.stab
+  is GPL), Smooth slow-mo (`minterpolate` to fps / speed, max 240) for clips below 1x. `ClipJobService` renders a
+  new file (short side max 1080, openh264), the clip points at it in one undo step and it is copied into the project.
 
 ### [x] P2-19 Audio mixer
 - Mixer sheet with live per-lane dB meters, lane volume/mute/solo, parametric EQ view, noise reduction

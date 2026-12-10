@@ -44,6 +44,8 @@ import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.ClipProcess
+import dev.itedit.core.project.ClipProcessing
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
 import dev.itedit.core.timeline.Clip
@@ -135,6 +137,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Preview swaps heavy sources for their proxies as each one finishes.
         viewModelScope.launch { ProxyManager.ready.collect { preview.proxies = it } }
+        // Reverse / stabilize / smooth slow-mo results swap the clip's media in one undo step (P2-18).
+        viewModelScope.launch {
+            ClipJobs.status.collect { s ->
+                when (s) {
+                    is ClipJobs.Status.Done -> applyClipJob(s)
+                    is ClipJobs.Status.Failed -> { toast("Couldn't finish: ${s.reason}"); ClipJobs.clear() }
+                    else -> Unit
+                }
+            }
+        }
         // Offline captions land as normal, editable caption clips in one undo step (P3-01).
         viewModelScope.launch {
             AutoCaptions.status.collect { s ->
@@ -202,6 +214,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         locateMedia(offerRelink = true)
         // Captions finished while another project was open.
         (AutoCaptions.status.value as? AutoCaptions.Status.Done)?.let(::applyAutoCaptions)
+        (ClipJobs.status.value as? ClipJobs.Status.Done)?.let(::applyClipJob)
         positionJob?.cancel()
         positionJob = viewModelScope.launch {
             // The playhead follows the player while it plays, and once more when it stops, so it rests where
@@ -326,6 +339,44 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             commit(placed.document.copy(timeline = placed.document.timeline.copy(editMode = now.timeline.editMode)))
             placed.newClipIds.firstOrNull()?.let(::select)
             copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
+        }
+    }
+
+    /** Renders a reversed, stabilized or smoothed copy of the selected clip with FFmpeg in the background (P2-18). */
+    fun processClip(clipId: String, process: ClipProcess) {
+        val doc = currentDoc() ?: return
+        val playable = _state.value.playable ?: return
+        val (track, clip) = runCatching { doc.timeline.findClip(clipId) }.getOrNull() ?: return
+        val media = playable.mediaById(clip.mediaId)?.takeIf { it.kind == MediaKind.VIDEO }
+            ?: return toast("${process.label} works on video clips")
+        if (track.locked) return toast("Track ${track.id} is locked")
+        if (process == ClipProcess.SMOOTH_SLOWMO && clip.speed.factor >= 1f) return toast("Slow the clip below 1x first (Speed)")
+        if (ClipJobs.isRunning) return toast("Another clip is still being processed")
+        flushSave()
+        ClipJobs.start(
+            getApplication(),
+            ClipJobs.Request(doc.id, clip.id, process, media, media.originalUri, clip.sourceStartUs, clip.sourceEndUs, clip.speed.factor.toDouble()),
+        )
+        toast("${process.label}: working in the background")
+    }
+
+    private fun applyClipJob(done: ClipJobs.Status.Done) {
+        val doc = currentDoc()
+        if (doc == null || doc.id != done.request.docId) return
+        ClipJobs.clear()
+        val clip = runCatching { doc.timeline.findClip(done.request.clipId).second }.getOrNull()
+        if (clip == null || clip.sourceStartUs != done.request.sourceStartUs || clip.sourceEndUs != done.request.sourceEndUs ||
+            clip.mediaId != done.request.media.id
+        ) return toast("The clip changed while it was processed; nothing was replaced")
+        val next = try {
+            ClipProcessing.apply(doc, clip.id, done.media)
+        } catch (e: EditException) {
+            return toast(e.message ?: "Couldn't apply")
+        }
+        commit(next)
+        toast("${done.request.process.label} done")
+        viewModelScope.launch {
+            copyTemporary(MediaImporter.Batch(listOf(done.media), emptyList(), emptyList(), emptyList(), temporary = setOf(done.media.id)))
         }
     }
 
