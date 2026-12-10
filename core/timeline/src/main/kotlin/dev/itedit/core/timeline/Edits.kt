@@ -241,6 +241,9 @@ object Edits {
     fun setProps(timeline: Timeline, clipId: String, atUs: Long, values: Map<Prop, Float>): Timeline =
         values.entries.fold(timeline) { t, (prop, v) -> setProp(t, clipId, prop, atUs, v) }
 
+    /** Replaces a clip's properties wholesale (auto-reframe writes zoom and position keys this way). */
+    fun replaceProps(timeline: Timeline, clipId: String, props: ClipProps): Timeline = updateProps(timeline, clipId) { _, _ -> props }
+
     /** Back to defaults: no transform, full opacity and volume, no keyframes. */
     fun resetProps(timeline: Timeline, clipId: String): Timeline = updateProps(timeline, clipId) { _, _ -> ClipProps() }
 

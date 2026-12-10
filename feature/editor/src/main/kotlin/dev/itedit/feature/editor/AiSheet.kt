@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 /** AI tools (P3-02): caption cleanup and translation through the user's own free providers, plus their settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers: () -> Unit, onDismiss: () -> Unit) {
+internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers: () -> Unit, onReframe: () -> Unit, onDismiss: () -> Unit) {
     val state by ai.state.collectAsStateWithLifecycle()
     val saved by ai.settings.saved.collectAsStateWithLifecycle(initialValue = emptyList())
     var language by rememberSaveable { mutableStateOf("English") }
@@ -79,9 +79,11 @@ internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers:
                         Text("Translate captions")
                     }
                 }
+                OutlinedButton(onClick = ai::suggestTitles, modifier = Modifier.fillMaxWidth()) { Text("Suggest titles from captions") }
             }
             OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
             OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
+            OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
             HorizontalDivider()
             Text("Providers (tried in this order)", style = MaterialTheme.typography.titleMedium)
             saved.forEach { ProviderCard(ai, it) }
@@ -143,17 +145,19 @@ private fun ProviderCard(ai: CaptionAiController, saved: AiSettingsStore.Saved) 
 
 /** Paste box for the Claude app reply and the diff review. Shown over the editor whenever the AI needs the user. */
 @Composable
-internal fun CaptionAiDialogs(ai: CaptionAiController) {
+internal fun CaptionAiDialogs(ai: CaptionAiController, onAddTitle: (String) -> Unit) {
     val state by ai.state.collectAsStateWithLifecycle()
     when (val s = state) {
-        is CaptionAiController.State.Paste -> PasteDialog(ai, s)
+        is CaptionAiController.State.Paste -> PasteDialog(ai, s.prompt)
+        is CaptionAiController.State.TitlePaste -> PasteDialog(ai, s.prompt)
+        is CaptionAiController.State.TitleIdeas -> TitleIdeasDialog(ai, s, onAddTitle)
         is CaptionAiController.State.Review -> ReviewDialog(ai, s)
         else -> Unit
     }
 }
 
 @Composable
-private fun PasteDialog(ai: CaptionAiController, s: CaptionAiController.State.Paste) {
+private fun PasteDialog(ai: CaptionAiController, prompt: String) {
     val context = LocalContext.current
     var reply by rememberSaveable { mutableStateOf("") }
     AlertDialog(
@@ -163,7 +167,7 @@ private fun PasteDialog(ai: CaptionAiController, s: CaptionAiController.State.Pa
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("1. Copy the prompt and paste it into a Claude chat.\n2. Copy Claude's whole reply and paste it below.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { copy(context, s.prompt) }) { Text("Copy prompt") }
+                    OutlinedButton(onClick = { copy(context, prompt) }) { Text("Copy prompt") }
                     OutlinedButton(onClick = { openClaude(context) }) { Text("Open Claude") }
                 }
                 OutlinedTextField(reply, { reply = it }, label = { Text("Claude's reply") }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp))
@@ -203,6 +207,33 @@ private fun ReviewDialog(ai: CaptionAiController, s: CaptionAiController.State.R
         },
         confirmButton = { Button(onClick = { ai.apply(picked.toSet()) }, enabled = picked.isNotEmpty()) { Text("Apply ${picked.size}") } },
         dismissButton = { TextButton(onClick = ai::dismiss) { Text("Discard") } },
+    )
+}
+
+/** Each idea has its own Add; added titles are normal title layers at the playhead, editable like any other. */
+@Composable
+private fun TitleIdeasDialog(ai: CaptionAiController, s: CaptionAiController.State.TitleIdeas, onAdd: (String) -> Unit) {
+    val added = remember(s) { mutableStateListOf<String>() }
+    AlertDialog(
+        onDismissRequest = ai::dismiss,
+        title = { Text("Title ideas") },
+        text = {
+            Column {
+                Text("From ${s.via}. Add any you like at the playhead; tap a title later to edit it.", style = MaterialTheme.typography.bodySmall)
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(s.ideas) { idea ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                            Text(idea, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { onAdd(idea); added += idea }, enabled = idea !in added) {
+                                Text(if (idea in added) "Added" else "Add")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = ai::dismiss) { Text("Done") } },
+        dismissButton = { TextButton(onClick = ai::suggestTitles) { Text("More ideas") } },
     )
 }
 
