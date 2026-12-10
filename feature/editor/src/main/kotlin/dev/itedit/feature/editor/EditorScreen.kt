@@ -643,7 +643,7 @@ private fun ToolRail(
                 RailItem("▶", "Nudge", { onNudge(1) })
             }
             RailItem("⧉", "Duplicate", onDuplicate)
-            RailItem("🗑", "Delete", onDelete)
+            RailItem("⌫", "Delete", onDelete)
             if (!pro) RailItem("⋯", "More (Pro)", onPro)
         } else {
             RailItem("＋", "Media", onAddMedia)
