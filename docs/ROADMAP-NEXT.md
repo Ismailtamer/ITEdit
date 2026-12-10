@@ -70,7 +70,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 ## Added by the updated spec (2026-12-10, second list)
 | Item | Status |
 |---|---|
-| 10-bit / FP16 pipeline, HDR/Log tonemap with override | missing (SDR tone-map only); architecture choice put to Ismail |
+| 10-bit / FP16 pipeline, HDR/Log tonemap with override | missing (SDR tone-map only); decided 2026-12-10: Media3 HDR mode opt-in (N-41), no Vulkan or custom renderer |
 | Preview quality vs stability toggle | missing (proxies automatic only) |
 | 21:9 aspect | done (2.35:1 chip) |
 | Reversible left/right panels, collapsible headers, full-screen timeline | missing |
@@ -144,6 +144,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-38 Local agent interface (JSON-RPC over a local socket or intent, MCP-shaped tools), every call one undo step.
 - [ ] N-39 Stem separation (on-device model, optional download).
 - [ ] N-40 Roll trim; Multicam Studio.
+- [ ] N-41 HDR / 10-bit opt-in: Media3 KEEP_HDR composition for HDR sources, HDR-aware shaders, 10-bit HEVC export, tone-map override.
 
 **M3 Editing depth**
 - [ ] N-12 Slip / slide trim. N-13 Compound clips. N-14 Edit by transcript (delete words = cuts).
