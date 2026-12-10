@@ -33,7 +33,10 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 
 - Done so far (P3-03a): Remove silences, offline from waveforms (`Silences`, tested): per-pause ticks, accepted
   pauses become ripple cuts (`Edits.rippleCut`) in one undo step. Caption fix/translate landed with P3-02.
-  Still open: filler-word cuts, auto-reframe, title suggestions, script-to-rough-cut.
+- P3-03b Filler-word cuts: auto captions (English, Whisper or Groq) can be primed to keep "um"/"uh"; word timings
+  are kept per media in source time (`ProjectDocument.words`, `Fillers`, tested), captions leave the fillers out,
+  and the AI sheet lists each filler as a ticked ripple cut (optional "like / you know / I mean", unticked).
+  Still open: auto-reframe, title suggestions, script-to-rough-cut.
 
 ### [ ] P3-04 On-device vision and audio AI
 - Background removal / auto-cutout (MediaPipe selfie or image segmentation, free) as a mask layer, object

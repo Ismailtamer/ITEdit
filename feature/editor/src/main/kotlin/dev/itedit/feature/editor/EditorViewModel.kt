@@ -44,6 +44,7 @@ import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.Silences
 import dev.itedit.core.project.ClipProcess
 import dev.itedit.core.project.ClipProcessing
@@ -411,6 +412,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Cuts the chosen pauses from every unlocked track and closes the gaps, in one undo step (P3-03). */
     fun cutSilences(cuts: List<Silences.Cut>) = edit { Silences.apply(it, cuts, ::newId) }
+
+    /** Filler-word cuts (P3-03): the ticked "um"/"uh" ranges, cut and closed up in one undo step. */
+    fun cutFillers(cuts: List<Fillers.Cut>) = edit { Fillers.apply(it, cuts, ::newId) }
 
     /** Moves a video clip's sound to its own audio clip, linked to it, and mutes the picture clip (P2-22). */
     fun splitAudio(clipId: String) = edit { Edits.splitAudio(it, clipId, ::newId).first }
@@ -862,6 +866,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         language: String,
         translate: Boolean,
         includeAudioTracks: Boolean,
+        keepFillers: Boolean = false,
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -878,7 +883,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())
@@ -887,16 +892,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc()
         if (doc == null || doc.id != done.docId) return // another project is open: keep the result for it
         AutoCaptions.clear()
+        var withWords = doc
         val cues = done.segments.flatMap { (clipId, segments) ->
             val clip = doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId } } ?: return@flatMap emptyList()
-            Transcripts.cues(clip, segments)
+            // Word timings stay with the media so filler cuts can use them later.
+            withWords = Fillers.record(withWords, clip, segments)
+            Transcripts.cues(clip, segments, dropFillers = done.keptFillers)
         }
         if (cues.isEmpty()) {
             toast("No speech found")
             return
         }
         try {
-            val (next, added) = Captions.import(doc, cues, ::newId)
+            val (next, added) = Captions.import(withWords, cues, ::newId)
             commit(next)
             toast("Added $added captions. Tap one to fix a word.")
         } catch (e: EditException) {
