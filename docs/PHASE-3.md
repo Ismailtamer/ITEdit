@@ -54,8 +54,13 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   stroke width, shadow blur/offset, background radius and X/Y padding, custom hue), Format (align, bold, italic,
   underline, caps, letter and line spacing), Animation (12 in/out with looping thumbnails, duration), Layers, Saved.
   Sliders preview live and land as one undo step. New `TitleStyle` fields default to the old look.
-- [ ] P3-06b Long-press "More" quick actions on video and text clips (floating bubble + sheet).
-- [ ] P3-06c Elements lane look: lane icons and per-kind colors; word effects for title layers.
+- [x] P3-06b Quick actions: a bubble over the timeline while a clip is selected (Edit, Keyframe, Split, Duplicate,
+  Delete, More) and the full grid on long-press or More: delete left/right of playhead, replace file, copy/paste
+  style, one-tap transform keyframe, lane up/down, lock lane, nudge, link, tag, plus the clip's tools.
+- [x] P3-06c Elements and lane look: "Elements" tool (emoji, stickers, shapes, callout badges as title clips,
+  `Elements`), text lane = "Text & elements", per-kind lane colors (gold text, blue subtitles, purple layers, green
+  audio), tinted lanes with "Tap + to add" hints, shape-only titles.
+- [ ] P3-06d Word-by-word effects (`WordFx`) on title layers, like VN's text animations.
 
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
 - "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and

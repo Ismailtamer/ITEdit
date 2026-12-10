@@ -224,6 +224,64 @@ object Edits {
     fun setCurve(timeline: Timeline, clipId: String, prop: Prop, atUs: Long, curve: Bezier?): Timeline =
         updateAnimated(timeline, clipId, prop) { clip, a -> a.setCurve(clip.sourceAt(atUs), curve, halfFrame(timeline)) }
 
+    /**
+     * Quick-action keyframe (P3-06b, like VN's one-tap Keyframe): if any of position, scale, rotation or opacity has a
+     * keyframe at the playhead, removes them all there; otherwise adds one for each, holding the current values.
+     */
+    fun toggleTransformKeyframes(timeline: Timeline, clipId: String, atUs: Long): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val src = clip.sourceAt(atUs)
+        val tol = halfFrame(timeline)
+        val props = listOf(Prop.X, Prop.Y, Prop.SCALE, Prop.ROTATION, Prop.OPACITY)
+        val has = props.any { p -> clip.animated(p).keys.any { kotlin.math.abs(it.sourceUs - src) <= tol } }
+        val next = props.fold(clip) { c, p ->
+            val a = c.animated(p)
+            val hasHere = a.keys.any { kotlin.math.abs(it.sourceUs - src) <= tol }
+            if (has == hasHere) c.withAnimated(p, a.toggleKeyframe(src, tol)) else c
+        }
+        return timeline.replaceClip(track, next)
+    }
+
+    /**
+     * Quick actions "Delete left" / "Delete right" (P3-06b): cuts the clip at the playhead and drops the part before
+     * ([keepRight]) or after it. Ripples like a trim.
+     */
+    fun trimToPlayhead(timeline: Timeline, clipId: String, atUs: Long, keepRight: Boolean): Timeline {
+        val (_, clip) = timeline.findClip(clipId)
+        val cut = timeline.frameRate.snap(atUs)
+        if (cut <= clip.startUs || cut >= clip.endUs) throw EditException("Move the playhead inside the clip first")
+        return if (keepRight) trimStart(timeline, clipId, cut - clip.startUs) else trimEnd(timeline, clipId, cut - clip.endUs)
+    }
+
+    /**
+     * Quick actions "Lane up/down" (P3-06b): the nearest unlocked lane above ([up]) or below of the same kind with
+     * room for [clipId] at its time, or null if there is none. Move there with [move].
+     */
+    fun neighbourLane(timeline: Timeline, clipId: String, up: Boolean): String? {
+        val (track, clip) = timeline.findClip(clipId)
+        val i = timeline.tracks.indexOf(track)
+        val order = if (up) (i - 1 downTo 0) else (i + 1 until timeline.tracks.size)
+        return order.map { timeline.tracks[it] }.firstOrNull { t ->
+            t.kind == track.kind && !t.locked && t.clips.none { it.startUs < clip.endUs && clip.startUs < it.endUs }
+        }?.id
+    }
+
+    /**
+     * Quick action "Replace" (P3-06b): the clip plays [mediaId] from its start instead, keeping its place, length,
+     * speed, look and effects. When the new file is shorter ([availableUs] of source), the clip is trimmed to fit.
+     */
+    fun replaceSource(timeline: Timeline, clipId: String, mediaId: String, availableUs: Long): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (availableUs <= 0) throw EditException("That file has no length")
+        val len = clip.sourceEndUs - clip.sourceStartUs
+        val swapped = clip.copy(mediaId = mediaId, sourceStartUs = 0, sourceEndUs = len)
+        val t = timeline.replaceClip(track, swapped)
+        if (availableUs >= len) return t
+        return trimEnd(t, clipId, swapped.timelineAt(availableUs) - swapped.endUs)
+    }
+
     private fun updateAnimated(timeline: Timeline, clipId: String, prop: Prop, change: (Clip, Animated) -> Animated): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)

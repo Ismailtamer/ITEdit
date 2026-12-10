@@ -25,6 +25,8 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
 - Tap clip = select (handles appear); tap empty space = deselect.
 - Drag clip edge handles = trim, with a live frame preview in the canvas and a duration bubble.
 - Long-press clip = lift and reorder; the main track collapses to equal-width thumbnails while dragging.
+- Long-press a lane clip, or long-press a main clip and let go without moving = quick actions grid. While a clip is
+  selected a bubble over the timeline offers Edit, Keyframe, Split, Duplicate, Delete and More.
 - **Magnetic main track:** clips on the main track always close gaps (ripple on). Overlay/audio lanes are free.
   The ripple toggle and per-track lock sit in the track header.
 - **Snapping** to playhead, clip edges, markers and beat marks, with a haptic tick; hold a second finger to

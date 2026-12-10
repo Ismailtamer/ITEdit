@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -105,6 +106,8 @@ interface TimelineActions {
     fun addTo(track: Track)
     fun addTrack(kind: TrackKind)
     fun removeTrack(track: Track)
+    /** Long-press on a clip (P3-06b): open its quick actions. */
+    fun more(clipId: String) {}
 }
 
 private val RULER = 20.dp
@@ -397,10 +400,17 @@ fun TimelineView(
                             }
 
                             Phase.LONG_PRESS -> {
-                                if (hit == null || !hit.isMain || hit.track.locked) return@awaitEachGesture
-                                val before = actions.snapshot() ?: return@awaitEachGesture
+                                if (hit == null) return@awaitEachGesture
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 actions.select(hit.clip.id)
+                                // Lanes: long-press opens quick actions. Main track: drag to reorder, or let go
+                                // without moving for quick actions.
+                                if (!hit.isMain || hit.track.locked) {
+                                    actions.more(hit.clip.id)
+                                    return@awaitEachGesture
+                                }
+                                val before = actions.snapshot() ?: return@awaitEachGesture
+                                var moved = false
                                 val others = hit.track.sortedClips.filter { it.id != hit.clip.id }
                                 var index = hit.track.sortedClips.indexOf(hit.clip)
                                 while (true) {
@@ -412,11 +422,13 @@ fun TimelineView(
                                     val newIndex = others.count { (it.startUs + it.endUs) / 2 < t }
                                     if (newIndex != index) {
                                         index = newIndex
+                                        moved = true
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         actions.previewEdit { Edits.reorder(before.timeline, hit.clip.id, newIndex) }
                                     }
                                 }
                                 actions.commitDrag(before)
+                                if (!moved) actions.more(hit.clip.id)
                             }
                         }
                     }
@@ -441,6 +453,15 @@ fun TimelineView(
                     if (top - scrollY > size.height || top + h - scrollY < rulerPx) return@forEachIndexed
                     val isMain = track.id == mainTrackId
                     drawRect(colors.surfaceContainerLow, Offset(0f, top), Size(size.width, h))
+                    // Faint lane tint in the lane's color, and a hint on empty lanes (VN's "Tap to add ...").
+                    drawRect(TrackIcons.color(track.kind).copy(alpha = 0.08f), Offset(0f, top), Size(size.width, h))
+                    if (track.clips.isEmpty()) {
+                        drawText(
+                            measurer, "Tap + to add ${TrackIcons.label(track.kind, isMain).lowercase()}",
+                            topLeft = Offset(12f, top + h / 2f - 16f),
+                            style = TextStyle(color = colors.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 11.sp), maxLines = 1,
+                        )
+                    }
                     track.clips.forEach { clip ->
                         val l = usToX(clip.startUs)
                         val r = usToX(clip.endUs)
@@ -451,12 +472,7 @@ fun TimelineView(
                             if (isMain && media != null) forEachTile(clip, l, r, h, pxPerSecond) { _, sourceUs -> thumbnails.get(media, sourceUs) }
                             return@forEach
                         }
-                        val base = when (track.kind) {
-                            TrackKind.VIDEO -> Color(0xFF3A3F55)
-                            TrackKind.AUDIO -> Color(0xFF1F5F4A)
-                            TrackKind.SUBTITLE, TrackKind.TEXT -> Color(0xFF6A4A1F)
-                            TrackKind.OVERLAY -> Color(0xFF4A2F6A)
-                        }
+                        val base = TrackIcons.color(track.kind)
                         val corner = CornerRadius(6f, 6f)
                         drawRoundRect(base.copy(alpha = if (track.muted) 0.4f else 1f), Offset(l, top), Size(r - l, h), corner)
                         // Color tag (P2-17): a stripe along the clip's top edge.
@@ -505,7 +521,9 @@ fun TimelineView(
                             }
                             val label = when {
                                 Captions.isCaption(clip) -> Captions.displayText(doc, track.id, clip).ifBlank { "Caption" }
-                                Titles.isTitle(clip) -> "T  " + Titles.style(doc, clip).text.ifBlank { "Title" }
+                                Titles.isTitle(clip) -> Titles.style(doc, clip).let { st ->
+                                    if (st.text.isBlank() && st.blocks.isNotEmpty()) "◆  " + st.blocks.first().shape.label else "T  " + st.text.ifBlank { "Title" }
+                                }
                                 else -> media?.displayName ?: "Missing media"
                             }
                             if (r - l > 24f) {
@@ -592,7 +610,7 @@ private fun TrackHeader(track: Track, isMain: Boolean, actions: TimelineActions)
                 Icon(
                     TrackIcons.of(track.kind), contentDescription = "Add $label",
                     Modifier.size(22.dp).align(Alignment.Center),
-                    tint = if (track.muted) colors.onSurfaceVariant.copy(alpha = 0.5f) else colors.onSurface,
+                    tint = if (track.muted) colors.onSurfaceVariant.copy(alpha = 0.5f) else TrackIcons.color(track.kind).let { if (isMain) colors.onSurface else lerp(it, Color.White, 0.35f) },
                 )
                 Icon(
                     TrackIcons.Add, contentDescription = null,

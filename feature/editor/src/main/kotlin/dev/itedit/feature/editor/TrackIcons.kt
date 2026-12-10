@@ -51,7 +51,16 @@ internal object TrackIcons {
         TrackKind.VIDEO -> if (isMain) "Main video" else "Video"
         TrackKind.OVERLAY -> "Video layer"
         TrackKind.AUDIO -> "Audio"
-        TrackKind.TEXT -> "Text"
+        TrackKind.TEXT -> "Text & elements"
         TrackKind.SUBTITLE -> "Subtitles"
+    }
+
+    /** Lane color per kind (P3-06c), so each kind of clip reads at a glance, as in VN and CapCut. */
+    fun color(kind: TrackKind): Color = when (kind) {
+        TrackKind.VIDEO -> Color(0xFF3A3F55)
+        TrackKind.OVERLAY -> Color(0xFF7A45B8)
+        TrackKind.AUDIO -> Color(0xFF1E8A5E)
+        TrackKind.TEXT -> Color(0xFFC98A12)
+        TrackKind.SUBTITLE -> Color(0xFF2F78C4)
     }
 }
