@@ -4,20 +4,20 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.speechrecognition.AudioSource
+import com.google.mlkit.genai.common.audio.AudioSource
 import com.google.mlkit.genai.speechrecognition.SpeechRecognition
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import dev.itedit.core.project.Transcripts
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Android's own Google speech model (ML Kit GenAI speech recognition): on the phone, no key, nothing uploaded.
@@ -50,7 +50,7 @@ internal object GoogleSpeech {
                 FeatureStatus.AVAILABLE -> Unit
                 FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
                     progress("downloading Google's speech model")
-                    recognizer.download.collect { s ->
+                    recognizer.download().collect { s ->
                         if (s is DownloadStatus.DownloadFailed) throw IllegalStateException("Google's speech model didn't download")
                     }
                 }
