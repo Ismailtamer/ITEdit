@@ -1,8 +1,14 @@
 package dev.itedit.feature.editor
 
+import android.os.SystemClock
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -12,15 +18,33 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -31,8 +55,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -57,28 +84,40 @@ import dev.itedit.core.timeline.Snapping
 import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Track
 import dev.itedit.core.timeline.TrackKind
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Callbacks from the timeline to the view model. Drags preview against [ProjectDocument] snapshots. */
 interface TimelineActions {
     fun seek(timeUs: Long)
-    fun zoom(factor: Float)
+    fun setZoom(pxPerSecond: Float)
     fun select(clipId: String?)
     fun snapshot(): ProjectDocument?
     fun previewEdit(edit: (Timeline) -> Timeline)
     fun commitDrag(before: ProjectDocument)
     fun toggleLock(track: Track)
     fun toggleMute(track: Track)
+    /** A lane header's +: add an element of the lane's kind to that lane. */
+    fun addTo(track: Track)
+    fun addTrack(kind: TrackKind)
+    fun removeTrack(track: Track)
 }
 
 private val RULER = 20.dp
 private val MAIN_ROW = 60.dp
 private val LANE_ROW = 34.dp
 private val GAP = 4.dp
-private val HEADER = 48.dp
+private val HEADER = 64.dp
+private val ADD_LANE_ROW = 36.dp
 private val HANDLE = 14.dp
 private val SNAP_DISTANCE = 10.dp
+
+/** Preview seeks while scrubbing or flinging are spaced this far apart; the timeline itself moves every frame. */
+private const val SEEK_INTERVAL_MS = 40L
 
 private fun rowHeight(track: Track, isMain: Boolean): Dp = if (isMain) MAIN_ROW else LANE_ROW
 
@@ -87,9 +126,29 @@ private enum class Zone { START, END, BODY }
 private data class Hit(val track: Track, val clip: Clip, val zone: Zone, val isMain: Boolean)
 
 /**
- * Canvas timeline with a fixed center playhead (docs/UX.md). Drag empty space to scrub, pinch to zoom,
- * tap to select, drag a selected clip's edges to trim, drag a selected lane clip to move,
- * long-press a main-track clip to reorder. Snaps to clip edges and the playhead with a haptic tick.
+ * What the timeline shows while a finger (or a fling) owns it. Read only while drawing, so scrolling and
+ * pinching redraw the canvas without recomposing the editor; the view model hears about it at a lower rate.
+ */
+private class ViewState {
+    /** A scrub, fling or pinch is in progress. */
+    var active by mutableStateOf(false)
+    /** Just ended: keep showing [us]/[pps] until the view model's state catches up, so nothing jumps back. */
+    var holding by mutableStateOf(false)
+    var us by mutableLongStateOf(0L)
+    var pps by mutableFloatStateOf(1f)
+    var scrollY by mutableFloatStateOf(0f)
+    var maxScrollY = 0f
+    var fling: Job? = null
+    /** Bumped when a touch takes over from a fling, so the cancelled fling doesn't hand the view back. */
+    var flingGen = 0
+    var lastSeekMs = 0L
+}
+
+/**
+ * Canvas timeline with a fixed center playhead (docs/UX.md). Drag empty space to scrub (with fling), drag
+ * up/down to scroll lanes, pinch to zoom, tap to select, drag a selected clip's edges to trim, drag a selected
+ * lane clip to move, long-press a main-track clip to reorder. Snaps to clip edges and the playhead with a
+ * haptic tick. Lane headers show what each lane holds; tap one to add that kind of element there.
  */
 @Composable
 fun TimelineView(
@@ -99,26 +158,36 @@ fun TimelineView(
     selectedClipId: String?,
     thumbnails: ThumbnailCache,
     waveforms: WaveformCache,
-    /** Bumped when thumbnails or waveforms finish loading, so the canvas redraws. */
-    thumbnailVersion: Int,
+    /** Bumped when thumbnails or waveforms finish loading. Read while drawing only, so loads just redraw. */
+    thumbnailVersion: () -> Int,
     actions: TimelineActions,
+    /** Width of the clip area in px, for "fit to width". */
+    onWidth: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val colors = MaterialTheme.colorScheme
     val mainTrackId = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.id
+    val scope = rememberCoroutineScope()
+    val decay = rememberSplineBasedDecay<Float>()
+    val view = remember { ViewState() }
 
     val currentDoc by rememberUpdatedState(doc)
     val currentPlayhead by rememberUpdatedState(playheadUs)
     val currentPps by rememberUpdatedState(pxPerSecond)
     val currentSelected by rememberUpdatedState(selectedClipId)
 
+    // Hand the view back to the view model once it shows what the gesture left behind (or after a moment).
+    SideEffect { if (view.holding && playheadUs == view.us && pxPerSecond == view.pps) view.holding = false }
+    LaunchedEffect(view.holding) { if (view.holding) { delay(400); view.holding = false } }
+
     val rulerPx = with(density) { RULER.toPx() }
     val gapPx = with(density) { GAP.toPx() }
     val handlePx = with(density) { HANDLE.toPx() }
     val snapPx = with(density) { SNAP_DISTANCE.toPx() }
+    val addLanePx = with(density) { ADD_LANE_ROW.toPx() }
 
     fun rowTops(tracks: List<Track>): List<Pair<Float, Float>> {
         var y = rulerPx + gapPx
@@ -128,47 +197,63 @@ fun TimelineView(
         }
     }
 
+    /** Same clamping and frame snapping as the view model, so the held view matches what it settles on. */
+    fun clampUs(t: Long): Long = currentDoc.timeline.let { it.frameRate.snap(t.coerceIn(0, it.durationUs)) }
+
+    fun seekThrottled(t: Long, force: Boolean = false) {
+        val now = SystemClock.uptimeMillis()
+        if (force || now - view.lastSeekMs >= SEEK_INTERVAL_MS) {
+            view.lastSeekMs = now
+            actions.seek(t)
+        }
+    }
+
+    fun release() {
+        view.active = false
+        view.holding = true
+    }
+
     Row(modifier) {
-        // Track headers: lock and mute per track, aligned with the canvas rows.
+        // Lane headers: what the lane holds, tap to add one, long-press or ⋮ for lane options.
         Column(Modifier.width(HEADER).fillMaxHeight().background(colors.surfaceContainer)) {
             Spacer(Modifier.height(RULER + GAP))
-            doc.timeline.tracks.forEach { track ->
-                Row(
-                    Modifier.height(rowHeight(track, track.id == mainTrackId)).width(HEADER),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (track.locked) "🔒" else "🔓",
-                        Modifier.clickable { actions.toggleLock(track) }.width(24.dp),
-                        fontSize = 13.sp,
-                    )
-                    Text(
-                        if (track.muted) "🔇" else "🔊",
-                        Modifier.clickable { actions.toggleMute(track) }.width(24.dp),
-                        fontSize = 13.sp,
-                    )
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                Column(Modifier.offset { IntOffset(0, -view.scrollY.roundToInt()) }) {
+                    doc.timeline.tracks.forEach { track ->
+                        TrackHeader(track, isMain = track.id == mainTrackId, actions)
+                        Spacer(Modifier.height(GAP))
+                    }
+                    AddLaneButton(actions)
                 }
-                Spacer(Modifier.height(GAP))
             }
         }
 
         Box(Modifier.fillMaxSize()) {
             Canvas(
-                Modifier.fillMaxSize().pointerInput(Unit) {
+                Modifier.fillMaxSize().onSizeChanged { onWidth(it.width.toFloat()) }.pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // A touch stops a running fling where it is.
+                        val flinging = view.fling?.isActive == true
+                        if (flinging) {
+                            view.flingGen++
+                            view.fling?.cancel()
+                            actions.seek(view.us)
+                            release()
+                        }
                         val doc0 = currentDoc
-                        val pps0 = currentPps
-                        val playhead0 = currentPlayhead
+                        val pps0 = if (view.active || view.holding) view.pps else currentPps
+                        val playhead0 = if (view.active || view.holding) view.us else currentPlayhead
                         val centerX = size.width / 2f
                         fun xToUs(x: Float): Long = playhead0 + ((x - centerX) / pps0 * 1_000_000f).toLong()
                         fun usToX(t: Long): Float = centerX + (t - playhead0) / 1_000_000f * pps0
                         fun pxToUs(px: Float): Long = (px / pps0 * 1_000_000f).toLong()
 
                         val tops = rowTops(doc0.timeline.tracks)
-                        val hit: Hit? = doc0.timeline.tracks.withIndex().firstNotNullOfOrNull { (i, track) ->
+                        val contentY = down.position.y + view.scrollY
+                        val hit: Hit? = if (down.position.y < rulerPx) null else doc0.timeline.tracks.withIndex().firstNotNullOfOrNull { (i, track) ->
                             val (top, h) = tops[i]
-                            if (down.position.y !in top..(top + h)) return@firstNotNullOfOrNull null
+                            if (contentY !in top..(top + h)) return@firstNotNullOfOrNull null
                             track.clips.firstNotNullOfOrNull { c ->
                                 val l = usToX(c.startUs)
                                 val r = usToX(c.endUs)
@@ -184,33 +269,99 @@ fun TimelineView(
                         }
 
                         val slop = viewConfiguration.touchSlop
+                        var slopDelta = Offset.Zero
                         val phase = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 if (ev.changes.count { it.pressed } >= 2) return@withTimeoutOrNull Phase.ZOOM
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull Phase.TAP
                                 if (!c.pressed) return@withTimeoutOrNull Phase.TAP
-                                if ((c.position - down.position).getDistance() > slop) return@withTimeoutOrNull Phase.DRAG
+                                slopDelta = c.position - down.position
+                                if (slopDelta.getDistance() > slop) return@withTimeoutOrNull Phase.DRAG
                             }
                             @Suppress("UNREACHABLE_CODE")
                             Phase.TAP
                         } ?: Phase.LONG_PRESS
 
                         when (phase) {
-                            Phase.TAP -> actions.select(hit?.clip?.id)
+                            Phase.TAP -> if (!flinging) actions.select(hit?.clip?.id)
 
-                            Phase.ZOOM -> while (true) {
-                                val ev = awaitPointerEvent()
-                                if (ev.changes.none { it.pressed }) break
-                                val z = ev.calculateZoom()
-                                if (z != 1f) actions.zoom(z)
-                                ev.changes.forEach { it.consume() }
+                            Phase.ZOOM -> {
+                                view.us = playhead0
+                                view.pps = pps0
+                                view.active = true
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    if (ev.changes.none { it.pressed }) break
+                                    val z = ev.calculateZoom()
+                                    if (z != 1f) {
+                                        view.pps = (view.pps * z).coerceIn(EditorViewModel.MIN_PX_PER_S, EditorViewModel.MAX_PX_PER_S)
+                                    }
+                                    ev.changes.forEach { it.consume() }
+                                }
+                                actions.setZoom(view.pps)
+                                release()
                             }
 
                             Phase.DRAG -> {
-                                val before = actions.snapshot() ?: return@awaitEachGesture
                                 val selectedHit = hit?.takeIf { it.clip.id == currentSelected && !it.track.locked }
-                                val targets = Snapping.targets(before.timeline, playhead0, selectedHit?.clip?.id)
+                                val scrub = selectedHit == null || (selectedHit.zone == Zone.BODY && selectedHit.isMain)
+                                if (scrub && abs(slopDelta.y) > abs(slopDelta.x)) {
+                                    // Vertical: scroll the lanes.
+                                    val scroll0 = view.scrollY
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!c.pressed) break
+                                        c.consume()
+                                        view.scrollY = (scroll0 - (c.position.y - down.position.y)).coerceIn(0f, view.maxScrollY)
+                                    }
+                                    return@awaitEachGesture
+                                }
+                                if (scrub) {
+                                    // Scrub: the canvas follows the finger every frame, then flings.
+                                    view.us = playhead0
+                                    view.pps = pps0
+                                    view.active = true
+                                    val tracker = VelocityTracker()
+                                    tracker.addPosition(down.uptimeMillis, down.position)
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!c.pressed) break
+                                        c.consume()
+                                        tracker.addPosition(c.uptimeMillis, c.position)
+                                        view.us = clampUs(playhead0 - pxToUs(c.position.x - down.position.x))
+                                        seekThrottled(view.us)
+                                    }
+                                    val vx = tracker.calculateVelocity().x
+                                    if (abs(vx) < MIN_FLING_PX_PER_S) {
+                                        seekThrottled(view.us, force = true)
+                                        release()
+                                        return@awaitEachGesture
+                                    }
+                                    val gen = view.flingGen
+                                    val from = view.us
+                                    view.fling = scope.launch {
+                                        try {
+                                            AnimationState(0f, vx).animateDecay(decay) {
+                                                val raw = from - pxToUs(value)
+                                                view.us = clampUs(raw)
+                                                seekThrottled(view.us)
+                                                if (raw < 0 || raw > currentDoc.timeline.durationUs) cancelAnimation()
+                                            }
+                                        } finally {
+                                            if (gen == view.flingGen) {
+                                                actions.seek(view.us)
+                                                release()
+                                            }
+                                        }
+                                    }
+                                    return@awaitEachGesture
+                                }
+
+                                val before = actions.snapshot() ?: return@awaitEachGesture
+                                val targets = Snapping.targets(before.timeline, playhead0, selectedHit!!.clip.id)
                                 val threshold = pxToUs(snapPx)
                                 var snapped = false
                                 var edited = false
@@ -220,10 +371,6 @@ fun TimelineView(
                                     if (!c.pressed) break
                                     c.consume()
                                     val dxUs = pxToUs(c.position.x - down.position.x)
-                                    if (selectedHit == null) {
-                                        actions.seek(playhead0 - dxUs)
-                                        continue
-                                    }
                                     val clip = selectedHit.clip
                                     val edge = when (selectedHit.zone) {
                                         Zone.START -> clip.startUs + dxUs
@@ -243,11 +390,7 @@ fun TimelineView(
                                     when (selectedHit.zone) {
                                         Zone.START -> actions.previewEdit { Edits.trimStart(before.timeline, clip.id, delta) }
                                         Zone.END -> actions.previewEdit { Edits.trimEnd(before.timeline, clip.id, delta) }
-                                        Zone.BODY -> if (!selectedHit.isMain) {
-                                            actions.previewEdit { Edits.move(before.timeline, clip.id, clip.startUs + delta) }
-                                        } else {
-                                            actions.seek(playhead0 - dxUs)
-                                        }
+                                        Zone.BODY -> actions.previewEdit { Edits.move(before.timeline, clip.id, clip.startUs + delta) }
                                     }
                                 }
                                 if (edited) actions.commitDrag(before)
@@ -279,21 +422,35 @@ fun TimelineView(
                     }
                 },
             ) {
-                if (thumbnailVersion < 0) return@Canvas // read so the canvas redraws when thumbnails arrive
+                if (thumbnailVersion() < 0) return@Canvas // read so the canvas redraws when thumbnails arrive
+                val owned = view.active || view.holding
+                val playheadUs = if (owned) view.us else currentPlayhead
+                val pxPerSecond = if (owned) view.pps else currentPps
                 val centerX = size.width / 2f
                 fun usToX(t: Long): Float = centerX + (t - playheadUs) / 1_000_000f * pxPerSecond
 
-                drawRuler(playheadUs, pxPerSecond, rulerPx, colors.onSurfaceVariant, measurer)
-
                 val tops = rowTops(doc.timeline.tracks)
+                val contentBottom = (tops.lastOrNull()?.let { it.first + it.second } ?: rulerPx) + gapPx + addLanePx
+                view.maxScrollY = (contentBottom - size.height).coerceAtLeast(0f)
+                if (view.scrollY > view.maxScrollY) view.scrollY = view.maxScrollY
+                val scrollY = view.scrollY
+
+                clipRect(top = rulerPx) { translate(top = -scrollY) {
                 doc.timeline.tracks.forEachIndexed { i, track ->
                     val (top, h) = tops[i]
+                    if (top - scrollY > size.height || top + h - scrollY < rulerPx) return@forEachIndexed
                     val isMain = track.id == mainTrackId
                     drawRect(colors.surfaceContainerLow, Offset(0f, top), Size(size.width, h))
                     track.clips.forEach { clip ->
                         val l = usToX(clip.startUs)
                         val r = usToX(clip.endUs)
-                        if (r < 0 || l > size.width) return@forEach
+                        val media = doc.mediaById(clip.mediaId)
+                        if (r < -size.width || l > size.width * 2) return@forEach
+                        if (r < 0 || l > size.width) {
+                            // Off screen but close: warm the thumbnail cache so a fling lands on pictures.
+                            if (isMain && media != null) forEachTile(clip, l, r, h, pxPerSecond) { _, sourceUs -> thumbnails.get(media, sourceUs) }
+                            return@forEach
+                        }
                         val base = when (track.kind) {
                             TrackKind.VIDEO -> Color(0xFF3A3F55)
                             TrackKind.AUDIO -> Color(0xFF1F5F4A)
@@ -316,27 +473,27 @@ fun TimelineView(
                                 drawRect(Color(0xFF3A3F55), Offset(r - 5f, cy - 5f), Size(10f, 10f))
                             }
                         }
-                        val media = doc.mediaById(clip.mediaId)
                         if (isMain && media != null) {
                             clipRect(l, top, r, top + h) {
                                 // Square tiles with the frame center-cropped (CapCut / VN style), so frames are
                                 // never stretched whatever the source's shape or rotation.
                                 val tileW = h
-                                var x = l
-                                if (x + tileW < 0f) x += kotlin.math.floor(-x / tileW) * tileW
-                                while (x < r && x < size.width) {
-                                    val sourceUs = clip.sourceAt(clip.startUs + ((x - l) / pxPerSecond * 1_000_000f).toLong())
-                                    thumbnails.get(media, sourceUs)?.let { bmp ->
-                                        val side = minOf(bmp.width, bmp.height)
-                                        drawImage(
-                                            bmp.asImageBitmap(),
-                                            srcOffset = IntOffset((bmp.width - side) / 2, (bmp.height - side) / 2),
-                                            srcSize = IntSize(side, side),
-                                            dstOffset = IntOffset(x.toInt(), top.toInt()),
-                                            dstSize = IntSize(tileW.toInt(), h.toInt()),
-                                        )
+                                forEachTile(clip, l, r, tileW, pxPerSecond) { x, sourceUs ->
+                                    val exact = thumbnails.get(media, sourceUs)
+                                    // Tiles off screen only warm the cache; on screen a nearby frame stands in until
+                                    // the exact one loads.
+                                    if (x + tileW >= 0f && x < size.width) {
+                                        (exact ?: thumbnails.nearest(media, sourceUs))?.let { bmp ->
+                                            val side = minOf(bmp.width, bmp.height)
+                                            drawImage(
+                                                bmp.asImageBitmap(),
+                                                srcOffset = IntOffset((bmp.width - side) / 2, (bmp.height - side) / 2),
+                                                srcSize = IntSize(side, side),
+                                                dstOffset = IntOffset(x.toInt(), top.toInt()),
+                                                dstSize = IntSize(tileW.toInt(), h.toInt()),
+                                            )
+                                        }
                                     }
-                                    x += tileW
                                 }
                             }
                         } else {
@@ -357,7 +514,7 @@ fun TimelineView(
                                     topLeft = Offset(maxOf(l, 0f) + 6f, top + 4f),
                                     style = TextStyle(color = Color.White, fontSize = 11.sp),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    size = Size((r - maxOf(l, 0f) - 12f).coerceAtLeast(1f), h - 8f),
+                                    size = Size((minOf(r, size.width) - maxOf(l, 0f) - 12f).coerceAtLeast(1f), h - 8f),
                                 )
                             }
                         }
@@ -377,6 +534,9 @@ fun TimelineView(
                         }
                     }
                 }
+                } }
+
+                drawRuler(playheadUs, pxPerSecond, rulerPx, colors.onSurfaceVariant, measurer)
                 // Markers (P2-17): a flag on the ruler and a thin line through the tracks.
                 for (m in doc.timeline.markers) {
                     val mx = usToX(m.timeUs)
@@ -391,6 +551,109 @@ fun TimelineView(
                 }
                 // Fixed center playhead.
                 drawLine(Color.White, Offset(centerX, 0f), Offset(centerX, size.height), strokeWidth = 4f)
+            }
+        }
+    }
+}
+
+/**
+ * Calls [block] with the left x and source time of each square thumbnail tile of [clip] (spanning [l]..[r]) that
+ * lies within one screen width either side of the visible area.
+ */
+private inline fun DrawScope.forEachTile(clip: Clip, l: Float, r: Float, tileW: Float, pxPerSecond: Float, block: (Float, Long) -> Unit) {
+    var x = l
+    if (x + tileW < -size.width) x += kotlin.math.floor((-size.width - x) / tileW) * tileW
+    while (x < r && x < size.width * 2) {
+        block(x, clip.sourceAt(clip.startUs + ((x - l) / pxPerSecond * 1_000_000f).toLong()))
+        x += tileW
+    }
+}
+
+/** Fling slower than this (px/s) just stops. */
+private const val MIN_FLING_PX_PER_S = 300f
+
+/** One lane header: the lane's kind with a +, plus lock/hidden badges. Tap adds; long-press or ⋮ for options. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TrackHeader(track: Track, isMain: Boolean, actions: TimelineActions) {
+    var menu by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val label = TrackIcons.label(track.kind, isMain)
+    Box(Modifier.height(rowHeight(track, isMain)).width(HEADER)) {
+        Row(
+            Modifier.fillMaxSize().combinedClickable(
+                onClickLabel = "Add $label",
+                onClick = { actions.addTo(track) },
+                onLongClick = { menu = true },
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.padding(start = 6.dp).size(30.dp)) {
+                Icon(
+                    TrackIcons.of(track.kind), contentDescription = "Add $label",
+                    Modifier.size(22.dp).align(Alignment.Center),
+                    tint = if (track.muted) colors.onSurfaceVariant.copy(alpha = 0.5f) else colors.onSurface,
+                )
+                Icon(
+                    TrackIcons.Add, contentDescription = null,
+                    Modifier.size(13.dp).align(Alignment.BottomEnd).clip(CircleShape).background(colors.primary),
+                    tint = colors.onPrimary,
+                )
+            }
+            Column(Modifier.padding(start = 2.dp)) {
+                if (track.locked) Icon(TrackIcons.Lock, "Locked", Modifier.size(11.dp), tint = colors.onSurfaceVariant)
+                if (track.muted) Icon(TrackIcons.Hidden, "Hidden", Modifier.size(11.dp), tint = colors.onSurfaceVariant)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "⋮", Modifier.clickable(onClickLabel = "$label lane options") { menu = true }.padding(horizontal = 4.dp),
+                color = colors.onSurfaceVariant, fontSize = 14.sp,
+            )
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Add ${label.lowercase()}") }, onClick = { menu = false; actions.addTo(track) })
+            DropdownMenuItem(
+                text = { Text(if (track.locked) "Unlock lane" else "Lock lane") },
+                onClick = { menu = false; actions.toggleLock(track) },
+            )
+            DropdownMenuItem(
+                text = { Text(if (track.muted) "Show lane" else "Hide lane") },
+                onClick = { menu = false; actions.toggleMute(track) },
+            )
+            val newKind = if (track.kind == TrackKind.VIDEO) TrackKind.OVERLAY else track.kind
+            DropdownMenuItem(
+                text = { Text("New ${TrackIcons.label(newKind, false).lowercase()} lane") },
+                onClick = { menu = false; actions.addTrack(newKind) },
+            )
+            if (!isMain) DropdownMenuItem(
+                text = { Text("Remove lane") },
+                enabled = track.clips.isEmpty() && !track.locked,
+                onClick = { menu = false; actions.removeTrack(track) },
+            )
+        }
+    }
+}
+
+/** "+ Lane" under the headers: a new video layer, audio, text or subtitle lane. */
+@Composable
+private fun AddLaneButton(actions: TimelineActions) {
+    var menu by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.height(ADD_LANE_ROW).width(HEADER)) {
+        Row(
+            Modifier.fillMaxSize().clickable(onClickLabel = "Add a lane") { menu = true }.padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(TrackIcons.Add, contentDescription = null, Modifier.size(16.dp), tint = colors.primary)
+            Text("Lane", color = colors.primary, fontSize = 12.sp)
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            for (kind in listOf(TrackKind.OVERLAY, TrackKind.AUDIO, TrackKind.TEXT, TrackKind.SUBTITLE)) {
+                DropdownMenuItem(
+                    text = { Text(TrackIcons.label(kind, false) + " lane") },
+                    leadingIcon = { Icon(TrackIcons.of(kind), contentDescription = null, Modifier.size(20.dp)) },
+                    onClick = { menu = false; actions.addTrack(kind) },
+                )
             }
         }
     }
@@ -429,7 +692,7 @@ private fun DrawScope.drawRuler(
     color: Color,
     measurer: androidx.compose.ui.text.TextMeasurer,
 ) {
-    val steps = floatArrayOf(0.1f, 0.25f, 0.5f, 1f, 2f, 5f, 10f, 30f, 60f, 300f)
+    val steps = floatArrayOf(0.1f, 0.25f, 0.5f, 1f, 2f, 5f, 10f, 30f, 60f, 300f, 600f, 1800f, 3600f)
     val step = steps.firstOrNull { it * pxPerSecond >= 64f } ?: steps.last()
     val centerX = size.width / 2f
     val leftSec = playheadUs / 1_000_000f - centerX / pxPerSecond

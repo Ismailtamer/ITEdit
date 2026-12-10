@@ -140,14 +140,17 @@ object Titles {
 
     fun style(doc: ProjectDocument, clip: Clip): TitleStyle = doc.titles[clip.mediaId] ?: TitleStyle()
 
-    /** Adds a title at [atUs] on the first text track with room, else a new text track on top. Returns doc and clip id. */
-    fun add(doc: ProjectDocument, atUs: Long, style: TitleStyle, newId: () -> String): Pair<ProjectDocument, String> {
+    /**
+     * Adds a title at [atUs] on the first text track with room (trying [trackId] first), else a new text track on
+     * top. Returns doc and clip id.
+     */
+    fun add(doc: ProjectDocument, atUs: Long, style: TitleStyle, newId: () -> String, trackId: String? = null): Pair<ProjectDocument, String> {
         val start = doc.timeline.frameRate.snap(atUs.coerceAtLeast(0))
         val clipId = newId()
         val mediaId = ProjectDocument.TITLE_MEDIA_PREFIX + newId()
         val clip = Clip(clipId, mediaId, start, 0, DEFAULT_DURATION_US, props = ClipProps())
         val tracks = doc.timeline.tracks
-        val index = tracks.indexOfFirst { t ->
+        val index = tracks.preferredIndex(trackId) { t ->
             t.kind == TrackKind.TEXT && !t.locked && t.clips.none { it.startUs < clip.endUs && clip.startUs < it.endUs }
         }
         val next = if (index >= 0) {

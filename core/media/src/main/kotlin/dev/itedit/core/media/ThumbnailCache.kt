@@ -46,6 +46,19 @@ class ThumbnailCache(private val context: Context, private val heightPx: Int, pr
         return null
     }
 
+    /**
+     * The closest already-loaded frame of [media] within a few seconds of [sourceTimeUs], without loading anything.
+     * The timeline draws it while the exact frame loads, so fast scrolling shows pictures instead of gaps.
+     */
+    fun nearest(media: MediaRef, sourceTimeUs: Long): Bitmap? {
+        val bucket = if (media.kind == MediaKind.IMAGE) 0 else sourceTimeUs / 1_000_000
+        for (d in 1..NEAREST_RANGE) {
+            cache.get("${media.id}@${bucket - d}")?.let { return it }
+            cache.get("${media.id}@${bucket + d}")?.let { return it }
+        }
+        return null
+    }
+
     private fun load(media: MediaRef, timeUs: Long): Bitmap? {
         val uri = Uri.parse(media.bundledPath ?: media.originalUri)
         if (media.kind == MediaKind.IMAGE) {
@@ -66,5 +79,9 @@ class ThumbnailCache(private val context: Context, private val heightPx: Int, pr
         } finally {
             retriever.release()
         }
+    }
+
+    private companion object {
+        const val NEAREST_RANGE = 4
     }
 }

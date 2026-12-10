@@ -83,12 +83,12 @@ object Captions {
     }
 
     /**
-     * Adds [cues] to the first unlocked subtitle track, snapped to frames. A cue overlapping the previous new cue
+     * Adds [cues] to the first unlocked subtitle track (or [trackId] when it is an unlocked one), snapped to frames. A cue overlapping the previous new cue
      * starts after it; a cue that would overlap an existing caption, or ends up shorter than one frame, is skipped.
      * Returns the doc and the number of cues added.
      */
-    fun import(doc: ProjectDocument, cues: List<SubtitleCue>, newId: () -> String): Pair<ProjectDocument, Int> {
-        val track = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.SUBTITLE && !it.locked }
+    fun import(doc: ProjectDocument, cues: List<SubtitleCue>, newId: () -> String, trackId: String? = null): Pair<ProjectDocument, Int> {
+        val track = doc.timeline.tracks.let { ts -> ts.getOrNull(ts.preferredIndex(trackId) { it.kind == TrackKind.SUBTITLE && !it.locked }) }
             ?: throw EditException("No unlocked subtitle track")
         val fr = doc.timeline.frameRate
         val existing = track.clips
@@ -113,9 +113,9 @@ object Captions {
         return doc.copy(timeline = timeline, captions = captions, captionSpeakers = speakers) to added
     }
 
-    /** Adds one empty-text caption of [durationUs] at [atUs] on the first unlocked subtitle track. */
-    fun add(doc: ProjectDocument, atUs: Long, durationUs: Long, text: String, newId: () -> String): ProjectDocument {
-        val (next, added) = import(doc, listOf(SubtitleCue(atUs, atUs + durationUs, text)), newId)
+    /** Adds one empty-text caption of [durationUs] at [atUs] on the first unlocked subtitle track, or [trackId]. */
+    fun add(doc: ProjectDocument, atUs: Long, durationUs: Long, text: String, newId: () -> String, trackId: String? = null): ProjectDocument {
+        val (next, added) = import(doc, listOf(SubtitleCue(atUs, atUs + durationUs, text)), newId, trackId)
         if (added == 0) throw EditException("No room for a caption here")
         return next
     }

@@ -349,6 +349,28 @@ object Edits {
 
     fun setRipple(timeline: Timeline, enabled: Boolean): Timeline = timeline.copy(rippleEnabled = enabled)
 
+    /**
+     * Adds an empty lane of [kind] right after the last lane of that kind (or at the end), so lanes stay grouped
+     * and a new overlay lane sits above the older ones. Extra picture lanes are [TrackKind.OVERLAY]: the project
+     * keeps exactly one main [TrackKind.VIDEO] track.
+     */
+    fun addTrack(timeline: Timeline, kind: TrackKind, id: String): Timeline {
+        if (kind == TrackKind.VIDEO) throw EditException("Add a video layer as an overlay lane")
+        if (timeline.tracks.any { it.id == id }) throw EditException("Track $id exists")
+        val after = timeline.tracks.indexOfLast { it.kind == kind }
+        val at = if (after >= 0) after + 1 else timeline.tracks.size
+        return timeline.copy(tracks = timeline.tracks.toMutableList().apply { add(at, Track(id, kind)) })
+    }
+
+    /** Removes an empty, unlocked lane. The main video track always stays. */
+    fun removeTrack(timeline: Timeline, trackId: String): Timeline {
+        val track = timeline.track(trackId)
+        if (track.kind == TrackKind.VIDEO) throw EditException("The main track can't be removed")
+        requireUnlocked(track)
+        if (track.clips.isNotEmpty()) throw EditException("Only an empty track can be removed")
+        return timeline.copy(tracks = timeline.tracks.filter { it.id != trackId })
+    }
+
     fun setTrackLocked(timeline: Timeline, trackId: String, locked: Boolean): Timeline =
         timeline.replaceTrack(timeline.track(trackId).copy(locked = locked))
 

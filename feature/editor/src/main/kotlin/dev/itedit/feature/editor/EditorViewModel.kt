@@ -251,14 +251,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun import(uris: List<Uri>) = launchBusy { importNow(uris, overlay = false) }
 
+    /** Lane picked with a track header's +: the next import lands there when it fits. Cleared by that import. */
+    private var targetTrackId: String? = null
+
+    fun importTo(trackId: String) { targetTrackId = trackId }
+
     /** Adds photos/videos as picture-in-picture layers at the playhead (P2-05) and selects the first one. */
     fun importOverlay(uris: List<Uri>) = launchBusy { importNow(uris, overlay = true) }
 
     private suspend fun importNow(uris: List<Uri>, overlay: Boolean) {
+        val target = targetTrackId.also { targetTrackId = null }
         if (uris.isEmpty()) return
         val batch = importer.import(uris)
         val doc = currentDoc() ?: return
-        val placed = placeBatch(doc, batch, overlay, _state.value.playheadUs) ?: return
+        val placed = placeBatch(doc, batch, overlay, _state.value.playheadUs, target) ?: return
         commit(placed.document)
         if (overlay) placed.newClipIds.firstOrNull()?.let(::select)
         copyTemporary(batch)
@@ -268,13 +274,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private class Placed(val document: ProjectDocument, val newClipIds: List<String>, val problems: List<String>)
 
     /** Puts an imported [batch] into [doc] at [atUs]; null (with a toast) when the edit is refused. */
-    private fun placeBatch(doc: ProjectDocument, batch: MediaImporter.Batch, overlay: Boolean, atUs: Long): Placed? {
+    private fun placeBatch(doc: ProjectDocument, batch: MediaImporter.Batch, overlay: Boolean, atUs: Long, trackId: String? = null): Placed? {
         val newId = { UUID.randomUUID().toString() }
         val placed = try {
             if (overlay) {
-                ImportPlanner.placeOverlay(doc, batch.media, atUs, newId)
+                ImportPlanner.placeOverlay(doc, batch.media, atUs, trackId, newId)
             } else {
-                ImportPlanner.place(doc, batch.media, atUs, newId)
+                ImportPlanner.place(doc, batch.media, atUs, trackId, newId)
             }
         } catch (e: EditException) {
             // Insert/Overwrite can refuse, e.g. a cut too close to a clip edge (P2-17).
@@ -448,7 +454,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         seekTo(fr.timeOfFrame(fr.frameAt(_state.value.playheadUs) + frames))
     }
 
-    fun zoom(factor: Float) = _state.update { it.copy(pxPerSecond = (it.pxPerSecond * factor).coerceIn(MIN_PX_PER_S, MAX_PX_PER_S)) }
+    fun setZoom(pxPerSecond: Float) = _state.update { it.copy(pxPerSecond = pxPerSecond.coerceIn(MIN_PX_PER_S, MAX_PX_PER_S)) }
+
+    /**
+     * Fit the whole project into [widthPx] of timeline. The playhead is fixed at the center, so it moves to the
+     * middle of the project; the timeline then runs edge to edge.
+     */
+    fun fitToWidth(widthPx: Float) {
+        val duration = currentDoc()?.timeline?.durationUs ?: return
+        if (duration <= 0 || widthPx <= 0f) return
+        setZoom(widthPx * FIT_FILL / (duration / 1_000_000f))
+        seekTo(duration / 2)
+    }
+
+    /** Adds an empty lane of [kind] (P2-17 "6+6 tracks"). */
+    fun addTrack(kind: TrackKind) = edit { Edits.addTrack(it, kind, kind.name.first().lowercase() + "-" + newId().take(8)) }
+
+    fun removeTrack(trackId: String) = edit { Edits.removeTrack(it, trackId) }
 
     // ---- Selection and edits --------------------------------------------------------------------------------
 
@@ -752,8 +774,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Captions --------------------------------------------------------------------------------------------
 
-    fun addCaptionAtPlayhead() = docEdit { doc ->
-        val next = Captions.add(doc, _state.value.playheadUs, DEFAULT_CAPTION_US, "", ::newId)
+    fun addCaptionAtPlayhead(trackId: String? = null) = docEdit { doc ->
+        val next = Captions.add(doc, _state.value.playheadUs, DEFAULT_CAPTION_US, "", ::newId, trackId)
         val before = doc.timeline.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.id } }
         val added = next.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id !in before }
         _state.update { it.copy(selectedClipId = added?.id) }
@@ -761,8 +783,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds a text title at the playhead and selects it (P2-09). */
-    fun addTitle(style: TitleStyle = TitleStyle()) = docEdit { doc ->
-        val (next, clipId) = Titles.add(doc, _state.value.playheadUs, style, ::newId)
+    fun addTitle(style: TitleStyle = TitleStyle(), trackId: String? = null) = docEdit { doc ->
+        val (next, clipId) = Titles.add(doc, _state.value.playheadUs, style, ::newId, trackId)
         _state.update { it.copy(selectedClipId = clipId) }
         next
     }
@@ -1138,7 +1160,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val DEFAULT_CAPTION_US = 2_000_000L
-        const val MIN_PX_PER_S = 8f
+        const val MIN_PX_PER_S = 0.2f
+        /** Share of the width a fitted timeline fills, leaving a small margin at both ends. */
+        private const val FIT_FILL = 0.94f
         const val MAX_PX_PER_S = 2_400f
         private const val SAVE_DEBOUNCE_MS = 800L
         /** [EditorUiState.fontsBusy] key while phone files are being imported. */
