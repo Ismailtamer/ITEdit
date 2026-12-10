@@ -892,7 +892,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc()
         if (doc == null || doc.id != done.docId) return // another project is open: keep the result for it
         AutoCaptions.clear()
-        var withWords = doc
+        var withWords: ProjectDocument = doc
         val cues = done.segments.flatMap { (clipId, segments) ->
             val clip = doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId } } ?: return@flatMap emptyList()
             // Word timings stay with the media so filler cuts can use them later.
