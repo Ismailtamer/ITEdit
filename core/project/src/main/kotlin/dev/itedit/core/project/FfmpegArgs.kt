@@ -28,6 +28,21 @@ object FfmpegArgs {
         return head + body + output
     }
 
+    /**
+     * Final step of "Clear Social Export": tags Rec. 709 and moves the `moov` atom to the front (`+faststart`).
+     * Without denoise the streams are copied (no quality loss); with it, a light `hqdn3d` pass and an openh264
+     * High-profile encode at the same VBR target, capped at 1.5x for peaks.
+     */
+    fun socialFinish(input: String, output: String, settings: ExportSettings): List<String> {
+        val tags = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"
+        val video = if (settings.socialDenoise) listOf(
+            "-vf", "hqdn3d=1.5:1.5:6:6", "-c:v", "libopenh264", "-profile:v", "high",
+            "-b:v", "${settings.bitrateBps}", "-maxrate", "${settings.bitrateBps * 3 / 2}", "-pix_fmt", "yuv420p",
+            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+        ) else listOf("-c:v", "copy", "-bsf:v", tags)
+        return listOf("-y", "-hide_banner", "-i", input) + video + listOf("-c:a", "copy", "-movflags", "+faststart", output)
+    }
+
     /** One-pass palette: a per-video palette keeps GIF colors clean without a second decode. */
     fun gifFilter(settings: ExportSettings): String {
         val (w, h) = settings.size

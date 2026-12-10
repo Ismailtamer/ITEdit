@@ -36,6 +36,13 @@ data class ExportSettings(
     /** Draw the primary subtitle track's captions into the video. */
     val burnCaptions: Boolean = true,
     val format: ExportFormat = ExportFormat.MP4,
+    /**
+     * "Clear Social Export": H.264 High profile, VBR at a quality-targeted bitrate, Rec. 709 tags, `+faststart`
+     * remux, so Facebook/Instagram/TikTok start playback fast and re-compress less. Set by [clearSocial].
+     */
+    val social: Boolean = false,
+    /** With [social]: light temporal denoise (hqdn3d) before the final encode, so grain doesn't eat bitrate. */
+    val socialDenoise: Boolean = false,
 ) {
     /** Even width and height, as encoders require. */
     val size: Pair<Int, Int>
@@ -57,7 +64,21 @@ data class ExportSettings(
 
     companion object {
         val SHORT_SIDES = listOf(720, 1080, 1440, 2160)
-        val FRAME_RATES = listOf(24, 25, 30, 60)
+        val FRAME_RATES = listOf(24, 25, 30, 50, 60)
+
+        /** Shapes the social platforms take as is; anything else becomes 16:9. */
+        val SOCIAL_ASPECTS = listOf(AspectRatio.PORTRAIT_9_16, AspectRatio.PORTRAIT_4_5, AspectRatio.SQUARE_1_1, AspectRatio.LANDSCAPE_16_9)
+
+        /** 1080p, fixed 30 fps, H.264, quality-targeted bitrate for [aspect]. */
+        fun clearSocial(aspect: AspectRatio, denoise: Boolean = false): ExportSettings {
+            val a = aspect.takeIf { it in SOCIAL_ASPECTS } ?: AspectRatio.LANDSCAPE_16_9
+            val base = ExportSettings(VideoCodec.H264, 1080, 30, 0, a, social = true, socialDenoise = denoise)
+            return base.copy(bitrateBps = socialBitrate(base.size))
+        }
+
+        /** About 0.1 bits per pixel per frame at 30 fps, kept in the 3..8 Mbps band platforms re-encode least. */
+        fun socialBitrate(size: Pair<Int, Int>): Int =
+            (size.first.toLong() * size.second * 30 * 0.1).toInt().coerceIn(3_000_000, 8_000_000)
 
         /** Roughly YouTube-recommended SDR bitrates; HEVC needs ~35% less for similar quality. */
         fun recommendedBitrate(shortSide: Int, fps: Int, codec: VideoCodec): Int {
