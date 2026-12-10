@@ -337,7 +337,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (uri != null) vm.exportSubtitles(uri, vtt = true)
     }
     var showAutoCaptions by remember { mutableStateOf(false) }
-    if (showAutoCaptions) AutoCaptionSheet(vm, onDismiss = { showAutoCaptions = false })
+    if (showAutoCaptions) AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false })
     if (showSubtitles) {
         SubtitlesMenu(
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },

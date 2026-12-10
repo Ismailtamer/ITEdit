@@ -212,7 +212,8 @@ class ExportService : Service() {
         } else {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        // Not ServiceCompat: it masks the type to Android 14 types, so mediaProcessing (Android 15) became "none".
+        startForeground(NOTIFICATION_ID, notification, type)
     }
 
     override fun onDestroy() {
