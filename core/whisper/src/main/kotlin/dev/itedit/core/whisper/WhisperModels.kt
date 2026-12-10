@@ -30,11 +30,14 @@ object WhisperModels {
     fun installed(context: Context): List<Model> = Model.entries.filter { file(context, it).length() > MIN_BYTES }
 
     /** Downloads [model] (resumable is not needed: a failed download is simply retried). */
-    suspend fun download(context: Context, model: Model, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
-        val target = file(context, model)
+    suspend fun download(context: Context, model: Model, onProgress: (Int) -> Unit) =
+        fetch(BASE_URL + model.file, file(context, model), MIN_BYTES, onProgress)
+
+    /** Downloads [url] to [target] through a `.part` file; fails when fewer than [minBytes] arrive. */
+    internal suspend fun fetch(url: String, target: File, minBytes: Long, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         target.parentFile?.mkdirs()
         val part = File(target.parentFile, target.name + ".part")
-        val conn = URL(BASE_URL + model.file).openConnection() as HttpURLConnection
+        val conn = URL(url).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = true
         conn.connectTimeout = 20_000
         conn.readTimeout = 30_000
@@ -57,7 +60,7 @@ object WhisperModels {
                     }
                 }
             }
-            if (done < MIN_BYTES || (total > 0 && done != total)) error("Download was incomplete. Try again.")
+            if (done < minBytes || (total > 0 && done != total)) error("Download was incomplete. Try again.")
             if (!part.renameTo(target)) error("Couldn't save the model")
         } finally {
             conn.disconnect()

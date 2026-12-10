@@ -93,6 +93,45 @@ object Transcripts {
         }
     }
 
+    /** Who speaks when, from on-device diarization; [speaker] counts from 0. */
+    data class Turn(val startMs: Long, val endMs: Long, val speaker: Int)
+
+    /**
+     * Labels [segments] with the [turns] they overlap most, word by word: a segment whose words change speaker is
+     * split there. Speakers are named "Speaker 1", "Speaker 2"... in order of first speaking. Words no turn
+     * covers take the speaker before them.
+     */
+    fun assignSpeakers(segments: List<Segment>, turns: List<Turn>): List<Segment> {
+        if (turns.isEmpty()) return segments
+        fun who(start: Long, end: Long): Int? = turns
+            .map { it.speaker to (minOf(end, it.endMs) - maxOf(start, it.startMs)) }
+            .filter { it.second > 0 }
+            .maxByOrNull { it.second }?.first
+        val raw = mutableListOf<Pair<Segment, Int?>>()
+        for (seg in segments) {
+            if (seg.words.isEmpty()) {
+                raw += seg to who(seg.startMs, seg.endMs)
+                continue
+            }
+            var last: Int? = null
+            val runs = mutableListOf<Pair<Int?, MutableList<Word>>>()
+            for (w in seg.words) {
+                val id = who(w.startMs, maxOf(w.endMs, w.startMs + 1)) ?: last
+                if (runs.isEmpty() || id != runs.last().first) runs += id to mutableListOf()
+                runs.last().second += w
+                last = id
+            }
+            raw += runs.map { (id, words) ->
+                val text = if (runs.size == 1) seg.text else words.joinToString("") { it.text }.trim()
+                seg.copy(startMs = words.first().startMs, endMs = words.last().endMs, text = text, words = words) to id
+            }
+        }
+        val names = LinkedHashMap<Int, String>()
+        return raw.map { (seg, id) ->
+            seg.copy(speaker = id?.let { names.getOrPut(it) { "Speaker ${names.size + 1}" } })
+        }
+    }
+
     /**
      * Splits 16 kHz mono [pcm] into pieces of at most [maxMs], cut at the quietest 20 ms in the last [searchMs] of
      * each piece, so a cut falls in a pause rather than mid-word. Used for videos that switch language: Whisper picks

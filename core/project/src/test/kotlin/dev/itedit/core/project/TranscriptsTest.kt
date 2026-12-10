@@ -87,4 +87,18 @@ class TranscriptsTest {
         assertTrue(abs(parts[0].last / rate.toDouble() - 25.1) < 0.2, "cut at ${parts[0].last / rate.toDouble()}")
         assertEquals(listOf(0 until 100), Transcripts.chunks(FloatArray(100)))
     }
+
+    @Test fun speakersAreAssignedPerWordAndNamedInOrder() {
+        val words = listOf(Transcripts.Word(0, 400, " Hi"), Transcripts.Word(500, 900, " Sam."), Transcripts.Word(1200, 1600, " Hey"))
+        val segs = listOf(
+            Transcripts.Segment(0, 1600, "Hi Sam. Hey", words),
+            Transcripts.Segment(2000, 3000, "Bye", emptyList()),
+        )
+        val turns = listOf(Transcripts.Turn(0, 1000, 3), Transcripts.Turn(1100, 1700, 0), Transcripts.Turn(1900, 3000, 3))
+        val out = Transcripts.assignSpeakers(segs, turns)
+        assertEquals(listOf("Hi Sam.", "Hey", "Bye"), out.map { it.text })
+        assertEquals(listOf("Speaker 1", "Speaker 2", "Speaker 1"), out.map { it.speaker })
+        assertEquals(1200L, out[1].startMs)
+        assertEquals(segs, Transcripts.assignSpeakers(segs, emptyList()))
+    }
 }

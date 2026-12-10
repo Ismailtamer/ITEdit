@@ -893,6 +893,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         keepFillers: Boolean = false,
         mixedLanguages: Boolean = false,
         speakers: Boolean = false,
+        speakerCount: Int = 0,
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -909,7 +910,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())

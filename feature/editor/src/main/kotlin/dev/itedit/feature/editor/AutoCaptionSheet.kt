@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.itedit.core.ai.SpeechEngine
+import dev.itedit.core.whisper.SpeakerModels
 import dev.itedit.core.whisper.WhisperModels
 
 /**
@@ -48,6 +49,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     var keepFillers by rememberSaveable { mutableStateOf(false) }
     var mixed by rememberSaveable { mutableStateOf(false) }
     var speakers by rememberSaveable { mutableStateOf(false) }
+    var speakerCount by rememberSaveable { mutableStateOf(0) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
@@ -95,8 +97,20 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
             val mixedPossible = language == "auto" && !translate && engine != SpeechEngine.GEMINI
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
-            val speakersPossible = engine == SpeechEngine.GEMINI
-            if (speakersPossible) SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
+            SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
+            if (speakers && engine != SpeechEngine.GEMINI) {
+                val ready = remember { SpeakerModels.installed(context) }
+                Text(
+                    "Found on this phone by voice${if (ready) "" else "; the speaker models (${SpeakerModels.APPROX_MB} MB) download once"}. " +
+                        "How many people talk?",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (0..5).forEach { n ->
+                        FilterChip(selected = speakerCount == n, onClick = { speakerCount = n }, label = { Text(if (n == 0) "Auto" else "$n") })
+                    }
+                }
+            }
             SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
             // Gemini gives no word times; the hint is English, so it would skew other languages.
             val fillersPossible = engine != SpeechEngine.GEMINI && !translate && language == "en"
@@ -105,7 +119,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 onClick = {
                     vm.startAutoCaptions(
                         engine, model, language, translate, audioTracks, keepFillers && fillersPossible,
-                        mixedLanguages = mixed && mixedPossible, speakers = speakers && speakersPossible,
+                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount,
                     )
                     onDismiss()
                 },
