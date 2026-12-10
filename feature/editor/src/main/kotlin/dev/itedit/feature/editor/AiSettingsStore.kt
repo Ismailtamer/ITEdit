@@ -12,6 +12,8 @@ import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
+import dev.itedit.core.ai.AddedEngine
+import dev.itedit.core.ai.AddedEngines
 import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.ProviderConfig
 import kotlinx.coroutines.flow.Flow
@@ -48,13 +50,13 @@ internal class AiSettingsStore(context: Context) {
     data class Saved(val config: ProviderConfig, val hasKey: Boolean)
 
     val saved: Flow<List<Saved>> = app.aiStore.data.map { prefs ->
-        AiProvider.entries.map { p -> Saved(read(prefs, p), prefs[secretKey(p)] != null) }
+        PROVIDERS.map { p -> Saved(read(prefs, p), prefs[secretKey(p)] != null) }
     }
 
     /** Full configs with decrypted keys, in router order. Call off the main thread. */
     suspend fun configs(): List<ProviderConfig> {
         val prefs = app.aiStore.data.first()
-        return AiProvider.entries.map { p ->
+        return PROVIDERS.map { p ->
             val key = prefs[secretKey(p)]?.let { decrypt(p, it) }.orEmpty()
             read(prefs, p).copy(apiKey = key)
         }
@@ -83,11 +85,66 @@ internal class AiSettingsStore(context: Context) {
         baseUrl = prefs[urlKey(p)]?.takeIf { it.isNotBlank() } ?: p.defaultUrl,
     )
 
-    // The provider name is bound as associated data, so a key can't be swapped onto another provider.
-    private fun encrypt(p: AiProvider, key: String): String =
-        Base64.encodeToString(aead.encrypt(key.toByteArray(), p.name.toByteArray()), Base64.NO_WRAP)
+    // ---- Engines added from a GitHub link (P3-01f) ----------------------------------------------------------
 
-    private fun decrypt(p: AiProvider, sealed: String): String? = runCatching {
-        String(aead.decrypt(Base64.decode(sealed, Base64.NO_WRAP), p.name.toByteArray()))
+    private val enginesKey = stringPreferencesKey("added_engines")
+    private fun engineSecret(id: String) = stringPreferencesKey("engine_${id}_key")
+
+    /** An added engine and whether a key is stored for it. */
+    data class SavedEngine(val engine: AddedEngine, val hasKey: Boolean)
+
+    val engines: Flow<List<SavedEngine>> = app.aiStore.data.map { prefs ->
+        readEngines(prefs).map { SavedEngine(it, prefs[engineSecret(it.id)] != null) }
+    }
+
+    /** The stored engine's key, decrypted, or blank. Call off the main thread. */
+    suspend fun engineKey(id: String): String =
+        app.aiStore.data.first()[engineSecret(id)]?.let { decrypt("engine:$id", it) }.orEmpty()
+
+    /** Enabled translation engines as router configs, with keys. Call off the main thread. */
+    suspend fun translationConfigs(): List<ProviderConfig> = readEngines(app.aiStore.data.first())
+        .filter { it.enabled && it.kind == AddedEngine.Kind.TRANSLATION }
+        .map { it to engineKey(it.id) }
+        .filter { (e, key) -> !e.needsKey || key.isNotBlank() }
+        .map { (e, key) -> e.config(key) }
+
+    /** Adds or replaces [engine] (same id). [newKey] null keeps the stored key, blank removes it. */
+    suspend fun saveEngine(engine: AddedEngine, newKey: String? = null) {
+        val sealed = newKey?.trim()?.takeIf { it.isNotEmpty() }?.let { encrypt("engine:${engine.id}", it) }
+        app.aiStore.edit { prefs ->
+            prefs[enginesKey] = AddedEngines.encode(readEngines(prefs).filter { it.id != engine.id } + engine)
+            when {
+                newKey == null -> Unit
+                sealed == null -> prefs.remove(engineSecret(engine.id))
+                else -> prefs[engineSecret(engine.id)] = sealed
+            }
+        }
+    }
+
+    /** Forgets the engine and its key. */
+    suspend fun removeEngine(id: String) {
+        app.aiStore.edit { prefs ->
+            prefs[enginesKey] = AddedEngines.encode(readEngines(prefs).filter { it.id != id })
+            prefs.remove(engineSecret(id))
+        }
+    }
+
+    private fun readEngines(prefs: Preferences): List<AddedEngine> = AddedEngines.decode(prefs[enginesKey])
+
+    // The provider name is bound as associated data, so a key can't be swapped onto another provider.
+    private fun encrypt(p: AiProvider, key: String): String = encrypt(p.name, key)
+
+    private fun decrypt(p: AiProvider, sealed: String): String? = decrypt(p.name, sealed)
+
+    private fun encrypt(slot: String, key: String): String =
+        Base64.encodeToString(aead.encrypt(key.toByteArray(), slot.toByteArray()), Base64.NO_WRAP)
+
+    private fun decrypt(slot: String, sealed: String): String? = runCatching {
+        String(aead.decrypt(Base64.decode(sealed, Base64.NO_WRAP), slot.toByteArray()))
     }.getOrNull()
+
+    private companion object {
+        /** Providers shown in settings; added engines are managed in their own list. */
+        val PROVIDERS = AiProvider.entries - AiProvider.ADDED
+    }
 }

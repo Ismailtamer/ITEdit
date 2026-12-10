@@ -39,6 +39,9 @@ enum class AiProvider(
     ),
     OLLAMA("Ollama on your network", false, "llama3.2", "http://192.168.1.2:11434", null),
     CLIPBOARD("Claude app (copy and paste)", false, "", "", null),
+
+    /** An engine added from a GitHub link ([AddedEngine]): any OpenAI-compatible chat endpoint. Not in settings. */
+    ADDED("Added engine", false, "", "", null),
 }
 
 /** One provider's settings. [apiKey] is only held in memory; it is stored encrypted on the device. */
@@ -48,6 +51,8 @@ data class ProviderConfig(
     val apiKey: String = "",
     val model: String = provider.defaultModel,
     val baseUrl: String = provider.defaultUrl,
+    /** Shown in messages; an added engine's own name. */
+    val name: String = provider.label,
 ) {
     val usable: Boolean get() = enabled && (!provider.needsKey || apiKey.isNotBlank())
 
@@ -58,17 +63,22 @@ data class ProviderConfig(
         AiProvider.OPENROUTER ->
             if (model == "openrouter/free" || model.endsWith(":free")) null
             else "OpenRouter model must be free (openrouter/free or a name ending in :free)"
-        AiProvider.OLLAMA -> runCatching { URI(baseUrl.trim()) }.getOrNull().let { uri ->
-            when {
-                uri?.host == null || uri.scheme !in setOf("http", "https") -> "Ollama address must look like http://192.168.1.2:11434"
-                uri.scheme == "http" && !isLocalHost(uri.host) -> "Plain http is only allowed for computers on your own network"
-                else -> null
-            }
-        }
+        AiProvider.OLLAMA -> addressProblem(baseUrl, "Ollama address must look like http://192.168.1.2:11434")
+        AiProvider.ADDED -> addressProblem(baseUrl, "Engine address must start with https://")
+            ?: if (model.isBlank()) "Model name is empty" else null
         else -> if (model.isBlank()) "Model name is empty" else null
     }
 
     companion object {
+        /** Null when [url] is https, or plain http to a computer on the user's own network. */
+        fun addressProblem(url: String, malformed: String): String? = runCatching { URI(url.trim()) }.getOrNull().let { uri ->
+            when {
+                uri?.host == null || uri.scheme !in setOf("http", "https") -> malformed
+                uri.scheme == "http" && !isLocalHost(uri.host) -> "Plain http is only allowed for computers on your own network"
+                else -> null
+            }
+        }
+
         /** Loopback, private IPv4 ranges and mDNS names: hosts that can only be on the user's own network. */
         fun isLocalHost(host: String): Boolean {
             val h = host.lowercase().trim('[', ']')
@@ -85,7 +95,7 @@ data class ProviderConfig(
 data class AiRequest(val system: String, val prompt: String)
 
 sealed interface AiResult {
-    data class Ok(val text: String, val provider: AiProvider) : AiResult
+    data class Ok(val text: String, val provider: AiProvider, val via: String = provider.label) : AiResult
 
     /** The chosen path is the Claude app: copy [prompt], paste the reply back. */
     data class Clipboard(val prompt: String) : AiResult

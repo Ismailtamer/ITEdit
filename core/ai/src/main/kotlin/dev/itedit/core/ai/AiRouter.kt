@@ -69,9 +69,9 @@ object ProviderCalls {
                 mapOf("Authorization" to "Bearer ${config.apiKey.trim()}", "X-Title" to "ITEdit"),
                 chatBody(config.model.trim(), req) {}.toString(),
             )
-            AiProvider.GROQ, AiProvider.OPENAI -> HttpCall(
+            AiProvider.GROQ, AiProvider.OPENAI, AiProvider.ADDED -> HttpCall(
                 "$base/chat/completions",
-                mapOf("Authorization" to "Bearer ${config.apiKey.trim()}"),
+                bearer(config.apiKey),
                 chatBody(config.model.trim(), req) {}.toString(),
             )
             AiProvider.OLLAMA -> HttpCall(
@@ -83,6 +83,10 @@ object ProviderCalls {
             AiProvider.COHERE -> error("Cohere is used for speech only")
         }
     }
+
+    /** Authorization header for [key]; none when blank (self-hosted engines without a key). */
+    fun bearer(key: String): Map<String, String> =
+        if (key.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer ${key.trim()}")
 
     private fun chatBody(model: String, req: AiRequest, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) =
         buildJsonObject {
@@ -102,7 +106,7 @@ object ProviderCalls {
                 ?.get("content")?.jsonObject?.get("parts")?.jsonArray
                 ?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
                 ?.joinToString("")
-            AiProvider.OPENROUTER, AiProvider.GROQ, AiProvider.OPENAI -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            AiProvider.OPENROUTER, AiProvider.GROQ, AiProvider.OPENAI, AiProvider.ADDED -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.OLLAMA -> root["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.CLIPBOARD, AiProvider.COHERE -> null
@@ -138,19 +142,19 @@ class AiRouter(private val http: HttpTransport) {
         val errors = mutableListOf<String>()
         for (c in usable) {
             if (c.provider == AiProvider.CLIPBOARD) return AiResult.Clipboard(ClipboardBridge.prompt(req))
-            c.problem()?.let { errors += "${c.provider.label}: $it"; continue }
+            c.problem()?.let { errors += "${c.name}: $it"; continue }
             val reply = try {
                 http.post(ProviderCalls.build(c, req))
             } catch (e: Exception) {
-                errors += "${c.provider.label}: can't connect (${e.javaClass.simpleName})"
+                errors += "${c.name}: can't connect (${e.javaClass.simpleName})"
                 continue
             }
             if (reply.code !in 200..299) {
-                errors += "${c.provider.label}: ${ProviderCalls.failure(reply.code)}"
+                errors += "${c.name}: ${ProviderCalls.failure(reply.code)}"
                 continue
             }
             val text = ProviderCalls.parse(c.provider, reply.body)
-            if (text == null) errors += "${c.provider.label}: empty reply" else return AiResult.Ok(text, c.provider)
+            if (text == null) errors += "${c.name}: empty reply" else return AiResult.Ok(text, c.provider, c.name)
         }
         return AiResult.Failed(errors.joinToString("\n"))
     }

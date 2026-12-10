@@ -1,6 +1,7 @@
 package dev.itedit.feature.editor
 
 import android.content.Context
+import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.AiRequest
 import dev.itedit.core.ai.AiResult
@@ -14,12 +15,14 @@ import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.RoughCut
 import dev.itedit.core.subtitle.SubtitleCue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -28,7 +31,7 @@ import kotlinx.coroutines.withContext
  * diff and picks which lines to apply, in one undo step. Timings never change (SubtitleValidator).
  */
 internal class CaptionAiController(
-    context: Context,
+    private val context: Context,
     private val scope: CoroutineScope,
     private val doc: () -> ProjectDocument?,
     private val edit: ((ProjectDocument, () -> String) -> ProjectDocument) -> Unit,
@@ -74,10 +77,13 @@ internal class CaptionAiController(
         if (job?.isActive == true) return
         val src = source() ?: return toast("Add captions first")
         job = scope.launch {
-            val configs = withContext(Dispatchers.IO) { settings.configs() }
+            // Added translation engines (P3-01f) go first for translation.
+            val configs = withContext(Dispatchers.IO) {
+                if (task == CaptionAi.Task.TRANSLATE) settings.translationConfigs() + settings.configs() else settings.configs()
+            }
             val chunks = src.cues.chunked(CaptionAi.CHUNK)
             val edited = ArrayList<SubtitleCue>(src.cues.size)
-            var via: AiProvider? = null
+            var via = ""
             for ((i, chunk) in chunks.withIndex()) {
                 _state.value = State.Working(i, chunks.size)
                 val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language), only) }
@@ -91,13 +97,13 @@ internal class CaptionAiController(
                     is AiResult.Failed -> return@launch fail(result.message)
                     is AiResult.Ok -> {
                         val parsed = CaptionAi.parse(chunk, result.text)
-                        if (!parsed.ok) return@launch fail("${result.provider.label} replied in the wrong shape; nothing changed. Try again.")
+                        if (!parsed.ok) return@launch fail("${result.via} replied in the wrong shape; nothing changed. Try again.")
                         edited += parsed.edited
-                        via = result.provider
+                        via = result.via
                     }
                 }
             }
-            review(src, CaptionAi.compare(src.cues, edited), via?.label.orEmpty(), newTrack)
+            review(src, CaptionAi.compare(src.cues, edited), via, newTrack)
         }
     }
 
@@ -203,7 +209,7 @@ internal class CaptionAiController(
             }
             toast(
                 when (r) {
-                    is AiResult.Ok -> "${r.provider.label} works"
+                    is AiResult.Ok -> "${r.via} works"
                     is AiResult.Failed -> r.message
                     is AiResult.Clipboard -> ""
                 },
@@ -212,6 +218,55 @@ internal class CaptionAiController(
     }
 
     suspend fun save(config: ProviderConfig, newKey: String?) = settings.save(config, newKey)
+
+    // ---- Engines from a GitHub link (P3-01f) --------------------------------------------------------------
+
+    sealed interface EngineSearch {
+        data object Idle : EngineSearch
+        data object Busy : EngineSearch
+        data class Found(val engines: List<AddedEngine>) : EngineSearch
+        data class Failed(val message: String) : EngineSearch
+    }
+
+    private val _engineSearch = MutableStateFlow<EngineSearch>(EngineSearch.Idle)
+    val engineSearch: StateFlow<EngineSearch> = _engineSearch.asStateFlow()
+
+    /** Looks up the engines a pasted GitHub link offers; nothing is installed until the user adds one. */
+    fun findEngines(link: String) {
+        _engineSearch.value = EngineSearch.Busy
+        scope.launch {
+            _engineSearch.value = try {
+                EngineSearch.Found(EngineFinder.find(link))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                EngineSearch.Failed(e.message ?: "Couldn't read that link (${e.javaClass.simpleName})")
+            }
+        }
+    }
+
+    fun addEngine(engine: AddedEngine) {
+        scope.launch {
+            // Updating keeps the on/off choice; a changed model file is downloaded again on next use.
+            val old = settings.engines.first().firstOrNull { it.engine.id == engine.id }?.engine
+            if (old != null && old.files != engine.files) withContext(Dispatchers.IO) { EngineFinder.deleteFiles(context, old) }
+            settings.saveEngine(engine.copy(enabled = old?.enabled ?: true))
+            val left = (_engineSearch.value as? EngineSearch.Found)?.engines.orEmpty().filter { it.id != engine.id }
+            _engineSearch.value = if (left.isEmpty()) EngineSearch.Idle else EngineSearch.Found(left)
+            toast("Added ${engine.name}")
+        }
+    }
+
+    suspend fun saveEngine(engine: AddedEngine, newKey: String?) = settings.saveEngine(engine, newKey)
+
+    /** Forgets the engine and its key, and deletes any model it downloaded. */
+    fun removeEngine(engine: AddedEngine) {
+        scope.launch {
+            settings.removeEngine(engine.id)
+            withContext(Dispatchers.IO) { EngineFinder.deleteFiles(context, engine) }
+            toast("Removed ${engine.name}")
+        }
+    }
 
     private fun fail(message: String) {
         _state.value = State.Idle
