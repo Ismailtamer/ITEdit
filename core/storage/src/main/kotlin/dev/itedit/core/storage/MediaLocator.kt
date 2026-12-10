@@ -85,18 +85,29 @@ class MediaLocator(context: Context) {
     }
 
     /**
-     * Copies every readable, not-yet-bundled source into `<bundle>/media/` and returns the document with
-     * `bundledPath` set. Items that fail to copy are left as they were and counted in the result.
+     * Copies every readable, not-yet-copied source and returns the updated document. By default copies go into
+     * `<bundle>/media/` and get `bundledPath`. With [targetTree] (a folder the user chose), they go into
+     * `<targetTree>/<project name>/` and the media points at the copy instead of the original. Items that fail
+     * to copy are left as they were and counted in the result.
      */
     suspend fun collect(
         bundleUri: Uri,
         doc: ProjectDocument,
         uris: Map<String, String>,
+        targetTree: Uri? = null,
         onProgress: (done: Int, total: Int) -> Unit,
     ): Pair<ProjectDocument, Int> = withContext(Dispatchers.IO) {
-        val bundle = DocumentFile.fromTreeUri(context, bundleUri) ?: error("Project folder is not available")
-        val dir = bundle.findFile(MEDIA_DIR) ?: bundle.createDirectory(MEDIA_DIR) ?: error("Cannot create media folder")
-        val todo = doc.media.filter { it.bundledPath == null && it.id in uris }
+        val dir = if (targetTree != null) {
+            val root = DocumentFile.fromTreeUri(context, targetTree) ?: error("The chosen folder is not available")
+            val sub = doc.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "ITEdit media" }
+            root.findFile(sub) ?: root.createDirectory(sub) ?: error("Cannot create a folder in the chosen folder")
+        } else {
+            val bundle = DocumentFile.fromTreeUri(context, bundleUri) ?: error("Project folder is not available")
+            bundle.findFile(MEDIA_DIR) ?: bundle.createDirectory(MEDIA_DIR) ?: error("Cannot create media folder")
+        }
+        val todo = doc.media.filter { m ->
+            m.bundledPath == null && m.id in uris && (targetTree == null || !m.originalUri.startsWith("$targetTree/"))
+        }
         var failed = 0
         val paths = HashMap<String, String>()
         todo.forEachIndexed { i, ref ->
@@ -112,12 +123,16 @@ class MediaLocator(context: Context) {
                     }
                 }
                 // Some providers append an extension to the name; record what was really created.
-                paths[ref.id] = "$MEDIA_DIR/${target.name ?: name}"
+                paths[ref.id] = if (targetTree != null) target.uri.toString() else "$MEDIA_DIR/${target.name ?: name}"
             }.isSuccess
             if (!ok) failed++
         }
         onProgress(todo.size, todo.size)
-        doc.copy(media = doc.media.map { m -> paths[m.id]?.let { m.copy(bundledPath = it) } ?: m }) to failed
+        doc.copy(
+            media = doc.media.map { m ->
+                paths[m.id]?.let { if (targetTree != null) m.copy(originalUri = it) else m.copy(bundledPath = it) } ?: m
+            },
+        ) to failed
     }
 
     private fun readable(uri: String): Boolean = runCatching {
