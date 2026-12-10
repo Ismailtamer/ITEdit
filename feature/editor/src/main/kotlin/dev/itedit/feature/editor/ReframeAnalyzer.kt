@@ -13,7 +13,6 @@ import dev.itedit.core.project.Reframe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 
 /**
  * Finds the subject for auto-reframe (P3-03), on the phone: samples small frames, takes the biggest face
@@ -52,7 +51,7 @@ internal object ReframeAnalyzer {
             var prevGrey: ByteArray? = null
             var t = fromUs
             while (t < toUs) {
-                coroutineContext.ensureActive()
+                ensureActive()
                 val raw = retriever.getScaledFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST, FRAME_PX, FRAME_PX)
                 if (raw == null) {
                     out += Reframe.Sample(t, null)
@@ -60,7 +59,7 @@ internal object ReframeAnalyzer {
                     val frame = upright(raw, media.rotationDegrees, landscape)
                     val grey = grey(frame)
                     val center = face(frame, horizontal)
-                        ?: prevGrey?.let { Reframe.motionCenter(it, grey, MOTION_PX, grey.size / MOTION_PX, horizontal) }
+                        ?: prevGrey?.takeIf { it.size == grey.size }?.let { Reframe.motionCenter(it, grey, MOTION_PX, grey.size / MOTION_PX, horizontal) }
                     prevGrey = grey
                     out += Reframe.Sample(t, center)
                     frame.recycle()
