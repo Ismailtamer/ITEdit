@@ -369,6 +369,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showCopyMedia) CopyMediaSheet(vm, onDismiss = { showCopyMedia = false })
     var showElements by remember { mutableStateOf(false) }
     if (showElements) ElementsSheet(onPick = { vm.addTitle(it.style) }, onDismiss = { showElements = false })
+    var showBrand by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadBrandKit() }
+    if (showBrand) BrandSheet(vm, onAdded = {
+        showBrand = false
+        vm.state.value.selectedClipId?.let(textPanel::open)
+    }, onDismiss = { showBrand = false })
     val copiedStyle by vm.copiedStyle.collectAsStateWithLifecycle()
     val pickReplaceVisual = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(vm::replaceSelected) }
     val pickReplaceAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::replaceSelected) }
@@ -531,7 +537,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             } else {
                 PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             }
-            TitlePreview(textPanel.previewDoc(doc), state.playheadUs, vm.fonts, Modifier.fillMaxSize())
+            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.aspect.let { it.w.toFloat() / it.h }), state.playheadUs, vm.fonts, vm.brand, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
         }
@@ -649,6 +655,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 titleSelected = titleClip != null,
                 onEditTitle = { titleClip?.let { textPanel.open(it.id) } },
                 onElements = { showElements = true },
+                onBrand = { showBrand = true },
+                logoSelected = titleClip?.let { Titles.style(doc, it).isLogo } == true,
                 onAddTitle = {
                     val before = vm.state.value.selectedClipId
                     vm.addTitle()
@@ -732,6 +740,8 @@ private fun ToolRail(
     onEditTitle: () -> Unit,
     onAddTitle: () -> Unit,
     onElements: () -> Unit,
+    onBrand: () -> Unit,
+    logoSelected: Boolean,
     colorAvailable: Boolean,
     onColor: () -> Unit,
     onEffects: () -> Unit,
@@ -774,7 +784,7 @@ private fun ToolRail(
             // Quick mode keeps the everyday tools (VN/CapCut style); Pro shows everything.
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
-            if (titleSelected) RailItem("T", "Edit text", onEditTitle)
+            if (titleSelected) RailItem(if (logoSelected) "★" else "T", if (logoSelected) "Edit logo" else "Edit text", onEditTitle)
             RailItem("✂", "Split", onSplit)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
@@ -801,6 +811,7 @@ private fun ToolRail(
             RailItem("＋", "Media", onAddMedia)
             RailItem("T", "Text", onAddTitle)
             RailItem("◆", "Elements", onElements)
+            RailItem("★", "Logo", onBrand)
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             if (pro) RailItem("🎚", "Mixer", onMixer)

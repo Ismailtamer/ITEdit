@@ -31,9 +31,51 @@ import kotlin.math.ceil
  */
 object TitleRenderer {
 
-    /** Draws every title active at [timeUs]. [fonts] maps a font key to its typeface (null = default bold). */
-    fun draw(canvas: Canvas, width: Int, height: Int, layers: List<TitleLayer>, timeUs: Long, fonts: (String?) -> Typeface?) {
-        for (layer in layers) if (layer.isActive(timeUs)) drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
+    /**
+     * Draws every title active at [timeUs]. [fonts] maps a font key to its typeface (null = default bold); [logos]
+     * maps a brand-kit logo key to its picture (P3-07a).
+     */
+    fun draw(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        layers: List<TitleLayer>,
+        timeUs: Long,
+        logos: (String) -> Bitmap? = { null },
+        fonts: (String?) -> Typeface?,
+    ) {
+        for (layer in layers) {
+            if (!layer.isActive(timeUs)) continue
+            val logo = layer.style.logo
+            if (logo != null) drawLogo(canvas, width, height, layer, timeUs, logos(logo))
+            else drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
+        }
+    }
+
+    /** A logo layer: the picture, [TitleStyle.sizeFraction] tall, on its plate (the background box) when set. */
+    private fun drawLogo(canvas: Canvas, w: Int, h: Int, layer: TitleLayer, timeUs: Long, bitmap: Bitmap?) {
+        val style = layer.style
+        val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)
+        val src = layer.sourceAt(timeUs)
+        val props = layer.props
+        val alpha = (props.opacity.at(src) * anim.alpha * style.opacity).coerceIn(0f, 1f)
+        if (alpha <= 0f || bitmap == null) return
+        val size = style.sizeFraction * h
+        val lw = size * style.logoAspect
+        val save = canvas.saveLayerAlpha(null, (alpha * 255).toInt())
+        canvas.translate(w / 2f + (props.x.at(src) + anim.dx * 2f) * w / 2f, h / 2f + (props.y.at(src) + anim.dy * 2f) * h / 2f)
+        canvas.rotate(props.rotation.at(src) + anim.rotation)
+        val s = props.scale.at(src) * anim.scale
+        canvas.scale(s * anim.scaleX, s)
+        style.boxColor?.let { box ->
+            val px = style.boxPadX * size
+            val py = style.boxPadY * size
+            val rect = RectF(-lw / 2 - px, -size / 2 - py, lw / 2 + px, size / 2 + py)
+            val r = (style.boxRadius * size).coerceAtMost(rect.height() / 2f)
+            canvas.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = box })
+        }
+        canvas.drawBitmap(bitmap, null, RectF(-lw / 2, -size / 2, lw / 2, size / 2), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        canvas.restoreToCount(save)
     }
 
     /** A value that changes whenever the drawn picture would; lets the export reuse the last bitmap. */
@@ -50,7 +92,7 @@ object TitleRenderer {
         val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)
         val src = layer.sourceAt(timeUs)
         val props = layer.props
-        val alpha = (props.opacity.at(src) * anim.alpha).coerceIn(0f, 1f)
+        val alpha = (props.opacity.at(src) * anim.alpha * style.opacity).coerceIn(0f, 1f)
         val full = style.shownText
         // A title may be shapes only (Elements, P3-06c): then only its layers draw.
         val hasText = full.isNotBlank()
@@ -170,6 +212,7 @@ private fun drawBlock(canvas: Canvas, w: Int, h: Int, b: TitleBlock, typeface: T
 internal class TitleOverlay(
     private val layers: List<TitleLayer>,
     private val fonts: Map<String, Typeface>,
+    private val logos: Map<String, Bitmap>,
     private val width: Int,
     private val height: Int,
 ) : BitmapOverlay() {
@@ -181,14 +224,14 @@ internal class TitleOverlay(
         val sig = TitleRenderer.signature(layers, presentationTimeUs)
         if (sig != last) {
             canvas.drawColor(0, PorterDuff.Mode.CLEAR)
-            TitleRenderer.draw(canvas, width, height, layers, presentationTimeUs) { key -> key?.let(fonts::get) }
+            TitleRenderer.draw(canvas, width, height, layers, presentationTimeUs, { logos[it] }) { key -> key?.let(fonts::get) }
             last = sig
         }
         return bitmap
     }
 
     companion object {
-        fun effect(layers: List<TitleLayer>, fonts: Map<String, Typeface>, width: Int, height: Int): OverlayEffect =
-            OverlayEffect(listOf<TextureOverlay>(TitleOverlay(layers, fonts, width, height)))
+        fun effect(layers: List<TitleLayer>, fonts: Map<String, Typeface>, logos: Map<String, Bitmap>, width: Int, height: Int): OverlayEffect =
+            OverlayEffect(listOf<TextureOverlay>(TitleOverlay(layers, fonts, logos, width, height)))
     }
 }

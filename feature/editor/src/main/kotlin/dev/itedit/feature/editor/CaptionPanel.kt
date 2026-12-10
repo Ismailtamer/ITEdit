@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -33,15 +34,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
@@ -54,6 +54,7 @@ import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Track
+import kotlin.math.roundToInt
 
 /** What the preview overlay shows instead of the saved caption while that caption is being edited. */
 internal data class CaptionOverride(val clipId: String, val text: String, val positionY: Float?)
@@ -347,8 +348,9 @@ private fun CaptionEdit(
                 modifier = Modifier.weight(1f),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SubtitleStyle.COLORS.forEach { c ->
+        val brandColors by BrandColors.colors.collectAsState()
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            (brandColors.map { it or 0xFF000000.toInt() } + SubtitleStyle.COLORS).distinct().forEach { c ->
                 Box(
                     Modifier.size(32.dp).background(Color(c), CircleShape)
                         .border(if (style.color == c) 3.dp else 1.dp, MaterialTheme.colorScheme.primary, CircleShape)

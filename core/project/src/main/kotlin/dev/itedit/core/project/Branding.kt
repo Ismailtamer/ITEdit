@@ -1,0 +1,174 @@
+package dev.itedit.core.project
+
+import dev.itedit.core.timeline.Animated
+import dev.itedit.core.timeline.ClipProps
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
+
+/** Where a logo sits in the frame (P3-07a): the usual 3 x 3 grid. */
+@Serializable
+enum class LogoSpot(val label: String, val col: Int, val row: Int) {
+    TOP_LEFT("Top left", 0, 0), TOP("Top", 1, 0), TOP_RIGHT("Top right", 2, 0),
+    LEFT("Left", 0, 1), CENTER("Center", 1, 1), RIGHT("Right", 2, 1),
+    BOTTOM_LEFT("Bottom left", 0, 2), BOTTOM("Bottom", 1, 2), BOTTOM_RIGHT("Bottom right", 2, 2),
+}
+
+/** A saved logo: its image file key and the look it lands with (size, plate, opacity, spot, animation). */
+@Serializable
+data class BrandLogo(val key: String, val name: String, val style: TitleStyle)
+
+/** The brand kit (P3-07a), shared by every project: logos and brand colors (ARGB). */
+@Serializable
+data class BrandKit(
+    val logos: List<BrandLogo> = emptyList(),
+    val colors: List<Int> = emptyList(),
+    val version: Int = 1,
+)
+
+object Branding {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    fun encode(kit: BrandKit): String = json.encodeToString(BrandKit.serializer(), kit)
+    fun decode(text: String): BrandKit = json.decodeFromString(BrandKit.serializer(), text)
+
+    /** The look a newly imported logo gets: bottom right, small, no plate, fading in and out. */
+    fun defaultStyle(key: String, aspect: Float) = TitleStyle(
+        text = "", logo = key, logoAspect = aspect.coerceIn(0.05f, 20f), sizeFraction = 0.1f, shadow = false,
+        logoSpot = LogoSpot.BOTTOM_RIGHT, animIn = TitleAnim.FADE, animOut = TitleAnim.FADE,
+    )
+
+    /**
+     * Reads `#RGB`, `#RRGGBB` or `#AARRGGBB` (the `#` is optional), or `r, g, b` with 0..255 parts. Returns ARGB, or
+     * null when it isn't a color.
+     */
+    fun parseColor(input: String): Int? {
+        val s = input.trim()
+        val parts = s.split(',', ' ').filter { it.isNotBlank() }
+        if (parts.size == 3 && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }) {
+            val (r, g, b) = parts.map { it.toInt() }
+            return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        val hex = s.removePrefix("#")
+        if (hex.isEmpty() || hex.any { Character.digit(it, 16) < 0 }) return null
+        return when (hex.length) {
+            3 -> (0xFF000000.toInt()) or hex.map { c -> Character.digit(c, 16) * 17 }.fold(0) { acc, v -> (acc shl 8) or v }
+            6 -> (0xFF000000.toInt()) or hex.toLong(16).toInt()
+            8 -> hex.toLong(16).toInt()
+            else -> null
+        }
+    }
+
+    /** `#RRGGBB`, or `#AARRGGBB` when not opaque. */
+    fun hex(color: Int): String =
+        if (color ushr 24 == 0xFF) "#%06X".format(color and 0xFFFFFF) else "#%08X".format(color.toLong() and 0xFFFFFFFFL)
+
+    /** "R, G, B" parts of [color]. */
+    fun rgb(color: Int): String = "${(color shr 16) and 0xFF}, ${(color shr 8) and 0xFF}, ${color and 0xFF}"
+
+    /** Width and height of the drawn logo (with its plate when it has one) in frame heights, at clip scale [scale]. */
+    fun size(style: TitleStyle, scale: Float = 1f): Pair<Float, Float> {
+        val h = style.sizeFraction
+        val w = h * style.logoAspect
+        if (style.boxColor == null) return w * scale to h * scale
+        return (w + 2 * style.boxPadX * h) * scale to (h + 2 * style.boxPadY * h) * scale
+    }
+
+    /**
+     * Clip x/y (frame center offsets in half-frame units, as the renderer uses them) that put the logo at its
+     * [TitleStyle.logoSpot], [TitleStyle.logoMargin] from the edges, in a frame [frameAspect] (width / height) wide.
+     * Null when the logo has no spot.
+     */
+    fun position(style: TitleStyle, frameAspect: Float, scale: Float = 1f): Pair<Float, Float>? {
+        val spot = style.logoSpot ?: return null
+        val (w, h) = size(style, scale)
+        val m = style.logoMargin
+        // Centers in frame-height units, x from 0 to frameAspect, y from 0 to 1.
+        val cx = when (spot.col) { 0 -> m + w / 2; 1 -> frameAspect / 2; else -> frameAspect - m - w / 2 }
+        val cy = when (spot.row) { 0 -> m + h / 2; 1 -> 0.5f; else -> 1f - m - h / 2 }
+        return (2 * cx / frameAspect - 1) to (2 * cy - 1)
+    }
+
+    /** [props] with a fixed x/y at the logo's spot (keyframes on x/y are dropped: a spot is a fixed place). */
+    fun placed(props: ClipProps, style: TitleStyle, frameAspect: Float): ClipProps {
+        val (x, y) = position(style, frameAspect, props.scale.value) ?: return props
+        return props.copy(x = Animated(x), y = Animated(y))
+    }
+
+    /** True when [props] still sit at the spot [style] gives (so a new size or plate should move them along). */
+    fun isAt(props: ClipProps, style: TitleStyle, frameAspect: Float): Boolean {
+        val (x, y) = position(style, frameAspect, props.scale.value) ?: return false
+        return !props.x.isAnimated && !props.y.isAnimated &&
+            kotlin.math.abs(props.x.value - x) < 1e-3f && kotlin.math.abs(props.y.value - y) < 1e-3f
+    }
+
+    /**
+     * Sets a title's look like [Titles.set]; for a logo that sits at its spot (or gets a new spot or margin) the clip
+     * moves so the logo stays at that spot with its new size or plate. A logo dragged elsewhere stays put.
+     */
+    fun restyle(doc: ProjectDocument, clipId: String, style: TitleStyle, frameAspect: Float, newId: () -> String): ProjectDocument {
+        val (_, clip) = doc.timeline.findClip(clipId)
+        val old = Titles.style(doc, clip)
+        val next = Titles.set(doc, clipId, style, newId)
+        if (style.logoSpot == null) return next
+        val follow = style.logoSpot != old.logoSpot || style.logoMargin != old.logoMargin || isAt(clip.props, old, frameAspect)
+        if (!follow) return next
+        val props = placed(clip.props, style, frameAspect)
+        return next.copy(
+            timeline = next.timeline.copy(
+                tracks = next.timeline.tracks.map { t -> t.copy(clips = t.clips.map { if (it.id == clipId) it.copy(props = props) else it }) },
+            ),
+        )
+    }
+
+    /**
+     * Up to [count] main colors of an image, most common first, from ARGB [pixels]. Mostly transparent pixels are
+     * skipped; near-identical shades are merged (each channel binned to 16 levels), so a logo gives its few real
+     * brand colors.
+     */
+    fun palette(pixels: IntArray, count: Int = 6): List<Int> {
+        val bins = HashMap<Int, LongArray>()
+        for (p in pixels) {
+            if (p ushr 24 < 128) continue
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            val key = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (b shr 4)
+            val acc = bins.getOrPut(key) { LongArray(4) }
+            acc[0]++; acc[1] += r.toLong(); acc[2] += g.toLong(); acc[3] += b.toLong()
+        }
+        val total = bins.values.sumOf { it[0] }.coerceAtLeast(1)
+        return bins.values.sortedByDescending { it[0] }
+            .filter { it[0] * 200 >= total } // at least 0.5% of the logo
+            .map { a ->
+                val n = a[0].toDouble()
+                (0xFF shl 24) or ((a[1] / n).roundToInt() shl 16) or ((a[2] / n).roundToInt() shl 8) or (a[3] / n).roundToInt()
+            }
+            .fold(mutableListOf<Int>()) { out, c -> if (out.none { distance(it, c) < 48 }) out += c; out }
+            .take(count)
+    }
+
+    private fun distance(a: Int, b: Int): Int {
+        val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
+        val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
+        val db = (a and 0xFF) - (b and 0xFF)
+        return kotlin.math.sqrt((dr * dr + dg * dg + db * db).toDouble()).toInt()
+    }
+
+    /**
+     * Adds [logo] as a title layer at [atUs] (or over the whole video when [wholeVideo]), placed at its spot in a
+     * frame [frameAspect] wide. Returns doc and clip id.
+     */
+    fun addLogo(
+        doc: ProjectDocument,
+        logo: BrandLogo,
+        atUs: Long,
+        frameAspect: Float,
+        wholeVideo: Boolean,
+        newId: () -> String,
+    ): Pair<ProjectDocument, String> {
+        val length = doc.timeline.durationUs
+        val (start, duration) = if (wholeVideo && length > 0) 0L to length else atUs to Titles.DEFAULT_DURATION_US
+        return Titles.add(doc, start, logo.style, newId, durationUs = duration, props = placed(ClipProps(), logo.style, frameAspect))
+    }
+}

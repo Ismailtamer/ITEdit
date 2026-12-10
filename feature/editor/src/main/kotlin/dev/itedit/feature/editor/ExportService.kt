@@ -143,6 +143,9 @@ class ExportService : Service() {
             val library = FontLibrary(this)
             val titleFonts = request.plan.titles.mapNotNull { it.style.fontKey }.distinct()
                 .mapNotNull { key -> library.typeface(key)?.let { key to it } }.toMap()
+            val brand = BrandStore(this)
+            val titleLogos = request.plan.titles.mapNotNull { it.style.logo }.distinct()
+                .mapNotNull { key -> brand.logo(key)?.let { key to it } }.toMap()
             val format = request.settings.format
             val converted = format != ExportFormat.MP4
             // Audio-only formats don't need a sharp picture: render the cheapest video and keep the sound.
@@ -151,7 +154,7 @@ class ExportService : Service() {
                 bitrateBps = ExportSettings.recommendedBitrate(ExportSettings.SHORT_SIDES.first(), request.settings.fps, request.settings.codec),
             )
             val share = if (converted) RENDER_SHARE else 100
-            val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts) { percent ->
+            val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts, titleLogos) { percent ->
                 report(percent * share / 100, request.settings)
             }.let { if (converted) request.settings else it }
             val result = if (converted) {
