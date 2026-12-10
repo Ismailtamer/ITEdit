@@ -51,6 +51,25 @@ class SpeechToTextTest {
     }
 
     @Test
+    fun geminiSpeakersAndLanguages() {
+        val call = SpeechToText.geminiCall(gemini, byteArrayOf(1), "auto", translate = false, speakers = true)
+        assertTrue("\\\"speaker\\\"" in call.body && "never translate" in call.body)
+        assertTrue("\\\"speaker\\\"" !in SpeechToText.geminiCall(gemini, byteArrayOf(1), "en", translate = false).body)
+        val inner = """[{"start": 0, "end": 1, "text": "Hi", "language": "en", "speaker": 1},
+            {"start": 1, "end": 2, "text": "Ahlan", "language": "ar", "speaker": "2"}]"""
+        val reply = """{"candidates":[{"content":{"parts":[{"text":${kotlinx.serialization.json.JsonPrimitive(inner)}}]}}]}"""
+        val s = SpeechToText.parseGemini(reply, windowMs = 10_000)!!
+        assertEquals(listOf("Speaker 1", "Speaker 2"), s.map { it.speaker })
+        assertEquals(listOf("en", "ar"), s.map { it.language })
+    }
+
+    @Test
+    fun groqReportsLanguage() {
+        val s = SpeechToText.parseGroq("""{"language":"arabic","segments":[{"start":0,"end":1,"text":"Salam"}]}""")!!
+        assertEquals("arabic", s.single().language)
+    }
+
+    @Test
     fun failuresAreReadable() {
         val http = HttpTransport { HttpResponse(429, "{}") }
         val e = assertFailsWith<IllegalStateException> {

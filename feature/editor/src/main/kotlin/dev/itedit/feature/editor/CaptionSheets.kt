@@ -42,7 +42,7 @@ internal fun CaptionOverlay(
     val track = Captions.primaryTrack(doc) ?: return
     val clip = track.clips.firstOrNull { Captions.isCaption(it) && playheadUs in it } ?: return
     val edited = override?.takeIf { it.clipId == clip.id }
-    val text = (edited?.text ?: Captions.text(doc, clip)).ifBlank { return }
+    val text = Captions.displayText(doc, track.id, clip, edited?.text ?: Captions.text(doc, clip)).ifBlank { return }
     val style = Captions.style(doc, track.id).let { s -> edited?.positionY?.let { s.copy(positionY = it) } ?: s }
     val family = rememberFontFamily(fonts, style.fontKey)
     BoxWithConstraints(modifier) {

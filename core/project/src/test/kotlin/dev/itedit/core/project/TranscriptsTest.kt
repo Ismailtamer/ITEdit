@@ -63,4 +63,28 @@ class TranscriptsTest {
         assertEquals(16_000, down.size)
         assertEquals(sin(2 * PI * 440 * 100 / 16_000).toFloat(), down[100], 0.1f)
     }
+
+    @Test fun languageLineTagsSegmentsAndSpeakerReachesCues() {
+        val segs = Transcripts.parse("L\t0\t0\tar\nS\t0\t1000\t Salam")
+        assertEquals("ar", segs.single().language)
+        val clip = Clip("c", "m", 0, 0, 5_000_000)
+        val cues = Transcripts.cues(clip, listOf(segs.single().copy(speaker = "Speaker 2")))
+        assertEquals("Speaker 2", cues.single().speaker)
+    }
+
+    @Test fun chunksCutInPausesAndCoverEverything() {
+        val rate = Transcripts.WHISPER_RATE
+        // 70 s of tone with a silent 0.2 s gap at 25 s and at 50 s.
+        val pcm = FloatArray(70 * rate) { i ->
+            val t = i / rate.toDouble()
+            if (t in 25.0..25.2 || t in 50.0..50.2) 0f else sin(2 * PI * 200 * t).toFloat()
+        }
+        val parts = Transcripts.chunks(pcm)
+        assertEquals(0, parts.first().first)
+        assertEquals(pcm.size - 1, parts.last().last)
+        parts.zipWithNext().forEach { (a, b) -> assertEquals(a.last + 1, b.first) }
+        assertTrue(parts.all { it.count() <= 28 * rate })
+        assertTrue(abs(parts[0].last / rate.toDouble() - 25.1) < 0.2, "cut at ${parts[0].last / rate.toDouble()}")
+        assertEquals(listOf(0 until 100), Transcripts.chunks(FloatArray(100)))
+    }
 }

@@ -85,6 +85,7 @@ object SpeechToText {
     /** verbose_json: segments with start/end seconds; top-level words, attached to the segment they fall in. */
     fun parseGroq(body: String): List<Transcripts.Segment>? = runCatching {
         val root = Json.parseToJsonElement(body).jsonObject
+        val language = root["language"]?.jsonPrimitive?.contentOrNull?.trim()?.ifEmpty { null }
         val words = (root["words"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val text = o["word"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -95,21 +96,26 @@ object SpeechToText {
             val start = ms(o["start"])
             val end = maxOf(start, ms(o["end"]))
             val text = o["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            if (text.isEmpty()) null else Transcripts.Segment(start, end, text, words.filter { it.startMs >= start && it.startMs < end })
+            if (text.isEmpty()) null
+            else Transcripts.Segment(start, end, text, words.filter { it.startMs >= start && it.startMs < end }, language)
         }
     }.getOrNull()
 
     // ---- Gemini (audio understanding, JSON reply) ----------------------------------------------------------
 
-    fun geminiCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean): HttpCall {
+    fun geminiCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, speakers: Boolean = false): HttpCall {
         val lang = when {
             translate -> "Translate the speech into English."
-            language == "auto" || language.isBlank() -> "Keep the spoken language."
+            language == "auto" || language.isBlank() ->
+                "The speech may switch between languages: write each phrase in the language it is spoken in, never translate."
             else -> "The speech is in language code \"$language\"; write it in that language."
         }
+        val fields = "\"start\": seconds, \"end\": seconds, \"text\": string, \"language\": ISO 639-1 code" +
+            if (speakers) ", \"speaker\": number" else ""
+        val who = if (speakers) " Number the speakers 1, 2, 3 in order of first speaking; the same voice keeps its number." else ""
         val prompt = "Transcribe the speech in this audio as captions. $lang Return a JSON array of objects " +
-            "{\"start\": seconds, \"end\": seconds, \"text\": string}, one per spoken phrase of at most two short " +
-            "lines, in time order, timed from the start of the audio. Return [] if nobody speaks."
+            "{$fields}, one per spoken phrase of at most two short lines and one speaker, in time order, timed from " +
+            "the start of the audio.$who Return [] if nobody speaks."
         val body = buildJsonObject {
             putJsonArray("contents") {
                 addJsonObject {
@@ -146,7 +152,10 @@ object SpeechToText {
                 val start = ms(o["start"]).coerceIn(0, windowMs)
                 val end = ms(o["end"]).coerceIn(start, windowMs)
                 val t = o["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                if (t.isEmpty() || end <= start) null else Transcripts.Segment(start, end, t, emptyList())
+                val lang = o["language"]?.jsonPrimitive?.contentOrNull?.trim()?.ifEmpty { null }
+                val who = o["speaker"]?.jsonPrimitive?.contentOrNull?.trim()?.ifEmpty { null }
+                    ?.let { if (it.all(Char::isDigit)) "Speaker $it" else it }
+                if (t.isEmpty() || end <= start) null else Transcripts.Segment(start, end, t, emptyList(), lang, who)
             }.sortedBy { it.startMs }
         }.getOrNull()
     }
@@ -163,13 +172,14 @@ object SpeechToText {
         language: String,
         translate: Boolean,
         prompt: String? = null,
+        speakers: Boolean = false,
     ): List<Transcripts.Segment> {
         if (config.apiKey.isBlank()) throw IllegalStateException("Add a ${config.provider.label} key in AI tools first")
         val wav = wav(pcm)
         val windowMs = pcm.size * 1000L / Transcripts.WHISPER_RATE
         val call = when (engine) {
             SpeechEngine.GROQ -> groqCall(config, wav, language, translate, prompt)
-            SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate)
+            SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate, speakers)
             SpeechEngine.WHISPER_LOCAL -> error("Whisper runs on the phone")
         }
         val reply = http.post(call)

@@ -46,6 +46,8 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     var translate by rememberSaveable { mutableStateOf(false) }
     var audioTracks by rememberSaveable { mutableStateOf(false) }
     var keepFillers by rememberSaveable { mutableStateOf(false) }
+    var mixed by rememberSaveable { mutableStateOf(false) }
+    var speakers by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
@@ -90,12 +92,23 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 }
             }
             SwitchRow("Translate to English", translate) { translate = it }
+            // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
+            val mixedPossible = language == "auto" && !translate && engine != SpeechEngine.GEMINI
+            if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
+            val speakersPossible = engine == SpeechEngine.GEMINI
+            if (speakersPossible) SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
             SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
             // Gemini gives no word times; the hint is English, so it would skew other languages.
             val fillersPossible = engine != SpeechEngine.GEMINI && !translate && language == "en"
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
             Button(
-                onClick = { vm.startAutoCaptions(engine, model, language, translate, audioTracks, keepFillers && fillersPossible); onDismiss() },
+                onClick = {
+                    vm.startAutoCaptions(
+                        engine, model, language, translate, audioTracks, keepFillers && fillersPossible,
+                        mixedLanguages = mixed && mixedPossible, speakers = speakers && speakersPossible,
+                    )
+                    onDismiss()
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (engine != SpeechEngine.WHISPER_LOCAL || model in installed) "Make captions" else "Download model and make captions") }
         }

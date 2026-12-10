@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableFloatStateOf
@@ -181,6 +183,16 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
     val cues = captionsOf(doc)
     val sel = panel.selected.intersect(cues.mapTo(HashSet()) { it.id })
     val half = CaptionBatch.framesIn(doc.timeline.frameRate, SHIFT_SECONDS)
+    val speakers = Captions.speakers(doc)
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var assigning by rememberSaveable { mutableStateOf(false) }
+    if (renaming) SpeakersDialog(vm, doc) { renaming = false }
+    if (assigning) {
+        AssignSpeakerDialog(speakers, onDismiss = { assigning = false }) { who ->
+            assigning = false
+            vm.editCaptions { d, id -> Captions.setSpeaker(d, sel, who, id) }
+        }
+    }
     fun batch(clearSelection: Boolean, change: (ProjectDocument, () -> String) -> ProjectDocument) {
         vm.editCaptions(change)
         if (clearSelection) panel.selected = emptySet()
@@ -196,6 +208,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                 vm.addCaptionAtPlayhead()
                 vm.state.value.selectedClipId?.takeIf { it != before }?.let { panel.edit(vm, it) }
             }) { Text("＋ Add") }
+            if (speakers.isNotEmpty()) TextButton(onClick = { renaming = true }) { Text("Speakers") }
             TextButton(onClick = { panel.close(vm) }) { Text("Close") }
         }
         Row(
@@ -210,6 +223,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
             OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, -1) } }, enabled = any) { Text("−1f") }
             OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, 1) } }, enabled = any) { Text("+1f") }
             OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, half) } }, enabled = any) { Text("+0.5s") }
+            OutlinedButton(onClick = { assigning = true }, enabled = any) { Text("Speaker…") }
             OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.delete(d, sel) } }, enabled = any) { Text("Delete") }
         }
         if (cues.isEmpty()) {
@@ -235,7 +249,8 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                         onCheckedChange = { panel.selected = if (it) sel + clip.id else sel - clip.id },
                     )
                     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                        Text("${formatTime(clip.startUs)} → ${formatTime(clip.endUs)}", style = MaterialTheme.typography.labelSmall)
+                        val who = Captions.speaker(doc, clip)?.let { " · $it" }.orEmpty()
+                        Text("${formatTime(clip.startUs)} → ${formatTime(clip.endUs)}$who", style = MaterialTheme.typography.labelSmall)
                         Text(
                             Captions.text(doc, clip).ifBlank { "(empty)" },
                             maxLines = 2,
@@ -285,6 +300,7 @@ private fun CaptionEdit(
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
         )
+        SpeakerRow(vm, doc, clip, panel)
         TimeRow("Start", clip.startUs, frameUs) { retime(it, clip.endUs) }
         TimeRow("End", clip.endUs, frameUs) { retime(clip.startUs, it) }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -359,6 +375,87 @@ private fun CaptionEdit(
         )
         Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
     }
+}
+
+/** Who says this caption: the speakers in use, None, or a new name. */
+@Composable
+private fun SpeakerRow(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, panel: CaptionPanelState) {
+    val current = Captions.speaker(doc, clip)
+    var adding by rememberSaveable { mutableStateOf(false) }
+    fun set(who: String?) {
+        panel.commit(vm)
+        vm.editCaptions { d, id -> Captions.setSpeaker(d, listOf(clip.id), who, id) }
+    }
+    if (adding) AssignSpeakerDialog(emptyList(), onDismiss = { adding = false }) { adding = false; set(it) }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Speaker", style = MaterialTheme.typography.labelLarge)
+        FilterChip(selected = current == null, onClick = { set(null) }, label = { Text("None") })
+        Captions.speakers(doc).forEach { who -> FilterChip(selected = current == who, onClick = { set(who) }, label = { Text(who) }) }
+        TextButton(onClick = { adding = true }) { Text("＋ New") }
+    }
+}
+
+/** Pick a speaker for captions: one in use, None, or a new name. */
+@Composable
+private fun AssignSpeakerDialog(speakers: List<String>, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Speaker") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                speakers.forEach { who -> OutlinedButton(onClick = { onPick(who) }, modifier = Modifier.fillMaxWidth()) { Text(who) } }
+                if (speakers.isNotEmpty()) OutlinedButton(onClick = { onPick(null) }, modifier = Modifier.fillMaxWidth()) { Text("None") }
+                OutlinedTextField(name, { name = it }, label = { Text("New name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(name) }, enabled = name.isNotBlank()) { Text("Use name") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Rename speakers everywhere (e.g. "Speaker 1" to "Ali") and choose whether names show on the video. */
+@Composable
+private fun SpeakersDialog(vm: EditorViewModel, doc: ProjectDocument, onDismiss: () -> Unit) {
+    val speakers = Captions.speakers(doc)
+    val names = remember(speakers) { speakers.map { mutableStateOf(it) } }
+    val style = Captions.primaryTrack(doc)?.let { Captions.style(doc, it.id) } ?: SubtitleStyle()
+    var show by rememberSaveable { mutableStateOf(style.showSpeakers) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Speakers") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                speakers.forEachIndexed { i, who ->
+                    OutlinedTextField(names[i].value, { names[i].value = it }, label = { Text(who) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show names on the video and in files", Modifier.weight(1f))
+                    Switch(checked = show, onCheckedChange = { show = it })
+                }
+                Text("Clear a name to remove that speaker's tag.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val renames = speakers.indices.filter { names[it].value.trim() != speakers[it] }
+                if (renames.isNotEmpty()) {
+                    // Two steps through placeholders, so swapping two names works.
+                    vm.editCaptions { d, _ ->
+                        val parked = renames.fold(d) { acc, i -> Captions.renameSpeaker(acc, speakers[i], "\u0000$i") }
+                        renames.fold(parked) { acc, i -> Captions.renameSpeaker(acc, "\u0000$i", names[i].value) }
+                    }
+                }
+                if (show != style.showSpeakers) vm.setSubtitleStyle(style.copy(showSpeakers = show))
+                onDismiss()
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
