@@ -4,6 +4,8 @@
     <!-- Offline-first editing. Network is used only after a user action: Google Fonts, Whisper model downloads and
          the AI tools' own providers (Gemini, OpenRouter free models, Ollama on the user's network). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Voiceover recording (N-01), asked for only when the user taps Record. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- In-app media picker (MediaStore). Read-only, media files only; no MANAGE_EXTERNAL_STORAGE.
          Android 14+ users can grant only selected photos/videos. Before Android 13 the legacy read permission
          is the only way to list the gallery, so it is limited to those versions. -->

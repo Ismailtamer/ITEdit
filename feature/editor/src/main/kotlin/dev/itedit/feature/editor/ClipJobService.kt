@@ -126,7 +126,8 @@ class ClipJobService : Service() {
             .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
         val work = File(Ffmpeg.workDir(this), "job-${UUID.randomUUID()}").apply { mkdirs() }
         val id = UUID.randomUUID().toString()
-        val out = File(File(filesDir, "processed").apply { mkdirs() }, "$id.mp4")
+        val hasVideo = request.media.kind == MediaKind.VIDEO
+        val out = File(File(filesDir, "processed").apply { mkdirs() }, if (hasVideo) "$id.mp4" else "$id.m4a")
         try {
             while (ExportManager.isRunning || AutoCaptions.isRunning) {
                 goForeground("Waiting for the current job", 0)
@@ -154,6 +155,10 @@ class ClipJobService : Service() {
                 ClipProcess.STABILIZE -> Ffmpeg.run(ClipProcessing.stabilizeArgs(input(), out.absolutePath, from, to, bitrate), length) { p ->
                     report(request, (p * 100).toInt())
                 }
+                ClipProcess.CLEAN_AUDIO, ClipProcess.ISOLATE_VOICE ->
+                    Ffmpeg.run(ClipProcessing.audioArgs(input(), out.absolutePath, request.process, hasVideo), request.media.durationUs.takeIf { it > 0 } ?: length) { p ->
+                        report(request, (p * 100).toInt())
+                    }
                 ClipProcess.SMOOTH_SLOWMO -> {
                     val fps = (request.media.frameRateMilli / 1000f).takeIf { it > 0 } ?: 30f
                     Ffmpeg.run(ClipProcessing.smoothArgs(input(), out.absolutePath, from, to, request.speed, fps, bitrate * 2), length) { p ->
@@ -164,7 +169,7 @@ class ClipJobService : Service() {
             if (!out.isFile || out.length() == 0L) error("FFmpeg wrote no file")
             val media = withContext(Dispatchers.IO) {
                 MediaProber(this@ClipJobService).probe(
-                    Uri.fromFile(out), id, MediaKind.VIDEO, "${request.process.label} · ${request.media.displayName}", out.length(),
+                    Uri.fromFile(out), id, request.media.kind, "${request.process.label} · ${request.media.displayName}", out.length(),
                 )
             }
             ClipJobs.update(ClipJobs.Status.Done(request, media))

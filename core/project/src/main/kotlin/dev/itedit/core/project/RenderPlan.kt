@@ -56,6 +56,8 @@ data class RenderPlan(
             val parallax: dev.itedit.core.timeline.Parallax? = null,
             /** Background canvas (N-07), main track only. */
             val canvas: dev.itedit.core.timeline.Canvas? = null,
+            /** Text/watermark removal (P3-08b). */
+            val erase: dev.itedit.core.timeline.Erase? = null,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -131,6 +133,7 @@ data class RenderPlan(
                     chromaKey = clip.chromaKey,
                     audioFx = clip.audio,
                     mask = clip.mask,
+                    erase = clip.erase,
                     laneGain = laneGain,
                     blend = clip.blend,
                     kenBurns = clip.kenBurns,

@@ -121,7 +121,7 @@ private enum class TextTab(val glyph: String, val label: String) {
 
 private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.LAYERS, TextTab.SAVED)
 
-/** Logo layers (P3-07a): the color tab edits the plate. */
+/** Logo layers (P3-08a): the color tab edits the plate. */
 private val LOGO_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION, TextTab.KIT)
 
 private enum class ColorTarget(val label: String) { TEXT("Text"), STROKE("Stroke"), SHADOW("Shadow"), BACKGROUND("Background"), GLOW("Glow"), GRADIENT("Gradient") }
@@ -520,7 +520,7 @@ private fun TitleStylePresets(vm: EditorViewModel, style: TitleStyle, clipId: St
     }
 }
 
-/** Logo spot on a 3 x 3 grid, or free (where it was dragged), and the gap from the edges (P3-07a). */
+/** Logo spot on a 3 x 3 grid, or free (where it was dragged), and the gap from the edges (P3-08a). */
 @Composable
 private fun LogoPosition(style: TitleStyle, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
     Label("Position")
@@ -553,7 +553,7 @@ private fun LogoPosition(style: TitleStyle, live: (TitleStyle) -> Unit, commit: 
     }
 }
 
-/** Swap to another brand-kit logo, or save this look as the logo's default (P3-07a). */
+/** Swap to another brand-kit logo, or save this look as the logo's default (P3-08a). */
 @Composable
 private fun LogoKit(vm: EditorViewModel, style: TitleStyle, commit: (TitleStyle) -> Unit) {
     LaunchedEffect(Unit) { vm.loadBrandKit() }
@@ -584,7 +584,7 @@ private fun Chips(content: @Composable () -> Unit) =
 @Composable
 internal fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, onPick: (Int?) -> Unit) {
     val opaque = selected?.let { it or 0xFF000000.toInt() }
-    // Brand colors (P3-07a) come first, marked with a dot.
+    // Brand colors (P3-08a) come first, marked with a dot.
     val brandColors by BrandColors.colors.collectAsState()
     val brand = brandColors.map { it or 0xFF000000.toInt() }
     val colors = brand + palette.filter { it !in brand }

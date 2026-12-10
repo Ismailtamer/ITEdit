@@ -44,6 +44,8 @@ data class Clip(
     val parallax: Parallax? = null,
     /** Background canvas behind a main-track clip (N-07); null = black bars. */
     val canvas: Canvas? = null,
+    /** Text/watermark removal areas (P3-08b); null = none. */
+    val erase: Erase? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
