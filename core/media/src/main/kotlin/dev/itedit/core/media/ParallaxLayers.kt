@@ -54,7 +54,7 @@ object ParallaxLayers {
     fun build(context: Context, media: MediaRef, uri: Uri, p: Parallax, estimator: () -> DepthEstimator) {
         if (ready(context, media.id, p)) return
         val photo = FrameGrabber.still(context, media, uri, 0, MAX_SIDE)?.let {
-            if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false)
+            if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false).also { _ -> it.recycle() }
         } ?: error("Couldn't read the photo")
         val w = photo.width
         val h = photo.height
