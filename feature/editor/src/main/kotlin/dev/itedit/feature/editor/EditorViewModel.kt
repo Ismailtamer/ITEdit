@@ -6,6 +6,7 @@ import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.WhisperModels
 import android.app.Application
 import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.itedit.core.media.MediaImporter
@@ -543,6 +544,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setClipSpeed(clipId: String, speed: Speed) = edit { Edits.setSpeed(it, clipId, speed) }
 
     val luts = LutLibrary(app)
+
+    private val fxThumbs = FxThumbnails(app, luts)
+
+    /** Picker thumbnail [id] ([FxThumbnails] ids) rendered on a frame of [clip]. */
+    suspend fun fxThumb(clip: Clip, id: String): ImageBitmap? =
+        fxThumbs.tile(_state.value.playable?.mediaById(clip.mediaId), clip, id)
 
     fun setClipChromaKey(clipId: String, key: ChromaKey?) = edit { Edits.setChromaKey(it, clipId, key) }
 

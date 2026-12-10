@@ -1,0 +1,70 @@
+package dev.itedit.core.project
+
+import dev.itedit.core.timeline.EffectKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+class FxPreviewTest {
+    private val w = 48
+    private val h = 36
+    private val sample = FxPreview.sample(w, h)
+
+    private fun r(p: Int) = p shr 16 and 0xFF
+    private fun g(p: Int) = p shr 8 and 0xFF
+    private fun b(p: Int) = p and 0xFF
+
+    @Test fun sampleIsOpaqueAndColorful() {
+        assertEquals(w * h, sample.size)
+        assertTrue(sample.all { it ushr 24 == 0xFF })
+        assertTrue(sample.toSet().size > 50)
+    }
+
+    @Test fun everyEffectChangesTheSampleAndKeepsItsSize() {
+        for (kind in EffectKind.entries) {
+            val out = FxPreview.effect(sample, w, h, kind)
+            assertEquals(sample.size, out.size, kind.name)
+            assertTrue(out.indices.count { out[it] != sample[it] } > sample.size / 20, "${kind.name} shows no change")
+        }
+    }
+
+    @Test fun zeroIntensityIsNearlyTheOriginal() {
+        for (kind in listOf(EffectKind.BLACK_WHITE, EffectKind.INVERT, EffectKind.FLASH, EffectKind.GRAIN, EffectKind.MIRROR)) {
+            val out = FxPreview.effect(sample, w, h, kind, 0f)
+            for (i in out.indices) assertTrue(kotlin.math.abs(g(out[i]) - g(sample[i])) <= 1, kind.name)
+        }
+    }
+
+    @Test fun blackWhiteIsGrey() {
+        val out = FxPreview.effect(sample, w, h, EffectKind.BLACK_WHITE, 1f)
+        assertTrue(out.all { kotlin.math.abs(r(it) - g(it)) <= 2 && kotlin.math.abs(g(it) - b(it)) <= 2 })
+    }
+
+    @Test fun mirrorIsSymmetric() {
+        val out = FxPreview.effect(sample, w, h, EffectKind.MIRROR, 1f)
+        for (y in 0 until h) for (x in 0 until w / 2) assertEquals(out[y * w + x], out[y * w + w - 1 - x])
+    }
+
+    @Test fun identityLutKeepsColorsAndFullLutApplies() {
+        val n = 5
+        val step = 1f / (n - 1)
+        val identity = FloatArray(n * n * n * 3).also { d ->
+            for (bi in 0 until n) for (gi in 0 until n) for (ri in 0 until n) {
+                val o = ((bi * n + gi) * n + ri) * 3
+                d[o] = ri * step; d[o + 1] = gi * step; d[o + 2] = bi * step
+            }
+        }
+        val same = FxPreview.look(sample, CubeLut(null, n, identity))
+        for (i in sample.indices) assertTrue(kotlin.math.abs(r(same[i]) - r(sample[i])) <= 1 && kotlin.math.abs(b(same[i]) - b(sample[i])) <= 1)
+
+        // Swap red and blue.
+        val swap = identity.copyOf().also { d -> for (o in d.indices step 3) { val t = d[o]; d[o] = d[o + 2]; d[o + 2] = t } }
+        val lut = CubeLut(null, n, swap)
+        val full = FxPreview.look(sample, lut)
+        for (i in sample.indices) assertTrue(kotlin.math.abs(r(full[i]) - b(sample[i])) <= 1)
+        val none = FxPreview.look(sample, lut, 0f)
+        assertEquals(sample.toList(), none.toList())
+        assertNotEquals(full.toList(), FxPreview.look(sample, lut, 0.5f).toList())
+    }
+}

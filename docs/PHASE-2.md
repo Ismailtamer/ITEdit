@@ -55,6 +55,11 @@ One task ID per branch/PR (`p2-NN-short-name`), same rules as Phase 1. Pure logi
 - Effect clips or per-clip effects with intensity: blur, glitch, shake, RGB split, zoom pulse, flash, film
   grain, mirror. GLSL, keyframe-aware, preview = export.
 
+### [x] P2-10b Effect and look thumbnails (requested by Ismail 2026-12-10)
+- Effects and Color looks (bundled and imported LUTs) pick from tiles showing a sample of each, rendered on the
+  CPU (`FxPreview`, same math as `FxEffects`) from the clip's middle frame, or a built-in sample picture.
+  Cached in memory (`FxThumbnails`). Transitions are not included (they need motion to read).
+
 ### [x] P2-11 Transitions
 - Between adjacent main-track clips: fade/dissolve, dip to black/white, slide, push, zoom, wipe, blur.
   Implemented without overlap: the outgoing clip plays the first half on its tail, the incoming clip the second
