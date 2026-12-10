@@ -65,6 +65,11 @@ object SpeakerModels {
 
     fun installed(context: Context): Boolean = URLS.keys.all { file(context, it).length() > MIN_BYTES }
 
+    /** Bytes the speaker models take on the phone. */
+    fun sizeBytes(context: Context): Long = URLS.keys.sumOf { file(context, it).length() }
+
+    fun delete(context: Context) = URLS.keys.forEach { file(context, it).delete() }
+
     suspend fun download(context: Context, onProgress: (Int) -> Unit) {
         URLS.entries.forEachIndexed { i, (name, url) ->
             if (file(context, name).length() > MIN_BYTES) return@forEachIndexed

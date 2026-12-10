@@ -30,6 +30,10 @@ media3 = "1.11.1"
 room3 = "3.0.3"
 sqlite = "2.7.1"
 tink = "1.24.0"
+# Google on-device options without a key (Ismail 2026-12-10): ML Kit translation, language ID, GenAI speech.
+mlkitTranslate = "17.0.3"
+mlkitLanguageId = "17.0.6"
+mlkitGenaiSpeech = "1.0.0-beta1"
 ffmpegKit = "8.1.9"                # dev.ffmpegkit-maintained (LGPL "full"), see core/ffmpeg
 
 junit = "4.13.2"
@@ -77,6 +81,10 @@ sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sql
 # Secrets at rest: Tink AEAD + DataStore (replaces deprecated EncryptedSharedPreferences)
 ffmpeg-kit-full = { module = "dev.ffmpegkit-maintained:ffmpeg-kit-full", version.ref = "ffmpegKit" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
+mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkitLanguageId" }
+mlkit-genai-speech = { module = "com.google.mlkit:genai-speech-recognition", version.ref = "mlkitGenaiSpeech" }
+kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 
 # Networking (Phase 3: AI router)
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
