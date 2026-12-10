@@ -47,6 +47,7 @@ import dev.itedit.core.storage.ProjectStore
 import dev.itedit.core.storage.RecentProject
 import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.VttCodec
+import dev.itedit.core.timeline.Canvas
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
 import dev.itedit.core.timeline.ChromaKey
@@ -576,6 +577,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setClipChromaKey(clipId: String, key: ChromaKey?) = edit { Edits.setChromaKey(it, clipId, key) }
 
     fun setClipMask(clipId: String, mask: Mask?) = edit { Edits.setMask(it, clipId, mask) }
+
+    fun setCanvas(clipId: String, canvas: Canvas?, wholeTrack: Boolean = false) = edit { Edits.setCanvas(it, clipId, canvas, wholeTrack) }
 
     // ---- Photo motion (P3-07) ------------------------------------------------------------------------------
 

@@ -54,6 +54,8 @@ data class RenderPlan(
             /** Photo motion (P3-07). */
             val kenBurns: dev.itedit.core.timeline.KenBurns? = null,
             val parallax: dev.itedit.core.timeline.Parallax? = null,
+            /** Background canvas (N-07), main track only. */
+            val canvas: dev.itedit.core.timeline.Canvas? = null,
             /** Text/watermark removal (P3-08b). */
             val erase: dev.itedit.core.timeline.Erase? = null,
         ) : Segment {
@@ -136,6 +138,7 @@ data class RenderPlan(
                     blend = clip.blend,
                     kenBurns = clip.kenBurns,
                     parallax = clip.parallax,
+                    canvas = clip.canvas,
                 )
                 cursor = clip.endUs
             }

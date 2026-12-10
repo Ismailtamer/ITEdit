@@ -121,6 +121,19 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(kenBurns = kenBurns, parallax = parallax))
     }
 
+    /**
+     * Sets or clears the background canvas (N-07) of [clipId], or with [wholeTrack] of every clip on its track.
+     * Only main-track (VIDEO) clips have a canvas: layers keep their own shape.
+     */
+    fun setCanvas(timeline: Timeline, clipId: String, canvas: Canvas?, wholeTrack: Boolean = false): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (track.kind != TrackKind.VIDEO) throw EditException("Canvas is for main-track clips")
+        val ids = if (wholeTrack) track.clips.map { it.id }.toSet() else setOf(clip.id)
+        val next = track.copy(clips = track.clips.map { if (it.id in ids) it.copy(canvas = canvas) else it })
+        return timeline.copy(tracks = timeline.tracks.map { if (it.id == track.id) next else it })
+    }
+
     /** Sets or clears a clip's shape mask (P2-12). */
     fun setMask(timeline: Timeline, clipId: String, mask: Mask?): Timeline {
         val (track, clip) = timeline.findClip(clipId)
