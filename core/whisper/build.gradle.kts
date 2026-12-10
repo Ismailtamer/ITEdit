@@ -1,5 +1,58 @@
+import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.inject.Inject
+
 plugins {
     alias(libs.plugins.android.library)
+}
+
+/**
+ * Downloads the sherpa-onnx prebuilt Android libraries (Apache-2.0) for the pinned version and keeps the arm64
+ * ones. Logs each library's ELF segment alignment so 16 KB page support can be checked in the CI log.
+ */
+abstract class FetchSherpaLibs @Inject constructor(
+    private val archives: ArchiveOperations,
+    private val files: FileSystemOperations,
+) : DefaultTask() {
+    @get:Input abstract val version: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun fetch() {
+        val v = version.get()
+        val tar = temporaryDir.resolve("sherpa-onnx-android.tar.bz2")
+        val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$v/sherpa-onnx-v$v-android.tar.bz2"
+        URI(url).toURL().openStream().use { input -> tar.outputStream().use { input.copyTo(it) } }
+        files.sync {
+            from(archives.tarTree(archives.bzip2(tar))) {
+                include("**/arm64-v8a/*.so")
+                eachFile { path = "arm64-v8a/$name" }
+            }
+            includeEmptyDirs = false
+            into(outputDir)
+        }
+        tar.delete()
+        outputDir.get().asFile.resolve("arm64-v8a").listFiles().orEmpty().forEach { so ->
+            val b = ByteBuffer.wrap(so.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+            val phoff = b.getLong(0x20).toInt()
+            val size = b.getShort(0x36).toInt()
+            val aligns = (0 until b.getShort(0x38).toInt()).map { phoff + it * size }
+                .filter { b.getInt(it) == 1 }.map { b.getLong(it + 0x30) }
+            logger.lifecycle("sherpa-onnx ${so.name}: ${so.length() / 1024} KB, LOAD align ${aligns.minOrNull()}")
+        }
+    }
+}
+
+val fetchSherpaLibs = tasks.register<FetchSherpaLibs>("fetchSherpaLibs") {
+    version.set(libs.versions.sherpaOnnx)
+    outputDir.set(layout.buildDirectory.dir("sherpa/jniLibs"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(fetchSherpaLibs, FetchSherpaLibs::outputDir)
+    }
 }
 
 android {

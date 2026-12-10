@@ -20,6 +20,8 @@ import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.whisper.AudioDecoder
+import dev.itedit.core.whisper.Diarizer
+import dev.itedit.core.whisper.SpeakerModels
 import dev.itedit.core.whisper.WhisperEngine
 import dev.itedit.core.whisper.WhisperModels
 import kotlinx.coroutines.CancellationException
@@ -55,8 +57,10 @@ object AutoCaptions {
         val keepFillers: Boolean = false,
         /** The video switches language: detect it per short piece (cut at pauses) instead of once per window. */
         val mixedLanguages: Boolean = false,
-        /** Label who speaks ("Speaker 1", "Speaker 2"). Gemini only for now. */
+        /** Label who speaks ("Speaker 1", "Speaker 2"): Gemini hears it, other engines use on-device detection. */
         val speakers: Boolean = false,
+        /** How many people talk, for on-device detection; 0 = let it decide. */
+        val speakerCount: Int = 0,
     ) {
         val prompt: String? get() = if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null
     }
@@ -117,6 +121,7 @@ class CaptionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     @Volatile private var engine: WhisperEngine? = null
+    private var diarizer: Diarizer? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -148,6 +153,7 @@ class CaptionService : Service() {
                 report("Waiting for export to finish", 0)
                 delay(2_000)
             }
+            diarizer = speakerDetector(request)
             val results = if (request.engine == SpeechEngine.WHISPER_LOCAL) local(request) else cloud(request)
             AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results, request.keepFillers))
         } catch (e: CancellationException) {
@@ -155,6 +161,8 @@ class CaptionService : Service() {
         } catch (e: Exception) {
             AutoCaptions.update(AutoCaptions.Status.Failed(e.message ?: e.javaClass.simpleName))
         } finally {
+            diarizer?.close()
+            diarizer = null
             engine = null
             if (wakeLock.isHeld) wakeLock.release()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -185,6 +193,14 @@ class CaptionService : Service() {
                 }
             }
         }
+    }
+
+    /** On-device speaker detection, when asked for and the engine can't tell speakers apart itself. */
+    private suspend fun speakerDetector(request: AutoCaptions.Request): Diarizer? {
+        if (!request.speakers || request.engine == SpeechEngine.GEMINI) return null
+        if (!SpeakerModels.installed(this)) SpeakerModels.download(this) { p -> report("Downloading speaker models", p.coerceAtLeast(0)) }
+        report("Loading speaker models", 0)
+        return withContext(Dispatchers.IO) { Diarizer.load(this@CaptionService, request.speakerCount) }
     }
 
     /** Free-tier cloud engines (P3-01c): short WAV windows, sent only because the user picked the engine. */
@@ -252,7 +268,11 @@ class CaptionService : Service() {
                 report("$label: reading sound", 0)
                 val pcm = AudioDecoder.mono16k(this, Uri.parse(item.uri), from, to)
                 if (pcm.size >= Transcripts.WHISPER_RATE / 2) {
-                    val found = recognize(label, pcm)
+                    val heard = recognize(label, pcm)
+                    val found = diarizer?.let { d ->
+                        report("$label: telling speakers apart", 0)
+                        Transcripts.assignSpeakers(heard, withContext(Dispatchers.Default) { d.turns(pcm) })
+                    } ?: heard
                     // Window times are relative to the window: shift them to the clip's source start.
                     segments += shift(found, (from - item.sourceStartUs) / 1_000)
                 }

@@ -32,7 +32,10 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   to keep each phrase in its spoken language.
 - Speaker tags: `ProjectDocument.captionSpeakers` (by caption media id, kept through split/merge/edit), shown as
   "Name: text" on preview, burn-in and SRT/VTT unless the style hides them; set per caption or selection, rename
-  everywhere. Tagging source: Gemini now (PR 1); on-device diarization (sherpa-onnx) for Whisper/Groq next.
+  everywhere. Tagging source: Gemini hears speakers itself (PR 67); Whisper and Groq use on-device sherpa-onnx
+  diarization (`Diarizer`, pyannote segmentation + WeSpeaker ResNet34, ~32 MB downloaded once, prebuilt arm64
+  libs fetched by `core:whisper` `fetchSherpaLibs`), turns matched to words by `Transcripts.assignSpeakers`.
+  Speaker numbers restart per clip and per 10-minute window.
 
 ### [x] P3-03 AI helpers as editable layers
 - Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
