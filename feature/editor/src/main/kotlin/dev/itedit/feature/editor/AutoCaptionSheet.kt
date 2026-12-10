@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -18,9 +20,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,10 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.SpeakerModels
 import dev.itedit.core.whisper.WhisperModels
+import kotlinx.coroutines.launch
 
 /**
  * Auto captions (P3-01): pick a model and language, then whisper.cpp writes captions on the phone. Results are
@@ -42,7 +50,9 @@ import dev.itedit.core.whisper.WhisperModels
 internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val status by AutoCaptions.status.collectAsStateWithLifecycle()
-    val installed = remember { WhisperModels.installed(context) }
+    var installed by remember { mutableStateOf(WhisperModels.installed(context)) }
+    var managing by remember { mutableStateOf(false) }
+    if (managing) DownloadsDialog(onChanged = { installed = WhisperModels.installed(context) }, onDismiss = { managing = false })
     var model by rememberSaveable { mutableStateOf(installed.lastOrNull() ?: WhisperModels.Model.BASE) }
     var engine by rememberSaveable { mutableStateOf(SpeechEngine.WHISPER_LOCAL) }
     var language by rememberSaveable { mutableStateOf("auto") }
@@ -66,6 +76,9 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
                 if (added != null) {
                     if (added.onPhone) "Runs on this phone, also offline, with a model from ${added.source}. It downloads once (${added.approxMb} MB)."
                     else "Sends the clips' sound to ${added.name} (${added.baseUrl}), added from ${added.source}."
+                } else if (engine == SpeechEngine.GOOGLE_LOCAL) {
+                    "Android's own Google speech model, on this phone: no key, nothing uploaded. Pick the spoken language " +
+                        "(it can't detect it; Auto uses the phone's language). Arabic needs a Gemini Nano phone."
                 } else if (engine == SpeechEngine.WHISPER_LOCAL) {
                     "Runs on this phone, also offline. Nothing is uploaded. The first time, the speech model downloads once."
                 } else {
@@ -85,7 +98,10 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
                 return@Column
             }
             // Two clear groups: offline on the phone, and online services that need the user's own free key.
-            Text("On this phone · offline, no key", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("On this phone · offline, no key", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { managing = true }) { Text("Downloaded models") }
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SpeechEngine.entries.filter { it.provider == null }.forEach { e ->
                     FilterChip(selected = added == null && engine == e, onClick = { engine = e; addedId = null }, label = { Text(e.label) })
@@ -130,7 +146,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
             if (canTranslate) SwitchRow("Translate to English", translate) { translate = it }
             val translating = translate && canTranslate
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
-            val mixedPossible = language == "auto" && !translating && !gemini
+            val mixedPossible = language == "auto" && !translating && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
             SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
             if (speakers && !gemini) {
@@ -174,5 +190,53 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** Downloaded models with their sizes, each with Delete; a deleted model downloads again when next used. */
+@Composable
+private fun DownloadsDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableIntStateOf(0) }
+    var translation by remember { mutableStateOf<List<Pair<String, TranslateRemoteModel>>>(emptyList()) }
+    LaunchedEffect(version) { translation = runCatching { GoogleTranslate.downloaded() }.getOrDefault(emptyList()) }
+    fun changed() { version++; onChanged() }
+    fun mb(bytes: Long) = "${(bytes + 524_288) / 1_048_576} MB"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Downloaded models") },
+        text = {
+            key(version) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val whisper = WhisperModels.installed(context)
+                    val speakers = SpeakerModels.sizeBytes(context)
+                    whisper.forEach { m ->
+                        DownloadRow("Whisper ${m.label}", mb(WhisperModels.file(context, m).length())) { WhisperModels.delete(context, m); changed() }
+                    }
+                    if (speakers > 0) DownloadRow("Speaker tags", mb(speakers)) { SpeakerModels.delete(context); changed() }
+                    translation.forEach { (name, model) ->
+                        DownloadRow("Google translation: $name", "about 30 MB") { scope.launch { runCatching { GoogleTranslate.delete(model) }; changed() } }
+                    }
+                    if (whisper.isEmpty() && speakers == 0L && translation.isEmpty()) Text("Nothing downloaded yet.")
+                    Text(
+                        "Google's speech model is managed by Android (Settings > Google > AI core), not by ITEdit.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+@Composable
+private fun DownloadRow(name: String, size: String, onDelete: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyMedium)
+            Text(size, style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton(onClick = onDelete) { Text("Delete") }
     }
 }
