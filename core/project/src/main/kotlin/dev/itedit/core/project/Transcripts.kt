@@ -6,23 +6,34 @@ import dev.itedit.core.timeline.Clip
 /**
  * Offline captions (P3-01): pure helpers around whisper.cpp output. The native side returns plain lines
  * (`S\tt0\tt1\ttext` per segment, `W\tt0\tt1\ttext` per word, times in ms from the start of the audio it was
- * given); these turn them into caption cues on the timeline, split for reading.
+ * given, and `L\t0\t0\tcode` for the language Whisper used); these turn them into caption cues on the timeline,
+ * split for reading.
  */
 object Transcripts {
 
     data class Word(val startMs: Long, val endMs: Long, val text: String)
-    data class Segment(val startMs: Long, val endMs: Long, val text: String, val words: List<Word>)
+    /** [language] is the ISO code the engine heard, when it says; [speaker] a label such as "Speaker 1". */
+    data class Segment(
+        val startMs: Long,
+        val endMs: Long,
+        val text: String,
+        val words: List<Word>,
+        val language: String? = null,
+        val speaker: String? = null,
+    )
 
     /** Parses the native result. Words attach to the segment before them; blank and malformed lines are skipped. */
     fun parse(native: String): List<Segment> {
         val out = mutableListOf<Segment>()
+        var language: String? = null
         for (line in native.lineSequence()) {
             val parts = line.split('\t', limit = 4)
             if (parts.size < 4) continue
             val t0 = parts[1].toLongOrNull() ?: continue
             val t1 = parts[2].toLongOrNull() ?: continue
             when (parts[0]) {
-                "S" -> out += Segment(t0, maxOf(t0, t1), parts[3].trim(), emptyList())
+                "L" -> language = parts[3].trim().ifEmpty { null }
+                "S" -> out += Segment(t0, maxOf(t0, t1), parts[3].trim(), emptyList(), language)
                 "W" -> if (out.isNotEmpty() && parts[3].isNotBlank()) {
                     val last = out.removeAt(out.lastIndex)
                     out += last.copy(words = last.words + Word(t0, maxOf(t0, t1), parts[3]))
@@ -56,7 +67,7 @@ object Transcripts {
                 val text = if (dropFillers) Fillers.stripHesitations(joined) else joined
                 val start = toTimeline(group.first().startMs).coerceIn(clip.startUs, clip.endUs)
                 val end = toTimeline(group.last().endMs).coerceIn(clip.startUs, clip.endUs)
-                if (text.isNotEmpty() && end > start) out += SubtitleCue(start, end, text)
+                if (text.isNotEmpty() && end > start) out += SubtitleCue(start, end, text, seg.speaker)
                 group = mutableListOf()
             }
             for (w in words) {
@@ -80,6 +91,41 @@ object Transcripts {
             }
             acc
         }
+    }
+
+    /**
+     * Splits 16 kHz mono [pcm] into pieces of at most [maxMs], cut at the quietest 20 ms in the last [searchMs] of
+     * each piece, so a cut falls in a pause rather than mid-word. Used for videos that switch language: Whisper picks
+     * one language per piece it hears, so short pieces let each phrase have its own. Returns [start, end) sample
+     * ranges covering all of [pcm].
+     */
+    fun chunks(pcm: FloatArray, maxMs: Long = 28_000, searchMs: Long = 8_000): List<IntRange> {
+        val frame = WHISPER_RATE / 50
+        val max = (maxMs * WHISPER_RATE / 1000).toInt()
+        val search = (searchMs * WHISPER_RATE / 1000).toInt().coerceAtMost(max - frame)
+        val out = mutableListOf<IntRange>()
+        var from = 0
+        while (from < pcm.size) {
+            if (pcm.size - from <= max) {
+                out += from until pcm.size
+                break
+            }
+            var cut = from + max
+            var quietest = Double.MAX_VALUE
+            var at = from + max - frame
+            while (at >= from + max - search) {
+                var energy = 0.0
+                for (i in at until at + frame) energy += pcm[i] * pcm[i]
+                if (energy < quietest) {
+                    quietest = energy
+                    cut = at + frame / 2
+                }
+                at -= frame
+            }
+            out += from until cut
+            from = cut
+        }
+        return out
     }
 
     /**

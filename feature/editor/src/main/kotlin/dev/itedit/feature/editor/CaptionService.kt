@@ -53,6 +53,10 @@ object AutoCaptions {
         val engine: SpeechEngine = SpeechEngine.WHISPER_LOCAL,
         /** Prime the engine to write "um"/"uh", so filler cuts can find them; captions leave them out. */
         val keepFillers: Boolean = false,
+        /** The video switches language: detect it per short piece (cut at pauses) instead of once per window. */
+        val mixedLanguages: Boolean = false,
+        /** Label who speaks ("Speaker 1", "Speaker 2"). Gemini only for now. */
+        val speakers: Boolean = false,
     ) {
         val prompt: String? get() = if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null
     }
@@ -67,7 +71,7 @@ object AutoCaptions {
 
     /** Languages offered (ISO code to name); "auto" lets Whisper detect it. */
     val LANGUAGES = listOf(
-        "auto" to "Detect", "en" to "English", "ar" to "Arabic", "fr" to "French", "es" to "Spanish",
+        "auto" to "Auto detect", "en" to "English", "ar" to "Arabic", "fr" to "French", "es" to "Spanish",
         "de" to "German", "tr" to "Turkish", "ur" to "Urdu", "hi" to "Hindi", "id" to "Indonesian",
         "pt" to "Portuguese", "ru" to "Russian", "it" to "Italian", "ja" to "Japanese", "zh" to "Chinese",
     )
@@ -174,9 +178,11 @@ class CaptionService : Service() {
         engine = loaded
         return loaded.use { whisper ->
             windows(request, WINDOW_US) { label, pcm ->
-                withContext(Dispatchers.Default) {
-                    whisper.transcribe(pcm, request.language, request.translate, { p -> report("$label: listening", p) }, request.prompt)
-                } ?: throw CancellationException()
+                pieces(request, pcm) { part, piece ->
+                    withContext(Dispatchers.Default) {
+                        whisper.transcribe(piece, request.language, request.translate, { p -> report("$label: listening$part", p) }, request.prompt)
+                    } ?: throw CancellationException()
+                }
             }
         }
     }
@@ -187,12 +193,47 @@ class CaptionService : Service() {
         val config = AiSettingsStore(this).configs().first { it.provider == provider }
         val http = UrlConnectionTransport()
         val windowUs = SpeechToText.CLOUD_WINDOW_S * 1_000_000L
+        // Gemini follows language switches inside one request; Groq picks one language per request, so it gets pieces.
+        val split = request.engine == SpeechEngine.GROQ
+        var lastSent = 0L
         return windows(request, windowUs) { label, pcm ->
-            report("$label: sending to ${request.engine.label}", 0)
-            withContext(Dispatchers.IO) {
-                SpeechToText.transcribe(http, request.engine, config, pcm, request.language, request.translate, request.prompt)
+            pieces(request.takeIf { split } ?: request.copy(mixedLanguages = false), pcm) { part, piece ->
+                // Many short requests: stay under the free tier's 20 a minute.
+                delay(lastSent + CLOUD_GAP_MS - System.currentTimeMillis())
+                lastSent = System.currentTimeMillis()
+                report("$label: sending to ${request.engine.label}$part", 0)
+                withContext(Dispatchers.IO) {
+                    SpeechToText.transcribe(
+                        http, request.engine, config, piece, request.language, request.translate, request.prompt, request.speakers,
+                    )
+                }
             }
         }
+    }
+
+    /**
+     * With [AutoCaptions.Request.mixedLanguages] (and language "auto"), runs [recognize] on pieces of [pcm] cut at
+     * pauses, so each piece gets its own language, and shifts the results to [pcm]'s start. Otherwise one call.
+     */
+    private suspend fun pieces(
+        request: AutoCaptions.Request,
+        pcm: FloatArray,
+        recognize: suspend (part: String, piece: FloatArray) -> List<Transcripts.Segment>,
+    ): List<Transcripts.Segment> {
+        if (!request.mixedLanguages || request.language != "auto") return recognize("", pcm)
+        val ranges = Transcripts.chunks(pcm)
+        return ranges.flatMapIndexed { i, r ->
+            if (r.count() < Transcripts.WHISPER_RATE / 2) return@flatMapIndexed emptyList()
+            val found = recognize(" (part ${i + 1} of ${ranges.size})", pcm.copyOfRange(r.first, r.last + 1))
+            shift(found, r.first * 1_000L / Transcripts.WHISPER_RATE)
+        }
+    }
+
+    private fun shift(segments: List<Transcripts.Segment>, ms: Long) = segments.map { s ->
+        s.copy(
+            startMs = s.startMs + ms, endMs = s.endMs + ms,
+            words = s.words.map { w -> w.copy(startMs = w.startMs + ms, endMs = w.endMs + ms) },
+        )
     }
 
     /** Decodes each clip in windows of [windowUs], runs [recognize] and shifts times to the clip's source start. */
@@ -213,13 +254,7 @@ class CaptionService : Service() {
                 if (pcm.size >= Transcripts.WHISPER_RATE / 2) {
                     val found = recognize(label, pcm)
                     // Window times are relative to the window: shift them to the clip's source start.
-                    val shift = (from - item.sourceStartUs) / 1_000
-                    segments += found.map { s ->
-                        s.copy(
-                            startMs = s.startMs + shift, endMs = s.endMs + shift,
-                            words = s.words.map { w -> w.copy(startMs = w.startMs + shift, endMs = w.endMs + shift) },
-                        )
-                    }
+                    segments += shift(found, (from - item.sourceStartUs) / 1_000)
                 }
                 from = to
             }
@@ -262,6 +297,7 @@ class CaptionService : Service() {
         private const val CHANNEL_ID = "captions"
         private const val NOTIFICATION_ID = 11
         private const val WINDOW_US = 10 * 60 * 1_000_000L
+        private const val CLOUD_GAP_MS = 3_100L
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
     }
 }

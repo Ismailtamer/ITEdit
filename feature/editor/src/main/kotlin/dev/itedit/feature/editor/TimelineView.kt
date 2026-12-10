@@ -347,7 +347,7 @@ fun TimelineView(
                                 drawVolumeEnvelope(clip, l, r, top, h, pxPerSecond)
                             }
                             val label = when {
-                                Captions.isCaption(clip) -> Captions.text(doc, clip).ifBlank { "Caption" }
+                                Captions.isCaption(clip) -> Captions.displayText(doc, track.id, clip).ifBlank { "Caption" }
                                 Titles.isTitle(clip) -> "T  " + Titles.style(doc, clip).text.ifBlank { "Title" }
                                 else -> media?.displayName ?: "Missing media"
                             }

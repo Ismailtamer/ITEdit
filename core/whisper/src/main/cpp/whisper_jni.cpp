@@ -1,6 +1,7 @@
 // JNI bridge for offline captions (P3-01). Returns results as plain text lines so the Kotlin side stays simple:
 //   S\t<t0 ms>\t<t1 ms>\t<segment text>
 //   W\t<t0 ms>\t<t1 ms>\t<word text>
+//   L\t0\t0\t<language code Whisper used>   (first line)
 #include <jni.h>
 #include <android/log.h>
 #include <atomic>
@@ -121,6 +122,8 @@ Java_dev_itedit_core_whisper_WhisperEngine_nativeTranscribe(
     if (rc != 0 || aborted) return nullptr;
 
     std::string out;
+    const char *heard = whisper_lang_str(whisper_full_lang_id(h->ctx));
+    if (heard != nullptr) out += std::string("L\t0\t0\t") + heard + "\n";
     const int segments = whisper_full_n_segments(h->ctx);
     for (int i = 0; i < segments; ++i) {
         // Segment times are in 10 ms units.

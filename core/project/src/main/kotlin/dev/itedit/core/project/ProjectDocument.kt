@@ -19,6 +19,8 @@ data class ProjectDocument(
      * media id, so every timeline edit (move, trim, ripple, split) carries captions along. See [Captions].
      */
     val captions: Map<String, String> = emptyMap(),
+    /** Speaker label by caption media id, e.g. "Speaker 1" or a name the user typed. Additive: no schema bump. */
+    val captionSpeakers: Map<String, String> = emptyMap(),
     /** Caption style per subtitle track id. */
     val subtitleStyles: Map<String, SubtitleStyle> = emptyMap(),
     /** Text titles by title media id (`title:<id>`), see [Titles]. Additive: no schema bump. */

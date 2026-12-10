@@ -1,5 +1,6 @@
 package dev.itedit.core.project
 
+import dev.itedit.core.project.Captions.withSpeakerOf
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.EditException
 import dev.itedit.core.timeline.FrameRate
@@ -49,7 +50,7 @@ object CaptionBatch {
         val next = replace(doc, track, remove = setOf(clip.id), add = listOf(left.copy(mediaId = leftMedia), right))
         return next.copy(
             captions = next.captions + (leftMedia to text.substring(0, at).trim()) + (mediaId to text.substring(at).trim()),
-        ) to id
+        ).withSpeakerOf(clip.mediaId, leftMedia, mediaId) to id
     }
 
     /** Splits each selected caption at its middle frame. Captions shorter than two frames are left alone. */
@@ -136,7 +137,7 @@ object CaptionBatch {
         val text = if (first.mediaId == second.mediaId) Captions.text(doc, first)
         else joinText(Captions.text(doc, first), Captions.text(doc, second))
         val next = replace(doc, track, remove = setOf(first.id, second.id), add = listOf(merged))
-        return Captions.prune(next.copy(captions = next.captions + (mediaId to text)))
+        return Captions.prune(next.copy(captions = next.captions + (mediaId to text)).withSpeakerOf(first.mediaId, mediaId))
     }
 
     private fun replace(doc: ProjectDocument, track: Track, remove: Set<String>, add: List<Clip>): ProjectDocument {

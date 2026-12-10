@@ -56,4 +56,22 @@ class CaptionsTest {
         assertEquals(listOf("Early", "Late"), Captions.cues(early, "s1").map { it.text })
         assertEquals(0, Captions.import(early, listOf(SubtitleCue(11_000_000, 13_000_000, "Clash")), ids).second)
     }
+
+    @Test fun speakersShowFollowSplitsAndRename() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 2_000_000, "Hi there", "Speaker 1"), SubtitleCue(2_000_000, 3_000_000, "Yo")), ids)
+        assertEquals(listOf("Speaker 1: Hi there", "Yo"), Captions.cues(doc, "s1").map { it.text })
+        val first = doc.timeline.tracks.single { it.id == "s1" }.sortedClips.first().id
+        val (split, _) = CaptionBatch.split(doc, first, 1_000_000, ids)
+        assertEquals(listOf("Speaker 1", "Speaker 1", null), Captions.cues(split, "s1").map { it.speaker })
+        val renamed = Captions.renameSpeaker(split, "Speaker 1", "Ali")
+        assertEquals(listOf("Ali"), Captions.speakers(renamed))
+        val last = renamed.timeline.tracks.single { it.id == "s1" }.sortedClips.last().id
+        val tagged = Captions.setSpeaker(renamed, listOf(last), "Sara", ids)
+        assertEquals(listOf("Ali", "Sara"), Captions.speakers(tagged))
+        val hidden = Captions.setStyle(tagged, "s1", SubtitleStyle(showSpeakers = false))
+        assertEquals("Yo", Captions.cues(hidden, "s1").last().text)
+        val cleared = Captions.setSpeaker(tagged, listOf(last), " ", ids)
+        assertEquals(listOf("Ali"), Captions.speakers(Captions.prune(cleared)))
+        assertEquals(2, Captions.prune(cleared).captionSpeakers.size)
+    }
 }

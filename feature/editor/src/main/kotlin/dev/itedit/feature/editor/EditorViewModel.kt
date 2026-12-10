@@ -891,6 +891,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         translate: Boolean,
         includeAudioTracks: Boolean,
         keepFillers: Boolean = false,
+        mixedLanguages: Boolean = false,
+        speakers: Boolean = false,
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -907,7 +909,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())
@@ -982,7 +984,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val (next, added) = Captions.import(withWords, cues, ::newId)
             commit(next)
-            toast("Added $added captions. Tap one to fix a word.")
+            val heard = done.segments.values.flatten().mapNotNull { it.language }.distinct()
+                .map { code -> AutoCaptions.LANGUAGES.firstOrNull { it.first == code }?.second ?: code.replaceFirstChar(Char::uppercase) }
+            val languages = if (heard.isEmpty()) "" else " (${heard.joinToString()})"
+            toast("Added $added captions$languages. Tap one to fix a word.")
         } catch (e: EditException) {
             toast(e.message ?: "Captions could not be added")
         }

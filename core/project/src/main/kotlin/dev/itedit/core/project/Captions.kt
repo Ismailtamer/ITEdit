@@ -21,6 +21,8 @@ data class SubtitleStyle(
     val outlineFraction: Float = 0.004f,
     /** Vertical center of the caption block, 0 = top, 1 = bottom. */
     val positionY: Float = 0.88f,
+    /** Put "Speaker: " before captions that have a speaker, on the video and in exported files. */
+    val showSpeakers: Boolean = true,
 ) {
     companion object {
         val SIZES = listOf(0.04f, 0.055f, 0.07f, 0.09f)
@@ -39,11 +41,40 @@ object Captions {
 
     fun text(doc: ProjectDocument, clip: Clip): String = doc.captions[clip.mediaId].orEmpty()
 
-    /** Cues of one subtitle track in time order, ready for SRT/VTT export. */
+    fun speaker(doc: ProjectDocument, clip: Clip): String? = doc.captionSpeakers[clip.mediaId]
+
+    /** What the viewer sees: [text] (or the caption's own), after "Speaker: " when the track shows speakers. */
+    fun displayText(doc: ProjectDocument, trackId: String, clip: Clip, text: String = text(doc, clip)): String {
+        val who = speaker(doc, clip)
+        return if (who.isNullOrBlank() || text.isBlank() || !style(doc, trackId).showSpeakers) text else "$who: $text"
+    }
+
+    /** Cues of one subtitle track in time order, ready for SRT/VTT export and burn-in (speaker shown per style). */
     fun cues(doc: ProjectDocument, trackId: String): List<SubtitleCue> =
         doc.timeline.tracks.firstOrNull { it.id == trackId }?.sortedClips.orEmpty()
             .filter(::isCaption)
-            .map { SubtitleCue(it.startUs, it.endUs, text(doc, it)) }
+            .map { SubtitleCue(it.startUs, it.endUs, displayText(doc, trackId, it), speaker(doc, it)) }
+
+    /** Speaker labels in use, in order of first appearance. */
+    fun speakers(doc: ProjectDocument): List<String> =
+        doc.timeline.tracks.flatMap { it.sortedClips }.filter(::isCaption).mapNotNull { speaker(doc, it) }.distinct()
+
+    /** Sets (or with null/blank, clears) the speaker of [clipIds]. Shared text entries get their own copy first. */
+    fun setSpeaker(doc: ProjectDocument, clipIds: Collection<String>, speaker: String?, newId: () -> String): ProjectDocument =
+        clipIds.fold(doc) { d, id ->
+            val clip = d.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == id && isCaption(it) } ?: return@fold d
+            val owned = setText(d, id, text(d, clip), newId)
+            val mediaId = owned.timeline.tracks.flatMap { it.clips }.first { it.id == id }.mediaId
+            val label = speaker?.trim()?.ifEmpty { null }
+            owned.copy(captionSpeakers = if (label == null) owned.captionSpeakers - mediaId else owned.captionSpeakers + (mediaId to label))
+        }
+
+    /** Renames speaker [from] to [to] on every caption; a blank [to] removes the label. */
+    fun renameSpeaker(doc: ProjectDocument, from: String, to: String): ProjectDocument {
+        val label = to.trim()
+        val next = doc.captionSpeakers.mapNotNull { (k, v) -> if (v != from) k to v else if (label.isEmpty()) null else k to label }.toMap()
+        return doc.copy(captionSpeakers = next)
+    }
 
     /** The first subtitle track that has captions, else the first subtitle track. */
     fun primaryTrack(doc: ProjectDocument): Track? {
@@ -63,6 +94,7 @@ object Captions {
         val existing = track.clips
         val clips = existing.toMutableList()
         val captions = doc.captions.toMutableMap()
+        val speakers = doc.captionSpeakers.toMutableMap()
         var lastEnd = 0L
         var added = 0
         for (cue in cues.sortedBy { it.startUs }) {
@@ -73,11 +105,12 @@ object Captions {
             val mediaId = ProjectDocument.SUBTITLE_MEDIA_PREFIX + id
             clips += Clip(id, mediaId, start, 0, end - start)
             captions[mediaId] = cue.text
+            cue.speaker?.takeIf { it.isNotBlank() }?.let { speakers[mediaId] = it }
             lastEnd = end
             added++
         }
         val timeline = doc.timeline.copy(tracks = doc.timeline.tracks.map { if (it.id == track.id) it.copy(clips = clips) else it })
-        return doc.copy(timeline = timeline, captions = captions) to added
+        return doc.copy(timeline = timeline, captions = captions, captionSpeakers = speakers) to added
     }
 
     /** Adds one empty-text caption of [durationUs] at [atUs] on the first unlocked subtitle track. */
@@ -101,7 +134,13 @@ object Captions {
                 t.copy(clips = t.clips.map { if (it.id == clipId) it.copy(mediaId = mediaId) else it })
             },
         )
-        return doc.copy(timeline = timeline, captions = doc.captions + (mediaId to text))
+        return doc.copy(timeline = timeline, captions = doc.captions + (mediaId to text)).withSpeakerOf(clip.mediaId, mediaId)
+    }
+
+    /** Copies the speaker of caption media [from] (if any) to the new media ids [to]. */
+    internal fun ProjectDocument.withSpeakerOf(from: String, vararg to: String): ProjectDocument {
+        val who = captionSpeakers[from] ?: return this
+        return copy(captionSpeakers = captionSpeakers + to.map { it to who })
     }
 
     fun style(doc: ProjectDocument, trackId: String): SubtitleStyle = doc.subtitleStyles[trackId] ?: SubtitleStyle()
@@ -113,6 +152,8 @@ object Captions {
     fun prune(doc: ProjectDocument): ProjectDocument {
         val used = doc.timeline.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.mediaId } }
         val kept = doc.captions.filterKeys { it in used }
-        return if (kept.size == doc.captions.size) doc else doc.copy(captions = kept)
+        val speakers = doc.captionSpeakers.filterKeys { it in used }
+        return if (kept.size == doc.captions.size && speakers.size == doc.captionSpeakers.size) doc
+        else doc.copy(captions = kept, captionSpeakers = speakers)
     }
 }

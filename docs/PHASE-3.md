@@ -26,6 +26,14 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   `whisper-large-v3`), Gemini audio with a JSON reply (phrase times only), 4-minute 16 kHz WAV windows. Groq is
   also a text provider in the AI router.
 
+### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
+- "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and
+  Groq get pieces of at most 28 s cut at pauses (`Transcripts.chunks`), each detected on its own; Gemini is told
+  to keep each phrase in its spoken language.
+- Speaker tags: `ProjectDocument.captionSpeakers` (by caption media id, kept through split/merge/edit), shown as
+  "Name: text" on preview, burn-in and SRT/VTT unless the style hides them; set per caption or selection, rename
+  everywhere. Tagging source: Gemini now (PR 1); on-device diarization (sherpa-onnx) for Whisper/Groq next.
+
 ### [x] P3-03 AI helpers as editable layers
 - Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
   item), auto-reframe keyframes, title suggestions, script-to-rough-cut. Each lands as regular clips, keyframes
