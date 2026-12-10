@@ -61,7 +61,6 @@ object SpeechToText {
      * comes from the settings, defaulting to Transcribe 2.0 Nano, and it takes "auto" as a language).
      */
     fun groqCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, prompt: String? = null): HttpCall {
-        val boundary = "itedit-${System.nanoTime()}"
         val cohere = config.provider == AiProvider.COHERE
         val fields = buildList {
             add("model" to if (cohere) config.model.trim() else if (translate) GROQ_TRANSLATE_MODEL else GROQ_MODEL)
@@ -74,19 +73,20 @@ object SpeechToText {
             }
             if (!prompt.isNullOrBlank() && !cohere) add("prompt" to prompt)
         }
+        val path = if (translate) "audio/translations" else "audio/transcriptions"
+        return upload("${config.baseUrl.trim().trimEnd('/')}/$path", ProviderCalls.bearer(config.apiKey), fields, wav)
+    }
+
+    /** One multipart POST of [fields] plus [wav] as "file": the OpenAI-style transcription upload. */
+    fun upload(url: String, headers: Map<String, String>, fields: List<Pair<String, String>>, wav: ByteArray): HttpCall {
+        val boundary = "itedit-${System.nanoTime()}"
         val out = ByteArrayOutputStream()
         fun w(s: String) = out.write(s.toByteArray())
         for ((k, v) in fields) w("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n")
         w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
         out.write(wav)
         w("\r\n--$boundary--\r\n")
-        val path = if (translate) "audio/translations" else "audio/transcriptions"
-        return HttpCall(
-            "${config.baseUrl.trim().trimEnd('/')}/$path",
-            mapOf("Authorization" to "Bearer ${config.apiKey.trim()}", "Content-Type" to "multipart/form-data; boundary=$boundary"),
-            "",
-            out.toByteArray(),
-        )
+        return HttpCall(url, headers + ("Content-Type" to "multipart/form-data; boundary=$boundary"), "", out.toByteArray())
     }
 
     /** verbose_json: segments with start/end seconds; top-level words, attached to the segment they fall in. */

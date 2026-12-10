@@ -1,6 +1,7 @@
 package dev.itedit.feature.editor
 
 import dev.itedit.core.project.Transcripts
+import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.WhisperModels
 import android.app.Application
@@ -916,6 +917,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         mixedLanguages: Boolean = false,
         speakers: Boolean = false,
         speakerCount: Int = 0,
+        added: AddedEngine? = null,
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -932,7 +934,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())

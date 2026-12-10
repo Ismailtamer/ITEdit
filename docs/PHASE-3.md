@@ -33,6 +33,12 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   leading space (captions were joining them without spaces). On-device Nano (Apache-2.0, 0.45B, ~270 MB Q4 GGUF)
   needs a new native runtime (CrispASR / llama-voice.cpp): not done.
 
+### [x] P3-01f Engines from a GitHub link (requested by Ismail 2026-12-10)
+- AI tools > Added engines: paste a repo link; ITEdit reads its `itedit-engine.json` (online OpenAI-compatible speech
+  or translation API, or a whisper.cpp model for the phone) or the `ggml*.bin` models in its latest release. Speech
+  engines appear in Auto captions, translation engines go first in "Translate captions". Remove deletes model and
+  key. No code from the repo ever runs. Format: `docs/ENGINES.md`. Later: sherpa-onnx models as a runtime.
+
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
 - "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and
   Groq get pieces of at most 28 s cut at pauses (`Transcripts.chunks`), each detected on its own; Gemini is told

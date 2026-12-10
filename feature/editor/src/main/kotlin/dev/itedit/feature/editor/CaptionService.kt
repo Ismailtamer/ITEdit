@@ -14,6 +14,8 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import dev.itedit.core.ai.AddedEngine
+import dev.itedit.core.ai.AddedEngines
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.ai.SpeechToText
 import dev.itedit.core.ai.UrlConnectionTransport
@@ -36,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Offline auto-captions job (P3-01), shared by [CaptionService] and the editor. Runs whisper.cpp on the device:
@@ -61,7 +64,11 @@ object AutoCaptions {
         val speakers: Boolean = false,
         /** How many people talk, for on-device detection; 0 = let it decide. */
         val speakerCount: Int = 0,
+        /** An engine added from a GitHub link (P3-01f); used instead of [engine] and [model] when set. */
+        val added: AddedEngine? = null,
     ) {
+        val engineLabel: String get() = added?.name ?: engine.label
+
         val prompt: String? get() = if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null
     }
 
@@ -162,7 +169,18 @@ class CaptionService : Service() {
                 delay(2_000)
             }
             diarizer = speakerDetector(request)
-            val results = if (request.engine == SpeechEngine.WHISPER_LOCAL) local(request) else cloud(request)
+            val results = when {
+                request.added?.onPhone == true -> local(request) {
+                    EngineFinder.ensureModel(this, request.added) { p -> report("Downloading ${request.added.name}", p.coerceAtLeast(0)) }
+                }
+                request.added != null || request.engine != SpeechEngine.WHISPER_LOCAL -> cloud(request)
+                else -> local(request) {
+                    if (request.model !in WhisperModels.installed(this)) {
+                        WhisperModels.download(this, request.model) { p -> report("Downloading speech model", p.coerceAtLeast(0)) }
+                    }
+                    WhisperModels.file(this, request.model)
+                }
+            }
             AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results, request.keepFillers))
         } catch (e: CancellationException) {
             AutoCaptions.update(AutoCaptions.Status.Idle)
@@ -179,11 +197,9 @@ class CaptionService : Service() {
         }
     }
 
-    private suspend fun local(request: AutoCaptions.Request): Map<String, List<Transcripts.Segment>> {
-        val modelFile = WhisperModels.file(this, request.model)
-        if (request.model !in WhisperModels.installed(this)) {
-            WhisperModels.download(this, request.model) { p -> report("Downloading speech model", p.coerceAtLeast(0)) }
-        }
+    /** whisper.cpp on the phone, with the model file [model] gets (downloading it first if needed). */
+    private suspend fun local(request: AutoCaptions.Request, model: suspend () -> File): Map<String, List<Transcripts.Segment>> {
+        val modelFile = model()
         report("Loading speech model", 0)
         val loaded = withContext(Dispatchers.IO) {
             try {
@@ -206,7 +222,7 @@ class CaptionService : Service() {
 
     /** On-device speaker detection, when asked for and the engine can't tell speakers apart itself. */
     private suspend fun speakerDetector(request: AutoCaptions.Request): Diarizer? {
-        if (!request.speakers || request.engine == SpeechEngine.GEMINI) return null
+        if (!request.speakers || (request.added == null && request.engine == SpeechEngine.GEMINI)) return null
         if (!SpeakerModels.installed(this)) SpeakerModels.download(this) { p -> report("Downloading speaker models", p.coerceAtLeast(0)) }
         report("Loading speaker models", 0)
         return withContext(Dispatchers.IO) { Diarizer.load(this@CaptionService, request.speakerCount) }
@@ -214,24 +230,30 @@ class CaptionService : Service() {
 
     /** Free-tier cloud engines (P3-01c): short WAV windows, sent only because the user picked the engine. */
     private suspend fun cloud(request: AutoCaptions.Request): Map<String, List<Transcripts.Segment>> {
-        val provider = request.engine.provider ?: error("No provider")
-        val config = AiSettingsStore(this).configs().first { it.provider == provider }
+        val store = AiSettingsStore(this)
+        val added = request.added
+        val addedKey = added?.let { store.engineKey(it.id) }.orEmpty()
+        val config = if (added != null) null else store.configs().first { it.provider == (request.engine.provider ?: error("No provider")) }
         val http = UrlConnectionTransport()
         val windowUs = SpeechToText.CLOUD_WINDOW_S * 1_000_000L
         // Gemini follows language switches inside one request; Groq and Cohere pick one language per request, so
         // they get pieces.
-        val split = request.engine != SpeechEngine.GEMINI
+        val split = added != null || request.engine != SpeechEngine.GEMINI
         var lastSent = 0L
         return windows(request, windowUs) { label, pcm ->
             pieces(request.takeIf { split } ?: request.copy(mixedLanguages = false), pcm) { part, piece ->
                 // Many short requests: stay under the free tier's 20 a minute.
                 delay(lastSent + CLOUD_GAP_MS - System.currentTimeMillis())
                 lastSent = System.currentTimeMillis()
-                report("$label: sending to ${request.engine.label}$part", 0)
+                report("$label: sending to ${request.engineLabel}$part", 0)
                 withContext(Dispatchers.IO) {
-                    SpeechToText.transcribe(
-                        http, request.engine, config, piece, request.language, request.translate, request.prompt, request.speakers,
-                    )
+                    if (added != null) {
+                        AddedEngines.transcribe(http, added, addedKey, piece, request.language, request.translate, request.prompt)
+                    } else {
+                        SpeechToText.transcribe(
+                            http, request.engine, config!!, piece, request.language, request.translate, request.prompt, request.speakers,
+                        )
+                    }
                 }
             }
         }

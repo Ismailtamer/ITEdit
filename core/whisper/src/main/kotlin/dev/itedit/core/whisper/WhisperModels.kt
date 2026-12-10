@@ -33,6 +33,9 @@ object WhisperModels {
     suspend fun download(context: Context, model: Model, onProgress: (Int) -> Unit) =
         fetch(BASE_URL + model.file, file(context, model), MIN_BYTES, onProgress)
 
+    /** Downloads a whisper.cpp model from [url] (an engine added from a GitHub link) to [target]. */
+    suspend fun downloadTo(url: String, target: File, onProgress: (Int) -> Unit) = fetch(url, target, MIN_BYTES, onProgress)
+
     /** Downloads [url] to [target] through a `.part` file; fails when fewer than [minBytes] arrive. */
     internal suspend fun fetch(url: String, target: File, minBytes: Long, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         target.parentFile?.mkdirs()

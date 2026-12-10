@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.SpeakerModels
 import dev.itedit.core.whisper.WhisperModels
@@ -50,11 +51,20 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     var mixed by rememberSaveable { mutableStateOf(false) }
     var speakers by rememberSaveable { mutableStateOf(false) }
     var speakerCount by rememberSaveable { mutableStateOf(0) }
+    val store = remember { AiSettingsStore(context) }
+    val addedEngines by store.engines.collectAsStateWithLifecycle(initialValue = emptyList())
+    val speechEngines = addedEngines.map { it.engine }.filter { it.enabled && it.kind == AddedEngine.Kind.SPEECH }
+    var addedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val added = speechEngines.firstOrNull { it.id == addedId }
+    val gemini = added == null && engine == SpeechEngine.GEMINI
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
             Text(
-                if (engine == SpeechEngine.WHISPER_LOCAL) {
+                if (added != null) {
+                    if (added.onPhone) "Runs on this phone, also offline, with a model from ${added.source}. It downloads once (${added.approxMb} MB)."
+                    else "Sends the clips' sound to ${added.name} (${added.baseUrl}), added from ${added.source}."
+                } else if (engine == SpeechEngine.WHISPER_LOCAL) {
                     "Runs on this phone, also offline. Nothing is uploaded. The first time, the speech model downloads once."
                 } else {
                     "Sends the clips' sound to ${engine.label} with your own key (AI tools). Free tier limits apply."
@@ -75,10 +85,14 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
             Text("Engine", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SpeechEngine.entries.forEach { e ->
-                    FilterChip(selected = engine == e, onClick = { engine = e }, label = { Text(e.label) })
+                    FilterChip(selected = added == null && engine == e, onClick = { engine = e; addedId = null }, label = { Text(e.label) })
+                }
+                speechEngines.forEach { e ->
+                    val where = if (e.onPhone) "on this phone" else "online"
+                    FilterChip(selected = added?.id == e.id, onClick = { addedId = e.id }, label = { Text("${e.name} · $where") })
                 }
             }
-            if (engine == SpeechEngine.WHISPER_LOCAL) {
+            if (added == null && engine == SpeechEngine.WHISPER_LOCAL) {
                 Text("Model", style = MaterialTheme.typography.titleSmall)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WhisperModels.Model.entries.forEach { m ->
@@ -93,13 +107,14 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                     FilterChip(selected = language == code, onClick = { language = code }, label = { Text(name) })
                 }
             }
-            if (engine.canTranslate) SwitchRow("Translate to English", translate) { translate = it }
-            val translating = translate && engine.canTranslate
+            val canTranslate = added?.canTranslate ?: engine.canTranslate
+            if (canTranslate) SwitchRow("Translate to English", translate) { translate = it }
+            val translating = translate && canTranslate
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
-            val mixedPossible = language == "auto" && !translating && engine != SpeechEngine.GEMINI
+            val mixedPossible = language == "auto" && !translating && !gemini
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
             SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
-            if (speakers && engine != SpeechEngine.GEMINI) {
+            if (speakers && !gemini) {
                 val ready = remember { SpeakerModels.installed(context) }
                 Text(
                     "Found on this phone by voice${if (ready) "" else "; the speaker models (${SpeakerModels.APPROX_MB} MB) download once"}. " +
@@ -114,18 +129,23 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
             }
             SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
-            val fillersPossible = engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ) && !translating && language == "en"
+            val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
+            val fillersPossible = whisper && !translating && language == "en"
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
             Button(
                 onClick = {
                     vm.startAutoCaptions(
                         engine, model, language, translating, audioTracks, keepFillers && fillersPossible,
-                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount,
+                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added,
                     )
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (engine != SpeechEngine.WHISPER_LOCAL || model in installed) "Make captions" else "Download model and make captions") }
+            ) {
+                val needsDownload = if (added != null) added.onPhone && !EngineFinder.modelFile(context, added).exists()
+                else engine == SpeechEngine.WHISPER_LOCAL && model !in installed
+                Text(if (needsDownload) "Download model and make captions" else "Make captions")
+            }
         }
     }
 }
