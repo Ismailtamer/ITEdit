@@ -1,0 +1,184 @@
+package dev.itedit.core.ai
+
+import dev.itedit.core.project.Transcripts
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
+import kotlin.math.roundToInt
+
+/**
+ * Caption engines (P3-01c). Whisper on the phone is the default; Gemini and Groq are free-tier cloud options with
+ * the user's own key, used only after an explicit tap. Each returns [Transcripts.Segment]s timed from the start of
+ * the audio sent, so they plug into the same caption pipeline as offline Whisper.
+ */
+enum class SpeechEngine(val label: String, val provider: AiProvider?) {
+    WHISPER_LOCAL("On this phone (Whisper)", null),
+    GEMINI("Gemini (free tier)", AiProvider.GEMINI),
+    GROQ("Groq Whisper (free tier)", AiProvider.GROQ),
+}
+
+object SpeechToText {
+
+    /** Seconds of audio per cloud request: 16 kHz mono WAV stays under the services' upload limits. */
+    const val CLOUD_WINDOW_S = 240
+
+    const val GROQ_MODEL = "whisper-large-v3-turbo"
+
+    /** Turbo can't translate; the full model can. */
+    const val GROQ_TRANSLATE_MODEL = "whisper-large-v3"
+
+    /** 16-bit PCM WAV of mono [pcm] samples in -1..1. */
+    fun wav(pcm: FloatArray, sampleRate: Int = Transcripts.WHISPER_RATE): ByteArray {
+        val data = pcm.size * 2
+        val buf = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put("RIFF".toByteArray()).putInt(36 + data).put("WAVE".toByteArray())
+        buf.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(sampleRate).putInt(sampleRate * 2)
+            .putShort(2).putShort(16)
+        buf.put("data".toByteArray()).putInt(data)
+        for (s in pcm) buf.putShort((s.coerceIn(-1f, 1f) * Short.MAX_VALUE).roundToInt().toShort())
+        return buf.array()
+    }
+
+    // ---- Groq (OpenAI-compatible transcription) ------------------------------------------------------------
+
+    fun groqCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean): HttpCall {
+        val boundary = "itedit-${System.nanoTime()}"
+        val fields = buildList {
+            add("model" to if (translate) GROQ_TRANSLATE_MODEL else GROQ_MODEL)
+            add("response_format" to "verbose_json")
+            if (!translate) {
+                add("timestamp_granularities[]" to "segment")
+                add("timestamp_granularities[]" to "word")
+                if (language != "auto" && language.isNotBlank()) add("language" to language)
+            }
+        }
+        val out = ByteArrayOutputStream()
+        fun w(s: String) = out.write(s.toByteArray())
+        for ((k, v) in fields) w("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n")
+        w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+        out.write(wav)
+        w("\r\n--$boundary--\r\n")
+        val path = if (translate) "audio/translations" else "audio/transcriptions"
+        return HttpCall(
+            "${config.baseUrl.trim().trimEnd('/')}/$path",
+            mapOf("Authorization" to "Bearer ${config.apiKey.trim()}", "Content-Type" to "multipart/form-data; boundary=$boundary"),
+            "",
+            out.toByteArray(),
+        )
+    }
+
+    /** verbose_json: segments with start/end seconds; top-level words, attached to the segment they fall in. */
+    fun parseGroq(body: String): List<Transcripts.Segment>? = runCatching {
+        val root = Json.parseToJsonElement(body).jsonObject
+        val words = (root["words"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val text = o["word"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (text.isEmpty()) null else Transcripts.Word(ms(o["start"]), ms(o["end"]), text)
+        }
+        (root["segments"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val start = ms(o["start"])
+            val end = maxOf(start, ms(o["end"]))
+            val text = o["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (text.isEmpty()) null else Transcripts.Segment(start, end, text, words.filter { it.startMs >= start && it.startMs < end })
+        }
+    }.getOrNull()
+
+    // ---- Gemini (audio understanding, JSON reply) ----------------------------------------------------------
+
+    fun geminiCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean): HttpCall {
+        val lang = when {
+            translate -> "Translate the speech into English."
+            language == "auto" || language.isBlank() -> "Keep the spoken language."
+            else -> "The speech is in language code \"$language\"; write it in that language."
+        }
+        val prompt = "Transcribe the speech in this audio as captions. $lang Return a JSON array of objects " +
+            "{\"start\": seconds, \"end\": seconds, \"text\": string}, one per spoken phrase of at most two short " +
+            "lines, in time order, timed from the start of the audio. Return [] if nobody speaks."
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                addJsonObject {
+                    put("role", "user")
+                    putJsonArray("parts") {
+                        addJsonObject {
+                            putJsonObject("inline_data") {
+                                put("mime_type", "audio/wav")
+                                put("data", Base64.getEncoder().encodeToString(wav))
+                            }
+                        }
+                        addJsonObject { put("text", prompt) }
+                    }
+                }
+            }
+            putJsonObject("generationConfig") {
+                put("responseMimeType", "application/json")
+                put("temperature", 0)
+            }
+        }.toString()
+        return HttpCall(
+            "${config.baseUrl.trim().trimEnd('/')}/models/${config.model.trim()}:generateContent",
+            mapOf("x-goog-api-key" to config.apiKey.trim()),
+            body,
+        )
+    }
+
+    fun parseGemini(body: String, windowMs: Long): List<Transcripts.Segment>? {
+        val text = ProviderCalls.parse(AiProvider.GEMINI, body) ?: return null
+        return runCatching {
+            val json = text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+            Json.parseToJsonElement(json).jsonArray.mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                val start = ms(o["start"]).coerceIn(0, windowMs)
+                val end = ms(o["end"]).coerceIn(start, windowMs)
+                val t = o["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (t.isEmpty() || end <= start) null else Transcripts.Segment(start, end, t, emptyList())
+            }.sortedBy { it.startMs }
+        }.getOrNull()
+    }
+
+    /**
+     * Sends one window to [engine]. Returns segments, or throws [IllegalStateException] with a plain reason.
+     * [windowMs] is the audio length, used to clamp times from engines that estimate them.
+     */
+    fun transcribe(
+        http: HttpTransport,
+        engine: SpeechEngine,
+        config: ProviderConfig,
+        pcm: FloatArray,
+        language: String,
+        translate: Boolean,
+    ): List<Transcripts.Segment> {
+        if (config.apiKey.isBlank()) throw IllegalStateException("Add a ${config.provider.label} key in AI tools first")
+        val wav = wav(pcm)
+        val windowMs = pcm.size * 1000L / Transcripts.WHISPER_RATE
+        val call = when (engine) {
+            SpeechEngine.GROQ -> groqCall(config, wav, language, translate)
+            SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate)
+            SpeechEngine.WHISPER_LOCAL -> error("Whisper runs on the phone")
+        }
+        val reply = http.post(call)
+        if (reply.code !in 200..299) throw IllegalStateException("${engine.label}: ${ProviderCalls.failure(reply.code)}")
+        val segments = when (engine) {
+            SpeechEngine.GROQ -> parseGroq(reply.body)
+            else -> parseGemini(reply.body, windowMs)
+        }
+        return segments ?: throw IllegalStateException("${engine.label} sent a reply ITEdit can't read")
+    }
+
+    private fun ms(e: kotlinx.serialization.json.JsonElement?): Long =
+        ((e as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull ?: 0.0).times(1000).toLong().coerceAtLeast(0)
+}

@@ -22,6 +22,10 @@ enum class AiProvider(
         "OpenRouter (free models)", true, "openrouter/free",
         "https://openrouter.ai/api/v1", "https://openrouter.ai/keys",
     ),
+    GROQ(
+        "Groq (free tier)", true, "llama-3.3-70b-versatile",
+        "https://api.groq.com/openai/v1", "https://console.groq.com/keys",
+    ),
     OLLAMA("Ollama on your network", false, "llama3.2", "http://192.168.1.2:11434", null),
     CLIPBOARD("Claude app (copy and paste)", false, "", "", null),
 }

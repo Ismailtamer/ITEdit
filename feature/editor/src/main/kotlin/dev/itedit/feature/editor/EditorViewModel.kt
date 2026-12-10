@@ -1,6 +1,7 @@
 package dev.itedit.feature.editor
 
 import dev.itedit.core.project.Transcripts
+import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.WhisperModels
 import android.app.Application
 import android.net.Uri
@@ -800,7 +801,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * Transcribes the main track's video clips (and audio-track clips when [includeAudioTracks]) on the device.
      * The model downloads first if it isn't installed yet.
      */
-    fun startAutoCaptions(model: WhisperModels.Model, language: String, translate: Boolean, includeAudioTracks: Boolean) {
+    fun startAutoCaptions(
+        engine: SpeechEngine,
+        model: WhisperModels.Model,
+        language: String,
+        translate: Boolean,
+        includeAudioTracks: Boolean,
+    ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.muted }
@@ -816,7 +823,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())

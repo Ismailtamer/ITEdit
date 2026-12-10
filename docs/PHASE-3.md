@@ -17,11 +17,14 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   `:free` only, Ollama with plain http limited to private hosts, then the Claude app bridge). Keys: Tink AEAD +
   Keystore + DataStore. Editor rail AI: fix caption text, translate captions, per-line diff review.
 
-### [ ] P3-01c More caption engines (requested by Ismail 2026-12-09)
+### [x] P3-01c More caption engines (requested by Ismail 2026-12-09)
 - Same Auto captions sheet, engine picker: offline Whisper (default), Gemini audio transcription (free tier,
   BYOK), Groq `whisper-large-v3-turbo` (free tier, BYOK). Audio sent only after an explicit tap, in short
   chunks; results become normal caption cues with word timings where the engine gives them. Keys share the
   P3-02 encrypted store.
+- Done: `SpeechToText` (tested): Groq `whisper-large-v3-turbo` verbose_json with word times (translate uses
+  `whisper-large-v3`), Gemini audio with a JSON reply (phrase times only), 4-minute 16 kHz WAV windows. Groq is
+  also a text provider in the AI router.
 
 ### [ ] P3-03 AI helpers as editable layers
 - Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
