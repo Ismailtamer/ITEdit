@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 /** AI tools (P3-02): caption cleanup and translation through the user's own free providers, plus their settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers: () -> Unit, onDismiss: () -> Unit) {
+internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers: () -> Unit, onReframe: () -> Unit, onDismiss: () -> Unit) {
     val state by ai.state.collectAsStateWithLifecycle()
     val saved by ai.settings.saved.collectAsStateWithLifecycle(initialValue = emptyList())
     var language by rememberSaveable { mutableStateOf("English") }
@@ -83,6 +83,7 @@ internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers:
             }
             OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
             OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
+            OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
             HorizontalDivider()
             Text("Providers (tried in this order)", style = MaterialTheme.typography.titleMedium)
             saved.forEach { ProviderCard(ai, it) }

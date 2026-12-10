@@ -17,6 +17,7 @@ import dev.itedit.core.project.Relink
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
+import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.font.GoogleFamily
@@ -31,6 +32,7 @@ import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.VttCodec
 import dev.itedit.core.timeline.EditException
 import dev.itedit.core.timeline.Easing
+import dev.itedit.core.timeline.ClipProps
 import dev.itedit.core.timeline.Fit
 import dev.itedit.core.timeline.Prop
 import dev.itedit.core.timeline.Edits
@@ -45,6 +47,7 @@ import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.project.Presets
 import dev.itedit.core.project.Fillers
+import dev.itedit.core.project.Reframe
 import dev.itedit.core.project.Silences
 import dev.itedit.core.project.ClipProcess
 import dev.itedit.core.project.ClipProcessing
@@ -58,6 +61,7 @@ import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.timeline.Timeline
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -887,6 +891,58 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())
+
+    // ---- Auto-reframe (P3-03) ---------------------------------------------------------------------------------
+
+    private val _reframe = MutableStateFlow<String?>(null)
+    /** Progress text while auto-reframe looks for the subject, else null. */
+    val reframeProgress: StateFlow<String?> = _reframe.asStateFlow()
+    private var reframeJob: Job? = null
+
+    /**
+     * Follows the subject in main-track videos ([onlyClipId], or all) for the [target] frame shape: sets the shape,
+     * then writes a cover zoom and smooth position keyframes to each clip, in one undo step.
+     */
+    fun autoReframe(target: AspectRatio, onlyClipId: String?, smoothing: Reframe.Smoothing) {
+        if (reframeJob?.isActive == true) return
+        val doc = currentDoc() ?: return
+        val playable = _state.value.playable ?: return
+        val out = target.w.toFloat() / target.h
+        val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.locked } ?: return toast("Unlock the main track first")
+        val clips = main.sortedClips.filter { c ->
+            (onlyClipId == null || c.id == onlyClipId) &&
+                playable.mediaById(c.mediaId)?.let { it.kind == MediaKind.VIDEO && it.bundledPath == null } == true
+        }
+        if (clips.isEmpty()) return toast("Add a video clip to the main track first")
+        reframeJob = viewModelScope.launch {
+            _reframe.value = "Starting"
+            try {
+                val plans = LinkedHashMap<String, ClipProps>()
+                clips.forEachIndexed { i, c ->
+                    val m = playable.mediaById(c.mediaId) ?: return@forEachIndexed
+                    val aspect = ReframeAnalyzer.displayAspect(m) ?: return@forEachIndexed
+                    val horizontal = Reframe.pansX(c.props.crop.aspect(aspect), out)
+                    val samples = ReframeAnalyzer.analyze(getApplication(), Uri.parse(m.originalUri), m, c.sourceStartUs, c.sourceEndUs, horizontal) { p ->
+                        _reframe.value = "Finding the subject in clip ${i + 1} of ${clips.size}: $p%"
+                    }
+                    Reframe.plan(c.props, aspect, out, samples, smoothing)?.let { plans[c.id] = it }
+                }
+                setExportSettings(_state.value.exportSettings.copy(aspect = target))
+                if (plans.isNotEmpty()) edit { t -> plans.entries.fold(t) { acc, (id, p) -> Edits.replaceProps(acc, id, p) } }
+                toast(if (plans.isEmpty()) "Already the right shape" else "Reframed ${plans.size} clips. Fine-tune them with position keyframes.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(e.message ?: "Auto-reframe failed")
+            } finally {
+                _reframe.value = null
+            }
+        }
+    }
+
+    fun cancelReframe() {
+        reframeJob?.cancel()
+    }
 
     private fun applyAutoCaptions(done: AutoCaptions.Status.Done) {
         val doc = currentDoc()

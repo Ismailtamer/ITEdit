@@ -39,7 +39,12 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 - P3-03c Title ideas: AI sheet "Suggest titles from captions" sends the caption transcript (capped 12k chars) through
   the BYOK router or the Claude bridge (`TitleAi`, tested); each idea has its own Add, which drops a normal title
   layer at the playhead. "More ideas" asks again.
-  Still open: auto-reframe, script-to-rough-cut.
+- P3-03d Auto-reframe: AI sheet, pick a shape (e.g. 9:16) and Steady/Follow camera. On the phone, frames sampled
+  every 0.25 s (max 240 per clip) go through Android's built-in face detector, with a motion-centroid fallback;
+  `Reframe` (tested) fills gaps, median-filters, applies a dead zone and zero-phase smoothing, then writes a cover
+  zoom plus linear position keyframes (simplified) on each clip, and sets the export shape, in one undo step.
+  Upgrade path: MediaPipe detectors with P3-04.
+  Still open: script-to-rough-cut.
 
 ### [ ] P3-04 On-device vision and audio AI
 - Background removal / auto-cutout (MediaPipe selfie or image segmentation, free) as a mask layer, object

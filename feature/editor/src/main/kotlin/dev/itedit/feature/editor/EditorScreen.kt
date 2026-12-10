@@ -279,15 +279,21 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showAi by remember { mutableStateOf(false) }
     var showSilences by remember { mutableStateOf(false) }
     var showFillers by remember { mutableStateOf(false) }
+    var showReframe by remember { mutableStateOf(false) }
     if (showAi) {
         AiSheet(
             vm.captionAi,
             onSilences = { showAi = false; showSilences = true },
             onFillers = { showAi = false; showFillers = true },
+            onReframe = { showAi = false; showReframe = true },
             onDismiss = { showAi = false },
         )
     }
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
+    if (showReframe) {
+        val videoId = selectedMediaClip?.takeIf { selectedMedia?.kind == MediaKind.VIDEO }?.id
+        ReframeSheet(vm, state.exportSettings.aspect, videoId, onDismiss = { showReframe = false })
+    }
     if (showSilences) {
         SilenceSheet(vm, doc, state.playable ?: doc, waveforms, thumbVersion, onDismiss = { showSilences = false })
     }
