@@ -69,7 +69,7 @@ object ProviderCalls {
                 mapOf("Authorization" to "Bearer ${config.apiKey.trim()}", "X-Title" to "ITEdit"),
                 chatBody(config.model.trim(), req) {}.toString(),
             )
-            AiProvider.GROQ -> HttpCall(
+            AiProvider.GROQ, AiProvider.OPENAI -> HttpCall(
                 "$base/chat/completions",
                 mapOf("Authorization" to "Bearer ${config.apiKey.trim()}"),
                 chatBody(config.model.trim(), req) {}.toString(),
@@ -102,7 +102,7 @@ object ProviderCalls {
                 ?.get("content")?.jsonObject?.get("parts")?.jsonArray
                 ?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
                 ?.joinToString("")
-            AiProvider.OPENROUTER, AiProvider.GROQ -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            AiProvider.OPENROUTER, AiProvider.GROQ, AiProvider.OPENAI -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.OLLAMA -> root["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.CLIPBOARD, AiProvider.COHERE -> null
@@ -131,9 +131,10 @@ object ClipboardBridge {
  */
 class AiRouter(private val http: HttpTransport) {
 
-    fun complete(configs: List<ProviderConfig>, req: AiRequest): AiResult {
-        val usable = configs.filter { it.usable && it.provider.chat }
-        if (usable.isEmpty()) return AiResult.Failed("Turn on an AI provider in AI settings first")
+    /** [only], when set, limits the chain to that provider (the user picked one engine for this job). */
+    fun complete(configs: List<ProviderConfig>, req: AiRequest, only: AiProvider? = null): AiResult {
+        val usable = configs.filter { it.usable && it.provider.chat && (only == null || it.provider == only) }
+        if (usable.isEmpty()) return AiResult.Failed(only?.let { "Turn on ${it.label} in AI settings first" } ?: "Turn on an AI provider in AI settings first")
         val errors = mutableListOf<String>()
         for (c in usable) {
             if (c.provider == AiProvider.CLIPBOARD) return AiResult.Clipboard(ClipboardBridge.prompt(req))

@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -73,12 +76,7 @@ internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers:
                 Button(onClick = { ai.run(CaptionAi.Task.CLEANUP, "") }, modifier = Modifier.fillMaxWidth()) {
                     Text("Fix caption spelling and punctuation")
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(language, { language = it }, label = { Text("Language") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { ai.run(CaptionAi.Task.TRANSLATE, language) }, enabled = language.isNotBlank()) {
-                        Text("Translate captions")
-                    }
-                }
+                TranslateCard(ai, saved, language) { language = it }
                 OutlinedButton(onClick = ai::suggestTitles, modifier = Modifier.fillMaxWidth()) { Text("Suggest titles from captions") }
             }
             OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
@@ -89,6 +87,44 @@ internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers:
             Text("Providers (tried in this order)", style = MaterialTheme.typography.titleMedium)
             saved.forEach { ProviderCard(ai, it) }
             OutlinedButton(onClick = ai::test, modifier = Modifier.fillMaxWidth()) { Text("Test connection") }
+        }
+    }
+}
+
+/**
+ * Translation into one language, line by line, so videos that switch languages (e.g. Arabic and English) come out
+ * fully translated. The engine is any provider the user turned on, or all of them in order.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.Saved>, language: String, onLanguage: (String) -> Unit) {
+    var engine by rememberSaveable { mutableStateOf<AiProvider?>(null) }
+    var newTrack by rememberSaveable { mutableStateOf(true) }
+    val engines = saved.filter { it.config.enabled && it.config.provider.chat && (!it.config.provider.needsKey || it.hasKey) }.map { it.config.provider }
+    if (engine != null && engine !in engines) engine = null
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Translate captions", style = MaterialTheme.typography.titleSmall)
+            Text("Works when the video mixes languages: each line is translated from whatever language it is in.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(language, onLanguage, label = { Text("Into") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("English", "Arabic", "French", "Spanish").forEach { l ->
+                    FilterChip(language == l, { onLanguage(l) }, label = { Text(l) })
+                }
+            }
+            Text("Engine", style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(engine == null, { engine = null }, label = { Text("Auto (in order)") })
+                engines.forEach { p -> FilterChip(engine == p, { engine = p }, label = { Text(p.label.substringBefore(" (")) }) }
+            }
+            if (engine == AiProvider.OPENAI) Text("OpenAI bills your own account for each use.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Keep the original captions (new track)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(newTrack, { newTrack = it })
+            }
+            Button(onClick = { ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, engine) }, enabled = language.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("Translate captions")
+            }
         }
     }
 }
@@ -207,7 +243,11 @@ private fun ReviewDialog(ai: CaptionAiController, s: CaptionAiController.State.R
                 }
             }
         },
-        confirmButton = { Button(onClick = { ai.apply(picked.toSet()) }, enabled = picked.isNotEmpty()) { Text("Apply ${picked.size}") } },
+        confirmButton = {
+            Button(onClick = { ai.apply(picked.toSet()) }, enabled = picked.isNotEmpty()) {
+                Text(if (s.newTrack) "Add as new track" else "Apply ${picked.size}")
+            }
+        },
         dismissButton = { TextButton(onClick = ai::dismiss) { Text("Discard") } },
     )
 }

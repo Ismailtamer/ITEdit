@@ -70,6 +70,30 @@ class AiRouterTest {
     }
 
     @Test
+    fun pickedEngineOnlyAndOpenAiShape() {
+        val openai = ProviderConfig(AiProvider.OPENAI, enabled = true, apiKey = "sk")
+        val seen = mutableListOf<HttpCall>()
+        val http = HttpTransport { call -> seen += call; HttpResponse(200, """{"choices":[{"message":{"content":"hola"}}]}""") }
+        val r = AiRouter(http).complete(listOf(gemini, router, openai), req, only = AiProvider.OPENAI)
+        assertEquals(AiResult.Ok("hola", AiProvider.OPENAI), r)
+        assertEquals("https://api.openai.com/v1/chat/completions", seen.single().url)
+        assertEquals("Bearer sk", seen.single().headers["Authorization"])
+        val off = AiRouter(http).complete(listOf(gemini), req, only = AiProvider.OPENAI)
+        assertIs<AiResult.Failed>(off)
+        assertTrue("OpenAI" in off.message)
+    }
+
+    @Test
+    fun translatePromptHandlesMixedLanguages() {
+        val mixed = listOf(SubtitleCue(0, 1_000_000, "مرحبا يا جماعة, welcome back"), SubtitleCue(1_000_000, 2_000_000, "Today we cook"))
+        val r = CaptionAi.request(CaptionAi.Task.TRANSLATE, mixed, "French")
+        assertTrue("into French" in r.system && "each line's language on its own" in r.system)
+        val parsed = CaptionAi.parse(mixed, "1| Salut tout le monde, bon retour\n2| Aujourd'hui on cuisine")
+        assertTrue(parsed.ok)
+        assertEquals(mixed.map { it.endUs }, parsed.edited.map { it.endUs })
+    }
+
+    @Test
     fun clipboardAndNothingConfigured() {
         val http = HttpTransport { throw java.io.IOException("offline") }
         val clip = ProviderConfig(AiProvider.CLIPBOARD, enabled = true)
