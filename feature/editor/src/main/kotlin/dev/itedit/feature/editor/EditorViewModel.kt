@@ -377,6 +377,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Voiceover (N-01): a finished take goes on a free audio lane at [atUs] and is copied into the project. */
+    fun addVoiceover(ref: MediaRef, atUs: Long) = launchBusy {
+        val doc = currentDoc() ?: return@launchBusy
+        val placed = try {
+            ImportPlanner.place(doc, listOf(ref), atUs) { UUID.randomUUID().toString() }
+        } catch (e: EditException) {
+            return@launchBusy toast("Couldn't add the voiceover: ${e.message}")
+        }
+        commit(placed.document)
+        placed.newClipIds.firstOrNull()?.let(::select)
+        copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
+    }
+
     /** Renders a reversed, stabilized or smoothed copy of the selected clip with FFmpeg in the background (P2-18). */
     fun processClip(clipId: String, process: ClipProcess) {
         val doc = currentDoc() ?: return
