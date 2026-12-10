@@ -317,16 +317,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
-<<<<<<< HEAD
     var showBeats by remember { mutableStateOf(false) }
     val beatMedia = audioClip?.let { c -> (state.playable ?: doc).mediaById(c.mediaId)?.takeIf { it.audioSampleRate > 0 } }
     if (showBeats && audioClip != null && beatMedia != null) {
         BeatSheet(vm, audioClip, beatMedia, waveforms, thumbVersion, onDismiss = { showBeats = false })
-=======
+    }
     var showVoiceover by remember { mutableStateOf(false) }
     if (showVoiceover) {
         VoiceoverSheet(vm, state.playheadUs, onDismiss = { showVoiceover = false })
->>>>>>> origin/main
     }
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
@@ -434,12 +432,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val videoActions = buildList {
         if (speedClip != null) add(QuickAction("⏩", "Speed") { showSpeed = true })
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
-<<<<<<< HEAD
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
-=======
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
->>>>>>> origin/main
         if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
         val video = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
         if (video != null) {
@@ -821,12 +816,9 @@ private fun ToolRail(
             if (colorAvailable) RailItem("⌧", "Remove text", onErase)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
-<<<<<<< HEAD
             if (audioAvailable) RailItem("♪", "Beats", onBeats)
-=======
             if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
             if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
->>>>>>> origin/main
             if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
             if (pro) {
                 if (colorAvailable) RailItem("◯", "Mask", onMask)
