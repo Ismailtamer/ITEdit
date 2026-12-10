@@ -97,6 +97,10 @@ internal object GoogleSpeech {
                                 Transcripts.Word(t, maxOf(t, end), " $w")
                             }
                             segments += Transcripts.Segment(words.first().startMs, words.last().endMs, r.text.trim(), words)
+                        } else if (r.text.isNotBlank()) {
+                            // No timings came back: keep the text, spanning from the last caption to the window's end.
+                            val from = segments.lastOrNull()?.endMs ?: 0L
+                            segments += Transcripts.Segment(from, maxOf(from, pcm.size / 16L), r.text.trim(), emptyList())
                         }
                     }
                     is SpeechRecognizerResponse.ErrorResponse -> throw IllegalStateException("Google speech: $r")
