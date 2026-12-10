@@ -145,6 +145,11 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     fun pause() = player.pause()
 
+    /** Silences the preview, e.g. while a voiceover records through the phone speaker (N-01). */
+    fun setMuted(muted: Boolean) {
+        if (player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) player.volume = if (muted) 0f else 1f
+    }
+
     /** Uses playWhenReady, not isPlaying: while the preview buffers, isPlaying is false but a tap should pause. */
     fun togglePlay() = if (wantsToPlay) pause() else play()
 

@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
 
-/** Where a logo sits in the frame (P3-07a): the usual 3 x 3 grid. */
+/** Where a logo sits in the frame (P3-08a): the usual 3 x 3 grid. */
 @Serializable
 enum class LogoSpot(val label: String, val col: Int, val row: Int) {
     TOP_LEFT("Top left", 0, 0), TOP("Top", 1, 0), TOP_RIGHT("Top right", 2, 0),
@@ -18,7 +18,7 @@ enum class LogoSpot(val label: String, val col: Int, val row: Int) {
 @Serializable
 data class BrandLogo(val key: String, val name: String, val style: TitleStyle)
 
-/** The brand kit (P3-07a), shared by every project: logos and brand colors (ARGB). */
+/** The brand kit (P3-08a), shared by every project: logos and brand colors (ARGB). */
 @Serializable
 data class BrandKit(
     val logos: List<BrandLogo> = emptyList(),

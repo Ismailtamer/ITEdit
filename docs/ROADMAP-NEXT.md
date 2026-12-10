@@ -1,0 +1,114 @@
+# Roadmap next: spec + Image Studio cross-check (2026-12-10)
+
+Ismail's full NLE spec and Image and Thumbnail Studio list, checked against `main` (Phases 1-3, PRs up to 84) and
+the competitor gap list (`docs/GAP-LIST.md`, PR 85). Status: **done**, **partial** (what is missing in brackets),
+**missing**. The spec's "wait for sign-off" is replaced by the standing auto-merge rule; only real architecture
+changes (schema breaks, Vulkan) go back to Ismail. Watermark removal and logo/brand kit live in another thread.
+
+Already settled architecture (not redone): module graph in `docs/ARCHITECTURE.md` (app, core:timeline, core:project,
+core:subtitle, core:media, core:storage, core:ffmpeg, core:whisper, core:ai, feature:editor); versioned JSON
+project schema with migrations and `project.json.bak`; Media3 Transformer + GL effects + FFmpeg (LGPL) pipeline;
+background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every listed effect.
+
+## Status of the spec
+| Area | Item | Status |
+|---|---|---|
+| Core | GPU local engine, no cloud rendering | done |
+| Core | Auto background proxies | done (P2-06) |
+| Core | Versioned JSON, migrations, auto-save, undo/redo, backups | done (Phase 1) |
+| Core | Portable archive | partial (fonts/LUTs not bundled) |
+| Core | Storage anywhere (SAF, USB, Drive) | done (P2-16) |
+| Core | No watermark/ads/paywall | done |
+| UI | Quick / Pro modes, aspect switch | done (P2-15, P2-21b) |
+| UI | Video + photo collage layouts | missing |
+| UI | External monitor | done |
+| UI | Ripple, linkage, snapping toggles | done (P2-17) |
+| UI | Color tags, markers, named lanes | done |
+| UI | Compound clips (nested timelines) | missing |
+| UI | Template clip-locking (replaceable slots) | partial (lane lock; no templates) |
+| UI | Pinch zoom, long-press scrub, lane reorder | pinch done; scrub preview and lane reorder missing |
+| Timeline | 6+6 lanes, Insert/Overwrite, anchors | done (P2-17, P2-17b) |
+| Timeline | -1f/+1f, split, ripple delete, freeze, reverse, duplicate | done |
+| Timeline | Slip / slide trim | missing |
+| Timeline | MultiCam audio sync | missing |
+| Timeline | Find beats / beat sync | missing |
+| Timeline | Auto-reframe | done (P3-03d) |
+| Motion | Bezier keyframes on all params, graph editor | partial (effect intensity, chroma, crop, title, EQ keys) |
+| Motion | Speed 0.1-100x, pitch keep, ramps, optical flow | partial (max 10x) |
+| Motion | Masks (shapes, linear, mirror, invert, feather, keys) | partial (freehand path) |
+| Motion | Object / camera tracking | missing |
+| Motion | Stabilization | done (deshake) |
+| Motion | Cutout-to-sticker | missing |
+| Text | SRT import/export, Apply to All, exact size | done |
+| Text | Multi-layer titler, lower thirds | done; intro/outro templates partial |
+| Text | TTF/OTF import, Arabic/RTL | done |
+| Text | Karaoke words, kinetic presets | done (P3-05a); word FX on titles missing (P3-06d) |
+| Text | Bilingual captions on screen at once | partial (only top track renders) |
+| Text | Style presets | done |
+| Text | Handwriting / annotation layer with reveal | missing |
+| Audio | Mixer, meters, mute/solo | done; pan + master limiter missing |
+| Audio | Volume envelopes | done |
+| Audio | 1-tap noise cleanup, voice isolation | partial (gate only; no denoiser) |
+| Audio | Auto-ducking | done |
+| Audio | EQ, LUFS normalization, constant-power crossfades | partial (EQ done; LUFS, crossfade missing) |
+| Audio | Voiceover with countdown, voice effects | missing; extraction done (P2-22) |
+| Color | Grading, HSL, scopes | done (P2-04, P2-21) |
+| Color | `.cube` import, intensity; export; HDR/10-bit | partial (LUT export, HDR export missing) |
+| Color | Effect stack, chroma key, blend modes | done |
+| Color | Transitions + saved presets | partial (more transitions, true overlap) |
+| AI | Offline Whisper captions, BYOK translation | done |
+| AI | Non-destructive cutout matte + sticker | missing |
+| AI | Text-based rough cut | partial (script-to-cut done; delete words in transcript missing) |
+| AI | BYOK generative plugin hooks | missing |
+| Export | 720p-4K, 24-60 fps, H.264/H.265, bitrate, size estimate | done (50 fps missing) |
+| Export | Compressor / converter to target size | missing |
+| Export | Audio-only, SRT-only | done |
+| Export | Preset/LUT/style sharing as files, QR | partial (preset files; QR missing) |
+| Export | XML/EDL export | missing |
+
+## Image and Thumbnail Studio
+| Item | Status |
+|---|---|
+| Shared engine (GL effects, fonts, LUTs) | ready to reuse |
+| Frame to Image Studio, cutout, stroke/shadow, aspect presets | partial (frame grab only) |
+| Layer stack, blend modes, shapes, text, adjustments, LUTs | missing as a studio (engine pieces exist) |
+| Healing brush, radial/linear/brush masks, crop/straighten, RAW/DNG | missing |
+| Background removal, bg blur/colour/image, save as sticker | missing |
+| Collage grids, carousel splitter | missing |
+| Ken Burns, depth parallax | done (P3-07); beat-synced slideshow missing |
+| Upscale/denoise, BYOK gen fill, batch presets, PNG/JPG/WebP, target size | missing |
+
+## Milestones (build order, one PR each, highest impact first)
+**M1 Audio essentials**
+- [ ] N-01 Voiceover recording onto an audio lane (countdown, live level, punch-in at playhead).
+- [ ] N-02 1-tap noise cleanup: FFmpeg `afftdn` spectral denoiser (LGPL) rendered to a cleaned copy, strength
+      chips; voice isolation preset (denoise + band-pass).
+- [ ] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
+- [ ] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip.
+- [ ] N-05 Voice effects (robot, chipmunk, deep, echo, radio) via FFmpeg filters.
+- [ ] N-06 Loudness normalize to LUFS target at export (-14 / -16 / -23), constant-power crossfades, pan, limiter.
+
+**M2 Visual essentials**
+- [ ] N-07 Background canvas for aspect mismatch: blur, colour, gradient, image.
+- [ ] N-08 Free music/SFX library (network on user action, offline cache).
+- [ ] N-09 Background removal (MediaPipe selfie/image segmentation, on device) as an editable matte; cutout to sticker
+      library.
+- [ ] N-10 Object tracking pinning text/sticker/blur/mask (keyframes written, editable).
+- [ ] N-11 Collage / split-screen layouts.
+
+**M3 Editing depth**
+- [ ] N-12 Slip / slide trim. N-13 Compound clips. N-14 Edit by transcript (delete words = cuts).
+- [ ] N-15 Bilingual captions on screen. N-16 Annotation/handwriting layer with reveal. N-17 Speed up to 100x.
+- [ ] N-18 Compressor to target size; 50 fps. N-19 XML/EDL export (FCPXML + CMX3600). N-20 LUT export, archive
+      bundles fonts/LUTs, QR preset share.
+- [ ] N-21 MultiCam audio sync (cross-correlation, pure JVM). N-22 Template slots.
+
+**M4 Image and Thumbnail Studio**
+- [ ] N-23 Studio shell: frame -> image, layers (image, text, shape), blend modes, adjustments + LUTs, aspect
+      presets, PNG/JPG/WebP export with target size.
+- [ ] N-24 Cutout with stroke and shadow, background replace, save as sticker (reuses N-09).
+- [ ] N-25 Selective masks, crop/straighten/perspective, healing brush (shares the watermark-removal inpaint).
+- [ ] N-26 Collage grids, carousel splitter, batch preset apply, beat-synced slideshow (reuses N-03).
+- [ ] N-27 Upscale/denoise (on device), RAW/DNG import, BYOK generative fill hook.
+
+Low priority / out of scope for $0 offline: AI avatars, dubbing with voice clone, image-to-video, Vulkan renderer.
