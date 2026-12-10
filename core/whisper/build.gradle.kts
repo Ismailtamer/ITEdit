@@ -1,4 +1,6 @@
 import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.inject.Inject
 
 plugins {
@@ -32,7 +34,7 @@ abstract class FetchSherpaLibs @Inject constructor(
         }
         tar.delete()
         outputDir.get().asFile.resolve("arm64-v8a").listFiles().orEmpty().forEach { so ->
-            val b = java.nio.ByteBuffer.wrap(so.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val b = ByteBuffer.wrap(so.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
             val phoff = b.getLong(0x20).toInt()
             val size = b.getShort(0x36).toInt()
             val aligns = (0 until b.getShort(0x38).toInt()).map { phoff + it * size }
