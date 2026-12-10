@@ -398,8 +398,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         val (track, clip) = runCatching { doc.timeline.findClip(clipId) }.getOrNull() ?: return
-        val media = playable.mediaById(clip.mediaId)?.takeIf { it.kind == MediaKind.VIDEO }
-            ?: return toast("${process.label} works on video clips")
+        val media = playable.mediaById(clip.mediaId)?.takeIf {
+            it.kind == MediaKind.VIDEO || (process.audioOnly && it.kind == MediaKind.AUDIO)
+        } ?: return toast(if (process.audioOnly) "${process.label} works on clips with sound" else "${process.label} works on video clips")
         if (track.locked) return toast("Track ${track.id} is locked")
         if (process == ClipProcess.SMOOTH_SLOWMO && clip.speed.factor >= 1f) return toast("Slow the clip below 1x first (Speed)")
         if (ClipJobs.isRunning) return toast("Another clip is still being processed")
@@ -420,7 +421,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             clip.mediaId != done.request.media.id
         ) return toast("The clip changed while it was processed; nothing was replaced")
         val next = try {
-            ClipProcessing.apply(doc, clip.id, done.media)
+            ClipProcessing.apply(doc, clip.id, done.media, keepRange = done.request.process.audioOnly)
         } catch (e: EditException) {
             return toast(e.message ?: "Couldn't apply")
         }

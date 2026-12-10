@@ -47,4 +47,23 @@ class ClipProcessingTest {
         assertEquals(listOf("r", 0L, 4_000_000L), listOf(clip.mediaId, clip.sourceStartUs, clip.sourceEndUs))
         assertEquals(2, next.media.size)
     }
+
+    @Test
+    fun audioTreatmentsCopyPictureAndKeepRange() {
+        val v = ClipProcessing.audioArgs("in.mp4", "o.mp4", ClipProcess.CLEAN_AUDIO, hasVideo = true)
+        assertTrue(listOf("-c:v", "copy").let { c -> v.windowed(2).any { it == c } })
+        assertTrue(v[v.indexOf("-af") + 1].contains("afftdn") && "-ss" !in v)
+        val a = ClipProcessing.audioArgs("in.m4a", "o.m4a", ClipProcess.ISOLATE_VOICE, hasVideo = false)
+        assertTrue("-vn" in a && a[a.indexOf("-af") + 1].contains("agate"))
+        assertFailsWith<IllegalArgumentException> { ClipProcessing.audioFilter(ClipProcess.REVERSE) }
+
+        val doc = ProjectDocument(
+            id = "d", name = "p", createdAtMs = 0, modifiedAtMs = 0,
+            timeline = Timeline(listOf(Track("v1", TrackKind.VIDEO, listOf(Clip("c", "m", 0, 2_000_000, 6_000_000))))),
+            media = listOf(MediaRef("m", MediaKind.VIDEO, "v", "content://v", durationUs = 10_000_000)),
+        )
+        val clean = MediaRef("k", MediaKind.VIDEO, "Clean", "file:///k.mp4", durationUs = 10_000_000)
+        val clip = ClipProcessing.apply(doc, "c", clean, keepRange = true).timeline.findClip("c").second
+        assertEquals(listOf("k", 2_000_000L, 6_000_000L), listOf(clip.mediaId, clip.sourceStartUs, clip.sourceEndUs))
+    }
 }
