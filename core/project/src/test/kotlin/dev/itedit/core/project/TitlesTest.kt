@@ -45,4 +45,41 @@ class TitlesTest {
         for (a in TitleAnim.entries) assertEquals(TitleFrame().copy(), TitleAnimation.shape(a, 1f).let { f -> f.copy(scale = Math.round(f.scale * 1000) / 1000f) })
         assertEquals(0.5f, TitleAnimation.shape(TitleAnim.TYPEWRITER, 0.5f).chars)
     }
+
+    @Test fun oldProjectsKeepTheirLook() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val old = json.decodeFromString(TitleStyle.serializer(), """{"text":"Hi","boxColor":-16777216,"shadow":true}""")
+        assertEquals(TitleStyle(text = "Hi", boxColor = 0xFF000000.toInt()), old)
+        // Defaults match the renderer's earlier fixed values.
+        assertEquals(0xA0000000.toInt(), old.shadowColor)
+        assertEquals(0.35f, old.boxPadX)
+        assertEquals(1f, old.lineSpacing)
+    }
+
+    @Test fun opacityRoundTripsAndKeepsColor() {
+        val red = 0xFFFF3B30.toInt()
+        val half = TitleStyle.withOpacity(red, 0.5f)
+        assertEquals(red and 0xFFFFFF, half and 0xFFFFFF)
+        assertEquals(0.5f, TitleStyle.opacity(half), 0.01f)
+        assertEquals(0, TitleStyle.withOpacity(red, -1f) ushr 24)
+        assertEquals(255, TitleStyle.withOpacity(red, 2f) ushr 24)
+    }
+
+    @Test fun looksKeepWordsFontSizeAndMotion() {
+        val mine = TitleStyle(text = "مرحبا", fontKey = "gf:Cairo", sizeFraction = 0.12f, animIn = TitleAnim.DROP, align = TitleAlign.RIGHT)
+        for ((_, look) in TitleStyle.LOOKS) {
+            val s = mine.withLook(look)
+            assertEquals(listOf("مرحبا", "gf:Cairo", 0.12f, TitleAnim.DROP, TitleAlign.RIGHT), listOf(s.text, s.fontKey, s.sizeFraction, s.animIn, s.align))
+            assertEquals(look.color, s.color)
+            assertEquals(look.boxColor, s.boxColor)
+        }
+        assertEquals("ABC", TitleStyle(text = "abc", uppercase = true).shownText)
+    }
+
+    @Test fun newAnimationsStartAwayAndLand() {
+        assertTrue(TitleAnimation.shape(TitleAnim.DROP, 0f).dy < 0f)
+        assertTrue(TitleAnimation.shape(TitleAnim.SPIN, 0f).rotation != 0f)
+        assertTrue(TitleAnimation.shape(TitleAnim.STRETCH, 0f).scaleX < 0.5f)
+        assertTrue(TitleAnimation.shape(TitleAnim.SLIDE_RIGHT, 0.2f).dx < 0f)
+    }
 }

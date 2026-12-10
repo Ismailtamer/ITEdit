@@ -15,6 +15,7 @@ enum class TitleAlign { LEFT, CENTER, RIGHT }
 enum class TitleAnim(val label: String) {
     NONE("None"), FADE("Fade"), POP("Pop"), SLIDE_UP("Slide up"), SLIDE_LEFT("Slide left"),
     ZOOM("Zoom"), TYPEWRITER("Typewriter"),
+    SLIDE_DOWN("Slide down"), SLIDE_RIGHT("Slide right"), DROP("Drop"), SPIN("Spin"), STRETCH("Stretch"),
 }
 
 /** Shapes a title can carry as extra layers (P2-20). */
@@ -58,9 +59,85 @@ data class TitleStyle(
     val animDurationUs: Long = 400_000,
     /** Extra text and shape layers (P2-20), drawn behind the main text in list order. */
     val blocks: List<TitleBlock> = emptyList(),
+    // Text panel (P3-06a). Sizes below are fractions of the text size unless noted.
+    /** Background corner radius and padding around the text. */
+    val boxRadius: Float = 0.35f,
+    val boxPadX: Float = 0.35f,
+    val boxPadY: Float = 0.21f,
+    /** Shadow color (alpha = opacity); blur and offsets are fractions of the frame height. */
+    val shadowColor: Int = 0xA0000000.toInt(),
+    val shadowBlur: Float = 0.006f,
+    val shadowDx: Float = 0f,
+    val shadowDy: Float = 0.004f,
+    /** Extra space between letters in ems, and line height as a multiple of normal. */
+    val letterSpacing: Float = 0f,
+    val lineSpacing: Float = 1f,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    val uppercase: Boolean = false,
+    /** Bottom color of a top-to-bottom text gradient, or null for a flat fill. */
+    val gradientColor: Int? = null,
+    /** Soft neon glow behind the letters, or null for none. */
+    val glowColor: Int? = null,
 ) {
+    /** The words as drawn. */
+    val shownText: String get() = if (uppercase) text.uppercase() else text
+
+    /**
+     * [look]'s colors, outline, shadow, background, glow and type styling on this title. Keeps the words, font,
+     * size, alignment, line spacing, animations and extra layers.
+     */
+    fun withLook(look: TitleStyle): TitleStyle = look.copy(
+        text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
+        animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, blocks = blocks,
+    )
+
     companion object {
         val COLORS = listOf(0xFFFFFFFF, 0xFF000000, 0xFFFFE14D, 0xFFFF6B6B, 0xFF4DD2FF, 0xFF7CF29C, 0xFFB388FF).map { it.toInt() }
+
+        /** Swatch row of the text panel's color tab: neutrals, then the hue wheel, then soft tones. */
+        val PALETTE = listOf(
+            0xFFFFFFFF, 0xFFD9D9D9, 0xFF9E9E9E, 0xFF5C5C5C, 0xFF000000,
+            0xFFFF3B30, 0xFFFF6B6B, 0xFFFF9500, 0xFFFFCC00, 0xFFFFE14D, 0xFFC6F432, 0xFF34C759, 0xFF7CF29C,
+            0xFF00C7BE, 0xFF4DD2FF, 0xFF0A84FF, 0xFF3D5AFE, 0xFF5E5CE6, 0xFFB388FF, 0xFFBF5AF2, 0xFFFF2D92,
+            0xFFFFB3C7, 0xFFFFD8A8, 0xFFFFF3B0, 0xFFB8F2D0, 0xFFB3E5FC, 0xFFD7C4FF, 0xFF8D6E63, 0xFF3E2723,
+        ).map { it.toInt() }
+
+        /** [color] with its alpha set to [opacity] (0..1). */
+        fun withOpacity(color: Int, opacity: Float): Int = (color and 0x00FFFFFF) or ((opacity.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 24)
+
+        fun opacity(color: Int): Float = (color ushr 24) / 255f
+
+        /** Quick looks shown as live "T" thumbnails at the top of the text panel; each keeps the words and font. */
+        val LOOKS: List<Pair<String, TitleStyle>> = run {
+            val white = 0xFFFFFFFF.toInt()
+            val black = 0xFF000000.toInt()
+            val yellow = 0xFFFFE14D.toInt()
+            listOf(
+                "Plain" to TitleStyle(shadow = false, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE),
+                "Soft shadow" to TitleStyle(),
+                "Outline" to TitleStyle(outlineFraction = 0.005f, shadow = false),
+                "Thick outline" to TitleStyle(outlineFraction = 0.01f, shadow = false, bold = true),
+                "Red outline" to TitleStyle(outlineColor = 0xFFFF3B30.toInt(), outlineFraction = 0.006f, shadow = false),
+                "Yellow" to TitleStyle(color = yellow, outlineFraction = 0.005f, shadow = false),
+                "Blue pop" to TitleStyle(color = 0xFF4DD2FF.toInt(), outlineColor = 0xFF0A2A6B.toInt(), outlineFraction = 0.006f),
+                "Mint" to TitleStyle(color = 0xFF7CF29C.toInt(), outlineColor = 0xFF0B3D20.toInt(), outlineFraction = 0.006f),
+                "Black box" to TitleStyle(boxColor = 0xCC000000.toInt(), shadow = false, boxRadius = 0.12f),
+                "White box" to TitleStyle(color = black, boxColor = white, shadow = false, boxRadius = 0.12f),
+                "Yellow box" to TitleStyle(color = black, boxColor = yellow, shadow = false, boxRadius = 0.3f),
+                "Pill" to TitleStyle(boxColor = 0xFFFF2D92.toInt(), shadow = false, boxRadius = 1f, boxPadX = 0.6f),
+                "Glass" to TitleStyle(boxColor = 0x55FFFFFF, shadow = false, boxRadius = 0.4f),
+                "Neon" to TitleStyle(color = white, glowColor = 0xFFFF2D92.toInt(), shadow = false),
+                "Cyan glow" to TitleStyle(color = 0xFFE0FFFF.toInt(), glowColor = 0xFF00E5FF.toInt(), shadow = false),
+                "Sunset" to TitleStyle(color = yellow, gradientColor = 0xFFFF3B30.toInt(), outlineFraction = 0.004f, shadow = false),
+                "Ocean" to TitleStyle(color = 0xFFB3E5FC.toInt(), gradientColor = 0xFF3D5AFE.toInt(), shadow = false),
+                "Hard shadow" to TitleStyle(shadowColor = black, shadowBlur = 0f, shadowDx = 0.006f, shadowDy = 0.006f, bold = true),
+                "Retro" to TitleStyle(color = yellow, shadowColor = 0xFFFF3B30.toInt(), shadowBlur = 0f, shadowDx = 0.006f, shadowDy = 0.006f, uppercase = true),
+                "Spaced caps" to TitleStyle(uppercase = true, letterSpacing = 0.25f, shadow = false),
+            )
+        }
+
         val BOXES = listOf(null, 0x99000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFE14D.toInt())
         val SIZES = listOf(0.05f, 0.08f, 0.12f, 0.18f)
 
@@ -96,6 +173,10 @@ data class TitleFrame(
     val dy: Float = 0f,
     /** Fraction of characters shown (typewriter). */
     val chars: Float = 1f,
+    /** Degrees added to the clip rotation. */
+    val rotation: Float = 0f,
+    /** Extra horizontal stretch on top of [scale]. */
+    val scaleX: Float = 1f,
 )
 
 object TitleAnimation {
@@ -112,6 +193,7 @@ object TitleAnimation {
     /** [p] goes 0 (hidden) to 1 (settled); out-animations play it backwards. */
     fun shape(anim: TitleAnim, p: Float): TitleFrame {
         val x = p.coerceIn(0f, 1f)
+        if (x >= 1f) return TitleFrame()
         val ease = 1f - (1f - x) * (1f - x) * (1f - x)
         return when (anim) {
             TitleAnim.NONE -> TitleFrame()
@@ -121,6 +203,22 @@ object TitleAnimation {
             TitleAnim.SLIDE_LEFT -> TitleFrame(alpha = x, dx = (1f - ease) * 0.3f)
             TitleAnim.ZOOM -> TitleFrame(alpha = x, scale = 0.4f + 0.6f * ease)
             TitleAnim.TYPEWRITER -> TitleFrame(chars = x)
+            TitleAnim.SLIDE_DOWN -> TitleFrame(alpha = x, dy = -(1f - ease) * 0.15f)
+            TitleAnim.SLIDE_RIGHT -> TitleFrame(alpha = x, dx = -(1f - ease) * 0.3f)
+            TitleAnim.DROP -> TitleFrame(alpha = minOf(1f, x * 2f), dy = -(1f - bounceOut(x)) * 0.3f)
+            TitleAnim.SPIN -> TitleFrame(alpha = x, scale = 0.3f + 0.7f * ease, rotation = (1f - ease) * -180f)
+            TitleAnim.STRETCH -> TitleFrame(alpha = x, scaleX = 0.05f + 0.95f * backOut(x))
+        }
+    }
+
+    /** Lands and bounces twice, ending at 1. */
+    private fun bounceOut(x: Float): Float {
+        val n = 7.5625f
+        return when {
+            x < 1f / 2.75f -> n * x * x
+            x < 2f / 2.75f -> { val t = x - 1.5f / 2.75f; n * t * t + 0.75f }
+            x < 2.5f / 2.75f -> { val t = x - 2.25f / 2.75f; n * t * t + 0.9375f }
+            else -> { val t = x - 2.625f / 2.75f; n * t * t + 0.984375f }
         }
     }
 

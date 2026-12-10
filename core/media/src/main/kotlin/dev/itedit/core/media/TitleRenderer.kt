@@ -1,6 +1,9 @@
 package dev.itedit.core.media
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -48,13 +51,19 @@ object TitleRenderer {
         val src = layer.sourceAt(timeUs)
         val props = layer.props
         val alpha = (props.opacity.at(src) * anim.alpha).coerceIn(0f, 1f)
-        if (alpha <= 0f || style.text.isBlank()) return
-        val text = if (anim.chars >= 1f) style.text else style.text.take(ceil(style.text.length * anim.chars).toInt())
+        val full = style.shownText
+        if (alpha <= 0f || full.isBlank()) return
+        val text = if (anim.chars >= 1f) full else full.take(ceil(full.length * anim.chars).toInt())
         if (text.isEmpty()) return
 
+        val size = style.sizeFraction * h
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface ?: Typeface.DEFAULT_BOLD
-            textSize = style.sizeFraction * h
+            textSize = size
+            letterSpacing = style.letterSpacing
+            isFakeBoldText = style.bold
+            textSkewX = if (style.italic) -0.22f else 0f
+            isUnderlineText = style.underline
         }
         val maxWidth = (w * 0.9f).toInt().coerceAtLeast(1)
         val alignment = when (style.align) {
@@ -62,26 +71,43 @@ object TitleRenderer {
             TitleAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
             TitleAlign.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
         }
+        fun build(t: String, p: TextPaint, width: Int) = StaticLayout.Builder.obtain(t, 0, t.length, p, width)
+            .setAlignment(alignment).setLineSpacing(0f, style.lineSpacing.coerceIn(0.5f, 3f)).build()
         // Measure the widest line so the box hugs the text; full text width keeps typewriter from jumping.
-        val measure = StaticLayout.Builder.obtain(style.text, 0, style.text.length, paint, maxWidth).setAlignment(alignment).build()
+        val measure = build(full, paint, maxWidth)
         val boxW = (0 until measure.lineCount).maxOf { measure.getLineWidth(it) }.coerceAtLeast(1f)
         val layoutW = ceil(boxW).toInt()
-        fun layout(p: TextPaint) = StaticLayout.Builder.obtain(text, 0, text.length, p, layoutW).setAlignment(alignment).build()
-        val fill = layout(TextPaint(paint).apply {
-            color = style.color
-            if (style.shadow) setShadowLayer(h * 0.006f, 0f, h * 0.004f, Color.argb(160, 0, 0, 0))
-        })
+        fun layout(p: TextPaint) = build(text, p, layoutW)
 
         val save = canvas.saveLayerAlpha(null, (alpha * 255).toInt())
         canvas.translate(w / 2f + (props.x.at(src) + anim.dx * 2f) * w / 2f, h / 2f + (props.y.at(src) + anim.dy * 2f) * h / 2f)
-        canvas.rotate(props.rotation.at(src))
+        canvas.rotate(props.rotation.at(src) + anim.rotation)
         val s = props.scale.at(src) * anim.scale
-        canvas.scale(s, s)
+        canvas.scale(s * anim.scaleX, s)
         for (b in style.blocks) drawBlock(canvas, w, h, b, paint.typeface)
         canvas.translate(-layoutW / 2f, -measure.height / 2f)
         style.boxColor?.let { box ->
-            val pad = style.sizeFraction * h * 0.35f
-            canvas.drawRoundRect(RectF(-pad, -pad * 0.6f, layoutW + pad, measure.height + pad * 0.6f), pad, pad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = box })
+            val px = style.boxPadX * size
+            val py = style.boxPadY * size
+            val rect = RectF(-px, -py, layoutW + px, measure.height + py)
+            val r = (style.boxRadius * size).coerceAtMost(rect.height() / 2f)
+            canvas.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = box })
+        }
+        style.glowColor?.let { glow ->
+            val p = TextPaint(paint).apply {
+                color = glow
+                maskFilter = BlurMaskFilter(size * 0.22f, BlurMaskFilter.Blur.NORMAL)
+            }
+            layout(p).draw(canvas)
+            layout(p).draw(canvas)
+        }
+        val shadowOn = style.shadow && Color.alpha(style.shadowColor) > 0
+        if (shadowOn && style.shadowBlur <= 0f) {
+            // Hard shadow: a solid copy of the letters, offset.
+            canvas.save()
+            canvas.translate(style.shadowDx * h, style.shadowDy * h)
+            layout(TextPaint(paint).apply { color = style.shadowColor }).draw(canvas)
+            canvas.restore()
         }
         if (style.outlineFraction > 0f) {
             layout(TextPaint(paint).apply {
@@ -89,8 +115,18 @@ object TitleRenderer {
                 this.style = Paint.Style.STROKE
                 strokeWidth = style.outlineFraction * h * 2
                 strokeJoin = Paint.Join.ROUND
+                if (shadowOn && style.shadowBlur > 0f) setShadowLayer(style.shadowBlur * h, style.shadowDx * h, style.shadowDy * h, style.shadowColor)
             }).draw(canvas)
         }
+        val fill = layout(TextPaint(paint).apply {
+            color = style.color
+            style.gradientColor?.let { bottom ->
+                shader = LinearGradient(0f, 0f, 0f, measure.height.toFloat(), style.color, bottom, Shader.TileMode.CLAMP)
+            }
+            if (shadowOn && style.shadowBlur > 0f && style.outlineFraction <= 0f) {
+                setShadowLayer(style.shadowBlur * h, style.shadowDx * h, style.shadowDy * h, style.shadowColor)
+            }
+        })
         fill.draw(canvas)
         canvas.restoreToCount(save)
     }

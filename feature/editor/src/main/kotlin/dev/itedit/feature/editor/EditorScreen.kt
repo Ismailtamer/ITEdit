@@ -202,6 +202,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     DisposableEffect(waveforms) { onDispose { waveforms.release() } }
     DisposableEffect(Unit) { onDispose { vm.preview.pause() } }
     val captionPanel = remember(doc.id) { CaptionPanelState() }
+    val textPanel = remember(doc.id) { TextPanelState() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { captionPanel.commit(vm); vm.saveNow() }
 
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
@@ -316,11 +317,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showSpeed by remember { mutableStateOf(false) }
     val speedClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
-    var showTitle by remember { mutableStateOf(false) }
     val titleClip = selectedMediaClip?.takeIf(Titles::isTitle)
-    if (showTitle && titleClip != null) {
-        TitleSheet(vm, doc, titleClip, onDismiss = { showTitle = false })
-    }
+    // The docked text panel (P3-06a) edits this title; it closes when the title is gone (deleted, undone).
+    val textClip = textPanel.clipId?.let { id -> doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == id && Titles.isTitle(it) } } }
+    LaunchedEffect(textClip == null) { if (textClip == null) textPanel.close() }
     if (showSpeed && speedClip != null) {
         SpeedSheet(vm, speedClip, onDismiss = { showSpeed = false })
     }
@@ -380,7 +380,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     TrackKind.TEXT -> {
                         val before = vm.state.value.selectedClipId
                         vm.addTitle(trackId = track.id)
-                        if (vm.state.value.selectedClipId != before) showTitle = true
+                        vm.state.value.selectedClipId?.takeIf { it != before }?.let(textPanel::open)
                     }
                     TrackKind.SUBTITLE -> {
                         val before = vm.state.value.selectedClipId
@@ -418,8 +418,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Quick/Pro (P2-15): same project, simpler or full tool set.
             TextButton(onClick = { vm.setProMode(!proMode) }) { Text(if (proMode) "Pro" else "Quick", fontSize = 12.sp) }
-            TextButton(onClick = { captionPanel.commit(vm); vm.undo(); captionPanel.reload(vm) }, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
-            TextButton(onClick = { captionPanel.commit(vm); vm.redo(); captionPanel.reload(vm) }, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
+            TextButton(onClick = { captionPanel.commit(vm); textPanel.draft = null; vm.undo(); captionPanel.reload(vm) }, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
+            TextButton(onClick = { captionPanel.commit(vm); textPanel.draft = null; vm.redo(); captionPanel.reload(vm) }, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
             Button(
                 onClick = { captionPanel.commit(vm); showExport = true },
                 enabled = doc.timeline.durationUs > 0 && exportStatus !is ExportManager.Status.Running,
@@ -440,7 +440,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             } else {
                 PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             }
-            TitlePreview(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize())
+            TitlePreview(textPanel.previewDoc(doc), state.playheadUs, vm.fonts, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
         }
@@ -506,6 +506,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onPickFont = { showFonts = true },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
+        } else if (textClip != null) {
+            // Text styling replaces the timeline too, so the video stays in view (VN/CapCut pattern).
+            TextPanel(vm, doc, textClip, textPanel, onPickFont = { showFonts = true }, modifier = Modifier.weight(1f).fillMaxWidth())
         } else {
             TimelineView(
                 doc = state.playable ?: doc,
@@ -539,8 +542,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAdjust = { showAdjust = true },
                 colorAvailable = colorClip != null,
                 titleSelected = titleClip != null,
-                onEditTitle = { showTitle = true },
-                onAddTitle = { vm.addTitle(); showTitle = true },
+                onEditTitle = { titleClip?.let { textPanel.open(it.id) } },
+                onAddTitle = {
+                    val before = vm.state.value.selectedClipId
+                    vm.addTitle()
+                    vm.state.value.selectedClipId?.takeIf { it != before }?.let(textPanel::open)
+                },
                 onColor = { showColor = true },
                 onEffects = { showEffects = true },
                 onMask = { showMask = true },

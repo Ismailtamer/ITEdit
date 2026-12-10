@@ -48,6 +48,15 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 - Arabic-safe: words split only at spaces and drawn whole with their run direction; wipes go right to left; kashida
   never breaks lam-alef or diacritics (`ArabicText`). One renderer (`CaptionRenderer`) for preview, thumbnails, export.
 
+### [ ] P3-06 VN/CapCut-level text editing and clip quick actions (requested by Ismail 2026-12-10)
+- [x] P3-06a Docked text panel: replaces the timeline so the video stays in view; tabs Styles (20 live looks +
+  templates), Font (samples in each font), Size, Color (text, stroke, shadow, background, glow, gradient; opacity,
+  stroke width, shadow blur/offset, background radius and X/Y padding, custom hue), Format (align, bold, italic,
+  underline, caps, letter and line spacing), Animation (12 in/out with looping thumbnails, duration), Layers, Saved.
+  Sliders preview live and land as one undo step. New `TitleStyle` fields default to the old look.
+- [ ] P3-06b Long-press "More" quick actions on video and text clips (floating bubble + sheet).
+- [ ] P3-06c Elements lane look: lane icons and per-kind colors; word effects for title layers.
+
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
 - "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and
   Groq get pieces of at most 28 s cut at pauses (`Transcripts.chunks`), each detected on its own; Gemini is told
