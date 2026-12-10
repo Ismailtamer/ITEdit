@@ -84,4 +84,17 @@ class CaptionsTest {
         assertEquals(listOf("Ali"), Captions.speakers(Captions.prune(cleared)))
         assertEquals(2, Captions.prune(cleared).captionSpeakers.size)
     }
+
+    @Test fun replaceCuesSwapsTextsAndKeepsSpeakers() {
+        val cues = listOf(SubtitleCue(0, 1_000_000, "One", "Ana"), SubtitleCue(1_000_000, 2_000_000, "Two"))
+        val (doc, _) = Captions.import(empty(), cues, ids)
+        val raw = Captions.rawCues(doc, "s1")
+        assertEquals(listOf("One", "Two"), raw.map { it.text })
+        val shifted = raw.map { it.copy(startUs = it.startUs + 500_000, endUs = it.endUs + 500_000, text = it.text.uppercase()) }
+        val (next, added) = Captions.replaceCues(doc, "s1", shifted, ids)
+        assertEquals(2, added)
+        assertEquals(listOf("ONE", "TWO"), Captions.rawCues(next, "s1").map { it.text })
+        assertEquals("Ana", Captions.rawCues(next, "s1").first().speaker)
+        assertEquals(2, next.captions.size) // old texts pruned
+    }
 }

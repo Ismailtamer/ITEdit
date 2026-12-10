@@ -17,6 +17,7 @@ import dev.itedit.core.project.BrandLogo
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.Captions
+import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.ClipProcess
 import dev.itedit.core.project.ClipProcessing
@@ -391,6 +392,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         commit(placed.document)
         placed.newClipIds.firstOrNull()?.let(::select)
         copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
+    }
+
+    /** Subtitle tools (N-32): rewrites one subtitle track's cues in one undo step. */
+    fun editCues(trackId: String, done: String, transform: (List<SubtitleCue>) -> List<SubtitleCue>) {
+        val doc = currentDoc() ?: return
+        try {
+            val before = Captions.rawCues(doc, trackId)
+            val (next, added) = Captions.replaceCues(doc, trackId, transform(before), ::newId)
+            commit(next)
+            toast(if (added < before.size) "$done · ${before.size - added} cues didn't fit" else done)
+        } catch (e: EditException) {
+            toast(e.message ?: "Couldn't change the captions")
+        }
     }
 
     /** Renders a reversed, stabilized or smoothed copy of the selected clip with FFmpeg in the background (P2-18). */

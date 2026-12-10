@@ -342,6 +342,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         RelinkSheet(vm, state.missingMedia, onDismiss = { vm.showRelink(false) })
     }
     var showSubtitles by remember { mutableStateOf(false) }
+    var showSubtitleTools by remember { mutableStateOf(false) }
+    if (showSubtitleTools) SubtitleToolsSheet(vm, doc, state.playheadUs, onDismiss = { showSubtitleTools = false })
     val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
     val saveSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
@@ -366,6 +368,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             },
             onExportSrt = { showSubtitles = false; saveSrt.launch("${doc.name}.srt") },
             onExportVtt = { showSubtitles = false; saveVtt.launch("${doc.name}.vtt") },
+            onTools = { showSubtitles = false; showSubtitleTools = true },
             onDismiss = { showSubtitles = false },
         )
     }

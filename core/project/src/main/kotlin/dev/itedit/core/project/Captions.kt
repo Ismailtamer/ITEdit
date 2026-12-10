@@ -72,6 +72,27 @@ object Captions {
             .filter(::isCaption)
             .map { SubtitleCue(it.startUs, it.endUs, displayText(doc, trackId, it), speaker(doc, it)) }
 
+    /** Cues of one subtitle track with their own text (no speaker prefix), for editing tools (N-32). */
+    fun rawCues(doc: ProjectDocument, trackId: String): List<SubtitleCue> =
+        doc.timeline.tracks.firstOrNull { it.id == trackId }?.sortedClips.orEmpty()
+            .filter(::isCaption)
+            .map { SubtitleCue(it.startUs, it.endUs, text(doc, it), speaker(doc, it)) }
+
+    /**
+     * Replaces every caption on [trackId] with [cues] (timing tools, find and replace, QA fixes: N-32), keeping the
+     * track and its style. Same snapping and overlap rules as [import]. Returns the doc and how many cues fit.
+     */
+    fun replaceCues(doc: ProjectDocument, trackId: String, cues: List<SubtitleCue>, newId: () -> String): Pair<ProjectDocument, Int> {
+        val track = doc.timeline.tracks.firstOrNull { it.id == trackId && it.kind == TrackKind.SUBTITLE }
+            ?: throw EditException("No subtitle track $trackId")
+        if (track.locked) throw EditException("Track ${track.id} is locked")
+        val cleared = doc.copy(
+            timeline = doc.timeline.copy(tracks = doc.timeline.tracks.map { if (it.id == trackId) it.copy(clips = it.clips.filterNot(::isCaption)) else it }),
+        )
+        val (next, added) = import(cleared, cues, newId, trackId)
+        return prune(next) to added
+    }
+
     /** Speaker labels in use, in order of first appearance. */
     fun speakers(doc: ProjectDocument): List<String> =
         doc.timeline.tracks.flatMap { it.sortedClips }.filter(::isCaption).mapNotNull { speaker(doc, it) }.distinct()
