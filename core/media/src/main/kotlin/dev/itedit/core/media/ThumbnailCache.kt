@@ -57,12 +57,12 @@ class ThumbnailCache(private val context: Context, private val heightPx: Int, pr
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
-            val h = heightPx
-            val w = if (media.height > 0) (h * media.width.toFloat() / media.height).toInt().coerceAtLeast(1) else h
-            val rotated = media.rotationDegrees % 180 != 0
-            retriever.getScaledFrameAtTime(
-                timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, if (rotated) h else w, if (rotated) w else h,
-            )
+            // The frame keeps its own shape (rotation applied) inside a square box sized so its short side is
+            // about [heightPx]; the timeline center-crops it into square tiles.
+            val long = maxOf(media.width, media.height)
+            val short = minOf(media.width, media.height)
+            val box = if (short > 0) (heightPx.toLong() * long / short).toInt() else heightPx
+            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, box, box)
         } finally {
             retriever.release()
         }

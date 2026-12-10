@@ -319,14 +319,19 @@ fun TimelineView(
                         val media = doc.mediaById(clip.mediaId)
                         if (isMain && media != null) {
                             clipRect(l, top, r, top + h) {
-                                val tileW = h * 16f / 9f
+                                // Square tiles with the frame center-cropped (CapCut / VN style), so frames are
+                                // never stretched whatever the source's shape or rotation.
+                                val tileW = h
                                 var x = l
                                 if (x + tileW < 0f) x += kotlin.math.floor(-x / tileW) * tileW
                                 while (x < r && x < size.width) {
                                     val sourceUs = clip.sourceAt(clip.startUs + ((x - l) / pxPerSecond * 1_000_000f).toLong())
                                     thumbnails.get(media, sourceUs)?.let { bmp ->
+                                        val side = minOf(bmp.width, bmp.height)
                                         drawImage(
                                             bmp.asImageBitmap(),
+                                            srcOffset = IntOffset((bmp.width - side) / 2, (bmp.height - side) / 2),
+                                            srcSize = IntSize(side, side),
                                             dstOffset = IntOffset(x.toInt(), top.toInt()),
                                             dstSize = IntSize(tileW.toInt(), h.toInt()),
                                         )

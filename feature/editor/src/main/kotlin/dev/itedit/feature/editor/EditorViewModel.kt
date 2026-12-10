@@ -175,17 +175,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "New project" from the media picker: creates the project in [parentTree] and imports [uris] into it. */
     fun newProjectWith(parentTree: Uri, uris: List<Uri>) = launchBusy {
-        createProject(parentTree)
-        importNow(uris, overlay = false)
-    }
-
-    private suspend fun createProject(parentTree: Uri) {
+        // Media is placed before the project opens, so the editor starts with the clips already on the timeline
+        // instead of racing the import against opening (picked videos used to go missing until imported again).
+        val batch = if (uris.isEmpty()) null else importer.import(uris)
         val now = System.currentTimeMillis()
         val name = "Project " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date(now))
-        val doc = ProjectDocument(
+        val empty = ProjectDocument(
             id = UUID.randomUUID().toString(), name = name, createdAtMs = now, modifiedAtMs = now,
             timeline = Timeline.empty(),
         )
+        val placed = batch?.let { placeBatch(empty, it, overlay = false, atUs = 0) }
+        createProject(parentTree, placed?.document ?: empty)
+        if (batch != null) {
+            copyTemporary(batch)
+            placed?.problems?.takeIf { it.isNotEmpty() }?.let { toast(it.joinToString("\n")) }
+        }
+    }
+
+    private suspend fun createProject(parentTree: Uri, doc: ProjectDocument) {
         val uri = try {
             store.create(parentTree, doc)
         } catch (e: Exception) {
@@ -251,17 +258,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (uris.isEmpty()) return
         val batch = importer.import(uris)
         val doc = currentDoc() ?: return
+        val placed = placeBatch(doc, batch, overlay, _state.value.playheadUs) ?: return
+        commit(placed.document)
+        if (overlay) placed.newClipIds.firstOrNull()?.let(::select)
+        copyTemporary(batch)
+        if (placed.problems.isNotEmpty()) toast(placed.problems.joinToString("\n"))
+    }
+
+    private class Placed(val document: ProjectDocument, val newClipIds: List<String>, val problems: List<String>)
+
+    /** Puts an imported [batch] into [doc] at [atUs]; null (with a toast) when the edit is refused. */
+    private fun placeBatch(doc: ProjectDocument, batch: MediaImporter.Batch, overlay: Boolean, atUs: Long): Placed? {
         val newId = { UUID.randomUUID().toString() }
         val placed = try {
             if (overlay) {
-                ImportPlanner.placeOverlay(doc, batch.media, _state.value.playheadUs, newId)
+                ImportPlanner.placeOverlay(doc, batch.media, atUs, newId)
             } else {
-                ImportPlanner.place(doc, batch.media, _state.value.playheadUs, newId)
+                ImportPlanner.place(doc, batch.media, atUs, newId)
             }
         } catch (e: EditException) {
             // Insert/Overwrite can refuse, e.g. a cut too close to a clip edge (P2-17).
             toast("Couldn't add media here: ${e.message}")
-            return
+            return null
         }
         var next = placed.document
         val problems = (batch.errors + placed.skipped.map { "${it.displayName} has no duration" }).toMutableList()
@@ -274,10 +292,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 problems += "$name: ${e.message}"
             }
         }
-        commit(next)
-        if (overlay) placed.newClipIds.firstOrNull()?.let(::select)
-        copyTemporary(batch)
-        if (problems.isNotEmpty()) toast(problems.joinToString("\n"))
+        return Placed(next, placed.newClipIds, problems)
     }
 
     /** Files shared by some apps (e.g. Google Photos) are only readable until the app closes: copy them in now. */
