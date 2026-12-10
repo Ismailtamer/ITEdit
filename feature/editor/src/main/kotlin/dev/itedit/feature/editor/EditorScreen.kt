@@ -317,6 +317,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
+    var showVoiceover by remember { mutableStateOf(false) }
+    if (showVoiceover) {
+        VoiceoverSheet(vm, state.playheadUs, onDismiss = { showVoiceover = false })
+    }
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
     }
@@ -644,6 +648,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 clipSelected = state.selectedClipId != null,
                 onAddMedia = onAddMedia,
                 onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
+                onVoiceover = { showVoiceover = true },
                 onAddOverlay = {
                     pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
@@ -732,6 +737,7 @@ private fun ToolRail(
     clipSelected: Boolean,
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
+    onVoiceover: () -> Unit,
     onAddOverlay: () -> Unit,
     onFonts: () -> Unit,
     missingCount: Int,
@@ -823,6 +829,7 @@ private fun ToolRail(
             RailItem("★", "Logo", onBrand)
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
+            RailItem("🎙", "Voiceover", onVoiceover)
             if (pro) RailItem("🎚", "Mixer", onMixer)
             if (pro) RailItem("📊", "Scopes", onScopes)
             RailItem("CC", "Subtitles", onSubtitles)
