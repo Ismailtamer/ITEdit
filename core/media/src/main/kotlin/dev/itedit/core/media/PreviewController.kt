@@ -12,6 +12,9 @@ import androidx.media3.transformer.CompositionPlayer
 import dev.itedit.core.project.RenderPlan
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 
 /**
@@ -21,14 +24,23 @@ import kotlinx.coroutines.flow.flow
 @OptIn(UnstableApi::class, ExperimentalApi::class)
 class PreviewController(context: Context, private val resolveUri: (String) -> Uri = Uri::parse) {
 
-    /** Multi-input video graph so picture-in-picture layers (P2-05) preview like they export. */
-    val player: CompositionPlayer = CompositionPlayer.Builder(context.applicationContext)
-        .setVideoGraphFactory(MultipleInputVideoGraph.Factory())
-        .build()
+    private val appContext = context.applicationContext
     private val luts = LutLibrary(context)
 
     /** Called on the main thread with a short, readable reason when the preview fails or stalls for good. */
     var onProblem: (String) -> Unit = {}
+
+    /**
+     * The preview player. It is swapped for a new one when the timeline gains or loses picture-in-picture layers,
+     * so the UI must follow [players], not keep one instance.
+     */
+    private val _players = MutableStateFlow(newPlayer(layered = false))
+    /** Typed as [Player] so UI callers need no opt-in to experimental Media3 APIs. */
+    val players: StateFlow<Player> = _players.asStateFlow()
+    val player: CompositionPlayer get() = _players.value
+
+    /** True while [player] runs the multi-input graph that layers need. */
+    private var layered = false
 
     private var lastPlan: RenderPlan? = null
     private val stalls = StallDetector()
@@ -42,22 +54,33 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     /** False for an empty timeline: there is nothing to prepare or play. */
     private var hasComposition = false
 
-    init {
-        player.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                // The player is now idle and would stay frozen. Rebuild it at the last good position, paused.
-                player.pause()
-                // A bad proxy must never block editing: drop proxies for good and play the originals.
-                if (proxies.isNotEmpty()) proxiesFailed = true
-                val plan = lastPlan
-                if (plan != null && !rebuiltAfterError) {
-                    rebuiltAfterError = true
-                    lastPlan = null
-                    setPlan(plan, lastGoodPositionMs)
-                }
-                onProblem("Preview error (${error.errorCodeName}). Tap play to try again.")
-            }
-        })
+    /**
+     * Media3's MultipleInputVideoGraph freezes the picture at clip changes (image to video, androidx/media#3533)
+     * and after seeks (#3541), so it is used only when the timeline has layers to composite. A plain timeline
+     * gets the default single-input graph, which plays item changes and seeks reliably.
+     */
+    private fun newPlayer(layered: Boolean): CompositionPlayer {
+        val builder = CompositionPlayer.Builder(appContext)
+        if (layered) builder.setVideoGraphFactory(MultipleInputVideoGraph.Factory())
+        return builder.build().also { p ->
+            p.addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) = handleError(error)
+            })
+        }
+    }
+
+    private fun handleError(error: PlaybackException) {
+        // The player is now idle and would stay frozen. Rebuild it at the last good position, paused.
+        player.pause()
+        // A bad proxy must never block editing: drop proxies for good and play the originals.
+        if (proxies.isNotEmpty()) proxiesFailed = true
+        val plan = lastPlan
+        if (plan != null && !rebuiltAfterError) {
+            rebuiltAfterError = true
+            lastPlan = null
+            setPlan(plan, lastGoodPositionMs)
+        }
+        onProblem("Preview error (${error.errorCodeName}). Tap play to try again.")
     }
 
     /** Output frame shape (width / height) the preview lays clips out in; matches the export aspect (P2-15). */
@@ -85,8 +108,20 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     /** Rebuild the preview after an edit, keeping the playhead where it was. */
     fun setPlan(plan: RenderPlan, positionMs: Long = player.currentPosition) {
         if (plan == lastPlan) return
-        lastPlan = plan
         stalls.reset()
+        build(plan, positionMs)
+    }
+
+    /** Fresh composition (and a fresh player when layers come or go) starting at [positionMs]. */
+    private fun build(plan: RenderPlan, positionMs: Long) {
+        lastPlan = plan
+        val wantLayered = CompositionFactory.hasLayers(plan)
+        if (wantLayered != layered) {
+            val old = player
+            layered = wantLayered
+            _players.value = newPlayer(wantLayered)
+            old.release()
+        }
         val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri, outputAspect = outputAspect, luts = luts::load, proxies = if (proxiesFailed) emptyMap() else proxies)
         hasComposition = composition != null
         if (composition == null) {
@@ -142,7 +177,12 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
             emit(Status(pos, playing))
             val durationUs = lastPlan?.durationUs ?: 0L
             when (val action = stalls.tick(System.currentTimeMillis(), playing, pos, durationUs)) {
-                is StallDetector.Action.Reseek -> player.seekTo(action.positionUs / 1_000)
+                // A seek alone can leave the graph frozen (androidx/media#3541): rebuild the pipeline a little past
+                // the stuck point instead, so it starts fresh with a real frame on screen.
+                is StallDetector.Action.Reseek -> lastPlan?.let { plan ->
+                    build(plan, action.positionUs / 1_000)
+                    player.play()
+                }
                 is StallDetector.Action.GiveUp -> {
                     player.pause()
                     onProblem("Preview got stuck here. Tap play to continue.")

@@ -48,7 +48,7 @@ object CompositionFactory {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         val hasVideo = plan.video.any { it is Segment.Item }
         // Layers first (Media3 draws the first input on top), main track last; see LayerCompositorSettings.
-        val layersTopFirst = if (hasVideo) plan.overlays.reversed() else emptyList()
+        val layersTopFirst = if (hasLayers(plan)) plan.overlays.reversed() else emptyList()
         layersTopFirst.forEach { lane ->
             sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies, overlay = true)
         }
@@ -67,6 +67,9 @@ object CompositionFactory {
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build()
     }
+
+    /** True when [build] makes more than one video sequence, so the player needs a multi-input video graph. */
+    fun hasLayers(plan: RenderPlan): Boolean = plan.overlays.isNotEmpty() && plan.video.any { it is Segment.Item }
 
     /** [videoAspect] is null for audio-only lanes, which get no video effects. */
     private fun sequence(

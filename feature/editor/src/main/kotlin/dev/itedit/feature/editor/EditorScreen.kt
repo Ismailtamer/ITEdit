@@ -353,10 +353,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     // External monitor (P2-21b): offered when one is plugged in; the phone then keeps the tools.
     val externalDisplay = rememberExternalDisplay()
+    // The preview swaps players when layers come or go, so follow the current one.
+    val player by vm.preview.players.collectAsStateWithLifecycle()
     var useExternal by rememberSaveable { mutableStateOf(true) }
     val onExternal = externalDisplay != null && useExternal
     if (onExternal && externalDisplay != null) ExternalPreview(
-        externalDisplay, vm.preview.player, state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h,
+        externalDisplay, player, state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h,
         onFailed = { useExternal = false },
     )
     EditorFrame(landscape, left = {
@@ -386,7 +388,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             if (onExternal) {
                 Text("Playing on external display", color = Color.White)
             } else {
-                PlayerSurface(player = vm.preview.player, modifier = Modifier.fillMaxSize())
+                PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             }
             TitlePreview(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
