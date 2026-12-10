@@ -68,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -1195,7 +1196,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(SAVE_DEBOUNCE_MS)
-            save()
+            // A new edit (e.g. undo) cancels only the wait, never a write already under way.
+            withContext(NonCancellable) { save() }
         }
     }
 
@@ -1215,8 +1217,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         save(s.bundleUri ?: return, s.document ?: return)
     }
 
-    private suspend fun save(uri: Uri, doc: ProjectDocument) {
-        runCatching { store.save(uri, doc) }.onFailure { toast("Could not save: ${it.message}") }
+    /** One write at a time, so a quick follow-up save never races the one still writing. */
+    private val saveLock = Mutex()
+
+    private suspend fun save(uri: Uri, doc: ProjectDocument) = saveLock.withLock {
+        try {
+            store.save(uri, doc)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            toast("Could not save: ${e.message}")
+        }
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------

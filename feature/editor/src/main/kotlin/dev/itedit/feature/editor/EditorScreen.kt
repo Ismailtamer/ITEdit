@@ -801,7 +801,7 @@ private fun ToolRail(
             RailItem("✦", "AI", onAi)
             RailItem("Aa", "Fonts", onFonts)
             if (missingCount > 0) RailItem("⚠", "$missingCount missing", onMissing)
-            RailItem("⇩", "Collect", onCollect)
+            RailItem("⇩", "Copy media", onCollect)
             RailItem("📦", "Archive", onArchive)
         }
     }
