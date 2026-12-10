@@ -1,20 +1,59 @@
 package dev.itedit.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import dev.itedit.feature.editor.ITEditRoot
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val crash = if (savedInstanceState == null) CrashReport.take(this) else null
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 ITEditRoot()
+                var report by remember { mutableStateOf(crash) }
+                report?.let { text ->
+                    AlertDialog(
+                        onDismissRequest = { report = null },
+                        title = { Text("ITEdit closed unexpectedly last time") },
+                        text = {
+                            Text(
+                                "Copy this report and send it in the chat so the cause can be fixed:\n\n$text",
+                                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                getSystemService(ClipboardManager::class.java)
+                                    ?.setPrimaryClip(ClipData.newPlainText("ITEdit crash report", text))
+                                Toast.makeText(this@MainActivity, "Report copied", Toast.LENGTH_SHORT).show()
+                                report = null
+                            }) { Text("Copy report") }
+                        },
+                        dismissButton = { TextButton(onClick = { report = null }) { Text("Close") } },
+                    )
+                }
             }
         }
     }

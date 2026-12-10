@@ -132,7 +132,15 @@ class CaptionService : Service() {
             if (running != null) running.cancel() else stopSelf()
             return START_NOT_STICKY
         }
-        goForeground("Starting", 0)
+        try {
+            goForeground("Starting", 0)
+        } catch (e: RuntimeException) {
+            // The system can refuse a foreground start (limits, permissions): report it instead of crashing.
+            AutoCaptions.take()
+            AutoCaptions.update(AutoCaptions.Status.Failed(e.message ?: "Auto captions could not start"))
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (job?.isActive == true) return START_NOT_STICKY
         val request = AutoCaptions.take() ?: run { stopSelf(); return START_NOT_STICKY }
         job = scope.launch { run(request) }
@@ -158,7 +166,8 @@ class CaptionService : Service() {
             AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results, request.keepFillers))
         } catch (e: CancellationException) {
             AutoCaptions.update(AutoCaptions.Status.Idle)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Errors too (out of memory, a missing native library): show them instead of closing the app.
             AutoCaptions.update(AutoCaptions.Status.Failed(e.message ?: e.javaClass.simpleName))
         } finally {
             diarizer?.close()
@@ -316,7 +325,7 @@ class CaptionService : Service() {
         const val ACTION_CANCEL = "dev.itedit.captions.CANCEL"
         private const val CHANNEL_ID = "captions"
         private const val NOTIFICATION_ID = 11
-        private const val WINDOW_US = 10 * 60 * 1_000_000L
+        private const val WINDOW_US = 3 * 60 * 1_000_000L
         private const val CLOUD_GAP_MS = 3_100L
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
     }
