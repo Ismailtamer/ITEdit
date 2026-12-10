@@ -356,6 +356,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipTag(clipId: String, tag: Int?) = edit { Edits.setTag(it, clipId, tag) }
 
+    /** Moves a video clip's sound to its own audio clip, linked to it, and mutes the picture clip (P2-22). */
+    fun splitAudio(clipId: String) = edit { Edits.splitAudio(it, clipId, ::newId).first }
+
     fun stepFrames(frames: Int) {
         val fr = currentDoc()?.timeline?.frameRate ?: return
         seekTo(fr.timeOfFrame(fr.frameAt(_state.value.playheadUs) + frames))

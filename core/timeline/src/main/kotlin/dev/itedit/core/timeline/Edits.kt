@@ -369,6 +369,43 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(anchorId = target.id))
     }
 
+    // ---- Split audio (P2-22) -----------------------------------------------------------------------------------
+
+    /**
+     * Detaches [clipId]'s sound: a copy with the same media, source range, speed, volume and audio settings goes
+     * on the first unlocked audio track with room (a new audio track otherwise), and the picture clip is muted.
+     * A main-track clip becomes the new clip's anchor, so they keep moving together until unlinked.
+     * Returns the timeline and the new audio clip's id.
+     */
+    fun splitAudio(timeline: Timeline, clipId: String, newId: () -> String): Pair<Timeline, String> {
+        val (track, clip) = timeline.findClip(clipId)
+        if (track.kind != TrackKind.VIDEO && track.kind != TrackKind.OVERLAY) throw EditException("Only video clips have sound to split")
+        if (track.locked) throw EditException("Track ${track.id} is locked")
+        if (clip.props.volume == Animated.ZERO) throw EditException("This clip's sound is already off or split")
+        val id = newId()
+        val sound = Clip(
+            id = id,
+            mediaId = clip.mediaId,
+            startUs = clip.startUs,
+            sourceStartUs = clip.sourceStartUs,
+            sourceEndUs = clip.sourceEndUs,
+            props = ClipProps(volume = clip.props.volume),
+            speed = clip.speed,
+            audio = clip.audio,
+            anchorId = clip.id.takeIf { track.kind == TrackKind.VIDEO },
+        )
+        val muted = timeline.replaceClip(track, clip.copy(props = clip.props.copy(volume = Animated.ZERO), audio = AudioFx()))
+        val target = muted.tracks.firstOrNull { t ->
+            t.kind == TrackKind.AUDIO && !t.locked && t.clips.none { it.startUs < sound.endUs && sound.startUs < it.endUs }
+        }
+        val tracks = if (target != null) {
+            muted.tracks.map { if (it.id == target.id) it.copy(clips = it.clips + sound) else it }
+        } else {
+            muted.tracks + Track("a${muted.tracks.count { it.kind == TrackKind.AUDIO } + 1}-${id.take(6)}", TrackKind.AUDIO, listOf(sound))
+        }
+        return muted.copy(tracks = tracks) to id
+    }
+
     /**
      * After an edit that moved main-track clips without rippling everything ([before] to [after]), moves each
      * anchored clip by its anchor's shift. Clips whose anchor is gone are unlinked; a move that would overlap or
