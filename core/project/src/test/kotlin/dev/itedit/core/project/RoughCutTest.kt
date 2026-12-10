@@ -104,6 +104,12 @@ class RoughCutTest {
         val d = doc(mapOf("a" to said("hi there"))).let { it.copy(timeline = it.timeline.copy(tracks = it.timeline.tracks.mapIndexed { i, tr -> if (i == 0) tr.copy(locked = true) else tr })) }
         val take = RoughCut.plan(d, "Hi there.").single().takes.single()
         assertFailsWith<EditException> { RoughCut.build(d, listOf(take), replace = true) { "x" } }
+        // A locked layer linked to a main clip that would be replaced is refused too.
+        val linked = d.copy(timeline = d.timeline.copy(tracks = listOf(
+            d.timeline.tracks[0].copy(locked = false, clips = listOf(Clip("c", "a", 0, 0, s))),
+            d.timeline.tracks[1].copy(locked = true, clips = listOf(Clip("l", "a", 0, 0, s, anchorId = "c"))),
+        )))
+        assertFailsWith<EditException> { RoughCut.build(linked, listOf(take), replace = true) { "x" } }
     }
 
     @Test

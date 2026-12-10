@@ -209,6 +209,9 @@ object RoughCut {
             clip
         }
         val removed = if (replace) main.clips.mapTo(HashSet()) { it.id } else emptySet()
+        if (t.tracks.any { tr -> tr.locked && tr.clips.any { it.anchorId in removed } }) {
+            throw EditException("A locked track has layers linked to the main track; unlock it first")
+        }
         return t.copy(
             tracks = t.tracks.map { tr ->
                 when {
