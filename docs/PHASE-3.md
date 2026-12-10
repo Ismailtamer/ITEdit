@@ -26,6 +26,13 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   `whisper-large-v3`), Gemini audio with a JSON reply (phrase times only), 4-minute 16 kHz WAV windows. Groq is
   also a text provider in the AI router.
 
+### [x] P3-01e Cohere Transcribe 2.0 Nano online (requested by Ismail 2026-12-10)
+- Engine "Transcribe 2.0 Nano · online": Cohere `/v2/audio/transcriptions` (free trial key, speech-only provider
+  `COHERE`, model editable, e.g. `cohere-transcribe-2.0`), `language=auto`, word times. Engines now read as
+  Whisper on this phone / Whisper online (Groq) / Nano online (Cohere) / Gemini online. Groq words now keep a
+  leading space (captions were joining them without spaces). On-device Nano (Apache-2.0, 0.45B, ~270 MB Q4 GGUF)
+  needs a new native runtime (CrispASR / llama-voice.cpp): not done.
+
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
 - "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and
   Groq get pieces of at most 28 s cut at pauses (`Transcripts.chunks`), each detected on its own; Gemini is told

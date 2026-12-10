@@ -25,10 +25,11 @@ import kotlin.math.roundToInt
  * the user's own key, used only after an explicit tap. Each returns [Transcripts.Segment]s timed from the start of
  * the audio sent, so they plug into the same caption pipeline as offline Whisper.
  */
-enum class SpeechEngine(val label: String, val provider: AiProvider?) {
-    WHISPER_LOCAL("On this phone (Whisper)", null),
-    GEMINI("Gemini (free tier)", AiProvider.GEMINI),
-    GROQ("Groq Whisper (free tier)", AiProvider.GROQ),
+enum class SpeechEngine(val label: String, val provider: AiProvider?, val canTranslate: Boolean = true) {
+    WHISPER_LOCAL("Whisper · on this phone", null),
+    GROQ("Whisper · online (Groq, free)", AiProvider.GROQ),
+    COHERE("Transcribe 2.0 Nano · online (Cohere, free trial)", AiProvider.COHERE, canTranslate = false),
+    GEMINI("Gemini · online (free tier)", AiProvider.GEMINI),
 }
 
 object SpeechToText {
@@ -55,17 +56,23 @@ object SpeechToText {
 
     // ---- Groq (OpenAI-compatible transcription) ------------------------------------------------------------
 
+    /**
+     * OpenAI-style transcription upload: Groq Whisper, or Cohere Transcribe when [config] is Cohere's (its model
+     * comes from the settings, defaulting to Transcribe 2.0 Nano, and it takes "auto" as a language).
+     */
     fun groqCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, prompt: String? = null): HttpCall {
         val boundary = "itedit-${System.nanoTime()}"
+        val cohere = config.provider == AiProvider.COHERE
         val fields = buildList {
-            add("model" to if (translate) GROQ_TRANSLATE_MODEL else GROQ_MODEL)
+            add("model" to if (cohere) config.model.trim() else if (translate) GROQ_TRANSLATE_MODEL else GROQ_MODEL)
             add("response_format" to "verbose_json")
             if (!translate) {
-                add("timestamp_granularities[]" to "segment")
+                if (!cohere) add("timestamp_granularities[]" to "segment")
                 add("timestamp_granularities[]" to "word")
-                if (language != "auto" && language.isNotBlank()) add("language" to language)
+                if (cohere) add("language" to language.ifBlank { "auto" })
+                else if (language != "auto" && language.isNotBlank()) add("language" to language)
             }
-            if (!prompt.isNullOrBlank()) add("prompt" to prompt)
+            if (!prompt.isNullOrBlank() && !cohere) add("prompt" to prompt)
         }
         val out = ByteArrayOutputStream()
         fun w(s: String) = out.write(s.toByteArray())
@@ -89,9 +96,10 @@ object SpeechToText {
         val words = (root["words"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val text = o["word"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            if (text.isEmpty()) null else Transcripts.Word(ms(o["start"]), ms(o["end"]), text)
+            // Leading space like whisper.cpp words: captions join words as they are.
+            if (text.isEmpty()) null else Transcripts.Word(ms(o["start"]), ms(o["end"]), " $text")
         }
-        (root["segments"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val segments = (root["segments"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val start = ms(o["start"])
             val end = maxOf(start, ms(o["end"]))
@@ -99,6 +107,9 @@ object SpeechToText {
             if (text.isEmpty()) null
             else Transcripts.Segment(start, end, text, words.filter { it.startMs >= start && it.startMs < end }, language)
         }
+        // Services that send words but no segments: one segment; captions split it at sentence ends anyway.
+        if (segments.isNotEmpty() || words.isEmpty()) segments
+        else listOf(Transcripts.Segment(words.first().startMs, words.last().endMs, words.joinToString("") { it.text }.trim(), words, language))
     }.getOrNull()
 
     // ---- Gemini (audio understanding, JSON reply) ----------------------------------------------------------
@@ -178,14 +189,14 @@ object SpeechToText {
         val wav = wav(pcm)
         val windowMs = pcm.size * 1000L / Transcripts.WHISPER_RATE
         val call = when (engine) {
-            SpeechEngine.GROQ -> groqCall(config, wav, language, translate, prompt)
+            SpeechEngine.GROQ, SpeechEngine.COHERE -> groqCall(config, wav, language, translate && engine.canTranslate, prompt)
             SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate, speakers)
             SpeechEngine.WHISPER_LOCAL -> error("Whisper runs on the phone")
         }
         val reply = http.post(call)
         if (reply.code !in 200..299) throw IllegalStateException("${engine.label}: ${ProviderCalls.failure(reply.code)}")
         val segments = when (engine) {
-            SpeechEngine.GROQ -> parseGroq(reply.body)
+            SpeechEngine.GROQ, SpeechEngine.COHERE -> parseGroq(reply.body)
             else -> parseGemini(reply.body, windowMs)
         }
         return segments ?: throw IllegalStateException("${engine.label} sent a reply ITEdit can't read")

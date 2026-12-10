@@ -93,9 +93,10 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                     FilterChip(selected = language == code, onClick = { language = code }, label = { Text(name) })
                 }
             }
-            SwitchRow("Translate to English", translate) { translate = it }
+            if (engine.canTranslate) SwitchRow("Translate to English", translate) { translate = it }
+            val translating = translate && engine.canTranslate
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
-            val mixedPossible = language == "auto" && !translate && engine != SpeechEngine.GEMINI
+            val mixedPossible = language == "auto" && !translating && engine != SpeechEngine.GEMINI
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
             SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
             if (speakers && engine != SpeechEngine.GEMINI) {
@@ -112,13 +113,13 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 }
             }
             SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
-            // Gemini gives no word times; the hint is English, so it would skew other languages.
-            val fillersPossible = engine != SpeechEngine.GEMINI && !translate && language == "en"
+            // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
+            val fillersPossible = engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ) && !translating && language == "en"
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
             Button(
                 onClick = {
                     vm.startAutoCaptions(
-                        engine, model, language, translate, audioTracks, keepFillers && fillersPossible,
+                        engine, model, language, translating, audioTracks, keepFillers && fillersPossible,
                         mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount,
                     )
                     onDismiss()

@@ -80,6 +80,7 @@ object ProviderCalls {
                 chatBody(config.model.trim(), req) { put("stream", false) }.toString(),
             )
             AiProvider.CLIPBOARD -> error("The clipboard bridge has no HTTP call")
+            AiProvider.COHERE -> error("Cohere is used for speech only")
         }
     }
 
@@ -104,7 +105,7 @@ object ProviderCalls {
             AiProvider.OPENROUTER, AiProvider.GROQ -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.OLLAMA -> root["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-            AiProvider.CLIPBOARD -> null
+            AiProvider.CLIPBOARD, AiProvider.COHERE -> null
         }
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
@@ -131,7 +132,7 @@ object ClipboardBridge {
 class AiRouter(private val http: HttpTransport) {
 
     fun complete(configs: List<ProviderConfig>, req: AiRequest): AiResult {
-        val usable = configs.filter { it.usable }
+        val usable = configs.filter { it.usable && it.provider.chat }
         if (usable.isEmpty()) return AiResult.Failed("Turn on an AI provider in AI settings first")
         val errors = mutableListOf<String>()
         for (c in usable) {

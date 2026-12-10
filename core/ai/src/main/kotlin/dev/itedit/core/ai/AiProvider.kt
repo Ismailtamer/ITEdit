@@ -13,6 +13,8 @@ enum class AiProvider(
     val defaultUrl: String,
     /** Where the user gets a free key, or null. */
     val keyPage: String?,
+    /** False for speech-only services: the text router skips them. */
+    val chat: Boolean = true,
 ) {
     GEMINI(
         "Gemini (Google AI Studio, free tier)", true, "gemini-flash-latest",
@@ -25,6 +27,10 @@ enum class AiProvider(
     GROQ(
         "Groq (free tier)", true, "llama-3.3-70b-versatile",
         "https://api.groq.com/openai/v1", "https://console.groq.com/keys",
+    ),
+    COHERE(
+        "Cohere Transcribe (free trial key, speech only)", true, "cohere-transcribe-2.0-nano",
+        "https://api.cohere.com/v2", "https://dashboard.cohere.com/api-keys", chat = false,
     ),
     OLLAMA("Ollama on your network", false, "llama3.2", "http://192.168.1.2:11434", null),
     CLIPBOARD("Claude app (copy and paste)", false, "", "", null),

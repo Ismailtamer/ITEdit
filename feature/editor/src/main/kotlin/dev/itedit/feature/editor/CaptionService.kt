@@ -218,8 +218,9 @@ class CaptionService : Service() {
         val config = AiSettingsStore(this).configs().first { it.provider == provider }
         val http = UrlConnectionTransport()
         val windowUs = SpeechToText.CLOUD_WINDOW_S * 1_000_000L
-        // Gemini follows language switches inside one request; Groq picks one language per request, so it gets pieces.
-        val split = request.engine == SpeechEngine.GROQ
+        // Gemini follows language switches inside one request; Groq and Cohere pick one language per request, so
+        // they get pieces.
+        val split = request.engine != SpeechEngine.GEMINI
         var lastSent = 0L
         return windows(request, windowUs) { label, pcm ->
             pieces(request.takeIf { split } ?: request.copy(mixedLanguages = false), pcm) { part, piece ->
