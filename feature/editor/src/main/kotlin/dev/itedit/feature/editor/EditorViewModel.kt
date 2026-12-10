@@ -15,6 +15,7 @@ import dev.itedit.core.project.ImportPlanner
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.Relink
+import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
@@ -677,7 +678,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val track = Captions.primaryTrack(doc).takeIf { settings.burnCaptions }
                 ExportManager.Request(
                     planFor(doc), settings, destination, doc.name,
-                    captions = track?.let { Captions.cues(doc, it.id) }.orEmpty().filter { it.text.isNotBlank() },
+                    captions = track?.let { CaptionWords.cues(doc, it.id) }.orEmpty(),
                     captionStyle = track?.let { Captions.style(doc, it.id) } ?: SubtitleStyle(),
                 )
             },

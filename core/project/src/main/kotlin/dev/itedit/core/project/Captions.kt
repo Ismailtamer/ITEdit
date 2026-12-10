@@ -23,6 +23,23 @@ data class SubtitleStyle(
     val positionY: Float = 0.88f,
     /** Put "Speaker: " before captions that have a speaker, on the video and in exported files. */
     val showSpeakers: Boolean = true,
+    /** Word-synced animation (karaoke, cloud...), timed by [CaptionWords]. Fields below are additive: no schema bump. */
+    val wordFx: WordFx = WordFx.NONE,
+    /** Words per screen; 0 shows the whole caption at once. */
+    val wordsOnScreen: Int = 0,
+    /** Color of the spoken word (highlight, karaoke fill, box). */
+    val highlightColor: Int = 0xFFFFE14D.toInt(),
+    /** Rounded box behind the whole caption, or null. */
+    val boxColor: Int? = null,
+    val shadow: Boolean = false,
+    /** Soft colored glow around the letters (neon), or null. */
+    val glowColor: Int? = null,
+    /** Fill fades from [color] at the top to this color at the bottom, or null for a flat fill. */
+    val gradientColor: Int? = null,
+    /** Upper-case Latin text (Arabic has no case, so it is unaffected). */
+    val uppercase: Boolean = false,
+    /** Style library id this look came from, for the picker's selection mark. */
+    val presetId: String? = null,
 ) {
     companion object {
         val SIZES = listOf(0.04f, 0.055f, 0.07f, 0.09f)

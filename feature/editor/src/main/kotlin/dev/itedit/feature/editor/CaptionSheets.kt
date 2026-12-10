@@ -1,12 +1,9 @@
 package dev.itedit.feature.editor
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,20 +14,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.nativeCanvas
+import android.graphics.Typeface
+import dev.itedit.core.media.CaptionRenderer
+import dev.itedit.core.project.CaptionWords
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.storage.FontLibrary
 
-/** Draws the caption under the playhead over the preview, styled like the export will be (P1-08b). */
+/** Draws the caption under the playhead over the preview with the export's renderer, word animations included. */
 @Composable
 internal fun CaptionOverlay(
     doc: ProjectDocument,
@@ -44,37 +40,18 @@ internal fun CaptionOverlay(
     val edited = override?.takeIf { it.clipId == clip.id }
     val text = Captions.displayText(doc, track.id, clip, edited?.text ?: Captions.text(doc, clip)).ifBlank { return }
     val style = Captions.style(doc, track.id).let { s -> edited?.positionY?.let { s.copy(positionY = it) } ?: s }
-    val family = rememberFontFamily(fonts, style.fontKey)
-    BoxWithConstraints(modifier) {
-        val density = LocalDensity.current
-        val h = constraints.maxHeight.toFloat()
-        val fontSize = with(density) { (style.sizeFraction * h).toSp() }
-        val base = TextStyle(fontSize = fontSize, fontFamily = family, textAlign = TextAlign.Center)
-        val centerY = with(density) { (style.positionY * h).toDp() }
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = centerY - with(density) { fontSize.toDp() }),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (style.outlineFraction > 0f) {
-                Text(
-                    text,
-                    style = base.copy(
-                        color = Color(style.outlineColor),
-                        drawStyle = Stroke(width = style.outlineFraction * h * 2),
-                    ),
-                )
-            }
-            Text(text, style = base.copy(color = Color(style.color)))
-        }
+    val cue = remember(doc, clip, text) { CaptionWords.Cue(clip.startUs, clip.endUs, text, CaptionWords.timings(doc, track.id, clip, text)) }
+    val typeface = rememberTypeface(fonts, style.fontKey)
+    val renderer = remember { CaptionRenderer() }
+    Canvas(modifier) {
+        renderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), cue, style, playheadUs, typeface)
     }
 }
 
 @Composable
-private fun rememberFontFamily(fonts: FontLibrary, key: String?): FontFamily? {
-    val family by produceState<FontFamily?>(null, key) {
-        value = key?.let { fonts.typeface(it) }?.let { FontFamily(it) }
-    }
-    return family
+internal fun rememberTypeface(fonts: FontLibrary, key: String?): Typeface? {
+    val face by produceState<Typeface?>(null, key) { value = key?.let { fonts.typeface(it) } }
+    return face
 }
 
 /** Subtitles menu: caption list, import, add a caption at the playhead, export standalone files. */

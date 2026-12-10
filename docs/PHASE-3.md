@@ -39,6 +39,15 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   engines appear in Auto captions, translation engines go first in "Translate captions". Remove deletes model and
   key. No code from the repo ever runs. Format: `docs/ENGINES.md`. Later: sherpa-onnx models as a runtime.
 
+### [x] P3-05a Caption style library with word sync (requested by Ismail 2026-12-10)
+- 31 caption styles in 4 groups (Word sync, Animated, Classic, Arabic) from CapCut, VN, KineMaster, InShot,
+  Captions and Submagic looks, each with a live looping thumbnail (`CaptionPresets`, `CaptionStyleLibrary`).
+- 17 word effects (`WordFx`): highlight, karaoke wipe, box, pop, bounce, reveal, cloud dissolve, blur in, slide up,
+  typewriter, zoom, wave, glow, shake, lyrics, kashida stretch. Words per screen (all, 1 to 4).
+- Word timings from auto captions' stored words (`CaptionWords`), matched to edited text; spread by length otherwise.
+- Arabic-safe: words split only at spaces and drawn whole with their run direction; wipes go right to left; kashida
+  never breaks lam-alef or diacritics (`ArabicText`). One renderer (`CaptionRenderer`) for preview, thumbnails, export.
+
 ### [ ] P3-01d Auto detect, mixed languages, speaker tags (requested by Ismail 2026-12-10)
 - "Auto detect" language chip; toast names the languages heard. "Video switches between languages": Whisper and
   Groq get pieces of at most 28 s cut at pauses (`Transcripts.chunks`), each detected on its own; Gemini is told

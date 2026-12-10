@@ -325,6 +325,7 @@ private fun CaptionEdit(
             Text("Style (all captions)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             TextButton(onClick = onPickFont) { Text("Font…") }
         }
+        CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey)) { vm.setSubtitleStyle(it) }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SubtitleStyle.SIZES.forEachIndexed { i, size ->
                 FilterChip(
