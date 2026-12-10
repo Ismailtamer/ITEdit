@@ -54,6 +54,9 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 - Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
   item), auto-reframe keyframes, title suggestions, script-to-rough-cut. Each lands as regular clips, keyframes
   or cues and can be regenerated one item at a time without touching the rest.
+- Done: translation of mixed-language captions (each line from its own language), engine picker (Auto or one
+  provider), OpenAI as an opt-in BYOK provider (billed to the user's key), result as a new caption track above the
+  original (`Captions.addTrackAbove`) or in place. Only the top caption track shows on the video for now.
 
 - Done so far (P3-03a): Remove silences, offline from waveforms (`Silences`, tested): per-pause ticks, accepted
   pauses become ripple cuts (`Edits.rippleCut`) in one undo step. Caption fix/translate landed with P3-02.

@@ -28,6 +28,11 @@ enum class AiProvider(
         "Groq (free tier)", true, "llama-3.3-70b-versatile",
         "https://api.groq.com/openai/v1", "https://console.groq.com/keys",
     ),
+    /** Not free: billed to the user's own OpenAI account, so it is off until they turn it on. */
+    OPENAI(
+        "OpenAI (your own key, may cost money)", true, "gpt-5-mini",
+        "https://api.openai.com/v1", "https://platform.openai.com/api-keys",
+    ),
     COHERE(
         "Cohere Transcribe (free trial key, speech only)", true, "cohere-transcribe-2.0-nano",
         "https://api.cohere.com/v2", "https://dashboard.cohere.com/api-keys", chat = false,

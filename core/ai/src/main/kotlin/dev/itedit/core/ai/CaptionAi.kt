@@ -22,8 +22,12 @@ object CaptionAi {
         val job = when (task) {
             Task.CLEANUP -> "Fix spelling, punctuation and capitalization in these video captions. " +
                 "Keep the wording and language; do not add or remove ideas."
-            Task.TRANSLATE -> "Translate these video captions into ${language.ifBlank { "English" }}. " +
-                "Keep each line short enough to read on screen."
+            Task.TRANSLATE -> language.ifBlank { "English" }.let { target ->
+                "Translate these video captions into $target. The video may mix several languages, even inside one " +
+                    "line: work out each line's language on its own and translate every part into $target. Lines " +
+                    "already fully in $target stay exactly as they are. Keep names, numbers and the speaker's tone, " +
+                    "and keep each line short enough to read on screen."
+            }
         }
         val system = "$job Each line is \"number| text\". Reply with exactly the same numbers, one line each, " +
             "in the same format and order, and nothing else. Keep \"<br>\" where it appears."
