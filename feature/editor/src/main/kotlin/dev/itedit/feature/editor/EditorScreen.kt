@@ -260,6 +260,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showEffects && colorClip != null) {
         EffectsSheet(vm, colorClip, onDismiss = { showEffects = false })
     }
+    var showMotion by remember { mutableStateOf(false) }
+    val motionPhoto = colorClip?.let { c -> doc.mediaById(c.mediaId)?.takeIf { it.kind == MediaKind.IMAGE } }
+    if (showMotion && colorClip != null && motionPhoto != null) {
+        state.playable?.mediaById(colorClip.mediaId)?.let { MotionSheet(vm, colorClip, it, onDismiss = { showMotion = false }) }
+    }
     var showKey by remember { mutableStateOf(false) }
     val keyClip = colorClip?.takeIf { c -> doc.timeline.tracks.any { t -> t.kind == TrackKind.OVERLAY && t.clips.any { it.id == c.id } } }
     if (showKey && keyClip != null) {
@@ -394,6 +399,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("🎨", "Filters") { showColor = true })
             add(QuickAction("✨", "Effects") { showEffects = true })
             add(QuickAction("◯", "Mask") { showMask = true })
+            if (motionPhoto != null) add(QuickAction("🎞", "Motion") { showMotion = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
         if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })

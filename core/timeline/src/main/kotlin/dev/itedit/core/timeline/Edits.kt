@@ -106,6 +106,14 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(blend = mode))
     }
 
+    /** Sets a clip's photo motion (P3-07): Ken Burns or parallax, at most one; both null clears it. */
+    fun setMotion(timeline: Timeline, clipId: String, kenBurns: KenBurns?, parallax: Parallax?): Timeline {
+        require(kenBurns == null || parallax == null) { "Ken Burns and parallax can't be combined" }
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(kenBurns = kenBurns, parallax = parallax))
+    }
+
     /** Sets or clears a clip's shape mask (P2-12). */
     fun setMask(timeline: Timeline, clipId: String, mask: Mask?): Timeline {
         val (track, clip) = timeline.findClip(clipId)

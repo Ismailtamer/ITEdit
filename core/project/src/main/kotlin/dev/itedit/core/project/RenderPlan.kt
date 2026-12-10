@@ -51,6 +51,9 @@ data class RenderPlan(
             val laneGain: Float = 1f,
             /** Layer blend mode (P2-05d); NORMAL on the main track. */
             val blend: dev.itedit.core.timeline.BlendMode = dev.itedit.core.timeline.BlendMode.NORMAL,
+            /** Photo motion (P3-07). */
+            val kenBurns: dev.itedit.core.timeline.KenBurns? = null,
+            val parallax: dev.itedit.core.timeline.Parallax? = null,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -128,6 +131,8 @@ data class RenderPlan(
                     mask = clip.mask,
                     laneGain = laneGain,
                     blend = clip.blend,
+                    kenBurns = clip.kenBurns,
+                    parallax = clip.parallax,
                 )
                 cursor = clip.endUs
             }

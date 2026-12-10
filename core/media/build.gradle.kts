@@ -32,5 +32,7 @@ dependencies {
     implementation(libs.media3.effect)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.inspector)
+    implementation(libs.litert)
+    implementation(libs.litert.gpu)
     testImplementation(libs.junit)
 }
