@@ -26,7 +26,7 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   `whisper-large-v3`), Gemini audio with a JSON reply (phrase times only), 4-minute 16 kHz WAV windows. Groq is
   also a text provider in the AI router.
 
-### [ ] P3-03 AI helpers as editable layers
+### [x] P3-03 AI helpers as editable layers
 - Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
   item), auto-reframe keyframes, title suggestions, script-to-rough-cut. Each lands as regular clips, keyframes
   or cues and can be regenerated one item at a time without touching the rest.
@@ -44,7 +44,12 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   `Reframe` (tested) fills gaps, median-filters, applies a dead zone and zero-phase smoothing, then writes a cover
   zoom plus linear position keyframes (simplified) on each clip, and sets the export shape, in one undo step.
   Upgrade path: MediaPipe detectors with P3-04.
-  Still open: script-to-rough-cut.
+- P3-03e Script to rough cut: AI sheet, paste a script; each sentence is matched on the phone to the spoken words
+  auto captions keep (`RoughCut`, tested: fuzzy word alignment, hesitations skipped, up to 3 non-overlapping takes
+  per line across all video media). Optional "Ask AI to match more" sends numbered script lines and transcript
+  phrases through the BYOK router or Claude bridge (`RoughCutAi`, tested) for paraphrased lines. The user ticks
+  lines and cycles takes, then the main track is rebuilt (or extended) as normal clips in script order, frame
+  snapped, keeping each media's look, in one undo step.
 
 ### [ ] P3-04 On-device vision and audio AI
 - Background removal / auto-cutout (MediaPipe selfie or image segmentation, free) as a mask layer, object

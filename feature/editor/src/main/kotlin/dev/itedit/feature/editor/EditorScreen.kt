@@ -280,15 +280,18 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showSilences by remember { mutableStateOf(false) }
     var showFillers by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
+    var showScript by remember { mutableStateOf(false) }
     if (showAi) {
         AiSheet(
             vm.captionAi,
             onSilences = { showAi = false; showSilences = true },
             onFillers = { showAi = false; showFillers = true },
             onReframe = { showAi = false; showReframe = true },
+            onScript = { showAi = false; showScript = true },
             onDismiss = { showAi = false },
         )
     }
+    if (showScript) ScriptSheet(vm, doc, onDismiss = { showScript = false })
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
     if (showReframe) {
         val videoId = selectedMediaClip?.takeIf { selectedMedia?.kind == MediaKind.VIDEO }?.id

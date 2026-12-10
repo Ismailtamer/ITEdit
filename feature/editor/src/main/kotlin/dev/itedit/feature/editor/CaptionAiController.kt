@@ -7,10 +7,12 @@ import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.CaptionAi
 import dev.itedit.core.ai.ProviderConfig
+import dev.itedit.core.ai.RoughCutAi
 import dev.itedit.core.ai.TitleAi
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.RoughCut
 import dev.itedit.core.subtitle.SubtitleCue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,9 @@ internal class CaptionAiController(
         /** Title ideas (P3-03): the user adds the ones they like as title layers. */
         data class TitleIdeas(val ideas: List<String>, val via: String) : State
         data class TitlePaste(val prompt: String) : State
+        /** Script to rough cut (P3-03): AI picks by beat index, merged into the plan by the script sheet. */
+        data class ScriptPaste(val prompt: String) : State
+        data class ScriptPicks(val picks: Map<Int, RoughCut.Take>, val via: String) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -112,9 +117,41 @@ internal class CaptionAiController(
         if (ideas.isEmpty()) fail("No titles in that reply. Try again.") else _state.value = State.TitleIdeas(ideas, via)
     }
 
+    private var scriptJob: Pair<List<String>, List<RoughCut.Phrase>>? = null
+
+    /** Asks the AI which transcript phrases say each script beat (for lines said in other words). */
+    fun matchScript(beats: List<String>) {
+        if (job?.isActive == true) return
+        val d = doc() ?: return
+        val phrases = RoughCut.phrases(d)
+        if (phrases.isEmpty() || beats.isEmpty()) return toast("Make auto captions for your clips first")
+        val names = d.media.associate { it.id to it.displayName }
+        val request = RoughCutAi.request(beats, phrases, names)
+        scriptJob = beats to phrases
+        job = scope.launch {
+            _state.value = State.Working(0, 1)
+            val configs = withContext(Dispatchers.IO) { settings.configs() }
+            when (val result = withContext(Dispatchers.IO) { router.complete(configs, request) }) {
+                is AiResult.Clipboard -> _state.value = State.ScriptPaste("${request.system}\n\n${request.prompt}")
+                is AiResult.Failed -> fail(result.message)
+                is AiResult.Ok -> scriptPicks(result.text, result.provider.label)
+            }
+        }
+    }
+
+    private fun scriptPicks(reply: String, via: String) {
+        val (beats, phrases) = scriptJob ?: return fail("Run the script match again")
+        val d = doc() ?: return fail("No project open")
+        val picks = RoughCutAi.parse(reply, beats.size, phrases.size).mapNotNull { (beat, range) ->
+            RoughCut.takeFromPhrases(d, phrases, range.first, range.last, beats[beat])?.let { beat to it }
+        }.toMap()
+        if (picks.isEmpty()) fail("The AI found no matching lines. Check the clips have captions.") else _state.value = State.ScriptPicks(picks, via)
+    }
+
     /** The user pasted the Claude app's reply. */
     fun paste(reply: String) {
         if (_state.value is State.TitlePaste) return titleIdeas(reply, AiProvider.CLIPBOARD.label)
+        if (_state.value is State.ScriptPaste) return scriptPicks(reply, AiProvider.CLIPBOARD.label)
         val s = _state.value as? State.Paste ?: return
         val parsed = CaptionAi.parse(s.source.cues, reply)
         if (!parsed.ok) return toast("That reply doesn't match the ${s.source.cues.size} captions. Copy the whole reply and try again.")
