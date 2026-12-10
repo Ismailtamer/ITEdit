@@ -277,7 +277,16 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
     var showAi by remember { mutableStateOf(false) }
     var showSilences by remember { mutableStateOf(false) }
-    if (showAi) AiSheet(vm.captionAi, onSilences = { showAi = false; showSilences = true }, onDismiss = { showAi = false })
+    var showFillers by remember { mutableStateOf(false) }
+    if (showAi) {
+        AiSheet(
+            vm.captionAi,
+            onSilences = { showAi = false; showSilences = true },
+            onFillers = { showAi = false; showFillers = true },
+            onDismiss = { showAi = false },
+        )
+    }
+    if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
     if (showSilences) {
         SilenceSheet(vm, doc, state.playable ?: doc, waveforms, thumbVersion, onDismiss = { showSilences = false })
     }

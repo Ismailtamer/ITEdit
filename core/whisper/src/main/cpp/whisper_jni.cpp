@@ -62,7 +62,7 @@ Java_dev_itedit_core_whisper_WhisperEngine_nativeAbort(JNIEnv *, jclass, jlong h
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_itedit_core_whisper_WhisperEngine_nativeTranscribe(
         JNIEnv *env, jclass, jlong handle, jfloatArray samples, jstring language, jint threads, jboolean translate,
-        jobject listener) {
+        jstring prompt, jobject listener) {
     auto *h = reinterpret_cast<Handle *>(handle);
     if (h == nullptr) return nullptr;
     // An abort that came in before this call still counts; the flag is cleared when the job ends.
@@ -80,6 +80,15 @@ Java_dev_itedit_core_whisper_WhisperEngine_nativeTranscribe(
     p.print_special = false;
     p.print_timestamps = false;
     p.no_context = true;
+    std::string promptCopy;
+    if (prompt != nullptr) {
+        const char *pr = env->GetStringUTFChars(prompt, nullptr);
+        if (pr != nullptr) {
+            promptCopy = pr;
+            env->ReleaseStringUTFChars(prompt, pr);
+        }
+        if (!promptCopy.empty()) p.initial_prompt = promptCopy.c_str();
+    }
 
     Progress progress{h, env, listener, nullptr, -1};
     if (listener != nullptr) {

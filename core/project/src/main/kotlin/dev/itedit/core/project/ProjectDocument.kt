@@ -23,6 +23,8 @@ data class ProjectDocument(
     val subtitleStyles: Map<String, SubtitleStyle> = emptyMap(),
     /** Text titles by title media id (`title:<id>`), see [Titles]. Additive: no schema bump. */
     val titles: Map<String, TitleStyle> = emptyMap(),
+    /** Spoken words by media id, in source time, kept by auto captions for filler cuts ([Fillers]). Additive. */
+    val words: Map<String, List<SpokenWord>> = emptyMap(),
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 

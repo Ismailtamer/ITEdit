@@ -35,9 +35,15 @@ object Transcripts {
     /**
      * Cues for [clip], given [segments] timed from the clip's source start. Source time maps to timeline time
      * through the clip's speed; anything outside the clip is dropped. Cues hold at most [maxChars] characters
-     * and [maxDurationUs], and break after sentence ends.
+     * and [maxDurationUs], and break after sentence ends. With [dropFillers], "um"/"uh" are left out of the text.
      */
-    fun cues(clip: Clip, segments: List<Segment>, maxChars: Int = 42, maxDurationUs: Long = 5_000_000): List<SubtitleCue> {
+    fun cues(
+        clip: Clip,
+        segments: List<Segment>,
+        maxChars: Int = 42,
+        maxDurationUs: Long = 5_000_000,
+        dropFillers: Boolean = false,
+    ): List<SubtitleCue> {
         val base = clip.speed.timeOf(clip.sourceStartUs)
         fun toTimeline(ms: Long): Long = clip.startUs + clip.speed.timeOf(clip.sourceStartUs + ms * 1_000) - base
         val out = mutableListOf<SubtitleCue>()
@@ -46,7 +52,8 @@ object Transcripts {
             var group = mutableListOf<Word>()
             fun flush() {
                 if (group.isEmpty()) return
-                val text = group.joinToString("") { it.text }.trim().replace(Regex("\\s+"), " ")
+                val joined = group.joinToString("") { it.text }.trim().replace(Regex("\\s+"), " ")
+                val text = if (dropFillers) Fillers.stripHesitations(joined) else joined
                 val start = toTimeline(group.first().startMs).coerceIn(clip.startUs, clip.endUs)
                 val end = toTimeline(group.last().endMs).coerceIn(clip.startUs, clip.endUs)
                 if (text.isNotEmpty() && end > start) out += SubtitleCue(start, end, text)

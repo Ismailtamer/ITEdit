@@ -16,12 +16,19 @@ class WhisperEngine private constructor(private var handle: Long) : Closeable {
 
     /**
      * Transcribes 16 kHz mono [samples]. [language] is an ISO code such as "en" or "ar", or "auto". Returns
-     * segments timed from the start of [samples], or null when [abort] was called.
+     * segments timed from the start of [samples], or null when [abort] was called. [prompt] primes the model's
+     * style, e.g. to keep filler words.
      */
-    fun transcribe(samples: FloatArray, language: String, translate: Boolean = false, listener: ProgressListener? = null): List<Transcripts.Segment>? {
+    fun transcribe(
+        samples: FloatArray,
+        language: String,
+        translate: Boolean = false,
+        listener: ProgressListener? = null,
+        prompt: String? = null,
+    ): List<Transcripts.Segment>? {
         check(handle != 0L) { "Model is closed" }
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-        val bytes = nativeTranscribe(handle, samples, language, threads, translate, listener) ?: return null
+        val bytes = nativeTranscribe(handle, samples, language, threads, translate, prompt, listener) ?: return null
         return Transcripts.parse(String(bytes, Charsets.UTF_8))
     }
 
@@ -51,7 +58,7 @@ class WhisperEngine private constructor(private var handle: Long) : Closeable {
         @JvmStatic private external fun nativeFree(handle: Long)
         @JvmStatic private external fun nativeAbort(handle: Long)
         @JvmStatic private external fun nativeTranscribe(
-            handle: Long, samples: FloatArray, language: String, threads: Int, translate: Boolean, listener: ProgressListener?,
+            handle: Long, samples: FloatArray, language: String, threads: Int, translate: Boolean, prompt: String?, listener: ProgressListener?,
         ): ByteArray?
     }
 }

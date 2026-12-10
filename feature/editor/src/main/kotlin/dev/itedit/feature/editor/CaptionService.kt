@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.ai.SpeechToText
 import dev.itedit.core.ai.UrlConnectionTransport
+import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.whisper.AudioDecoder
 import dev.itedit.core.whisper.WhisperEngine
@@ -50,13 +51,17 @@ object AutoCaptions {
         val language: String,
         val translate: Boolean,
         val engine: SpeechEngine = SpeechEngine.WHISPER_LOCAL,
-    )
+        /** Prime the engine to write "um"/"uh", so filler cuts can find them; captions leave them out. */
+        val keepFillers: Boolean = false,
+    ) {
+        val prompt: String? get() = if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null
+    }
 
     sealed interface Status {
         data object Idle : Status
         data class Running(val stage: String, val percent: Int) : Status
         /** Segments per clip id, timed from each clip's source start. */
-        data class Done(val docId: String, val segments: Map<String, List<Transcripts.Segment>>) : Status
+        data class Done(val docId: String, val segments: Map<String, List<Transcripts.Segment>>, val keptFillers: Boolean = false) : Status
         data class Failed(val reason: String) : Status
     }
 
@@ -140,7 +145,7 @@ class CaptionService : Service() {
                 delay(2_000)
             }
             val results = if (request.engine == SpeechEngine.WHISPER_LOCAL) local(request) else cloud(request)
-            AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results))
+            AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results, request.keepFillers))
         } catch (e: CancellationException) {
             AutoCaptions.update(AutoCaptions.Status.Idle)
         } catch (e: Exception) {
@@ -170,7 +175,7 @@ class CaptionService : Service() {
         return loaded.use { whisper ->
             windows(request, WINDOW_US) { label, pcm ->
                 withContext(Dispatchers.Default) {
-                    whisper.transcribe(pcm, request.language, request.translate) { p -> report("$label: listening", p) }
+                    whisper.transcribe(pcm, request.language, request.translate, { p -> report("$label: listening", p) }, request.prompt)
                 } ?: throw CancellationException()
             }
         }
@@ -185,7 +190,7 @@ class CaptionService : Service() {
         return windows(request, windowUs) { label, pcm ->
             report("$label: sending to ${request.engine.label}", 0)
             withContext(Dispatchers.IO) {
-                SpeechToText.transcribe(http, request.engine, config, pcm, request.language, request.translate)
+                SpeechToText.transcribe(http, request.engine, config, pcm, request.language, request.translate, request.prompt)
             }
         }
     }

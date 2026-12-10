@@ -55,7 +55,7 @@ object SpeechToText {
 
     // ---- Groq (OpenAI-compatible transcription) ------------------------------------------------------------
 
-    fun groqCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean): HttpCall {
+    fun groqCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, prompt: String? = null): HttpCall {
         val boundary = "itedit-${System.nanoTime()}"
         val fields = buildList {
             add("model" to if (translate) GROQ_TRANSLATE_MODEL else GROQ_MODEL)
@@ -65,6 +65,7 @@ object SpeechToText {
                 add("timestamp_granularities[]" to "word")
                 if (language != "auto" && language.isNotBlank()) add("language" to language)
             }
+            if (!prompt.isNullOrBlank()) add("prompt" to prompt)
         }
         val out = ByteArrayOutputStream()
         fun w(s: String) = out.write(s.toByteArray())
@@ -161,12 +162,13 @@ object SpeechToText {
         pcm: FloatArray,
         language: String,
         translate: Boolean,
+        prompt: String? = null,
     ): List<Transcripts.Segment> {
         if (config.apiKey.isBlank()) throw IllegalStateException("Add a ${config.provider.label} key in AI tools first")
         val wav = wav(pcm)
         val windowMs = pcm.size * 1000L / Transcripts.WHISPER_RATE
         val call = when (engine) {
-            SpeechEngine.GROQ -> groqCall(config, wav, language, translate)
+            SpeechEngine.GROQ -> groqCall(config, wav, language, translate, prompt)
             SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate)
             SpeechEngine.WHISPER_LOCAL -> error("Whisper runs on the phone")
         }
