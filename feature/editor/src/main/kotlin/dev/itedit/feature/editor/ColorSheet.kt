@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -20,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.timeline.ColorControl
+import dev.itedit.core.timeline.HslBand
 import dev.itedit.core.timeline.Prop
 import kotlin.math.roundToInt
 
@@ -41,6 +44,7 @@ internal fun ColorSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) 
     val color = clip.color
     val set = { c: ColorAdjust -> vm.setClipColor(clip.id, c) }
     val looks = remember(clip.color.lut) { vm.luts.list() }
+    var band by remember { mutableStateOf(HslBand.RED) }
     val importCube = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importLut(clip.id, uri)
     }
@@ -82,6 +86,20 @@ internal fun ColorSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) 
                 } else {
                     ColorSlider(c.label, color.get(c), c.min..c.max, clip.id) { set(color.with(c, it)) }
                 }
+            }
+            Text("HSL", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HslBand.entries.forEach { b ->
+                    FilterChip(selected = band == b, onClick = { band = b }, label = { Text(b.label) })
+                }
+            }
+            val (bh, bs, bl) = color.hslOf(band)
+            ColorSlider("Hue", bh, -1f..1f, "${clip.id}-h-$band") { set(color.withHsl(band, it, bs, bl)) }
+            ColorSlider("Saturation", bs, -1f..1f, "${clip.id}-s-$band") { set(color.withHsl(band, bh, it, bl)) }
+            ColorSlider("Luminance", bl, -1f..1f, "${clip.id}-l-$band") { set(color.withHsl(band, bh, bs, it)) }
+            Text("Curve", style = MaterialTheme.typography.labelLarge)
+            listOf("Darks", "Mids", "Lights").forEachIndexed { i, name ->
+                ColorSlider(name, color.curvePoint(i), 0f..1f, "${clip.id}-c$i") { set(color.withCurve(i, it)) }
             }
         }
     }
