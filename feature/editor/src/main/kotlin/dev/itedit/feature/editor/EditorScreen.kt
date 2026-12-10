@@ -79,6 +79,7 @@ import dev.itedit.core.project.Titles
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.Animated
 import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Track
@@ -486,6 +487,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     if (onMain) null else c.anchorId != null
                 },
                 onAnchor = { selectedMediaClip?.let { vm.toggleAnchor(it.id) } },
+                splitAvailable = selectedMediaClip?.let { c ->
+                    val track = doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == c.id } }
+                    (track?.kind == TrackKind.VIDEO || track?.kind == TrackKind.OVERLAY) &&
+                        (doc.mediaById(c.mediaId)?.audioSampleRate ?: 0) > 0 && c.props.volume != Animated.ZERO
+                } == true,
+                onSplitAudio = { selectedMediaClip?.let { vm.splitAudio(it.id) } },
                 pro = proMode,
                 onPro = { vm.setProMode(true) },
                 keyAvailable = keyClip != null,
@@ -555,6 +562,8 @@ private fun ToolRail(
     /** null: not a layer; true: linked to a main clip. */
     anchorState: Boolean?,
     onAnchor: () -> Unit,
+    splitAvailable: Boolean,
+    onSplitAudio: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -588,6 +597,7 @@ private fun ToolRail(
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
+            if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
             if (pro) {
                 if (colorAvailable) RailItem("◯", "Mask", onMask)
                 if (keyAvailable) RailItem("▩", "Green screen", onKey)
