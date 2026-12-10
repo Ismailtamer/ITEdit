@@ -22,6 +22,10 @@
         <package android:name="com.google.android.apps.photos" />
         <!-- "Open Claude" in the AI clipboard bridge. -->
         <package android:name="com.anthropic.claude" />
+        <!-- Text to speech (N-04): Android 11+ hides TTS engines unless declared. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <application
