@@ -67,6 +67,24 @@ class EditsTest {
         assertEquals(4 * sec, a.endUs)
     }
 
+    @Test fun deleteTextClipNeverShiftsOtherCues() {
+        // Cue "c1" straddles the end of the deleted title; a ripple would push "c2" into it.
+        val t = Timeline(
+            tracks = listOf(
+                Track("v1", TrackKind.VIDEO, listOf(Clip("v", "m1", startUs = 0, sourceStartUs = 0, sourceEndUs = 10 * sec))),
+                Track("t1", TrackKind.TEXT, listOf(Clip("title", "txt", startUs = 1 * sec, sourceStartUs = 0, sourceEndUs = 2 * sec))),
+                Track("s1", TrackKind.SUBTITLE, listOf(
+                    Clip("c1", "srt", startUs = 2 * sec, sourceStartUs = 0, sourceEndUs = 2 * sec),
+                    Clip("c2", "srt", startUs = 4 * sec, sourceStartUs = 0, sourceEndUs = 1 * sec),
+                )),
+            ),
+        )
+        val out = Edits.delete(t, "title")
+        assertEquals(listOf<Clip>(), out.track("t1").clips)
+        assertEquals(4 * sec, out.findClip("c2").second.startUs)
+        assertEquals(0L, out.findClip("v").second.startUs)
+    }
+
     @Test fun lockedTrackRejectsEdits() {
         assertFailsWith<EditException> { Edits.delete(sample(), "cap") }
     }
