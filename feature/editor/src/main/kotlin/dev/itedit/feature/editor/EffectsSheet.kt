@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -51,9 +50,16 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Effects", style = MaterialTheme.typography.titleLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Tap an effect to add it to the stack.", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (kind in EffectKind.entries) {
-                    AssistChip(onClick = { vm.addClipEffect(clip.id, kind) }, label = { Text("+ ${kind.label}") })
+                    val id = FxThumbnails.effect(kind)
+                    FxTile(
+                        label = kind.label,
+                        selected = clip.effects.any { it.kind == kind && it.enabled },
+                        key = Triple(clip.mediaId, clip.sourceStartUs + clip.sourceEndUs, id),
+                        onClick = { vm.addClipEffect(clip.id, kind) },
+                    ) { vm.fxThumb(clip, id) }
                 }
             }
             if (clip.effects.isNotEmpty()) Text("Stack (applied top to bottom)", style = MaterialTheme.typography.titleSmall)

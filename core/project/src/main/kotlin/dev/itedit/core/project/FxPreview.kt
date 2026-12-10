@@ -1,0 +1,255 @@
+package dev.itedit.core.project
+
+import dev.itedit.core.timeline.ColorAdjust
+import dev.itedit.core.timeline.EffectKind
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Picker thumbnails: CPU versions of the clip effects ([EffectKind], same math as `FxEffects` in `core:media`) and
+ * of looks ([CubeLut]) on a small ARGB picture. Animated effects show one telling moment. Matrices run in linear
+ * light like the preview ([ColorGrade]); LUTs run on display values, the space `.cube` looks are made for.
+ */
+object FxPreview {
+    /** Effects are previewed a bit stronger than the 0.6 they are added at, so small tiles show them clearly. */
+    const val INTENSITY = 0.8f
+
+    /** Pixel-sized effects (blur) are scaled as if the tile were this wide, so they read at thumbnail size. */
+    private const val REF_WIDTH = 360f
+
+    private val TO_LINEAR = FloatArray(256) { Scopes.toLinear(it / 255f) }
+
+    /** A built-in stand-in picture (sky, sun, hills, a warm subject) used when no clip frame is available. */
+    fun sample(w: Int, h: Int): IntArray = IntArray(w * h) { i ->
+        val x = (i % w + 0.5f) / w
+        val y = (i / w + 0.5f) / h
+        val sky = mix(rgb(0.27f, 0.52f, 0.86f), rgb(0.98f, 0.70f, 0.42f), y / 0.62f)
+        val sunD = sqrt((x - 0.72f) * (x - 0.72f) + (y - 0.30f) * (y - 0.30f))
+        val hill = 0.62f + 0.06f * sin(x * 9f) + 0.03f * sin(x * 23f + 1f)
+        val face = ((x - 0.30f) / 0.13f).let { it * it } + ((y - 0.55f) / 0.18f).let { it * it }
+        val c = when {
+            face < 1f -> mix(rgb(0.93f, 0.71f, 0.56f), rgb(0.62f, 0.38f, 0.28f), face)
+            y > hill -> mix(rgb(0.36f, 0.62f, 0.25f), rgb(0.10f, 0.25f, 0.12f), (y - hill) / (1f - hill))
+            sunD < 0.10f -> rgb(1f, 0.95f, 0.75f)
+            else -> sky
+        }
+        pack(c[0], c[1], c[2])
+    }
+
+    /** [argb] graded by [lut] mixed with the original by [intensity] (trilinear, like the GPU LUT). */
+    fun look(argb: IntArray, lut: CubeLut, intensity: Float = 1f): IntArray {
+        val k = intensity.coerceIn(0f, 1f)
+        val n = lut.size - 1
+        val out = FloatArray(3)
+        return IntArray(argb.size) { i ->
+            val p = argb[i]
+            val r = (p shr 16 and 0xFF) / 255f
+            val g = (p shr 8 and 0xFF) / 255f
+            val b = (p and 0xFF) / 255f
+            sampleLut(lut, r * n, g * n, b * n, out)
+            (p and ALPHA) or (pack(r + (out[0] - r) * k, g + (out[1] - g) * k, b + (out[2] - b) * k) and RGB)
+        }
+    }
+
+    /** [argb] (size [w] x [h]) with one effect applied at [intensity]. */
+    fun effect(argb: IntArray, w: Int, h: Int, kind: EffectKind, intensity: Float = INTENSITY): IntArray {
+        require(argb.size >= w * h && w > 0 && h > 0)
+        val i = intensity.coerceIn(0f, 1f)
+        val src = Linear(argb, w, h)
+        val dst = when (kind) {
+            EffectKind.BLUR -> src.blur((1f + 14f * i) * w / REF_WIDTH)
+            EffectKind.SHAKE -> {
+                // Two moments of the shake blended, so the tile reads as camera motion.
+                val z = EffectMath.shakeZoom(i)
+                val (dx1, dy1, r1) = EffectMath.shake(SHAKE_A_US, i)
+                val (dx2, dy2, r2) = EffectMath.shake(SHAKE_B_US, i)
+                src.transform(z, r1, dx1 * 2.5f, dy1 * 2.5f).blend(src.transform(z, r2, dx2 * 2.5f, dy2 * 2.5f), 0.5f)
+            }
+            EffectKind.ZOOM_PULSE -> {
+                // The peak of the pulse over the resting frame: a zoom trail.
+                val z = EffectMath.zoomPulse(0L, i)
+                src.transform(1f + (z - 1f) * 2f, 0f, 0f, 0f).blend(src, 0.4f)
+            }
+            EffectKind.FLASH -> src.matrix(offsetMatrix(EffectMath.flash(0L, i) * 0.6f))
+            EffectKind.BLACK_WHITE -> src.matrix(ColorGrade.matrix(ColorAdjust(saturation = -i)))
+            EffectKind.INVERT -> {
+                val k = 1f - 2f * i
+                src.matrix(floatArrayOf(k, 0f, 0f, 0f, 0f, k, 0f, 0f, 0f, 0f, k, 0f, i, i, i, 1f))
+            }
+            EffectKind.GLITCH -> src.glitch(i)
+            EffectKind.RGB_SPLIT -> src.rgbSplit(0.004f + 0.02f * i)
+            EffectKind.GRAIN -> src.grain(i)
+            EffectKind.PIXELATE -> src.pixelate(mix(160f, 14f, i).coerceAtMost(w / 8f))
+            EffectKind.MIRROR -> if (i < 0.01f) src else src.mirror()
+        }
+        return dst.toArgb(argb)
+    }
+
+    /** Linear-light float RGB, origin top left. Shader UVs (origin bottom left) are flipped where they matter. */
+    private class Linear(val w: Int, val h: Int, val px: FloatArray) {
+        constructor(argb: IntArray, w: Int, h: Int) : this(w, h, FloatArray(w * h * 3).also { f ->
+            for (j in 0 until w * h) {
+                val p = argb[j]
+                f[j * 3] = TO_LINEAR[p shr 16 and 0xFF]
+                f[j * 3 + 1] = TO_LINEAR[p shr 8 and 0xFF]
+                f[j * 3 + 2] = TO_LINEAR[p and 0xFF]
+            }
+        })
+
+        fun toArgb(alphaFrom: IntArray) = IntArray(w * h) { j ->
+            (alphaFrom[j] and ALPHA) or (pack(
+                Scopes.toDisplay(px[j * 3].coerceIn(0f, 1f)),
+                Scopes.toDisplay(px[j * 3 + 1].coerceIn(0f, 1f)),
+                Scopes.toDisplay(px[j * 3 + 2].coerceIn(0f, 1f)),
+            ) and RGB)
+        }
+
+        private fun map(f: (x: Int, y: Int, out: FloatArray, o: Int) -> Unit) =
+            Linear(w, h, FloatArray(w * h * 3).also { out -> for (y in 0 until h) for (x in 0 until w) f(x, y, out, (y * w + x) * 3) })
+
+        /** Clamp-to-edge nearest sample at UV (0..1, v up) into [out] at [o], channel [c] only or all when -1. */
+        private fun tex(u: Float, v: Float, out: FloatArray, o: Int, c: Int = -1) {
+            val x = (u.coerceIn(0f, 1f) * w).toInt().coerceAtMost(w - 1)
+            val y = ((1f - v.coerceIn(0f, 1f)) * h).toInt().coerceAtMost(h - 1)
+            val s = (y * w + x) * 3
+            if (c >= 0) out[o + c] = px[s + c] else for (k in 0..2) out[o + k] = px[s + k]
+        }
+
+        private fun uv(x: Int, y: Int) = (x + 0.5f) / w to 1f - (y + 0.5f) / h
+
+        fun matrix(m: FloatArray) = map { x, y, out, o ->
+            val s = (y * w + x) * 3
+            for (row in 0..2) {
+                out[o + row] = m[row] * px[s] + m[4 + row] * px[s + 1] + m[8 + row] * px[s + 2] + m[12 + row]
+            }
+        }
+
+        fun blend(other: Linear, k: Float) = Linear(w, h, FloatArray(px.size) { px[it] + (other.px[it] - px[it]) * k })
+
+        /** Scale about the center, rotate (degrees, counterclockwise) and move (NDC), as the preview's matrix effect. */
+        fun transform(scale: Float, degrees: Float, dx: Float, dy: Float): Linear {
+            val a = Math.toRadians(degrees.toDouble())
+            val c = cos(a).toFloat()
+            val s = sin(a).toFloat()
+            val aspect = w.toFloat() / h
+            return map { x, y, out, o ->
+                // Output NDC back to input NDC: undo the move, the aspect-corrected rotation, then the scale.
+                val (u, v) = uv(x, y)
+                val nx = (u * 2f - 1f - dx) * aspect
+                val ny = v * 2f - 1f - dy
+                val ix = (c * nx + s * ny) / aspect / scale
+                val iy = (-s * nx + c * ny) / scale
+                tex(ix * 0.5f + 0.5f, iy * 0.5f + 0.5f, out, o)
+            }
+        }
+
+        /** Three box blurs approximate a Gaussian of [sigma] pixels. */
+        fun blur(sigma: Float): Linear {
+            val r = (sigma * 0.85f).roundToInt().coerceAtLeast(1)
+            var cur = this
+            repeat(3) { cur = cur.box(r, horizontal = true).box(r, horizontal = false) }
+            return cur
+        }
+
+        private fun box(r: Int, horizontal: Boolean) = map { x, y, out, o ->
+            for (k in 0..2) {
+                var sum = 0f
+                for (d in -r..r) {
+                    val sx = if (horizontal) (x + d).coerceIn(0, w - 1) else x
+                    val sy = if (horizontal) y else (y + d).coerceIn(0, h - 1)
+                    sum += px[(sy * w + sx) * 3 + k]
+                }
+                out[o + k] = sum / (2 * r + 1)
+            }
+        }
+
+        fun glitch(i: Float) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            val burst = i // the strongest moment of a burst
+            val row = floor(v * 24f)
+            val hh = hash(row, GLITCH_SLOT)
+            val shift = (hh - 0.5f) * 0.15f * burst * (if (hh >= 0.55f) 1f else 0f)
+            val off = 0.015f * burst
+            tex(u + shift + off, v, out, o, 0)
+            tex(u + shift, v, out, o, 1)
+            tex(u + shift - off, v, out, o, 2)
+        }
+
+        fun rgbSplit(off: Float) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            tex(u + off, v, out, o, 0)
+            tex(u, v, out, o, 1)
+            tex(u - off, v, out, o, 2)
+        }
+
+        fun grain(i: Float) = map { x, y, out, o ->
+            val n = hash(x.toFloat(), (h - 1 - y).toFloat() + 3f)
+            val s = (y * w + x) * 3
+            for (k in 0..2) out[o + k] = (px[s + k] + (n - 0.5f) * 0.3f * i).coerceIn(0f, 1f)
+        }
+
+        fun pixelate(cells: Float) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            val gx = cells.coerceAtLeast(2f)
+            val gy = gx * h / w
+            tex((floor(u * gx) + 0.5f) / gx, (floor(v * gy) + 0.5f) / gy, out, o)
+        }
+
+        fun mirror() = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            tex(if (u < 0.5f) u else 1f - u, v, out, o)
+        }
+    }
+
+    /** The shader's hash: fract(sin(dot(p, (12.9898, 78.233))) * 43758.5453). */
+    private fun hash(x: Float, y: Float): Float {
+        val s = sin(x * 12.9898 + y * 78.233) * 43758.5453
+        return abs(s - floor(s)).toFloat()
+    }
+
+    private fun sampleLut(lut: CubeLut, r: Float, g: Float, b: Float, out: FloatArray) {
+        val n = lut.size - 1
+        val r0 = r.toInt().coerceIn(0, n - 1)
+        val g0 = g.toInt().coerceIn(0, n - 1)
+        val b0 = b.toInt().coerceIn(0, n - 1)
+        val fr = r - r0
+        val fg = g - g0
+        val fb = b - b0
+        out.fill(0f)
+        for (corner in 0 until 8) {
+            val dr = corner and 1
+            val dg = corner shr 1 and 1
+            val db = corner shr 2 and 1
+            val wgt = (if (dr == 1) fr else 1 - fr) * (if (dg == 1) fg else 1 - fg) * (if (db == 1) fb else 1 - fb)
+            if (wgt == 0f) continue
+            val c = lut.at(r0 + dr, g0 + dg, b0 + db)
+            for (k in 0..2) out[k] += c[k] * wgt
+        }
+    }
+
+    private fun offsetMatrix(f: Float) = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, f, f, f, 1f)
+
+    private fun rgb(r: Float, g: Float, b: Float) = floatArrayOf(r, g, b)
+
+    private fun mix(a: FloatArray, b: FloatArray, t: Float): FloatArray {
+        val k = t.coerceIn(0f, 1f)
+        return FloatArray(3) { a[it] + (b[it] - a[it]) * k }
+    }
+
+    private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+    private fun pack(r: Float, g: Float, b: Float): Int =
+        ALPHA or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
+
+    private fun ch(v: Float) = (v.coerceIn(0f, 1f) * 255f).roundToInt()
+
+    private const val ALPHA = 0xFF shl 24
+    private const val RGB = 0xFFFFFF
+    private const val SHAKE_A_US = 180_000L
+    private const val SHAKE_B_US = 420_000L
+    private const val GLITCH_SLOT = 3f
+}
