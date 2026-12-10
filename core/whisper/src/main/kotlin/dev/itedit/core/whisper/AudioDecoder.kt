@@ -68,12 +68,14 @@ object AudioDecoder {
                         val t = info.presentationTimeUs
                         val frameUs = 1_000_000.0 / rate
                         var frame = 0
+                        // Mixed down to mono while decoding: keeping every channel of a long clip ran out of memory.
                         while (buf.remaining() >= frameBytes) {
                             val at = t + (frame * frameUs).toLong()
+                            var sum = 0f
                             for (c in 0 until channels) {
-                                val v = if (encoding == AudioFormat.ENCODING_PCM_FLOAT) buf.getFloat() else buf.getShort() / 32768f
-                                if (at in startUs until endUs) pcm.add(v)
+                                sum += if (encoding == AudioFormat.ENCODING_PCM_FLOAT) buf.getFloat() else buf.getShort() / 32768f
                             }
+                            if (at in startUs until endUs) pcm.add(sum / channels)
                             frame++
                         }
                         codec.releaseOutputBuffer(o, false)
@@ -86,7 +88,7 @@ object AudioDecoder {
             codec.release()
             extractor.release()
         }
-        Transcripts.toMono16k(pcm.toArray(), channels, rate)
+        Transcripts.toMono16k(pcm.toArray(), 1, rate)
     }
 
     private const val TIMEOUT_US = 10_000L

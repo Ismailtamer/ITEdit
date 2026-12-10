@@ -35,7 +35,7 @@ free-tier keys (BYOK) stored with Tink + DataStore.
   everywhere. Tagging source: Gemini hears speakers itself (PR 67); Whisper and Groq use on-device sherpa-onnx
   diarization (`Diarizer`, pyannote segmentation + WeSpeaker ResNet34, ~32 MB downloaded once, prebuilt arm64
   libs fetched by `core:whisper` `fetchSherpaLibs`), turns matched to words by `Transcripts.assignSpeakers`.
-  Speaker numbers restart per clip and per 10-minute window.
+  Speaker numbers restart per clip and per 3-minute window (on-phone audio is read 3 minutes at a time, mono, to stay within memory).
 
 ### [x] P3-03 AI helpers as editable layers
 - Caption translation (bilingual tracks) and cleanup, silence/filler cut suggestions (proposed cuts accepted per
