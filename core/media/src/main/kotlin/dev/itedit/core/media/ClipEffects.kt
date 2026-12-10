@@ -39,9 +39,15 @@ internal object ClipEffects {
         out += PhotoMotionEffects.video(item)
         crop(props.crop)?.let { out += it }
         item.mask?.let { out += MaskEffect(it, toBlack = true, item) }
-        out += Presentation.createForAspectRatio(outputAspect, layout)
-        if (props.x.isAnimated || props.y.isAnimated || props.scale.isAnimated || props.rotation.isAnimated ||
-            props.x.value != 0f || props.y.value != 0f || props.scale.value != 1f || props.rotation.value != 0f
+        val canvas = item.canvas
+        if (canvas != null) {
+            // Canvas (N-07) does the resize, fit and transform itself so it can paint around the moved picture.
+            out += CanvasEffect(canvas, item, outputAspect, props.fit == Fit.FILL) { sourceUs -> transform(props, sourceUs, outputAspect) }
+        } else {
+            out += Presentation.createForAspectRatio(outputAspect, layout)
+        }
+        if (canvas == null && (props.x.isAnimated || props.y.isAnimated || props.scale.isAnimated || props.rotation.isAnimated ||
+            props.x.value != 0f || props.y.value != 0f || props.scale.value != 1f || props.rotation.value != 0f)
         ) {
             out += MatrixTransformation { t -> transform(props, clock.sourceUs(t), outputAspect) }
         }

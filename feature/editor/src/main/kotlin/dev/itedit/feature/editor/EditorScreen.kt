@@ -315,6 +315,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
     }
+    var showCanvas by remember { mutableStateOf(false) }
+    val canvasClip = colorClip?.takeIf { c -> doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == c.id } } }
+    if (showCanvas && canvasClip != null) {
+        CanvasSheet(vm, canvasClip, onDismiss = { showCanvas = false })
+    }
     var showTransition by remember { mutableStateOf(false) }
     val transitionClip = colorClip?.takeIf { Edits.nextAdjacent(doc.timeline, it.id) != null }
     if (showTransition && transitionClip != null) {
@@ -404,6 +409,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (colorClip != null) {
             add(QuickAction("🎨", "Filters") { showColor = true })
             add(QuickAction("✨", "Effects") { showEffects = true })
+            if (canvasClip != null) add(QuickAction("▦", "Canvas") { showCanvas = true })
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Motion") { showMotion = true })
         }
@@ -692,6 +698,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 audioAvailable = audioClip != null,
                 onAudio = { showAudio = true },
                 onMixer = { showMixer = true },
+                canvasAvailable = canvasClip != null,
+                onCanvas = { showCanvas = true },
                 onScopes = { showScopes = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
@@ -767,6 +775,8 @@ private fun ToolRail(
     audioAvailable: Boolean,
     onAudio: () -> Unit,
     onMixer: () -> Unit,
+    canvasAvailable: Boolean,
+    onCanvas: () -> Unit,
     onScopes: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -789,6 +799,7 @@ private fun ToolRail(
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
+            if (canvasAvailable) RailItem("▦", "Canvas", onCanvas)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
             if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
