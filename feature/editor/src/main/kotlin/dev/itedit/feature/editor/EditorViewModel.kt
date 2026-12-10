@@ -47,6 +47,7 @@ import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.project.Presets
 import dev.itedit.core.project.Fillers
+import dev.itedit.core.project.RoughCut
 import dev.itedit.core.project.Reframe
 import dev.itedit.core.project.Silences
 import dev.itedit.core.project.ClipProcess
@@ -419,6 +420,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Filler-word cuts (P3-03): the ticked "um"/"uh" ranges, cut and closed up in one undo step. */
     fun cutFillers(cuts: List<Fillers.Cut>) = edit { Fillers.apply(it, cuts, ::newId) }
+
+    /** Script to rough cut (P3-03): the chosen takes become main-track clips in script order, in one undo step. */
+    fun buildRoughCut(takes: List<RoughCut.Take>, replace: Boolean) =
+        docEdit { it.copy(timeline = RoughCut.build(it, takes, replace, ::newId)) }
 
     /** Moves a video clip's sound to its own audio clip, linked to it, and mutes the picture clip (P2-22). */
     fun splitAudio(clipId: String) = edit { Edits.splitAudio(it, clipId, ::newId).first }

@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 /** AI tools (P3-02): caption cleanup and translation through the user's own free providers, plus their settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers: () -> Unit, onReframe: () -> Unit, onDismiss: () -> Unit) {
+internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers: () -> Unit, onReframe: () -> Unit, onScript: () -> Unit, onDismiss: () -> Unit) {
     val state by ai.state.collectAsStateWithLifecycle()
     val saved by ai.settings.saved.collectAsStateWithLifecycle(initialValue = emptyList())
     var language by rememberSaveable { mutableStateOf("English") }
@@ -81,6 +81,7 @@ internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers:
                 }
                 OutlinedButton(onClick = ai::suggestTitles, modifier = Modifier.fillMaxWidth()) { Text("Suggest titles from captions") }
             }
+            OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
             OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
             OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
             OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
@@ -150,6 +151,7 @@ internal fun CaptionAiDialogs(ai: CaptionAiController, onAddTitle: (String) -> U
     when (val s = state) {
         is CaptionAiController.State.Paste -> PasteDialog(ai, s.prompt)
         is CaptionAiController.State.TitlePaste -> PasteDialog(ai, s.prompt)
+        is CaptionAiController.State.ScriptPaste -> PasteDialog(ai, s.prompt)
         is CaptionAiController.State.TitleIdeas -> TitleIdeasDialog(ai, s, onAddTitle)
         is CaptionAiController.State.Review -> ReviewDialog(ai, s)
         else -> Unit
