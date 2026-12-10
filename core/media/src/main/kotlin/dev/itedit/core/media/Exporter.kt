@@ -49,7 +49,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         captions: BurnInCaptions? = null,
         /** Typefaces for title font keys (P2-09); missing keys use the default bold font. */
         titleFonts: Map<String, Typeface> = emptyMap(),
-        /** Pictures for logo layers' brand-kit keys (P3-07a). */
+        /** Pictures for logo layers' brand-kit keys (P3-08a). */
         titleLogos: Map<String, Bitmap> = emptyMap(),
         onProgress: (Int) -> Unit,
     ): ExportSettings = withContext(Dispatchers.Main) {

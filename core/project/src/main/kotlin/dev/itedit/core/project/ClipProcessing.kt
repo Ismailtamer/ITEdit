@@ -3,11 +3,17 @@ package dev.itedit.core.project
 import dev.itedit.core.timeline.EditException
 import kotlin.math.roundToInt
 
-/** Rendered clip treatments that need FFmpeg (P2-18). Each writes a new video that replaces the clip's media. */
-enum class ClipProcess(val label: String) {
+/**
+ * Rendered clip treatments that need FFmpeg (P2-18, N-02). Each writes a new file that replaces the clip's media.
+ * [audioOnly] treatments filter the sound of the whole source file and copy the picture untouched, so the file
+ * keeps the source's timing and the clip keeps its source range (other clips on the same media are unaffected).
+ */
+enum class ClipProcess(val label: String, val audioOnly: Boolean = false) {
     REVERSE("Reverse"),
     STABILIZE("Stabilize"),
     SMOOTH_SLOWMO("Smooth slow-mo"),
+    CLEAN_AUDIO("Clean audio", audioOnly = true),
+    ISOLATE_VOICE("Isolate voice", audioOnly = true),
 }
 
 /**
@@ -66,17 +72,39 @@ object ClipProcessing {
             listOf("-vf", "$SCALE,minterpolate=fps=$target:mi_mode=mci:mc_mode=aobmc:vsbmc=1") + encode(bitrateBps) + output
     }
 
+    /**
+     * 1-tap speech cleanup (N-02), LGPL filters only. Clean: rumble high-pass plus adaptive FFT denoise that
+     * tracks the noise floor. Isolate voice: speech band, stronger denoise and a gentle gate between phrases.
+     */
+    fun audioFilter(process: ClipProcess): String = when (process) {
+        ClipProcess.CLEAN_AUDIO -> "highpass=f=70,afftdn=nr=18:nf=-38:tn=1"
+        ClipProcess.ISOLATE_VOICE ->
+            "highpass=f=100,lowpass=f=8000,afftdn=nr=30:nf=-32:tn=1,agate=threshold=0.015:ratio=3:attack=5:release=250"
+        else -> throw IllegalArgumentException("${process.label} is not an audio treatment")
+    }
+
+    /** Whole-file audio treatment: picture stream copied, sound filtered to AAC. [hasVideo] false writes M4A. */
+    fun audioArgs(input: String, output: String, process: ClipProcess, hasVideo: Boolean): List<String> {
+        val streams = if (hasVideo) listOf("-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy") else listOf("-map", "0:a:0", "-vn")
+        return listOf("-y", "-hide_banner", "-i", input) + streams +
+            listOf("-af", audioFilter(process), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output)
+    }
+
     fun smoothFps(speed: Double, fps: Float): Int = (fps.coerceAtLeast(1f) / speed).roundToInt().coerceIn(1, MAX_SMOOTH_FPS)
 
     /**
      * Points [clipId] at the processed [media], which covers exactly the clip's old source range. The clip never
      * grows: its new source length is the shorter of the old range and the file.
      */
-    fun apply(doc: ProjectDocument, clipId: String, media: MediaRef): ProjectDocument {
+    fun apply(doc: ProjectDocument, clipId: String, media: MediaRef, keepRange: Boolean = false): ProjectDocument {
         val (track, clip) = doc.timeline.findClip(clipId)
         if (track.locked) throw EditException("Track ${track.id} is locked")
-        val length = minOf(clip.sourceDurationUs, media.durationUs.takeIf { it > 0 } ?: clip.sourceDurationUs)
-        val next = clip.copy(mediaId = media.id, sourceStartUs = 0, sourceEndUs = length)
+        val next = if (keepRange) {
+            clip.copy(mediaId = media.id)
+        } else {
+            val length = minOf(clip.sourceDurationUs, media.durationUs.takeIf { it > 0 } ?: clip.sourceDurationUs)
+            clip.copy(mediaId = media.id, sourceStartUs = 0, sourceEndUs = length)
+        }
         val timeline = doc.timeline.copy(
             tracks = doc.timeline.tracks.map { t -> if (t.id == track.id) t.copy(clips = t.clips.map { if (it.id == clipId) next else it }) else t },
         )

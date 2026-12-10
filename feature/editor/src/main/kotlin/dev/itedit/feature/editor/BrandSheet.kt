@@ -55,13 +55,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 
-/** Brand colors (P3-07a), offered first in every color picker. Kept current by [EditorViewModel]. */
+/** Brand colors (P3-08a), offered first in every color picker. Kept current by [EditorViewModel]. */
 internal object BrandColors {
     val colors = MutableStateFlow<List<Int>>(emptyList())
 }
 
 /**
- * Brand kit (P3-07a): logos (PNG, JPG, WebP or SVG) that land as logo layers at their saved spot, look and
+ * Brand kit (P3-08a): logos (PNG, JPG, WebP or SVG) that land as logo layers at their saved spot, look and
  * animation, and brand colors entered as #hex or R, G, B, picked from a logo with the eyedropper, or taken from a
  * logo's main colors.
  */

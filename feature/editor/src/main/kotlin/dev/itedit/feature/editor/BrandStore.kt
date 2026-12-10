@@ -15,7 +15,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * The brand kit (P3-07a) in app storage: `files/brand/kit.json` and one PNG per logo in `files/brand/logos`.
+ * The brand kit (P3-08a) in app storage: `files/brand/kit.json` and one PNG per logo in `files/brand/logos`.
  * Shared by every project. Logo files stay when a logo leaves the kit, so projects that use it keep drawing it.
  * Call off the main thread.
  */

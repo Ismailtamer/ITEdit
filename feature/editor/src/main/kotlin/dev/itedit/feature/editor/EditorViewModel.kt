@@ -1,77 +1,84 @@
 package dev.itedit.feature.editor
 
-import dev.itedit.core.project.Transcripts
-import dev.itedit.core.ai.AddedEngine
-import dev.itedit.core.ai.SpeechEngine
-import dev.itedit.core.whisper.WhisperModels
 import android.app.Application
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.itedit.core.ai.AddedEngine
+import dev.itedit.core.ai.SpeechEngine
+import dev.itedit.core.media.FrameGrabber
+import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
-import dev.itedit.core.project.History
-import dev.itedit.core.project.ImportPlanner
-import dev.itedit.core.project.MediaRef
-import dev.itedit.core.project.ProjectDocument
-import dev.itedit.core.project.Relink
+import dev.itedit.core.project.AspectRatio
+import dev.itedit.core.project.BrandKit
+import dev.itedit.core.project.BrandLogo
+import dev.itedit.core.project.Branding
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.Captions
+import dev.itedit.core.project.ClipPreset
+import dev.itedit.core.project.ClipProcess
+import dev.itedit.core.project.ClipProcessing
+import dev.itedit.core.project.Erasing
+import dev.itedit.core.project.ExportSettings
+import dev.itedit.core.project.Fillers
+import dev.itedit.core.project.History
+import dev.itedit.core.project.ImportPlanner
+import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.MediaRef
+import dev.itedit.core.project.Presets
+import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.Reframe
+import dev.itedit.core.project.Relink
+import dev.itedit.core.project.RenderPlan
+import dev.itedit.core.project.RoughCut
+import dev.itedit.core.project.Silences
+import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
-import dev.itedit.core.project.AspectRatio
-import dev.itedit.core.project.ExportSettings
-import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.project.Transcripts
 import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.storage.FontAddResult
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.storage.MediaLocator
-import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.storage.ProjectDatabase
 import dev.itedit.core.storage.ProjectStore
 import dev.itedit.core.storage.RecentProject
 import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.VttCodec
-import dev.itedit.core.timeline.EditException
-import dev.itedit.core.timeline.Easing
-import dev.itedit.core.timeline.ClipProps
-import dev.itedit.core.timeline.Fit
-import dev.itedit.core.timeline.Prop
-import dev.itedit.core.timeline.Edits
-import dev.itedit.core.timeline.Speed
-import dev.itedit.core.timeline.Crop
-import dev.itedit.core.timeline.EffectKind
-import dev.itedit.core.timeline.Transition
-import dev.itedit.core.project.BrandKit
-import dev.itedit.core.project.BrandLogo
-import dev.itedit.core.project.Branding
-import dev.itedit.core.project.ClipPreset
-import dev.itedit.core.project.MediaKind
-import dev.itedit.core.timeline.TrackKind
-import dev.itedit.core.timeline.EditMode
-import dev.itedit.core.media.FrameGrabber
-import dev.itedit.core.project.Presets
-import dev.itedit.core.project.Fillers
-import dev.itedit.core.project.RoughCut
-import dev.itedit.core.project.Reframe
-import dev.itedit.core.project.Silences
-import dev.itedit.core.project.ClipProcess
-import dev.itedit.core.project.ClipProcessing
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
-import dev.itedit.core.timeline.Clip
-import dev.itedit.core.timeline.animated
 import dev.itedit.core.timeline.ChromaKey
-import dev.itedit.core.timeline.Mask
+import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.ClipProps
 import dev.itedit.core.timeline.ColorAdjust
-import dev.itedit.core.media.LutLibrary
+import dev.itedit.core.timeline.Crop
+import dev.itedit.core.timeline.Easing
+import dev.itedit.core.timeline.EditException
+import dev.itedit.core.timeline.EditMode
+import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.EffectKind
+import dev.itedit.core.timeline.Erase
+import dev.itedit.core.timeline.EraseArea
+import dev.itedit.core.timeline.Fit
+import dev.itedit.core.timeline.Mask
+import dev.itedit.core.timeline.Prop
+import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.Timeline
-import kotlinx.coroutines.Dispatchers
+import dev.itedit.core.timeline.TrackKind
+import dev.itedit.core.timeline.Transition
+import dev.itedit.core.timeline.animated
+import dev.itedit.core.whisper.WhisperModels
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -82,10 +89,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.UUID
 
 data class EditorUiState(
     val history: History<ProjectDocument>? = null,
@@ -395,8 +398,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         val (track, clip) = runCatching { doc.timeline.findClip(clipId) }.getOrNull() ?: return
-        val media = playable.mediaById(clip.mediaId)?.takeIf { it.kind == MediaKind.VIDEO }
-            ?: return toast("${process.label} works on video clips")
+        val media = playable.mediaById(clip.mediaId)?.takeIf {
+            it.kind == MediaKind.VIDEO || (process.audioOnly && it.kind == MediaKind.AUDIO)
+        } ?: return toast(if (process.audioOnly) "${process.label} works on clips with sound" else "${process.label} works on video clips")
         if (track.locked) return toast("Track ${track.id} is locked")
         if (process == ClipProcess.SMOOTH_SLOWMO && clip.speed.factor >= 1f) return toast("Slow the clip below 1x first (Speed)")
         if (ClipJobs.isRunning) return toast("Another clip is still being processed")
@@ -417,7 +421,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             clip.mediaId != done.request.media.id
         ) return toast("The clip changed while it was processed; nothing was replaced")
         val next = try {
-            ClipProcessing.apply(doc, clip.id, done.media)
+            ClipProcessing.apply(doc, clip.id, done.media, keepRange = done.request.process.audioOnly)
         } catch (e: EditException) {
             return toast(e.message ?: "Couldn't apply")
         }
@@ -906,7 +910,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTitle(clipId: String, style: TitleStyle) = docEdit { Branding.restyle(it, clipId, style, frameAspect(), ::newId) }
 
-    // ---- Brand kit (P3-07a) ----------------------------------------------------------------------------------
+    // ---- Text and watermark removal (P3-08b) ------------------------------------------------------------------
+
+    fun setErase(clipId: String, erase: Erase?) = edit { Edits.setErase(it, clipId, erase) }
+
+    /** Logos and burned-in text found in [clip] (see `Erasing.detectStatic`); empty when nothing stands out. */
+    suspend fun detectEraseAreas(clip: Clip, media: MediaRef): List<EraseArea> = withContext(Dispatchers.Default) {
+        val (frames, w, h) = withContext(Dispatchers.IO) { eraseSamples(getApplication(), clip, media) }
+        if (frames.isEmpty() || w < 8 || h < 8) emptyList() else Erasing.detectStatic(frames, w, h)
+    }
+
+    fun say(text: String) = toast(text)
+
+    // ---- Brand kit (P3-08a) ----------------------------------------------------------------------------------
 
     internal val brand = BrandStore(app)
     private val _brandKit = MutableStateFlow(BrandKit())

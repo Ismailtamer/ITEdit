@@ -278,6 +278,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showMask && colorClip != null) {
         MaskSheet(vm, colorClip, onDismiss = { showMask = false })
     }
+    var showErase by remember { mutableStateOf(false) }
+    val erasePlayable = colorClip?.let { state.playable?.mediaById(it.mediaId) }
+    if (showErase && colorClip != null && erasePlayable != null) {
+        EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
+    }
     var showAudio by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     if (showAudio && audioClip != null) {
@@ -414,6 +419,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("✨", "Effects") { showEffects = true })
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Motion") { showMotion = true })
+            add(QuickAction("⌧", "Remove text") { showErase = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
         if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })
@@ -425,6 +431,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val videoActions = buildList {
         if (speedClip != null) add(QuickAction("⏩", "Speed") { showSpeed = true })
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
+        if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
+        if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
         if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
         val video = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
         if (video != null) {
@@ -675,6 +683,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onColor = { showColor = true },
                 onEffects = { showEffects = true },
                 onMask = { showMask = true },
+                onErase = { showErase = true },
                 onTag = { showTag = true },
                 onFreeze = vm::freezeFrame,
                 anchorState = selectedMediaClip?.let { c ->
@@ -758,6 +767,7 @@ private fun ToolRail(
     onColor: () -> Unit,
     onEffects: () -> Unit,
     onMask: () -> Unit,
+    onErase: () -> Unit,
     onTag: () -> Unit,
     onFreeze: () -> Unit,
     pro: Boolean,
@@ -801,8 +811,11 @@ private fun ToolRail(
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
+            if (colorAvailable) RailItem("⌧", "Remove text", onErase)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
+            if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
+            if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
             if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
             if (pro) {
                 if (colorAvailable) RailItem("◯", "Mask", onMask)

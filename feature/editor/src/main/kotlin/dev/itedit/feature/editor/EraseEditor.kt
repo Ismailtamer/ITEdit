@@ -1,0 +1,251 @@
+package dev.itedit.feature.editor
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.itedit.core.media.FrameGrabber
+import dev.itedit.core.project.Erasing
+import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.MediaRef
+import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.Erase
+import dev.itedit.core.timeline.EraseArea
+import dev.itedit.core.timeline.EraseStroke
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.min
+
+private enum class EraseTool(val label: String) { BOX("▭ Box"), OVAL("◯ Oval"), BRUSH("🖌 Brush") }
+
+/**
+ * Remove text and watermarks (P3-08b): the clip's frame at the playhead; draw boxes, ovals or brush strokes over
+ * the text or logo, or let auto-detect find logos and burned-in text that stay put. "Preview" shows the fill on
+ * this frame; Apply fills the areas live on every frame in preview and export (the file is never changed).
+ * Tap an area to remove it.
+ */
+@Composable
+internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, sourceUs: Long, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val frame by produceState<Bitmap?>(null, media.id, sourceUs) {
+        value = withContext(Dispatchers.IO) { FrameGrabber.still(context, media, uriOf(media), sourceUs, 1280) }
+    }
+    var erase by remember(clip.id) { mutableStateOf(clip.erase ?: Erase()) }
+    val undo = remember(clip.id) { mutableStateListOf<Erase>() }
+    fun change(next: Erase) { undo += erase; erase = next }
+    var tool by remember { mutableStateOf(EraseTool.BOX) }
+    var brush by remember { mutableStateOf(0.025f) }
+    var preview by remember { mutableStateOf(false) }
+    var detecting by remember { mutableStateOf(false) }
+    val filled by produceState<Bitmap?>(null, frame, erase, preview) {
+        val src = frame
+        value = if (!preview || src == null || erase.isEmpty) null else withContext(Dispatchers.Default) { fillPreview(src, erase) }
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Remove text & watermarks", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val bmp = frame
+                if (bmp == null) {
+                    CircularProgressIndicator()
+                } else {
+                    Box(Modifier.aspectRatio(bmp.width.toFloat() / bmp.height)) {
+                        Image((filled ?: bmp).asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                        if (!preview) EraseCanvas(erase, tool, brush, bmp.width.toFloat() / bmp.height, ::change)
+                    }
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (t in EraseTool.entries) FilterChip(selected = tool == t && !preview, onClick = { tool = t; preview = false }, label = { Text(t.label) })
+                FilterChip(
+                    selected = false,
+                    enabled = !detecting,
+                    onClick = {
+                        detecting = true
+                        scope.launch {
+                            val found = vm.detectEraseAreas(clip, media)
+                            detecting = false
+                            if (found.isEmpty()) vm.say("Nothing found. Draw a box over the text or logo.")
+                            else change(erase.copy(areas = erase.areas + found))
+                        }
+                    },
+                    label = { Text(if (detecting) "Finding…" else "✦ Auto-detect") },
+                )
+                FilterChip(selected = preview, onClick = { preview = !preview }, label = { Text("👁 Preview") })
+            }
+            if (tool == EraseTool.BRUSH && !preview) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Brush size", Modifier.width(96.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Slider(brush, { brush = it }, valueRange = 0.005f..0.08f, modifier = Modifier.weight(1f))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Soft edge", Modifier.width(96.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Slider(erase.feather, { erase = erase.copy(feather = it) }, valueRange = 0.001f..0.03f, modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = { undo.removeLastOrNull()?.let { erase = it } }, enabled = undo.isNotEmpty()) { Text("Undo") }
+                TextButton(onClick = { change(Erase(feather = erase.feather)) }, enabled = !erase.isEmpty) { Text("Clear") }
+                Box(Modifier.weight(1f))
+                Button(onClick = { vm.setErase(clip.id, erase); onDismiss() }) { Text("Apply") }
+            }
+        }
+    }
+}
+
+/** Drawing layer: boxes and ovals by dragging corner to corner, brush strokes, tap to remove an area. */
+@Composable
+private fun EraseCanvas(erase: Erase, tool: EraseTool, brush: Float, aspect: Float, onChange: (Erase) -> Unit) {
+    val current by rememberUpdatedState(erase)
+    val currentTool by rememberUpdatedState(tool)
+    val currentBrush by rememberUpdatedState(brush)
+    var dragStart by remember { mutableStateOf<Offset?>(null) }
+    var dragEnd by remember { mutableStateOf<Offset?>(null) }
+    val stroke = remember { mutableStateListOf<Offset>() }
+    Canvas(
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures { p ->
+                    val x = p.x / size.width; val y = p.y / size.height
+                    val hit = current.areas.lastOrNull { x in it.x..(it.x + it.w) && y in it.y..(it.y + it.h) }
+                    if (hit != null) onChange(current.copy(areas = current.areas - hit))
+                    else {
+                        val s = current.strokes.lastOrNull { s -> s.points.chunked(2).any { (sx, sy) -> abs(sx - x) * aspect < s.radius && abs(sy - y) < s.radius } }
+                        if (s != null) onChange(current.copy(strokes = current.strokes - s))
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { p -> dragStart = p; dragEnd = p; stroke.clear(); stroke += p },
+                    onDragEnd = {
+                        val a = dragStart; val b = dragEnd
+                        val w = size.width.toFloat(); val h = size.height.toFloat()
+                        if (currentTool == EraseTool.BRUSH) {
+                            val pts = stroke.flatMap { listOf((it.x / w).coerceIn(0f, 1f), (it.y / h).coerceIn(0f, 1f)) }
+                            if (pts.size >= 2) onChange(current.copy(strokes = current.strokes + EraseStroke(pts, currentBrush)))
+                        } else if (a != null && b != null) {
+                            val x0 = (min(a.x, b.x) / w).coerceIn(0f, 1f); val y0 = (min(a.y, b.y) / h).coerceIn(0f, 1f)
+                            val x1 = (maxOf(a.x, b.x) / w).coerceIn(0f, 1f); val y1 = (maxOf(a.y, b.y) / h).coerceIn(0f, 1f)
+                            if (x1 - x0 > 0.005f && y1 - y0 > 0.005f) {
+                                onChange(current.copy(areas = current.areas + EraseArea(x0, y0, x1 - x0, y1 - y0, oval = currentTool == EraseTool.OVAL)))
+                            }
+                        }
+                        dragStart = null; dragEnd = null; stroke.clear()
+                    },
+                    onDragCancel = { dragStart = null; dragEnd = null; stroke.clear() },
+                ) { change, _ ->
+                    change.consume()
+                    dragEnd = change.position
+                    if (currentTool == EraseTool.BRUSH) stroke += change.position
+                }
+            },
+    ) {
+        val fill = Color(0x66FF3B30)
+        val line = Color(0xFFFF3B30)
+        for (a in erase.areas) {
+            val tl = Offset(a.x * size.width, a.y * size.height)
+            val sz = Size(a.w * size.width, a.h * size.height)
+            if (a.oval) { drawOval(fill, tl, sz); drawOval(line, tl, sz, style = Stroke(1.5.dp.toPx())) }
+            else { drawRect(fill, tl, sz); drawRect(line, tl, sz, style = Stroke(1.5.dp.toPx())) }
+        }
+        fun drawStroke(points: List<Offset>, radius: Float) {
+            if (points.isEmpty()) return
+            val path = Path().apply { moveTo(points[0].x, points[0].y); points.drop(1).forEach { lineTo(it.x, it.y) } }
+            if (points.size == 1) drawCircle(fill, radius, points[0])
+            else drawPath(path, fill, style = Stroke(radius * 2, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        for (s in erase.strokes) drawStroke(s.points.chunked(2) { (x, y) -> Offset(x * size.width, y * size.height) }, s.radius * size.height)
+        if (tool == EraseTool.BRUSH) drawStroke(stroke.toList(), brush * size.height)
+        val a = dragStart; val b = dragEnd
+        if (tool != EraseTool.BRUSH && a != null && b != null) {
+            val tl = Offset(min(a.x, b.x), min(a.y, b.y))
+            val sz = Size(abs(b.x - a.x), abs(b.y - a.y))
+            if (tool == EraseTool.OVAL) drawOval(line, tl, sz, style = Stroke(2.dp.toPx())) else drawRect(line, tl, sz, style = Stroke(2.dp.toPx()))
+        }
+    }
+}
+
+private fun uriOf(media: MediaRef): Uri = Uri.parse(media.bundledPath ?: media.originalUri)
+
+/** The fill on a copy of [src] at most 640 px long, with the same math as the export. */
+private fun fillPreview(src: Bitmap, erase: Erase): Bitmap {
+    val (w, h) = Erasing.fit(src.width, src.height, 640)
+    val small = Bitmap.createScaledBitmap(src, w, h, true)
+    val px = IntArray(w * h)
+    small.getPixels(px, 0, w, 0, 0, w, h)
+    val out = Erasing.fill(px, w, h, Erasing.mask(erase, w, h))
+    return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * Luma frames of [media] for auto-detect: six spread over [clip]'s source range for video (static marks stand out
+ * against the motion), or the picture itself. Long side at most 320 px. Call off the main thread.
+ */
+internal fun eraseSamples(context: Context, clip: Clip, media: MediaRef): Triple<List<IntArray>, Int, Int> {
+    val times = if (media.kind == MediaKind.IMAGE) listOf(0L) else (0 until 6).map { i ->
+        clip.sourceStartUs + (clip.sourceEndUs - clip.sourceStartUs) * (2 * i + 1) / 12
+    }
+    var size = 0 to 0
+    val frames = times.mapNotNull { t ->
+        val bmp = FrameGrabber.still(context, media, uriOf(media), t, 320) ?: return@mapNotNull null
+        if (size.first == 0) size = bmp.width to bmp.height
+        val b = if (bmp.width == size.first && bmp.height == size.second) bmp else Bitmap.createScaledBitmap(bmp, size.first, size.second, true)
+        val px = IntArray(size.first * size.second)
+        b.getPixels(px, 0, size.first, 0, 0, size.first, size.second)
+        Erasing.luma(px)
+    }
+    return Triple(frames, size.first, size.second)
+}

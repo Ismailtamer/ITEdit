@@ -42,6 +42,8 @@ data class Clip(
     val kenBurns: KenBurns? = null,
     /** 2.5D parallax from a depth map (P3-07); never set together with [kenBurns]. */
     val parallax: Parallax? = null,
+    /** Text/watermark removal areas (P3-08b); null = none. */
+    val erase: Erase? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
