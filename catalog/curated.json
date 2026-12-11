@@ -1,0 +1,4240 @@
+{
+ "version": 1,
+ "sources": [
+  {
+   "id": "itedit",
+   "name": "ITEdit shapes",
+   "author": "ITEdit",
+   "license": "CC0",
+   "home": "https://github.com/ismailtamer/itedit",
+   "base": "https://raw.githubusercontent.com/ismailtamer/itedit/main/catalog/shapes/",
+   "tint": true
+  },
+  {
+   "id": "itedit-ar",
+   "name": "ITEdit Arabic ornaments",
+   "author": "ITEdit",
+   "license": "CC0",
+   "home": "https://github.com/ismailtamer/itedit",
+   "base": "https://raw.githubusercontent.com/ismailtamer/itedit/main/catalog/ornaments/",
+   "tint": true
+  },
+  {
+   "id": "noto",
+   "name": "Animated Noto Emoji",
+   "author": "Google",
+   "license": "CC BY 4.0",
+   "home": "https://googlefonts.github.io/noto-emoji-animation/",
+   "base": "https://fonts.gstatic.com/s/e/notoemoji/latest/"
+  },
+  {
+   "id": "fluent",
+   "name": "Fluent Emoji",
+   "author": "Microsoft",
+   "license": "MIT",
+   "home": "https://github.com/microsoft/fluentui-emoji",
+   "base": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/"
+  },
+  {
+   "id": "tabler",
+   "name": "Tabler Icons",
+   "author": "Paweł Kuna",
+   "license": "MIT",
+   "home": "https://tabler.io/icons",
+   "base": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/",
+   "tint": true
+  },
+  {
+   "id": "phosphor",
+   "name": "Phosphor Icons",
+   "author": "Phosphor Icons",
+   "license": "MIT",
+   "home": "https://phosphoricons.com",
+   "base": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/",
+   "tint": true
+  }
+ ],
+ "sections": [
+  {
+   "id": "templates",
+   "name": "Text templates",
+   "nameAr": "قوالب نصية",
+   "templates": true
+  },
+  {
+   "id": "arabic-text",
+   "name": "Arabic text",
+   "nameAr": "نصوص عربية",
+   "templates": true
+  },
+  {
+   "id": "arabic",
+   "name": "Arabic & Islamic",
+   "nameAr": "عربي وإسلامي"
+  },
+  {
+   "id": "animated",
+   "name": "Animated",
+   "nameAr": "متحركة"
+  },
+  {
+   "id": "emoji3d",
+   "name": "3D emoji",
+   "nameAr": "إيموجي ثلاثي الأبعاد"
+  },
+  {
+   "id": "shapes",
+   "name": "Shapes",
+   "nameAr": "أشكال"
+  },
+  {
+   "id": "icons",
+   "name": "Icons",
+   "nameAr": "أيقونات"
+  },
+  {
+   "id": "social",
+   "name": "Social",
+   "nameAr": "تواصل اجتماعي"
+  }
+ ],
+ "templates": [
+  {
+   "id": "en-headline",
+   "name": "Headline",
+   "sec": "templates",
+   "font": "Bebas Neue",
+   "style": {
+    "text": "BIG NEWS",
+    "sizeFraction": 0.14,
+    "color": "#FFFFFF",
+    "shadowColor": "#99000000",
+    "shadowBlur": 0.012,
+    "animIn": "ZOOM",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-impact",
+   "name": "Impact",
+   "sec": "templates",
+   "font": "Anton",
+   "style": {
+    "text": "DON'T MISS THIS",
+    "sizeFraction": 0.1,
+    "color": "#FFE14D",
+    "outlineColor": "#000000",
+    "outlineFraction": 0.008,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "en-lower-third",
+   "name": "Lower third",
+   "sec": "templates",
+   "font": "Montserrat",
+   "style": {
+    "text": "Your Name",
+    "sizeFraction": 0.06,
+    "align": "LEFT",
+    "bold": true,
+    "shadow": false,
+    "boxColor": "#E6121620",
+    "boxRadius": 0.2,
+    "boxPadX": 0.6,
+    "boxPadY": 0.35,
+    "animIn": "SLIDE_RIGHT",
+    "animOut": "SLIDE_LEFT",
+    "blocks": [
+     {
+      "shape": "BAR",
+      "color": "#FF3D5AFE",
+      "sizeFraction": 0.012,
+      "offsetY": 0.055
+     },
+     {
+      "text": "Job title · Company",
+      "sizeFraction": 0.032,
+      "offsetY": 0.095,
+      "color": "#FFD9D9D9"
+     }
+    ]
+   }
+  },
+  {
+   "id": "en-script",
+   "name": "Script",
+   "sec": "templates",
+   "font": "Pacifico",
+   "style": {
+    "text": "Summer vibes",
+    "sizeFraction": 0.1,
+    "color": "#FFFFFF",
+    "glowColor": "#FFFF2D92",
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-marker",
+   "name": "Marker note",
+   "sec": "templates",
+   "font": "Permanent Marker",
+   "style": {
+    "text": "Wait for it…",
+    "sizeFraction": 0.08,
+    "color": "#000000",
+    "boxColor": "#FFFFE14D",
+    "boxRadius": 0.1,
+    "shadow": false,
+    "animIn": "STRETCH",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-comic",
+   "name": "Comic pop",
+   "sec": "templates",
+   "font": "Bangers",
+   "style": {
+    "text": "BOOM!",
+    "sizeFraction": 0.16,
+    "color": "#FFE14D",
+    "outlineColor": "#FF3B30",
+    "outlineFraction": 0.01,
+    "shadowColor": "#FF000000",
+    "shadowBlur": 0,
+    "shadowDx": 0.008,
+    "shadowDy": 0.008,
+    "animIn": "POP",
+    "animOut": "SPIN"
+   }
+  },
+  {
+   "id": "en-elegant",
+   "name": "Elegant",
+   "sec": "templates",
+   "font": "Playfair Display",
+   "style": {
+    "text": "The Wedding",
+    "sizeFraction": 0.09,
+    "color": "#FFF3E0",
+    "gradientColor": "#FFE8C468",
+    "shadowColor": "#80000000",
+    "animIn": "FADE",
+    "animOut": "FADE",
+    "animDurationUs": 900000
+   }
+  },
+  {
+   "id": "en-news",
+   "name": "Breaking",
+   "sec": "templates",
+   "font": "Oswald",
+   "style": {
+    "text": "BREAKING NEWS",
+    "sizeFraction": 0.06,
+    "color": "#FFFFFF",
+    "boxColor": "#FFE00000",
+    "boxRadius": 0,
+    "boxPadX": 0.5,
+    "shadow": false,
+    "letterSpacing": 0.05,
+    "animIn": "SLIDE_RIGHT",
+    "animOut": "SLIDE_LEFT"
+   }
+  },
+  {
+   "id": "en-subscribe",
+   "name": "Subscribe",
+   "sec": "templates",
+   "font": "Poppins",
+   "style": {
+    "text": "SUBSCRIBE",
+    "sizeFraction": 0.06,
+    "bold": true,
+    "color": "#FFFFFF",
+    "boxColor": "#FFE00000",
+    "boxRadius": 1,
+    "boxPadX": 0.8,
+    "boxPadY": 0.35,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "en-retro",
+   "name": "Retro",
+   "sec": "templates",
+   "font": "Lobster",
+   "style": {
+    "text": "Good Times",
+    "sizeFraction": 0.11,
+    "color": "#FFFFD8A8",
+    "shadowColor": "#FFFF6B6B",
+    "shadowBlur": 0,
+    "shadowDx": 0.007,
+    "shadowDy": 0.007,
+    "animIn": "DROP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-neon",
+   "name": "Neon",
+   "sec": "templates",
+   "font": "Righteous",
+   "style": {
+    "text": "OPEN LATE",
+    "sizeFraction": 0.1,
+    "color": "#FFE8FDFF",
+    "glowColor": "#FF00C7BE",
+    "shadow": false,
+    "animIn": "FADE",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-handwritten",
+   "name": "Handwritten",
+   "sec": "templates",
+   "font": "Caveat",
+   "style": {
+    "text": "my favourite part",
+    "sizeFraction": 0.09,
+    "color": "#FFFFFFFF",
+    "shadowColor": "#99000000",
+    "animIn": "FADE",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-sale",
+   "name": "Sale",
+   "sec": "templates",
+   "font": "Archivo Black",
+   "style": {
+    "text": "50% OFF",
+    "sizeFraction": 0.13,
+    "color": "#FFFFFF",
+    "gradientColor": "#FFFFCC00",
+    "outlineColor": "#000000",
+    "outlineFraction": 0.006,
+    "shadow": false,
+    "animIn": "STRETCH",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "en-minimal",
+   "name": "Minimal",
+   "sec": "templates",
+   "font": "Space Grotesk",
+   "style": {
+    "text": "chapter one",
+    "sizeFraction": 0.05,
+    "color": "#FFFFFF",
+    "letterSpacing": 0.3,
+    "uppercase": true,
+    "shadow": false,
+    "animIn": "FADE",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-magazine",
+   "name": "Magazine",
+   "sec": "templates",
+   "font": "Abril Fatface",
+   "style": {
+    "text": "Style Issue",
+    "sizeFraction": 0.12,
+    "color": "#FFFFFF",
+    "gradientColor": "#FFFFB3C7",
+    "shadowColor": "#66000000",
+    "animIn": "SLIDE_UP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "en-gaming",
+   "name": "Gaming",
+   "sec": "templates",
+   "font": "Rubik Mono One",
+   "style": {
+    "text": "LEVEL UP",
+    "sizeFraction": 0.09,
+    "color": "#FFC6F432",
+    "outlineColor": "#FF1B5E20",
+    "outlineFraction": 0.007,
+    "glowColor": "#FF34C759",
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "SPIN"
+   }
+  },
+  {
+   "id": "ar-ramadan",
+   "name": "رمضان كريم",
+   "sec": "arabic-text",
+   "font": "Aref Ruqaa",
+   "style": {
+    "text": "رمضان كريم",
+    "sizeFraction": 0.14,
+    "color": "#FFFFF3B0",
+    "gradientColor": "#FFE8C468",
+    "glowColor": "#AAE8C468",
+    "shadow": false,
+    "animIn": "ZOOM",
+    "animOut": "FADE",
+    "animDurationUs": 700000
+   }
+  },
+  {
+   "id": "ar-eid",
+   "name": "عيد مبارك",
+   "sec": "arabic-text",
+   "font": "Lalezar",
+   "style": {
+    "text": "عيد مبارك",
+    "sizeFraction": 0.15,
+    "color": "#FFFFFFFF",
+    "gradientColor": "#FFFFB3C7",
+    "outlineColor": "#FF5E1A4D",
+    "outlineFraction": 0.006,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "ar-jumuah",
+   "name": "جمعة مباركة",
+   "sec": "arabic-text",
+   "font": "Amiri",
+   "style": {
+    "text": "جمعة مباركة",
+    "sizeFraction": 0.12,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "glowColor": "#99E8C468",
+    "shadow": false,
+    "animIn": "FADE",
+    "animOut": "FADE",
+    "animDurationUs": 800000
+   }
+  },
+  {
+   "id": "ar-basmala",
+   "name": "بسم الله",
+   "sec": "arabic-text",
+   "font": "Amiri",
+   "style": {
+    "text": "بسم الله الرحمن الرحيم",
+    "sizeFraction": 0.08,
+    "color": "#FFE8C468",
+    "shadowColor": "#99000000",
+    "animIn": "FADE",
+    "animOut": "FADE",
+    "animDurationUs": 1000000
+   }
+  },
+  {
+   "id": "ar-subscribe",
+   "name": "اشترك الآن",
+   "sec": "arabic-text",
+   "font": "Cairo",
+   "style": {
+    "text": "اشترك الآن",
+    "sizeFraction": 0.07,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "boxColor": "#FFE00000",
+    "boxRadius": 1,
+    "boxPadX": 0.7,
+    "boxPadY": 0.25,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "ar-follow",
+   "name": "تابعنا",
+   "sec": "arabic-text",
+   "font": "Tajawal",
+   "style": {
+    "text": "تابعنا",
+    "sizeFraction": 0.07,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "boxColor": "#FF0A84FF",
+    "boxRadius": 1,
+    "boxPadX": 0.8,
+    "boxPadY": 0.25,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-breaking",
+   "name": "عاجل",
+   "sec": "arabic-text",
+   "font": "Changa",
+   "style": {
+    "text": "عاجل",
+    "sizeFraction": 0.07,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "boxColor": "#FFE00000",
+    "boxRadius": 0.1,
+    "boxPadX": 0.6,
+    "shadow": false,
+    "align": "RIGHT",
+    "animIn": "SLIDE_LEFT",
+    "animOut": "SLIDE_RIGHT",
+    "blocks": [
+     {
+      "text": "اكتب الخبر هنا",
+      "sizeFraction": 0.04,
+      "offsetY": 0.085,
+      "color": "#FFFFFFFF"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ar-sale",
+   "name": "خصم ٥٠٪",
+   "sec": "arabic-text",
+   "font": "Lalezar",
+   "style": {
+    "text": "خصم ٥٠٪",
+    "sizeFraction": 0.13,
+    "color": "#FF000000",
+    "boxColor": "#FFFFE14D",
+    "boxRadius": 0.25,
+    "boxPadX": 0.4,
+    "shadow": false,
+    "animIn": "STRETCH",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "ar-new",
+   "name": "جديد",
+   "sec": "arabic-text",
+   "font": "Rakkas",
+   "style": {
+    "text": "جديد",
+    "sizeFraction": 0.08,
+    "color": "#FFFFFFFF",
+    "boxColor": "#FFFF2D55",
+    "boxRadius": 1,
+    "boxPadX": 0.8,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-thanks",
+   "name": "شكراً للمشاهدة",
+   "sec": "arabic-text",
+   "font": "El Messiri",
+   "style": {
+    "text": "شكراً للمشاهدة",
+    "sizeFraction": 0.1,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "gradientColor": "#FF4DD2FF",
+    "shadowColor": "#99000000",
+    "animIn": "SLIDE_UP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-like",
+   "name": "لا تنسَ الإعجاب",
+   "sec": "arabic-text",
+   "font": "Cairo",
+   "style": {
+    "text": "لا تنسَ الإعجاب والاشتراك",
+    "sizeFraction": 0.06,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "boxColor": "#CC000000",
+    "boxRadius": 0.5,
+    "boxPadX": 0.5,
+    "shadow": false,
+    "animIn": "SLIDE_UP",
+    "animOut": "SLIDE_DOWN"
+   }
+  },
+  {
+   "id": "ar-morning",
+   "name": "صباح الخير",
+   "sec": "arabic-text",
+   "font": "Lemonada",
+   "style": {
+    "text": "صباح الخير",
+    "sizeFraction": 0.11,
+    "color": "#FFFFF3B0",
+    "gradientColor": "#FFFF9500",
+    "shadowColor": "#80000000",
+    "animIn": "DROP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-evening",
+   "name": "مساء الخير",
+   "sec": "arabic-text",
+   "font": "Marhey",
+   "style": {
+    "text": "مساء الخير",
+    "sizeFraction": 0.11,
+    "color": "#FFFFFFFF",
+    "glowColor": "#FFBF5AF2",
+    "shadow": false,
+    "animIn": "FADE",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-episode",
+   "name": "الحلقة ١",
+   "sec": "arabic-text",
+   "font": "Kufam",
+   "style": {
+    "text": "الحلقة ١",
+    "sizeFraction": 0.12,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "outlineColor": "#FF000000",
+    "outlineFraction": 0.008,
+    "shadow": false,
+    "animIn": "ZOOM",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-soon",
+   "name": "قريباً",
+   "sec": "arabic-text",
+   "font": "Blaka",
+   "style": {
+    "text": "قريباً",
+    "sizeFraction": 0.18,
+    "color": "#FFFFFFFF",
+    "shadowColor": "#CC000000",
+    "shadowBlur": 0.015,
+    "animIn": "ZOOM",
+    "animOut": "FADE",
+    "animDurationUs": 800000
+   }
+  },
+  {
+   "id": "ar-lower-third",
+   "name": "اسم وصفة",
+   "sec": "arabic-text",
+   "font": "Tajawal",
+   "style": {
+    "text": "الاسم هنا",
+    "sizeFraction": 0.06,
+    "bold": true,
+    "align": "RIGHT",
+    "color": "#FFFFFFFF",
+    "boxColor": "#E6121620",
+    "boxRadius": 0.2,
+    "boxPadX": 0.6,
+    "boxPadY": 0.35,
+    "shadow": false,
+    "animIn": "SLIDE_LEFT",
+    "animOut": "SLIDE_RIGHT",
+    "blocks": [
+     {
+      "shape": "BAR",
+      "color": "#FFE8C468",
+      "sizeFraction": 0.012,
+      "offsetY": 0.055
+     },
+     {
+      "text": "المسمى الوظيفي",
+      "sizeFraction": 0.032,
+      "offsetY": 0.095,
+      "color": "#FFD9D9D9"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ar-quote",
+   "name": "اقتباس",
+   "sec": "arabic-text",
+   "font": "Amiri",
+   "style": {
+    "text": "«العلم نور»",
+    "sizeFraction": 0.09,
+    "color": "#FFFFFFFF",
+    "boxColor": "#B3000000",
+    "boxRadius": 0.3,
+    "boxPadX": 0.6,
+    "boxPadY": 0.3,
+    "shadow": false,
+    "animIn": "FADE",
+    "animOut": "FADE",
+    "animDurationUs": 700000
+   }
+  },
+  {
+   "id": "ar-tip",
+   "name": "نصيحة",
+   "sec": "arabic-text",
+   "font": "Baloo Bhaijaan 2",
+   "style": {
+    "text": "نصيحة اليوم",
+    "sizeFraction": 0.07,
+    "bold": true,
+    "color": "#FF0B3D20",
+    "boxColor": "#FF7CF29C",
+    "boxRadius": 1,
+    "boxPadX": 0.7,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-wait",
+   "name": "انتظر النهاية",
+   "sec": "arabic-text",
+   "font": "Lemonada",
+   "style": {
+    "text": "انتظر النهاية",
+    "sizeFraction": 0.09,
+    "color": "#FFFFFFFF",
+    "glowColor": "#FFFF2D92",
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "ar-offers",
+   "name": "تخفيضات",
+   "sec": "arabic-text",
+   "font": "Jomhuria",
+   "style": {
+    "text": "تخفيضات",
+    "sizeFraction": 0.2,
+    "color": "#FFFFCC00",
+    "outlineColor": "#FF000000",
+    "outlineFraction": 0.008,
+    "shadow": false,
+    "animIn": "STRETCH",
+    "animOut": "ZOOM"
+   }
+  },
+  {
+   "id": "ar-greetings",
+   "name": "كل عام وأنتم بخير",
+   "sec": "arabic-text",
+   "font": "Aref Ruqaa",
+   "style": {
+    "text": "كل عام وأنتم بخير",
+    "sizeFraction": 0.1,
+    "color": "#FFFFFFFF",
+    "gradientColor": "#FFE8C468",
+    "shadowColor": "#99000000",
+    "animIn": "FADE",
+    "animOut": "FADE",
+    "animDurationUs": 800000
+   }
+  },
+  {
+   "id": "ar-congrats",
+   "name": "ألف مبروك",
+   "sec": "arabic-text",
+   "font": "Rakkas",
+   "style": {
+    "text": "ألف مبروك",
+    "sizeFraction": 0.13,
+    "color": "#FFFFF3B0",
+    "gradientColor": "#FFFF9500",
+    "outlineColor": "#FF3E2723",
+    "outlineFraction": 0.005,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "SPIN"
+   }
+  },
+  {
+   "id": "ar-announcement",
+   "name": "إعلان",
+   "sec": "arabic-text",
+   "font": "Readex Pro",
+   "style": {
+    "text": "إعلان مهم",
+    "sizeFraction": 0.07,
+    "bold": true,
+    "color": "#FFFFE14D",
+    "boxColor": "#E6121620",
+    "boxRadius": 0.3,
+    "boxPadX": 0.6,
+    "shadow": false,
+    "animIn": "SLIDE_UP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-neon",
+   "name": "نيون",
+   "sec": "arabic-text",
+   "font": "Vibes",
+   "style": {
+    "text": "سهرة الليلة",
+    "sizeFraction": 0.13,
+    "color": "#FFFFE3F1",
+    "glowColor": "#FFFF2D92",
+    "shadow": false,
+    "animIn": "FADE",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-exclusive",
+   "name": "حصري",
+   "sec": "arabic-text",
+   "font": "Noto Kufi Arabic",
+   "style": {
+    "text": "حصري",
+    "sizeFraction": 0.12,
+    "bold": true,
+    "color": "#FFFFFFFF",
+    "gradientColor": "#FFFF3B30",
+    "outlineColor": "#FF000000",
+    "outlineFraction": 0.006,
+    "shadow": false,
+    "animIn": "ZOOM",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-welcome",
+   "name": "أهلاً وسهلاً",
+   "sec": "arabic-text",
+   "font": "Reem Kufi",
+   "style": {
+    "text": "أهلاً وسهلاً",
+    "sizeFraction": 0.11,
+    "color": "#FFFFFFFF",
+    "gradientColor": "#FF7CF29C",
+    "shadowColor": "#99000000",
+    "animIn": "DROP",
+    "animOut": "FADE"
+   }
+  },
+  {
+   "id": "ar-hashtag",
+   "name": "هاشتاق",
+   "sec": "arabic-text",
+   "font": "IBM Plex Sans Arabic",
+   "style": {
+    "text": "#وسم_اليوم",
+    "sizeFraction": 0.07,
+    "bold": true,
+    "color": "#FF000000",
+    "boxColor": "#FFFFFFFF",
+    "boxRadius": 0.4,
+    "boxPadX": 0.5,
+    "shadow": false,
+    "animIn": "POP",
+    "animOut": "FADE"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "s": "itedit",
+   "p": "arrow-curved.svg",
+   "n": "Curved arrow",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "arrow",
+    "سهم"
+   ]
+  },
+  {
+   "s": "itedit",
+   "p": "arrow-hand.svg",
+   "n": "Hand-drawn arrow",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "arrow",
+    "سهم"
+   ]
+  },
+  {
+   "s": "itedit",
+   "p": "arrow-bold.svg",
+   "n": "Bold arrow",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "arrow",
+    "سهم"
+   ],
+   "a": 2
+  },
+  {
+   "s": "itedit",
+   "p": "speech-left.svg",
+   "n": "Speech bubble",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "bubble",
+    "speech",
+    "فقاعة",
+    "كلام"
+   ],
+   "a": 1.28
+  },
+  {
+   "s": "itedit",
+   "p": "speech-right.svg",
+   "n": "Speech bubble (RTL)",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "bubble",
+    "speech",
+    "فقاعة",
+    "كلام",
+    "rtl"
+   ],
+   "a": 1.28
+  },
+  {
+   "s": "itedit",
+   "p": "thought.svg",
+   "n": "Thought bubble",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "bubble",
+    "thought",
+    "فقاعة"
+   ],
+   "a": 1.219
+  },
+  {
+   "s": "itedit",
+   "p": "starburst.svg",
+   "n": "Starburst",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "burst",
+    "badge",
+    "sale",
+    "نجمة"
+   ]
+  },
+  {
+   "s": "itedit",
+   "p": "ribbon.svg",
+   "n": "Ribbon banner",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "ribbon",
+    "banner",
+    "شريط"
+   ],
+   "a": 3.2
+  },
+  {
+   "s": "itedit",
+   "p": "ring.svg",
+   "n": "Ring",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "circle",
+    "highlight",
+    "دائرة"
+   ]
+  },
+  {
+   "s": "itedit",
+   "p": "brush-underline.svg",
+   "n": "Brush underline",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "underline",
+    "brush",
+    "خط"
+   ],
+   "a": 5.333
+  },
+  {
+   "s": "itedit",
+   "p": "scribble-circle.svg",
+   "n": "Scribble circle",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "circle",
+    "highlight",
+    "دائرة"
+   ],
+   "a": 1.28
+  },
+  {
+   "s": "itedit",
+   "p": "corner-frame.svg",
+   "n": "Corner frame",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "frame",
+    "إطار"
+   ]
+  },
+  {
+   "s": "itedit",
+   "p": "rounded-frame.svg",
+   "n": "Rounded frame",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "frame",
+    "إطار"
+   ],
+   "a": 1.778
+  },
+  {
+   "s": "itedit",
+   "p": "heart.svg",
+   "n": "Heart",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "heart",
+    "love",
+    "قلب"
+   ],
+   "a": 1.089
+  },
+  {
+   "s": "itedit",
+   "p": "sparkle.svg",
+   "n": "Sparkle",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "sparkle",
+    "star",
+    "لمعة"
+   ]
+  },
+  {
+   "s": "itedit",
+   "p": "burst-lines.svg",
+   "n": "Burst lines",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "burst",
+    "pop"
+   ]
+  },
+  {
+   "s": "itedit",
+   "p": "label-pill.svg",
+   "n": "Pill label",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "label",
+    "pill",
+    "box"
+   ],
+   "a": 3.2
+  },
+  {
+   "s": "itedit",
+   "p": "play-badge.svg",
+   "n": "Play badge",
+   "sec": [
+    "shapes"
+   ],
+   "t": [
+    "play",
+    "video",
+    "تشغيل"
+   ],
+   "a": 1.455
+  },
+  {
+   "s": "itedit-ar",
+   "p": "rub-el-hizb.svg",
+   "n": "Rub el Hizb",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "islamic",
+    "star",
+    "ربع الحزب",
+    "نجمة"
+   ]
+  },
+  {
+   "s": "itedit-ar",
+   "p": "star-8.svg",
+   "n": "Eight-point star",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "islamic",
+    "star",
+    "نجمة ثمانية"
+   ]
+  },
+  {
+   "s": "itedit-ar",
+   "p": "crescent-star.svg",
+   "n": "Crescent and star",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "crescent",
+    "moon",
+    "ramadan",
+    "هلال",
+    "رمضان"
+   ]
+  },
+  {
+   "s": "itedit-ar",
+   "p": "lantern.svg",
+   "n": "Ramadan lantern",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "lantern",
+    "fanoos",
+    "ramadan",
+    "فانوس",
+    "رمضان"
+   ],
+   "a": 0.625
+  },
+  {
+   "s": "itedit-ar",
+   "p": "arch-frame.svg",
+   "n": "Arch frame",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "arch",
+    "mihrab",
+    "frame",
+    "قوس",
+    "محراب",
+    "إطار"
+   ],
+   "a": 0.714
+  },
+  {
+   "s": "itedit-ar",
+   "p": "divider.svg",
+   "n": "Ornament divider",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "divider",
+    "ornament",
+    "زخرفة",
+    "فاصل"
+   ],
+   "a": 5.333
+  },
+  {
+   "s": "itedit-ar",
+   "p": "corner-arabesque.svg",
+   "n": "Arabesque corner",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "arabesque",
+    "corner",
+    "زخرفة",
+    "ركن"
+   ]
+  },
+  {
+   "s": "itedit-ar",
+   "p": "geometric-tile.svg",
+   "n": "Geometric tile",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "pattern",
+    "geometric",
+    "زخرفة",
+    "هندسي"
+   ]
+  },
+  {
+   "s": "itedit-ar",
+   "p": "dome.svg",
+   "n": "Mosque",
+   "sec": [
+    "arabic"
+   ],
+   "t": [
+    "mosque",
+    "dome",
+    "مسجد",
+    "قبة"
+   ],
+   "a": 1.219
+  },
+  {
+   "s": "noto",
+   "p": "1f525/lottie.json",
+   "n": "Fire",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "fire"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "2728/lottie.json",
+   "n": "Sparkles",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "sparkles"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f389/lottie.json",
+   "n": "Party Popper",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "party popper"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f38a/lottie.json",
+   "n": "Confetti Ball",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "confetti ball"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "2764_fe0f/lottie.json",
+   "n": "Red Heart",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "red heart"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f496/lottie.json",
+   "n": "Sparkling Heart",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "sparkling heart"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f498/lottie.json",
+   "n": "Heart With Arrow",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "heart with arrow"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4af/lottie.json",
+   "n": "Hundred Points",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "hundred points"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f44f/lottie.json",
+   "n": "Clapping Hands",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "clapping hands"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f44d/lottie.json",
+   "n": "Thumbs Up",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "thumbs up"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f64f/lottie.json",
+   "n": "Folded Hands",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "folded hands"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f932/lottie.json",
+   "n": "Palms Up Together",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "palms up together"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f44b/lottie.json",
+   "n": "Waving Hand",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "waving hand"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4aa/lottie.json",
+   "n": "Flexed Biceps",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "flexed biceps"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f440/lottie.json",
+   "n": "Eyes",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "eyes"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f602/lottie.json",
+   "n": "Joy",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "joy"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f923/lottie.json",
+   "n": "Rolling On The Floor Laughing",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "rolling on the floor laughing"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f60d/lottie.json",
+   "n": "Heart Eyes",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "heart eyes"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f970/lottie.json",
+   "n": "Smiling Face With Hearts",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "smiling face with hearts"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f60e/lottie.json",
+   "n": "Sunglasses",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "sunglasses"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f929/lottie.json",
+   "n": "Star Struck",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "star struck"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f973/lottie.json",
+   "n": "Partying Face",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "partying face"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f62e/lottie.json",
+   "n": "Open Mouth",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "open mouth"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f631/lottie.json",
+   "n": "Scream",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "scream"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f62d/lottie.json",
+   "n": "Crying",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "crying"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f621/lottie.json",
+   "n": "Angry",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "angry"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f914/lottie.json",
+   "n": "Thinking",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "thinking"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f92f/lottie.json",
+   "n": "Exploding Head",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "exploding head"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f60a/lottie.json",
+   "n": "Blush",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "blush"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f643/lottie.json",
+   "n": "Upside Down",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "upside down"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f609/lottie.json",
+   "n": "Wink",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "wink"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f618/lottie.json",
+   "n": "Kiss",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "kiss"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f971/lottie.json",
+   "n": "Yawn",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "yawn"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f634/lottie.json",
+   "n": "Sleeping",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "sleeping"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f92b/lottie.json",
+   "n": "Shushing",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "shushing"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f975/lottie.json",
+   "n": "Hot Face",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "hot face"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f976/lottie.json",
+   "n": "Cold Face",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "cold face"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f911/lottie.json",
+   "n": "Money Mouth",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "money mouth"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f480/lottie.json",
+   "n": "Skull",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "skull"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f47b/lottie.json",
+   "n": "Ghost",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "ghost"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f916/lottie.json",
+   "n": "Robot",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "robot"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f680/lottie.json",
+   "n": "Rocket",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "rocket"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4a5/lottie.json",
+   "n": "Collision",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "collision"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4a1/lottie.json",
+   "n": "Light Bulb",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "light bulb"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f381/lottie.json",
+   "n": "Gift",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "gift"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f388/lottie.json",
+   "n": "Balloon",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "balloon"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f382/lottie.json",
+   "n": "Birthday Cake",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "birthday cake"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f514/lottie.json",
+   "n": "Bell",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "bell"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "23f0/lottie.json",
+   "n": "Alarm Clock",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "alarm clock"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "2b50/lottie.json",
+   "n": "Star",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "star"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f31f/lottie.json",
+   "n": "Glowing Star",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "glowing star"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f308/lottie.json",
+   "n": "Rainbow",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "rainbow"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f30d/lottie.json",
+   "n": "Globe",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "globe"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "26a1/lottie.json",
+   "n": "Lightning",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "lightning"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4ab/lottie.json",
+   "n": "Dizzy",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "dizzy"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f6a8/lottie.json",
+   "n": "Police Light",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "police light"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "2705/lottie.json",
+   "n": "Check Mark",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "check mark"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "274c/lottie.json",
+   "n": "Cross Mark",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "cross mark"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "26a0_fe0f/lottie.json",
+   "n": "Warning",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "warning"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "2757/lottie.json",
+   "n": "Exclamation",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "exclamation"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "2753/lottie.json",
+   "n": "Question",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "question"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f44c/lottie.json",
+   "n": "Ok Hand",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "ok hand"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "270c_fe0f/lottie.json",
+   "n": "Victory Hand",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "victory hand"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f91d/lottie.json",
+   "n": "Handshake",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "handshake"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f64c/lottie.json",
+   "n": "Raising Hands",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "raising hands"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f449/lottie.json",
+   "n": "Pointing Right",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "pointing right"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f448/lottie.json",
+   "n": "Pointing Left",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "pointing left"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f447/lottie.json",
+   "n": "Pointing Down",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "pointing down"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f446/lottie.json",
+   "n": "Pointing Up",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "pointing up"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f3c6/lottie.json",
+   "n": "Trophy",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "trophy"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f947/lottie.json",
+   "n": "Gold Medal",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "gold medal"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f451/lottie.json",
+   "n": "Crown",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "crown"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f48e/lottie.json",
+   "n": "Gem",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "gem"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4f8/lottie.json",
+   "n": "Camera Flash",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "camera flash"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f3ac/lottie.json",
+   "n": "Clapper",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "clapper"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f386/lottie.json",
+   "n": "Fireworks",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "fireworks"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "2615/lottie.json",
+   "n": "Hot Beverage",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "hot beverage"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f375/lottie.json",
+   "n": "Tea",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "tea"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f339/lottie.json",
+   "n": "Rose",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "rose"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f30a/lottie.json",
+   "n": "Wave",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "wave"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f31e/lottie.json",
+   "n": "Sun With Face",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "sun with face"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f31b/lottie.json",
+   "n": "First Quarter Moon Face",
+   "sec": [
+    "animated",
+    "arabic"
+   ],
+   "t": [
+    "first quarter moon face"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4b8/lottie.json",
+   "n": "Money With Wings",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "money with wings"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f3b6/lottie.json",
+   "n": "Musical Notes",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "musical notes"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f31c/lottie.json",
+   "n": "Last Quarter Moon Face",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "last quarter moon face"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4e3/lottie.json",
+   "n": "Megaphone",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "megaphone"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4f7/lottie.json",
+   "n": "Camera",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "camera"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f4bb/lottie.json",
+   "n": "Laptop",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "laptop"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f483/lottie.json",
+   "n": "Dancer",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "dancer"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f913/lottie.json",
+   "n": "Nerd",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "nerd"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f60b/lottie.json",
+   "n": "Yum",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "yum"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f97a/lottie.json",
+   "n": "Pleading",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "pleading"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f979/lottie.json",
+   "n": "Holding Back Tears",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "holding back tears"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1fae1/lottie.json",
+   "n": "Salute",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "salute"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1fae0/lottie.json",
+   "n": "Melting",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "melting"
+   ]
+  },
+  {
+   "s": "noto",
+   "p": "1f6a9/lottie.json",
+   "n": "Red Flag",
+   "sec": [
+    "animated"
+   ],
+   "t": [
+    "red flag"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Mosque/3D/mosque_3d.png",
+   "n": "Mosque",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "mosque"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Kaaba/3D/kaaba_3d.png",
+   "n": "Kaaba",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "kaaba"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Crescent moon/3D/crescent_moon_3d.png",
+   "n": "Crescent moon",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "crescent moon"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Star and crescent/3D/star_and_crescent_3d.png",
+   "n": "Star and crescent",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "star and crescent"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Prayer beads/3D/prayer_beads_3d.png",
+   "n": "Prayer beads",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "prayer beads"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Palms up together/Default/3D/palms_up_together_3d_default.png",
+   "n": "Palms up together",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "palms up together"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Folded hands/Default/3D/folded_hands_3d_default.png",
+   "n": "Folded hands",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "folded hands"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Red paper lantern/3D/red_paper_lantern_3d.png",
+   "n": "Red paper lantern",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "red paper lantern"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Camel/3D/camel_3d.png",
+   "n": "Camel",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "camel"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Two-hump camel/3D/two-hump_camel_3d.png",
+   "n": "Two-hump camel",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "two-hump camel"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Palm tree/3D/palm_tree_3d.png",
+   "n": "Palm tree",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "palm tree"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Teacup without handle/3D/teacup_without_handle_3d.png",
+   "n": "Teacup without handle",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "teacup without handle"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Hot beverage/3D/hot_beverage_3d.png",
+   "n": "Hot beverage",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "hot beverage"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Rose/3D/rose_3d.png",
+   "n": "Rose",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "rose"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Desert/3D/desert_3d.png",
+   "n": "Desert",
+   "sec": [
+    "emoji3d",
+    "arabic"
+   ],
+   "t": [
+    "desert"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Fire/3D/fire_3d.png",
+   "n": "Fire",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "fire"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Sparkles/3D/sparkles_3d.png",
+   "n": "Sparkles",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "sparkles"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Party popper/3D/party_popper_3d.png",
+   "n": "Party popper",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "party popper"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Red heart/3D/red_heart_3d.png",
+   "n": "Red heart",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "red heart"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Hundred points/3D/hundred_points_3d.png",
+   "n": "Hundred points",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "hundred points"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Rocket/3D/rocket_3d.png",
+   "n": "Rocket",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "rocket"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Light bulb/3D/light_bulb_3d.png",
+   "n": "Light bulb",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "light bulb"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Money bag/3D/money_bag_3d.png",
+   "n": "Money bag",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "money bag"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Gem stone/3D/gem_stone_3d.png",
+   "n": "Gem stone",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "gem stone"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Crown/3D/crown_3d.png",
+   "n": "Crown",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "crown"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Trophy/3D/trophy_3d.png",
+   "n": "Trophy",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "trophy"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Megaphone/3D/megaphone_3d.png",
+   "n": "Megaphone",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "megaphone"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Loudspeaker/3D/loudspeaker_3d.png",
+   "n": "Loudspeaker",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "loudspeaker"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Bell/3D/bell_3d.png",
+   "n": "Bell",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "bell"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Camera with flash/3D/camera_with_flash_3d.png",
+   "n": "Camera with flash",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "camera with flash"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Clapper board/3D/clapper_board_3d.png",
+   "n": "Clapper board",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "clapper board"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Movie camera/3D/movie_camera_3d.png",
+   "n": "Movie camera",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "movie camera"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Microphone/3D/microphone_3d.png",
+   "n": "Microphone",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "microphone"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Headphone/3D/headphone_3d.png",
+   "n": "Headphone",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "headphone"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Musical notes/3D/musical_notes_3d.png",
+   "n": "Musical notes",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "musical notes"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Glowing star/3D/glowing_star_3d.png",
+   "n": "Glowing star",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "glowing star"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Star/3D/star_3d.png",
+   "n": "Star",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "star"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Rainbow/3D/rainbow_3d.png",
+   "n": "Rainbow",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "rainbow"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Check mark button/3D/check_mark_button_3d.png",
+   "n": "Check mark button",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "check mark button"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Cross mark/3D/cross_mark_3d.png",
+   "n": "Cross mark",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "cross mark"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Warning/3D/warning_3d.png",
+   "n": "Warning",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "warning"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Red exclamation mark/3D/red_exclamation_mark_3d.png",
+   "n": "Red exclamation mark",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "red exclamation mark"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Red question mark/3D/red_question_mark_3d.png",
+   "n": "Red question mark",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "red question mark"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Pushpin/3D/pushpin_3d.png",
+   "n": "Pushpin",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "pushpin"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Round pushpin/3D/round_pushpin_3d.png",
+   "n": "Round pushpin",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "round pushpin"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Alarm clock/3D/alarm_clock_3d.png",
+   "n": "Alarm clock",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "alarm clock"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Hourglass not done/3D/hourglass_not_done_3d.png",
+   "n": "Hourglass not done",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "hourglass not done"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Shopping cart/3D/shopping_cart_3d.png",
+   "n": "Shopping cart",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "shopping cart"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Shopping bags/3D/shopping_bags_3d.png",
+   "n": "Shopping bags",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "shopping bags"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Label/3D/label_3d.png",
+   "n": "Label",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "label"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Smiling face with sunglasses/3D/smiling_face_with_sunglasses_3d.png",
+   "n": "Smiling face with sunglasses",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "smiling face with sunglasses"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Face with tears of joy/3D/face_with_tears_of_joy_3d.png",
+   "n": "Face with tears of joy",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "face with tears of joy"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Smiling face with heart-eyes/3D/smiling_face_with_heart-eyes_3d.png",
+   "n": "Smiling face with heart-eyes",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "smiling face with heart-eyes"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Star-struck/3D/star-struck_3d.png",
+   "n": "Star-struck",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "star-struck"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Partying face/3D/partying_face_3d.png",
+   "n": "Partying face",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "partying face"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Thinking face/3D/thinking_face_3d.png",
+   "n": "Thinking face",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "thinking face"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Exploding head/3D/exploding_head_3d.png",
+   "n": "Exploding head",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "exploding head"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Ghost/3D/ghost_3d.png",
+   "n": "Ghost",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "ghost"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Robot/3D/robot_3d.png",
+   "n": "Robot",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "robot"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Skull/3D/skull_3d.png",
+   "n": "Skull",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "skull"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Collision/3D/collision_3d.png",
+   "n": "Collision",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "collision"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Fireworks/3D/fireworks_3d.png",
+   "n": "Fireworks",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "fireworks"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Balloon/3D/balloon_3d.png",
+   "n": "Balloon",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "balloon"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Birthday cake/3D/birthday_cake_3d.png",
+   "n": "Birthday cake",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "birthday cake"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Chart increasing/3D/chart_increasing_3d.png",
+   "n": "Chart increasing",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "chart increasing"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Laptop/3D/laptop_3d.png",
+   "n": "Laptop",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "laptop"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Mobile phone/3D/mobile_phone_3d.png",
+   "n": "Mobile phone",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "mobile phone"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Thumbs up/Default/3D/thumbs_up_3d_default.png",
+   "n": "Thumbs up",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "thumbs up"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Clapping hands/Default/3D/clapping_hands_3d_default.png",
+   "n": "Clapping hands",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "clapping hands"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Waving hand/Default/3D/waving_hand_3d_default.png",
+   "n": "Waving hand",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "waving hand"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Backhand index pointing right/Default/3D/backhand_index_pointing_right_3d_default.png",
+   "n": "Backhand index pointing right",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "backhand index pointing right"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Backhand index pointing down/Default/3D/backhand_index_pointing_down_3d_default.png",
+   "n": "Backhand index pointing down",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "backhand index pointing down"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Eyes/3D/eyes_3d.png",
+   "n": "Eyes",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "eyes"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Sun/3D/sun_3d.png",
+   "n": "Sun",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "sun"
+   ]
+  },
+  {
+   "s": "fluent",
+   "p": "Dizzy/3D/dizzy_3d.png",
+   "n": "Dizzy",
+   "sec": [
+    "emoji3d"
+   ],
+   "t": [
+    "dizzy"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/arrow-right.svg",
+   "n": "Arrow Right",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow right"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/arrow-big-right.svg",
+   "n": "Arrow Big Right",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow big right"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/arrow-curve-right.svg",
+   "n": "Arrow Curve Right",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow curve right"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/arrow-down.svg",
+   "n": "Arrow Down",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow down"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/arrow-up-right.svg",
+   "n": "Arrow Up Right",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow up right"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/heart.svg",
+   "n": "Heart",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "heart"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/star.svg",
+   "n": "Star",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "star"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/bell.svg",
+   "n": "Bell",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "bell"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/thumb-up.svg",
+   "n": "Thumb Up",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "thumb up"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/message-circle.svg",
+   "n": "Message Circle",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "message circle"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/share.svg",
+   "n": "Share",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "share"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/bookmark.svg",
+   "n": "Bookmark",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "bookmark"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/map-pin.svg",
+   "n": "Map Pin",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "map pin"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/clock.svg",
+   "n": "Clock",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "clock"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/calendar.svg",
+   "n": "Calendar",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "calendar"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/phone.svg",
+   "n": "Phone",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "phone"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/mail.svg",
+   "n": "Mail",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "mail"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/world.svg",
+   "n": "World",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "world"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/shopping-cart.svg",
+   "n": "Shopping Cart",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "shopping cart"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/discount.svg",
+   "n": "Discount",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "discount"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/tag.svg",
+   "n": "Tag",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "tag"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/gift.svg",
+   "n": "Gift",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "gift"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/check.svg",
+   "n": "Check",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "check"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/x.svg",
+   "n": "X",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "x"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/player-play.svg",
+   "n": "Player Play",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "player play"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/volume.svg",
+   "n": "Volume",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "volume"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/music.svg",
+   "n": "Music",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "music"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/microphone.svg",
+   "n": "Microphone",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "microphone"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/camera.svg",
+   "n": "Camera",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "camera"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/video.svg",
+   "n": "Video",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "video"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/link.svg",
+   "n": "Link",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "link"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/hand-click.svg",
+   "n": "Hand Click",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "hand click"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/moon.svg",
+   "n": "Moon",
+   "sec": [
+    "icons",
+    "arabic"
+   ],
+   "t": [
+    "moon"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/sparkles.svg",
+   "n": "Sparkles",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "sparkles"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/crown.svg",
+   "n": "Crown",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "crown"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/flame.svg",
+   "n": "Flame",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "flame"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/bolt.svg",
+   "n": "Bolt",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "bolt"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/trophy.svg",
+   "n": "Trophy",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "trophy"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/rosette.svg",
+   "n": "Rosette",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "rosette"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/building-mosque.svg",
+   "n": "Building Mosque",
+   "sec": [
+    "icons",
+    "arabic"
+   ],
+   "t": [
+    "building mosque"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/arrow-big-right.svg",
+   "n": "Arrow Big Right (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow big right"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/heart.svg",
+   "n": "Heart (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "heart"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/star.svg",
+   "n": "Star (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "star"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/thumb-up.svg",
+   "n": "Thumb Up (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "thumb up"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/message-circle.svg",
+   "n": "Message Circle (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "message circle"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/map-pin.svg",
+   "n": "Map Pin (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "map pin"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/circle-check.svg",
+   "n": "Circle Check (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "circle check"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/alert-circle.svg",
+   "n": "Alert Circle (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "alert circle"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/player-play.svg",
+   "n": "Player Play (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "player play"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/flame.svg",
+   "n": "Flame (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "flame"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/moon.svg",
+   "n": "Moon (filled)",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "moon"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-youtube.svg",
+   "n": "YouTube",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "youtube",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-instagram.svg",
+   "n": "Instagram",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "instagram",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-tiktok.svg",
+   "n": "TikTok",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "tiktok",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-x.svg",
+   "n": "X",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "x",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-facebook.svg",
+   "n": "Facebook",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "facebook",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-whatsapp.svg",
+   "n": "WhatsApp",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "whatsapp",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-snapchat.svg",
+   "n": "Snapchat",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "snapchat",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "outline/brand-telegram.svg",
+   "n": "Telegram",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "telegram",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "tabler",
+   "p": "filled/brand-youtube.svg",
+   "n": "YouTube (filled)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "youtube",
+    "subscribe",
+    "اشترك"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/heart-fill.svg",
+   "n": "Heart",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "heart"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/star-fill.svg",
+   "n": "Star",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "star"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/bell-fill.svg",
+   "n": "Bell",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "bell"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/arrow-fat-right-fill.svg",
+   "n": "Arrow Fat Right",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow fat right"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/arrow-bend-down-right-fill.svg",
+   "n": "Arrow Bend Down Right",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "arrow bend down right"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/hand-pointing-fill.svg",
+   "n": "Hand Pointing",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "hand pointing"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/chat-circle-dots-fill.svg",
+   "n": "Chat Circle Dots",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "chat circle dots"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/share-fat-fill.svg",
+   "n": "Share Fat",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "share fat"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/bookmark-simple-fill.svg",
+   "n": "Bookmark Simple",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "bookmark simple"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/gift-fill.svg",
+   "n": "Gift",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "gift"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/check-circle-fill.svg",
+   "n": "Check Circle",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "check circle"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/x-circle-fill.svg",
+   "n": "X Circle",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "x circle"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/warning-circle-fill.svg",
+   "n": "Warning Circle",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "warning circle"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/play-circle-fill.svg",
+   "n": "Play Circle",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "play circle"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/speaker-high-fill.svg",
+   "n": "Speaker High",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "speaker high"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/music-notes-fill.svg",
+   "n": "Music Notes",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "music notes"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/cursor-click-fill.svg",
+   "n": "Cursor Click",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "cursor click"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/moon-stars-fill.svg",
+   "n": "Moon Stars",
+   "sec": [
+    "icons",
+    "arabic"
+   ],
+   "t": [
+    "moon stars"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/sparkle-fill.svg",
+   "n": "Sparkle",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "sparkle"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/crown-fill.svg",
+   "n": "Crown",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "crown"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/fire-fill.svg",
+   "n": "Fire",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "fire"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/lightning-fill.svg",
+   "n": "Lightning",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "lightning"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/trophy-fill.svg",
+   "n": "Trophy",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "trophy"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/confetti-fill.svg",
+   "n": "Confetti",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "confetti"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/thumbs-up-fill.svg",
+   "n": "Thumbs Up",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "thumbs up"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/hand-heart-fill.svg",
+   "n": "Hand Heart",
+   "sec": [
+    "icons"
+   ],
+   "t": [
+    "hand heart"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/mosque-fill.svg",
+   "n": "Mosque",
+   "sec": [
+    "icons",
+    "arabic"
+   ],
+   "t": [
+    "mosque"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/star-and-crescent-fill.svg",
+   "n": "Star And Crescent",
+   "sec": [
+    "icons",
+    "arabic"
+   ],
+   "t": [
+    "star and crescent"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/youtube-logo-fill.svg",
+   "n": "Youtube (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "youtube",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/instagram-logo-fill.svg",
+   "n": "Instagram (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "instagram",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/tiktok-logo-fill.svg",
+   "n": "Tiktok (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "tiktok",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/x-logo-fill.svg",
+   "n": "X (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "x",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/facebook-logo-fill.svg",
+   "n": "Facebook (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "facebook",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/whatsapp-logo-fill.svg",
+   "n": "Whatsapp (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "whatsapp",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/snapchat-logo-fill.svg",
+   "n": "Snapchat (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "snapchat",
+    "logo",
+    "social"
+   ]
+  },
+  {
+   "s": "phosphor",
+   "p": "fill/telegram-logo-fill.svg",
+   "n": "Telegram (solid)",
+   "sec": [
+    "social"
+   ],
+   "t": [
+    "telegram",
+    "logo",
+    "social"
+   ]
+  }
+ ]
+}

@@ -52,22 +52,24 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         titleFonts: Map<String, Typeface> = emptyMap(),
         /** Pictures for logo layers' brand-kit keys (P3-08a). */
         titleLogos: Map<String, Bitmap> = emptyMap(),
+        /** Pictures and animation frames for catalog sticker layers (P3-06e). */
+        titleStickers: StickerFrames? = null,
         onProgress: (Int) -> Unit,
     ): ExportSettings = withContext(Dispatchers.Main) {
         try {
-            runOnce(plan, settings, output, captions, titleFonts, titleLogos, onProgress)
+            runOnce(plan, settings, output, captions, titleFonts, titleLogos, titleStickers, onProgress)
             settings
         } catch (e: ExportException) {
             // Keep HDR (N-41) needs a 10-bit HEVC encoder and HDR-capable effects; when the phone can't, export SDR.
             if (!settings.hdr) throw e
             val sdr = settings.copy(hdr = false)
             onProgress(0)
-            runOnce(plan, sdr, output, captions, titleFonts, titleLogos, onProgress)
+            runOnce(plan, sdr, output, captions, titleFonts, titleLogos, titleStickers, onProgress)
             sdr
         } catch (e: StalledException) {
             val lower = settings.fallback() ?: throw e
             onProgress(0)
-            runOnce(plan, lower, output, captions, titleFonts, titleLogos, onProgress)
+            runOnce(plan, lower, output, captions, titleFonts, titleLogos, titleStickers, onProgress)
             lower
         }
     }
@@ -79,6 +81,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         captions: BurnInCaptions?,
         titleFonts: Map<String, Typeface>,
         titleLogos: Map<String, Bitmap>,
+        titleStickers: StickerFrames?,
         onProgress: (Int) -> Unit,
     ) =
         coroutineScope {
@@ -89,7 +92,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                     FrameDropEffect.createDefaultFrameDropEffect(settings.fps.toFloat()),
                     Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
                     // After Presentation, so captions are drawn at output resolution in timeline time.
-                    plan.titles.takeIf { it.isNotEmpty() }?.let { TitleOverlay.effect(it, titleFonts, titleLogos, width, height) },
+                    plan.titles.takeIf { it.isNotEmpty() }?.let { TitleOverlay.effect(it, titleFonts, titleLogos, titleStickers, width, height) },
                     captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
                 ),
             )

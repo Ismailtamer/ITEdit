@@ -92,8 +92,17 @@ data class TitleStyle(
     val logoMargin: Float = 0.04f,
     /** Whole-layer opacity, on top of the clip's keyframed opacity. */
     val opacity: Float = 1f,
+    // Catalog stickers (P3-06e): a downloaded picture or Lottie animation drawn like a logo (same size, plate,
+    // opacity and spot fields). Key is `<source>/<path>` from [ElementCatalog].
+    /** Catalog sticker key, or null. */
+    val sticker: String? = null,
+    /** Paint a one-colour icon in [color] instead of its own colours. */
+    val stickerTint: Boolean = false,
 ) {
     val isLogo: Boolean get() = logo != null
+
+    /** A picture layer (brand logo or catalog sticker) rather than text. */
+    val isPicture: Boolean get() = logo != null || sticker != null
 
     /** The words as drawn. */
     val shownText: String get() = if (uppercase) text.uppercase() else text
@@ -106,6 +115,7 @@ data class TitleStyle(
         text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
         animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, blocks = blocks,
         logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin,
+        sticker = sticker, stickerTint = stickerTint,
     )
 
     companion object {

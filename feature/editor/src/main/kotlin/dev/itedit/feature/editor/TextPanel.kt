@@ -73,7 +73,7 @@ import kotlinx.coroutines.withContext
 
 /** Draws the titles over the preview with the same renderer as export (P2-09). */
 @Composable
-internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, brand: BrandStore, modifier: Modifier = Modifier) {
+internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, brand: BrandStore, elements: ElementLibrary, modifier: Modifier = Modifier) {
     val layers = remember(doc) { Titles.layers(doc) }
     if (layers.none { it.isActive(playheadUs) }) return
     val keys = layers.mapNotNull { it.style.fontKey }.toSet()
@@ -84,9 +84,14 @@ internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLib
     val logos by produceState(emptyMap<String, Bitmap>(), logoKeys) {
         value = withContext(Dispatchers.IO) { logoKeys.mapNotNull { k -> brand.logo(k)?.let { k to it } }.toMap() }
     }
+    // Stickers missing from this phone's cache (project from elsewhere, cache cleared) download again; each
+    // finished download bumps the version so the preview redraws.
+    val stickerKeys = layers.mapNotNull { it.style.sticker }.toSet()
+    LaunchedEffect(stickerKeys) { elements.ensureAll(stickerKeys) }
+    val stickerVersion by elements.version.collectAsState()
     Canvas(modifier) {
         drawIntoCanvas { c ->
-            TitleRenderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, playheadUs, { logos[it] }) { k -> k?.let(faces::get) }
+            if (stickerVersion >= 0) TitleRenderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, playheadUs, { logos[it] }, elements.frames) { k -> k?.let(faces::get) }
         }
     }
 }
@@ -108,7 +113,7 @@ internal class TextPanelState {
     fun previewDoc(doc: ProjectDocument, frameAspect: Float): ProjectDocument {
         val d = draft ?: return doc
         val clip = doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId } } ?: return doc
-        if (d.isLogo) runCatching { Branding.restyle(doc, clip.id, d, frameAspect) { "draft" } }.getOrNull()?.let { return it }
+        if (d.isPicture) runCatching { Branding.restyle(doc, clip.id, d, frameAspect) { "draft" } }.getOrNull()?.let { return it }
         return doc.copy(titles = doc.titles + (clip.mediaId to d))
     }
 }
@@ -123,6 +128,9 @@ private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTa
 
 /** Logo layers (P3-08a): the color tab edits the plate. */
 private val LOGO_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION, TextTab.KIT)
+
+/** Catalog stickers (P3-06e): like a logo without the brand kit. */
+private val STICKER_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION)
 
 private enum class ColorTarget(val label: String) { TEXT("Text"), STROKE("Stroke"), SHADOW("Shadow"), BACKGROUND("Background"), GLOW("Glow"), GRADIENT("Gradient") }
 
@@ -149,10 +157,13 @@ internal fun TextPanel(
         panel.draft = null
     }
     val isLogo = saved.isLogo
-    val tabs = if (isLogo) LOGO_TABS else TEXT_TABS
+    val isPicture = saved.isPicture
+    val tabs = if (isLogo) LOGO_TABS else if (isPicture) STICKER_TABS else TEXT_TABS
     var chosenTab by rememberSaveable { mutableStateOf(TextTab.LOOKS) }
     val tab = chosenTab.takeIf { it in tabs } ?: tabs.first()
-    val logoBitmap by produceState<Bitmap?>(null, style.logo) { value = style.logo?.let { k -> withContext(Dispatchers.IO) { vm.brand.logo(k) } } }
+    val logoBitmap by produceState<Bitmap?>(null, style.logo, style.sticker) {
+        value = style.logo?.let { k -> withContext(Dispatchers.IO) { vm.brand.logo(k) } } ?: style.sticker?.let { vm.elements.frames.frame(it, 500_000) }
+    }
     var text by remember(clip.id) { mutableStateOf(saved.text) }
     // Typing shows on the video at once and lands as one undo step after a short pause.
     LaunchedEffect(text) {
@@ -168,8 +179,8 @@ internal fun TextPanel(
 
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (isLogo) {
-                Text("Logo", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
+            if (isPicture) {
+                Text(if (isLogo) "Logo" else "Sticker", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
             } else OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -204,7 +215,7 @@ internal fun TextPanel(
             when (tab) {
                 TextTab.LOOKS -> LooksTab(style, face) { commit(style.withLook(it)) }
                 TextTab.FONT -> FontTab(vm, style, onPickFont) { commit(style.copy(fontKey = it)) }
-                TextTab.SIZE -> if (isLogo) {
+                TextTab.SIZE -> if (isPicture) {
                     ValueSlider("Size", style.sizeFraction, 0.02f..0.5f, ::percent, { live(style.copy(sizeFraction = it)) }, { commit() })
                     ValueSlider("Opacity", style.opacity, 0f..1f, ::percent, { live(style.copy(opacity = it)) }, { commit() })
                 } else {
@@ -215,7 +226,7 @@ internal fun TextPanel(
                         }
                     }
                 }
-                TextTab.COLOR -> ColorTab(style, if (isLogo) listOf(ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
+                TextTab.COLOR -> ColorTab(style, if (isPicture) listOfNotNull(ColorTarget.TEXT.takeIf { style.stickerTint }, ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
@@ -241,7 +252,9 @@ private const val SAMPLE = "Title"
 private fun LookTile(style: TitleStyle, face: Typeface?, label: String, selected: Boolean, timeUs: Long = 1_500_000, durationUs: Long = 3_000_000, logo: Bitmap? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val sample = remember(style) {
-        listOf(TitleLayer(0, durationUs, 0, ClipProps(), style.copy(text = if (style.isLogo) "" else style.text.ifBlank { SAMPLE }.take(12), sizeFraction = if (style.isLogo) 0.5f else 0.3f, blocks = emptyList())))
+        // A sticker sample draws through the logo path with the bitmap given here.
+        val s = if (style.sticker != null) style.copy(logo = "sticker", sticker = null) else style
+        listOf(TitleLayer(0, durationUs, 0, ClipProps(), s.copy(text = if (s.isLogo) "" else s.text.ifBlank { SAMPLE }.take(12), sizeFraction = if (s.isLogo) 0.5f else 0.3f, blocks = emptyList())))
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp).clickable(onClick = onClick)) {
         Canvas(

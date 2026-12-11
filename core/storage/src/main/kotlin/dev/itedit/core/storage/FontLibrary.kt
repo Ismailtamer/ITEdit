@@ -279,7 +279,7 @@ class FontLibrary(context: Context) {
         }.getOrNull() ?: emptyList()
     }
 
-    private companion object {
+    companion object {
         const val KEY_TREE = "assets_tree"
         const val FONTS_DIR = "fonts"
         const val TYPEFACE_CACHE_SIZE = 96

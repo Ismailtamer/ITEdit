@@ -11,6 +11,7 @@ import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
+import dev.itedit.core.project.ElementCatalog
 import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.BrandKit
 import dev.itedit.core.project.BrandLogo
@@ -971,6 +972,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun say(text: String) = toast(text)
+
+    // ---- Elements and text templates (P3-06e) ----------------------------------------------------------------
+
+    internal val elements = ElementLibrary(app)
+
+    /** Adds a catalog sticker at the playhead, downloading it first (once; offline after that). */
+    fun addSticker(item: ElementCatalog.Item) {
+        val catalog = elements.catalog.value ?: return
+        viewModelScope.launch {
+            if (elements.ensure(item.key)) addTitle(catalog.stickerStyle(item))
+            else toast("Couldn't download ${item.n}. Check the connection and try again.")
+        }
+    }
+
+    /** Adds a text template, first fetching its Google font into the font library if it isn't there yet. */
+    fun addTemplate(t: ElementCatalog.Template) {
+        viewModelScope.launch {
+            val family = t.font
+            var key = family?.let { f -> fonts.fonts.value.firstOrNull { it.family.equals(f, ignoreCase = true) }?.key }
+            if (family != null && key == null) {
+                val result = fonts.downloadGoogle(ElementLibrary.googleFamily(t))
+                key = result.saved.firstOrNull()?.key
+                if (key != null) fonts.refresh() else toast("Couldn't download the $family font; using the default until you're online.")
+            }
+            addTitle(t.style.copy(fontKey = key))
+        }
+    }
 
     // ---- Brand kit (P3-08a) ----------------------------------------------------------------------------------
 
