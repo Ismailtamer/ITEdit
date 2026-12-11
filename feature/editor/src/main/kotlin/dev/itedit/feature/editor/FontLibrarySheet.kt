@@ -185,7 +185,7 @@ private fun MyFontRow(vm: EditorViewModel, font: FontEntry, selected: Boolean) {
         selected = selected,
         onClick = { vm.pickFont(font.key) },
     ) {
-        if (font.source != FontSource.FOLDER) TextButton(onClick = { vm.removeFont(font.key) }) { Text("Remove") }
+        if (font.source != FontSource.FOLDER) DeleteButton("Remove") { vm.removeFont(font.key) }
     }
 }
 
