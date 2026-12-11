@@ -106,7 +106,7 @@ abstract class ProjectDatabase : RoomDatabase() {
 
         /** Home-screen library fields; old rows count as edited when they were last opened. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(connection: SQLiteConnection) {
+            override suspend fun migrate(connection: SQLiteConnection) {
                 listOf(
                     "ALTER TABLE recent_projects ADD COLUMN folder TEXT NOT NULL DEFAULT ''",
                     "ALTER TABLE recent_projects ADD COLUMN trashedAtMs INTEGER",
