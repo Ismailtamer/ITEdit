@@ -2,6 +2,8 @@ package dev.itedit.core.storage
 
 import java.util.UUID
 import dev.itedit.core.project.ProjectArchive
+import dev.itedit.core.project.LibraryBackup
+import java.io.OutputStream
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -13,6 +15,7 @@ import dev.itedit.core.project.ProjectDocument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.FileNotFoundException
 
 /**
@@ -92,7 +95,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
             ?.let { runCatching { ProjectCodec.decode(it.documentJson) }.getOrNull() }
             ?.takeIf { it.modifiedAtMs > loaded.document.modifiedAtMs }
         val doc = journal ?: loaded.document
-        touchRecent(folder.uri, doc)
+        touchRecent(folder.uri, doc, changed = false)
         Opened(doc, recoveredFromJournal = journal != null, recoveredFromBackup = loaded.recoveredFromBackup)
     }
 
@@ -101,6 +104,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         ProjectBundle(SafBundleFiles(context, folder)).save(doc)
         db.journal().clear(doc.id)
         touchRecent(folder.uri, doc)
+        markChanged()
     }
 
     /**
@@ -139,11 +143,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
                 val media = folder.createDirectory(BundleLayout.MEDIA_DIR) ?: error("Cannot create media folder")
                 val input = context.contentResolver.openInputStream(archive) ?: throw FileNotFoundException("$archive")
                 val doc = input.use {
-                    ProjectArchive.read(it, UUID.randomUUID().toString()) { file ->
-                        val target = media.createFile("application/octet-stream", file) ?: error("Cannot create $file")
-                        val stream = context.contentResolver.openOutputStream(target.uri, "w") ?: error("Cannot write $file")
-                        stream to (target.name ?: file)
-                    }
+                    ProjectArchive.read(it, UUID.randomUUID().toString(), mediaSink(media))
                 }.let { it.copy(name = name, modifiedAtMs = System.currentTimeMillis()) }
                 ProjectBundle(SafBundleFiles(context, folder)).save(doc)
                 touchRecent(folder.uri, doc)
@@ -163,7 +163,21 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
     private fun folderOf(uri: Uri): DocumentFile =
         DocumentFile.fromTreeUri(context, uri)?.takeIf { it.isDirectory } ?: throw FileNotFoundException("$uri")
 
-    private suspend fun touchRecent(uri: Uri, doc: ProjectDocument, folder: String? = null, isTemplate: Boolean? = null) {
+    /** Writes archive media into [media] under the name the provider really used. */
+    private fun mediaSink(media: DocumentFile): (String) -> Pair<OutputStream, String> = { file ->
+        val target = media.createFile("application/octet-stream", file) ?: error("Cannot create $file")
+        val stream = context.contentResolver.openOutputStream(target.uri, "w") ?: error("Cannot write $file")
+        stream to (target.name ?: file)
+    }
+
+    private suspend fun touchRecent(
+        uri: Uri,
+        doc: ProjectDocument,
+        folder: String? = null,
+        isTemplate: Boolean? = null,
+        changed: Boolean = true,
+    ) {
+        if (changed) markChanged()
         val old = db.recentProjects().get(doc.id)
         db.recentProjects().upsert(
             RecentProject(
@@ -184,11 +198,11 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         ProjectBundle(SafBundleFiles(context, folderOf(bundleUri))).load().document
     }
 
-    suspend fun setFolder(ids: List<String>, folder: String) = db.recentProjects().setFolder(ids, folder)
+    suspend fun setFolder(ids: List<String>, folder: String) = db.recentProjects().setFolder(ids, folder).also { markChanged() }
 
-    suspend fun trash(ids: List<String>) = db.recentProjects().setTrashed(ids, System.currentTimeMillis())
+    suspend fun trash(ids: List<String>) = db.recentProjects().setTrashed(ids, System.currentTimeMillis()).also { markChanged() }
 
-    suspend fun restore(ids: List<String>) = db.recentProjects().setTrashed(ids, null)
+    suspend fun restore(ids: List<String>) = db.recentProjects().setTrashed(ids, null).also { markChanged() }
 
     /**
      * Deletes the `.itedit` folder (project file and copied media; original media stay) and forgets the project.
@@ -198,6 +212,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         val deleted = runCatching { folderOf(Uri.parse(project.bundleUri)).delete() }.getOrDefault(false)
         db.recentProjects().delete(project.projectId)
         db.journal().clear(project.projectId)
+        markChanged()
         deleted
     }
 
@@ -208,6 +223,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         val doc = bundle.load().document.copy(name = name)
         bundle.save(doc)
         db.recentProjects().get(project.projectId)?.let { db.recentProjects().upsert(it.copy(name = name)) }
+        markChanged()
     }
 
     /**
@@ -264,6 +280,136 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         get() = prefs.getString(KEY_HOME_SORT, null)
         set(value) = prefs.edit().putString(KEY_HOME_SORT, value).apply()
 
+    // ---- Whole-library backup (usually a file in Google Drive) -----------------------------------------------
+
+    /** The backup file chosen with `CreateDocument`; null until chosen, or once write access to it was lost. */
+    val backupFile: Uri?
+        get() {
+            val saved = prefs.getString(KEY_BACKUP_FILE, null) ?: return null
+            return Uri.parse(saved).takeIf { uri ->
+                context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+            }
+        }
+
+    fun setBackupFile(file: Uri) {
+        persist(file)
+        prefs.edit().putString(KEY_BACKUP_FILE, file.toString()).putLong(KEY_LAST_BACKUP, 0).apply()
+    }
+
+    /** The backup file's name and where it is (e.g. "ITEdit backup.zip"), for the settings sheet. */
+    fun backupFileName(file: Uri): String = DocumentFile.fromSingleUri(context, file)?.name ?: LibraryBackup.FILE_NAME
+
+    var autoBackup: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_BACKUP, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_BACKUP, value).apply()
+
+    /** Also pack gallery videos and photos (big). Off: only project files and media that exist nowhere else. */
+    var backupAllMedia: Boolean
+        get() = prefs.getBoolean(KEY_BACKUP_ALL_MEDIA, false)
+        set(value) = prefs.edit().putBoolean(KEY_BACKUP_ALL_MEDIA, value).putLong(KEY_LAST_BACKUP, 0).apply()
+
+    val lastBackupAtMs: Long get() = prefs.getLong(KEY_LAST_BACKUP, 0)
+
+    /** True when automatic backup is on, a file is chosen and something changed since the last backup. */
+    val backupDue: Boolean
+        get() = autoBackup && prefs.getLong(KEY_LAST_CHANGE, 1) > lastBackupAtMs && backupFile != null
+
+    private fun markChanged() = prefs.edit().putLong(KEY_LAST_CHANGE, System.currentTimeMillis()).apply()
+
+    /**
+     * Writes every project in the library (trash and templates too) to [backupFile]. Project files and media
+     * that live only on this phone (copied media, voiceovers, speech, freeze frames, processed clips) always go
+     * in; gallery media only with [backupAllMedia]. Projects whose folder can't be read are left out.
+     */
+    suspend fun backUp(onProgress: (Int) -> Unit): LibraryBackup.Written = withContext(Dispatchers.IO) {
+        val target = backupFile ?: throw IllegalStateException("Choose where to keep the backup first")
+        val started = System.currentTimeMillis()
+        val rows = db.recentProjects().all()
+        val folders = rows.associate { it.projectId to Uri.parse(it.bundleUri) }
+        val index = LibraryBackup.Index(
+            createdAtMs = started,
+            projects = rows.map { LibraryBackup.Entry(it.projectId, it.name, it.folder, it.isTemplate, it.trashedAtMs) },
+        )
+        val allMedia = backupAllMedia
+        val resolver = context.contentResolver
+        // Build the zip on the phone first: the old backup is only replaced once a complete new one exists.
+        val temp = File(context.cacheDir, "backup.zip.part")
+        try {
+            val written = temp.outputStream().buffered().use {
+                LibraryBackup.write(
+                    index, it,
+                    load = { e -> ProjectBundle(SafBundleFiles(context, folderOf(folders.getValue(e.id)))).load().document },
+                    open = { e, ref ->
+                        val bundled = ref.bundledPath
+                        when {
+                            bundled != null -> fileIn(folderOf(folders.getValue(e.id)), bundled)
+                                ?.let { f -> resolver.openInputStream(f.uri) }
+                            ref.originalUri.startsWith("file:") || allMedia -> resolver.openInputStream(Uri.parse(ref.originalUri))
+                            else -> null
+                        }
+                    },
+                    onProgress = onProgress,
+                )
+            }
+            val out = resolver.openOutputStream(target, "wt")
+                ?: throw FileNotFoundException("Can't write the backup file. Choose it again.")
+            out.use { o -> temp.inputStream().use { it.copyTo(o) } }
+            prefs.edit().putLong(KEY_LAST_BACKUP, started).apply()
+            written
+        } finally {
+            temp.delete()
+        }
+    }
+
+    data class Restored(val restored: Int, val alreadyHere: Int, val failed: Int)
+
+    /**
+     * Restores every project from [backup] that isn't already in the library (same id, folder still there) into
+     * new `.itedit` folders inside [parentTreeUri], with their home-screen folder, template and trash state.
+     */
+    suspend fun restoreBackup(parentTreeUri: Uri, backup: Uri, onProgress: (Int) -> Unit): Restored =
+        withContext(Dispatchers.IO) {
+            setProjectsFolder(parentTreeUri)
+            val parent = DocumentFile.fromTreeUri(context, parentTreeUri) ?: throw FileNotFoundException("$parentTreeUri")
+            val present = db.recentProjects().all()
+                .filter { runCatching { folderOf(Uri.parse(it.bundleUri)).exists() }.getOrDefault(false) }
+                .mapTo(HashSet()) { it.projectId }
+            val done = mutableListOf<Triple<LibraryBackup.Entry, Uri, ProjectDocument>>()
+            var here = 0
+            val input = context.contentResolver.openInputStream(backup) ?: throw FileNotFoundException("$backup")
+            val index = input.use {
+                LibraryBackup.read(it, { entry, unpack ->
+                    if (entry.id in present) {
+                        here++
+                        return@read
+                    }
+                    val folderName = uniqueName(sanitize(entry.name)) { n -> parent.findFile(n + BundleLayout.EXTENSION) != null } +
+                        BundleLayout.EXTENSION
+                    val folder = parent.createDirectory(folderName) ?: throw FileNotFoundException("Cannot create $folderName")
+                    try {
+                        val media = folder.createDirectory(BundleLayout.MEDIA_DIR) ?: error("Cannot create media folder")
+                        val doc = unpack(mediaSink(media))
+                        ProjectBundle(SafBundleFiles(context, folder)).save(doc)
+                        done += Triple(entry, folder.uri, doc)
+                    } catch (e: Exception) {
+                        folder.delete()
+                    }
+                }, onProgress)
+            }
+            for ((entry, uri, doc) in done) {
+                touchRecent(uri, doc, folder = entry.folder, isTemplate = entry.isTemplate)
+                entry.trashedAtMs?.let { db.recentProjects().setTrashed(listOf(doc.id), it) }
+            }
+            Restored(done.size, here, failed = index.projects.size - done.size - here)
+        }
+
+    private fun fileIn(root: DocumentFile, path: String): DocumentFile? {
+        var dir = root
+        val parts = path.split('/')
+        for (part in parts.dropLast(1)) dir = dir.findFile(part)?.takeIf { it.isDirectory } ?: return null
+        return dir.findFile(parts.last())
+    }
+
     private fun persist(treeUri: Uri) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { context.contentResolver.takePersistableUriPermission(treeUri, flags) }
@@ -277,6 +423,11 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         private const val KEY_MEDIA_COPY_FOLDER = "media_copy_folder"
         private const val KEY_HOME_GRID = "home_grid"
         private const val KEY_HOME_SORT = "home_sort"
+        private const val KEY_BACKUP_FILE = "backup_file"
+        private const val KEY_AUTO_BACKUP = "backup_auto"
+        private const val KEY_BACKUP_ALL_MEDIA = "backup_all_media"
+        private const val KEY_LAST_BACKUP = "backup_last_ms"
+        private const val KEY_LAST_CHANGE = "library_changed_ms"
         internal fun sanitize(name: String): String =
             name.replace(Regex("""[\\/:*?"<>|\x00-\x1F]"""), "_").trim().ifEmpty { "Untitled" }.take(80)
 

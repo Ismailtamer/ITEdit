@@ -142,7 +142,7 @@ data class EditorUiState(
  */
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val store = ProjectStore(app, ProjectDatabase.create(app))
+    private val store = ProjectStore(app, ProjectDatabase.get(app))
     private val importer = MediaImporter(app)
     val preview = PreviewController(app).also { it.onProblem = { text -> toast(text) } }
     val fonts = FontLibrary(app)
@@ -237,6 +237,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun close() {
         flushSave()
+        // Leaving the editor is a natural point to back up; the wait lets the final save land first.
+        backUpIfDue(CLOSE_BACKUP_DELAY_MS)
         preview.pause()
         positionJob?.cancel()
         _state.value = EditorUiState()
@@ -1251,6 +1253,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Library backup to Google Drive ---------------------------------------------------------------------
+
+    private var backupJob: Job? = null
+
+    /** Starts an automatic backup [delayMs] after the latest call, when one is due (see [ProjectStore.backupDue]). */
+    fun backUpIfDue(delayMs: Long = 0) {
+        backupJob?.cancel()
+        backupJob = viewModelScope.launch {
+            delay(delayMs)
+            if (!Backups.isRunning && store.backupDue) Backups.backUp(getApplication())
+        }
+    }
+
+    val backupFile: Uri? get() = store.backupFile
+    fun backupFileName(file: Uri) = store.backupFileName(file)
+    val lastBackupAtMs: Long get() = store.lastBackupAtMs
+
+    fun setBackupFile(file: Uri) {
+        store.setBackupFile(file)
+        Backups.backUp(getApplication())
+    }
+
+    var autoBackup: Boolean
+        get() = store.autoBackup
+        set(value) { store.autoBackup = value }
+
+    var backupAllMedia: Boolean
+        get() = store.backupAllMedia
+        set(value) { store.backupAllMedia = value }
+
+    fun backUpNow() = Backups.backUp(getApplication())
+
+    fun restoreBackup(backup: Uri, projectsFolder: Uri) = Backups.restore(getApplication(), backup, projectsFolder)
+
+
     // ---- Portable archives (P2-16) ----------------------------------------------------------------------------
 
     /** Packs the open project and its media into the `.itedit.zip` the user just created at [destination]. */
@@ -1522,6 +1559,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun save(uri: Uri, doc: ProjectDocument) = saveLock.withLock {
         try {
             store.save(uri, doc)
+            backUpIfDue(AUTO_BACKUP_DELAY_MS)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1559,6 +1597,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private const val FIT_FILL = 0.94f
         const val MAX_PX_PER_S = 2_400f
         private const val SAVE_DEBOUNCE_MS = 800L
+        /** Quiet time after the last save before an automatic backup, so a busy edit session backs up once. */
+        private const val AUTO_BACKUP_DELAY_MS = 2 * 60_000L
+        private const val CLOSE_BACKUP_DELAY_MS = 3_000L
         /** [EditorUiState.fontsBusy] key while phone files are being imported. */
         const val IMPORTING = "\u0000import"
     }

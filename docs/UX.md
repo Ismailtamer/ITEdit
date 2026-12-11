@@ -14,6 +14,12 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
 - ⋯ sheet: Move to folder, Share / export project (.itedit.zip, never paywalled), Rename, Save as template,
   Duplicate, Change cover / Automatic cover, Move to trash. Trash is never emptied automatically; Delete forever
   asks first and removes only the `.itedit` folder, never the original media.
+- ⋮ > **Back up to Google Drive** (B-01): one `ITEdit backup.zip` the user creates once with the system picker
+  (Drive is a storage provider there, so no sign-in, API key or Cloud project). Holds every project (with ids,
+  folders, templates, trash) plus media that exist only on the phone (copied media, voiceovers, speech, freeze
+  frames, processed clips); gallery media only if switched on. Automatic: 2 min after the last save, 3 s after
+  leaving a project, 30 s after library changes, only when something changed. Progress shows as a percentage.
+  Restore adds projects that aren't already present (same id) and never replaces anything.
 
 ## Layout (portrait)
 - **Top bar:** back, project name, undo, redo, export button. Export always one tap away.
