@@ -1,6 +1,7 @@
 package dev.itedit.core.storage
 
 import android.content.Context
+import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Entity
@@ -10,6 +11,9 @@ import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +27,14 @@ data class RecentProject(
     val bundleUri: String,
     val lastOpenedAtMs: Long,
     val durationUs: Long,
+    /** Home-screen folder (a label only); "" = Default. Added in schema 2, like the fields below. */
+    @ColumnInfo(defaultValue = "") val folder: String = "",
+    /** Set while the project sits in the home-screen trash; the bundle is untouched until "Delete forever". */
+    val trashedAtMs: Long? = null,
+    @ColumnInfo(defaultValue = "0") val isTemplate: Boolean = false,
+    /** The document's own times, for grouping and sorting the home list. */
+    @ColumnInfo(defaultValue = "0") val modifiedAtMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val createdAtMs: Long = 0,
 )
 
 /**
@@ -47,6 +59,16 @@ interface RecentProjectDao {
 
     @Query("DELETE FROM recent_projects WHERE projectId = :projectId")
     suspend fun delete(projectId: String)
+
+    @Query("SELECT * FROM recent_projects WHERE projectId = :projectId")
+    suspend fun get(projectId: String): RecentProject?
+
+    @Query("UPDATE recent_projects SET folder = :folder WHERE projectId IN (:ids)")
+    suspend fun setFolder(ids: List<String>, folder: String)
+
+    /** [atMs] null restores from the trash. */
+    @Query("UPDATE recent_projects SET trashedAtMs = :atMs WHERE projectId IN (:ids)")
+    suspend fun setTrashed(ids: List<String>, atMs: Long?)
 }
 
 @Dao
@@ -69,7 +91,7 @@ interface JournalDao {
     suspend fun clear(projectId: String)
 }
 
-@Database(entities = [RecentProject::class, JournalEntry::class], version = 1, exportSchema = true)
+@Database(entities = [RecentProject::class, JournalEntry::class], version = 2, exportSchema = true)
 abstract class ProjectDatabase : RoomDatabase() {
     abstract fun recentProjects(): RecentProjectDao
     abstract fun journal(): JournalDao
@@ -79,6 +101,21 @@ abstract class ProjectDatabase : RoomDatabase() {
             Room.databaseBuilder<ProjectDatabase>(context.applicationContext, "itedit.db")
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
+                .addMigrations(MIGRATION_1_2)
                 .build()
+
+        /** Home-screen library fields; old rows count as edited when they were last opened. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(connection: SQLiteConnection) {
+                listOf(
+                    "ALTER TABLE recent_projects ADD COLUMN folder TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE recent_projects ADD COLUMN trashedAtMs INTEGER",
+                    "ALTER TABLE recent_projects ADD COLUMN isTemplate INTEGER NOT NULL DEFAULT 0",
+                    "ALTER TABLE recent_projects ADD COLUMN modifiedAtMs INTEGER NOT NULL DEFAULT 0",
+                    "ALTER TABLE recent_projects ADD COLUMN createdAtMs INTEGER NOT NULL DEFAULT 0",
+                    "UPDATE recent_projects SET modifiedAtMs = lastOpenedAtMs, createdAtMs = lastOpenedAtMs",
+                ).forEach(connection::execSQL)
+            }
+        }
     }
 }
