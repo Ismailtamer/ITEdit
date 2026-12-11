@@ -14,10 +14,15 @@ data class AudioFx(
     val duck: Boolean = false,
     /** Clean voice (P2-19): rumble cut below 80 Hz plus a soft noise gate for hiss and room tone between words. */
     val cleanVoice: Boolean = false,
+    /** Stereo position (N-35): -1 left .. 0 centre .. 1 right, constant power. Mono sources stay mono. */
+    val pan: Float = 0f,
+    /** Voice compressor (N-35): evens out loud and quiet words, then a little make-up gain. */
+    val compress: Boolean = false,
 ) {
     init {
         require(fadeInUs >= 0 && fadeOutUs >= 0) { "Negative fade" }
         require(listOf(lowDb, midDb, highDb).all { it in -MAX_DB..MAX_DB }) { "EQ gain out of range" }
+        require(pan in -1f..1f) { "Pan out of range" }
     }
 
     val hasEq: Boolean get() = lowDb != 0f || midDb != 0f || highDb != 0f

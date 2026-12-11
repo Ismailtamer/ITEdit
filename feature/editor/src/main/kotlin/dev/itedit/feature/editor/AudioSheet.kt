@@ -51,6 +51,7 @@ internal fun AudioSheet(vm: EditorViewModel, clip: Clip, canDuck: Boolean, onDis
             EqSlider("Bass", fx.lowDb, clip.id) { set(fx.copy(lowDb = it)) }
             EqSlider("Mid", fx.midDb, clip.id) { set(fx.copy(midDb = it)) }
             EqSlider("Treble", fx.highDb, clip.id) { set(fx.copy(highDb = it)) }
+            PanSlider(fx.pan, clip.id) { set(fx.copy(pan = it)) }
             if (canDuck) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -73,6 +74,13 @@ internal fun AudioSheet(vm: EditorViewModel, clip: Clip, canDuck: Boolean, onDis
                 }
                 Switch(checked = fx.cleanVoice, onCheckedChange = { set(fx.copy(cleanVoice = it)) })
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Compressor")
+                    Text("Evens out loud and quiet words so speech stays clear", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = fx.compress, onCheckedChange = { set(fx.copy(compress = it)) })
+            }
         }
     }
 }
@@ -90,6 +98,23 @@ private fun FadeRow(label: String, valueUs: Long, onPick: (Long) -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PanSlider(pan: Float, key: String, onCommit: (Float) -> Unit) {
+    var drag by remember(key, pan) { mutableFloatStateOf(pan) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Pan", Modifier.width(56.dp))
+        Slider(
+            value = drag,
+            onValueChange = { drag = (it * 10).roundToInt() / 10f },
+            onValueChangeFinished = { onCommit(drag) },
+            valueRange = -1f..1f,
+            modifier = Modifier.weight(1f),
+        )
+        val pct = (drag * 100).roundToInt()
+        Text(if (pct == 0) "Centre" else if (pct < 0) "L ${-pct}" else "R $pct", Modifier.width(56.dp))
     }
 }
 
