@@ -207,7 +207,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         val bundle = ProjectBundle(SafBundleFiles(context, folderOf(uri)))
         val doc = bundle.load().document.copy(name = name)
         bundle.save(doc)
-        db.recentProjects().upsert(project.copy(name = name))
+        db.recentProjects().get(project.projectId)?.let { db.recentProjects().upsert(it.copy(name = name)) }
     }
 
     /**
