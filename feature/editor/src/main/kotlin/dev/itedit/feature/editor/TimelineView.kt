@@ -498,6 +498,14 @@ fun TimelineView(
                                 drawRect(Color(0xFF3A3F55), Offset(r - 5f, cy - 5f), Size(10f, 10f))
                             }
                         }
+                        // Head transition (N-34): the same diamond on the in edge.
+                        if (clip.transitionHead != null) {
+                            val cy = top + h / 2f
+                            rotate(45f, pivot = Offset(l, cy)) {
+                                drawRect(Color.White, Offset(l - 9f, cy - 9f), Size(18f, 18f))
+                                drawRect(Color(0xFF3A3F55), Offset(l - 5f, cy - 5f), Size(10f, 10f))
+                            }
+                        }
                         if (isMain && media != null) {
                             clipRect(l, top, r, top + h) {
                                 // Square tiles with the frame center-cropped (CapCut / VN style), so frames are

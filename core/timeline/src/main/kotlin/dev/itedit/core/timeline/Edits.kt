@@ -74,12 +74,36 @@ object Edits {
         return track.clips.firstOrNull { it.id != clip.id && it.startUs == clip.endUs }
     }
 
-    /** Sets or clears the transition after [clipId]. It needs a clip right after it on the same track. */
+    /** Sets or clears the transition after [clipId]: into the next clip, or out to black when none follows. */
     fun setTransition(timeline: Timeline, clipId: String, transition: Transition?): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
-        if (transition != null && nextAdjacent(timeline, clipId) == null) throw EditException("Transitions need a clip right after this one")
         return timeline.replaceClip(track, clip.copy(transitionOut = transition))
+    }
+
+    /** The clip ending exactly where [clipId] starts, on the same track. */
+    fun previousAdjacent(timeline: Timeline, clipId: String): Clip? {
+        val (track, clip) = timeline.findClip(clipId)
+        return track.clips.firstOrNull { it.id != clip.id && it.endUs == clip.startUs }
+    }
+
+    /** Sets or clears the head transition (in from black) of [clipId] (N-34). */
+    fun setHeadTransition(timeline: Timeline, clipId: String, transition: Transition?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, clip.copy(transitionHead = transition))
+    }
+
+    /**
+     * Puts [transition] on every cut of [clipId]'s track (N-34): each clip with a clip right after it. Clips with
+     * nothing after keep their tail transition; null clears every cut.
+     */
+    fun setTransitionAllCuts(timeline: Timeline, clipId: String, transition: Transition?): Timeline {
+        val (track, _) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        val starts = track.clips.map { it.startUs }.toSet()
+        val next = track.copy(clips = track.clips.map { if (it.endUs in starts) it.copy(transitionOut = transition) else it })
+        return timeline.copy(tracks = timeline.tracks.map { if (it.id == track.id) next else it })
     }
 
     /** Replaces a clip's fades, EQ and ducking. Fades are capped so in + out fit the clip. */

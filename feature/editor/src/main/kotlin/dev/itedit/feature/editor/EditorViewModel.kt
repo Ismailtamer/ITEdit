@@ -716,6 +716,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipTransition(clipId: String, transition: Transition?) = edit { Edits.setTransition(it, clipId, transition) }
 
+    fun setHeadTransition(clipId: String, transition: Transition?) = edit { Edits.setHeadTransition(it, clipId, transition) }
+
+    fun setTransitionAllCuts(clipId: String, transition: Transition?) = edit { Edits.setTransitionAllCuts(it, clipId, transition) }
+
     fun setClipEffect(clipId: String, kind: EffectKind, intensity: Float?) =
         edit { Edits.setEffect(it, clipId, kind, intensity) }
 

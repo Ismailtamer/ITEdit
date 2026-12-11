@@ -302,9 +302,17 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         CanvasSheet(vm, canvasClip, onDismiss = { showCanvas = false })
     }
     var showTransition by remember { mutableStateOf(false) }
-    val transitionClip = colorClip?.takeIf { Edits.nextAdjacent(doc.timeline, it.id) != null }
+    // Any main-track clip: a cut into the next clip, or a head/tail transition at a gap or the ends (N-34).
+    val transitionClip = colorClip?.takeIf { c ->
+        doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == c.id } } || Edits.nextAdjacent(doc.timeline, c.id) != null
+    }
     if (showTransition && transitionClip != null) {
-        TransitionSheet(vm, transitionClip, onDismiss = { showTransition = false })
+        TransitionSheet(
+            vm, transitionClip,
+            hasNext = Edits.nextAdjacent(doc.timeline, transitionClip.id) != null,
+            hasPrevious = Edits.previousAdjacent(doc.timeline, transitionClip.id) != null,
+            onDismiss = { showTransition = false },
+        )
     }
     var showSpeed by remember { mutableStateOf(false) }
     val speedClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
