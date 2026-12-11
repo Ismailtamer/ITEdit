@@ -41,6 +41,11 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
   kind of element to that lane. Long-press or ⋮ = lock, hide, new lane of that kind, remove an empty lane.
   "+ Lane" under the headers adds a video layer, audio, text or subtitle lane.
 - Tap clip = select (handles appear); tap empty space = deselect.
+- **Multi-select:** "Select" in the clip bubble or the sheet, or the ☑ Select button at the timeline's top right
+  when nothing is selected. Then tap or long-press clips and captions on any lane to pick or unpick them (amber
+  outline with a tick). The bar shows the count, All, All captions and Done, plus batch actions: Captions (auto
+  captions for just the picked clips), Translate (the picked captions, or the captions under picked clips),
+  Duplicate, Paste style and Delete. Locked lanes are skipped.
 - Drag clip edge handles = trim, with a live frame preview in the canvas and a duration bubble.
 - Long-press clip = lift and reorder; the main track collapses to equal-width thumbnails while dragging.
 - Long-press a lane clip, or long-press a main clip and let go without moving = quick actions grid. While a clip is

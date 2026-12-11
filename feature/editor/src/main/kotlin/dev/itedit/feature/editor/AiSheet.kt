@@ -217,6 +217,9 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Translate captions", style = MaterialTheme.typography.titleSmall)
             Text("Works when the video mixes languages: each line is translated from whatever language it is in.", style = MaterialTheme.typography.bodySmall)
+            if (ai.hasSelection) {
+                Text("Only your selection: the selected captions, or the captions under the selected clips.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            }
             LanguageField("From", from, auto = "Detect each line", onPick = { from = it })
             LanguageField("Into", language, auto = null, onPick = onLanguage)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -257,7 +260,7 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
                 enabled = language.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Translate captions")
+                Text(if (ai.hasSelection) "Translate selected captions" else "Translate captions")
             }
         }
     }
