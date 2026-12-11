@@ -7,10 +7,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.SpeechEngine
+import dev.itedit.core.media.CoverPainter
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
+import dev.itedit.core.project.VideoCover
 import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.BrandKit
 import dev.itedit.core.project.BrandLogo
@@ -847,6 +849,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     planFor(doc), settings, destination, doc.name,
                     captions = track?.let { CaptionWords.cues(doc, it.id) }.orEmpty(),
                     captionStyle = track?.let { Captions.style(doc, it.id) } ?: SubtitleStyle(),
+                    cover = exportCover(doc),
                 )
             },
         )
@@ -1319,6 +1322,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val row = rowOf(id) ?: continue
             if (!store.deleteForever(row)) failed++
             coverFiles(id).forEach(File::delete)
+            coverSource(id).delete()
         }
         toast(if (failed == 0) "Deleted" else "Removed from the list; $failed folders could not be deleted, remove them in Files")
     }
@@ -1380,6 +1384,62 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _coverVersion.update { it + 1 }
+    }
+
+    // ---- Video cover (VN-style): a timeline moment or a photo, with optional text; embedded on export --------
+
+    private fun coverSource(id: String) = File(File(getApplication<Application>().filesDir, "covers"), "$id$COVER_SOURCE")
+
+    /** Copies a picked photo into app storage as this project's cover source. True when it could be read. */
+    suspend fun importCoverImage(image: Uri): Boolean = withContext(Dispatchers.IO) {
+        val id = currentDoc()?.id ?: return@withContext false
+        val ref = MediaRef(id, MediaKind.IMAGE, "cover", image.toString())
+        val bitmap = FrameGrabber.still(getApplication(), ref, image, 0, COVER_SOURCE_PX) ?: return@withContext false
+        CoverPainter.save(bitmap, coverSource(id), quality = 92)
+        bitmap.recycle()
+        true
+    }
+
+    /** What [cover] will look like, in the export frame shape. Null: nothing to show at that moment. */
+    suspend fun coverPreview(cover: VideoCover, maxSide: Int = COVER_PREVIEW_PX): Bitmap? = withContext(Dispatchers.IO) {
+        val doc = currentDoc() ?: return@withContext null
+        val picture = if (cover.fromImage) {
+            BitmapFactory.decodeFile(coverSource(doc.id).path)
+        } else {
+            val point = VideoCover.sourceAt(doc, VideoCover.frameUs(cover.atUs, doc.timeline.durationUs)) ?: return@withContext null
+            val uri = _state.value.mediaUris[point.media.id] ?: point.media.bundledPath ?: point.media.originalUri
+            FrameGrabber.still(getApplication(), point.media, Uri.parse(uri), point.sourceUs, maxSide)
+        } ?: return@withContext null
+        val (w, h) = _state.value.exportSettings.size
+        val scale = maxSide.toFloat() / maxOf(w, h)
+        val framed = CoverPainter.frame(picture, (w * scale).toInt(), (h * scale).toInt(), crop = cover.fromImage)
+        picture.recycle()
+        CoverPainter.paint(framed, cover)
+    }
+
+    /** Saves the video cover (null: back to automatic) and uses it as the home-screen cover too. One undo step. */
+    fun setVideoCover(cover: VideoCover?) = launchBusy {
+        val doc = currentDoc() ?: return@launchBusy
+        commit(doc.copy(cover = cover))
+        withContext(Dispatchers.IO) {
+            val home = coverFiles(doc.id).first()
+            if (cover == null) {
+                home.delete()
+                coverSource(doc.id).delete()
+            } else {
+                coverPreview(cover, COVER_PX)?.let { CoverPainter.save(it, home, quality = 85) }
+            }
+        }
+        _coverVersion.update { it + 1 }
+        toast(if (cover == null) "Automatic cover" else "Cover saved. It is added to MP4 and M4A exports")
+    }
+
+    /** The cover job for an export, or null when the project has none (or its photo is gone). */
+    private fun exportCover(doc: ProjectDocument): ExportManager.Cover? {
+        val cover = doc.cover ?: return null
+        val source = coverSource(doc.id).takeIf { cover.fromImage }
+        if (cover.fromImage && source?.isFile != true) return null
+        return ExportManager.Cover(cover, VideoCover.frameUs(cover.atUs, doc.timeline.durationUs), source, coverFiles(doc.id).first())
     }
 
     /** The cover picture for [item]: custom, cached, or grabbed from its first visual clip. Null: no picture. */
@@ -1554,6 +1614,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val DEFAULT_CAPTION_US = 2_000_000L
         private const val CUSTOM_COVER = "-custom.jpg"
         private const val COVER_PX = 480
+        private const val COVER_PREVIEW_PX = 720
+        private const val COVER_SOURCE_PX = 2048
+        private const val COVER_SOURCE = "-source.jpg"
         const val MIN_PX_PER_S = 0.2f
         /** Share of the width a fitted timeline fills, leaving a small margin at both ends. */
         private const val FIT_FILL = 0.94f
