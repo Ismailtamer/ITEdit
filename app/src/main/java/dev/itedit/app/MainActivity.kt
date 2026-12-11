@@ -30,8 +30,9 @@ class MainActivity : ComponentActivity() {
         val crash = if (savedInstanceState == null) CrashReport.take(this) else null
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                ITEditRoot()
                 var report by rememberSaveable { mutableStateOf(crash) }
+                // The editor starts only after the report is closed, so a crash at launch can't hide its own report.
+                if (report == null) ITEditRoot()
                 report?.let { text ->
                     AlertDialog(
                         onDismissRequest = { report = null },
