@@ -51,6 +51,7 @@ import dev.itedit.core.storage.ProjectStore
 import dev.itedit.core.storage.RecentProject
 import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.VttCodec
+import dev.itedit.core.timeline.Batch
 import dev.itedit.core.timeline.Canvas
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
@@ -107,6 +108,8 @@ data class EditorUiState(
     val history: History<ProjectDocument>? = null,
     val bundleUri: Uri? = null,
     val selectedClipId: String? = null,
+    /** Multi-select mode: null when off; otherwise the picked clips and captions (may be empty). */
+    val multiSelect: Set<String>? = null,
     val playheadUs: Long = 0,
     /** Timeline zoom: pixels per second. */
     val pxPerSecond: Float = 120f,
@@ -151,7 +154,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val fonts = FontLibrary(app)
 
     /** BYOK AI caption tools (P3-02). */
-    internal val captionAi by lazy { CaptionAiController(app, viewModelScope, ::currentDoc, ::editCaptions, ::toast) }
+    internal val captionAi by lazy { CaptionAiController(app, viewModelScope, ::currentDoc, ::editCaptions, ::toast) {
+        _state.value.multiSelect.orEmpty()
+    } }
     private val locator = MediaLocator(app)
 
     private val _state = MutableStateFlow(EditorUiState())
@@ -545,7 +550,66 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Selection and edits --------------------------------------------------------------------------------
 
     fun select(clipId: String?) {
+        // In multi-select a tap adds or removes the clip; tapping empty space does nothing.
+        if (_state.value.multiSelect != null) {
+            clipId?.let(::toggleMulti)
+            return
+        }
         _state.update { it.copy(selectedClipId = clipId) }
+    }
+
+    // ---- Multi-select: pick several clips and captions, then act on all of them ----------------------------
+
+    /** Starts multi-select with the selected clip (if any) already picked. */
+    fun startMultiSelect() = _state.update { it.copy(multiSelect = setOfNotNull(it.selectedClipId), selectedClipId = null) }
+
+    fun endMultiSelect() = _state.update { it.copy(multiSelect = null) }
+
+    fun toggleMulti(clipId: String) = _state.update { s ->
+        val set = s.multiSelect ?: return@update s
+        s.copy(multiSelect = if (clipId in set) set - clipId else set + clipId)
+    }
+
+    /** Picks every clip of [kinds] (all lanes when null); a second tap with everything picked clears it. */
+    fun selectAllMulti(kinds: Set<TrackKind>? = null) {
+        val all = currentDoc()?.timeline?.tracks.orEmpty().filter { kinds == null || it.kind in kinds }
+            .flatMap { it.clips }.mapTo(LinkedHashSet()) { it.id }
+        _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }
+    }
+
+    fun deleteMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        val doc = currentDoc() ?: return
+        val skipped = ids.size - Batch.editable(doc.timeline, ids).size
+        edit { Batch.delete(it, ids) }
+        _state.update { it.copy(multiSelect = emptySet()) }
+        if (skipped > 0) toast("$skipped on locked lanes were kept")
+    }
+
+    fun duplicateMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        edit { Batch.duplicate(it, ids, ::newId) }
+    }
+
+    /** Pastes the copied text style onto every picked text clip, or the copied clip look onto every picked video or photo. */
+    fun pasteStyleToMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        val copied = _copiedStyle.value ?: return toast("Copy a style first: select one clip, tap More, then Copy style")
+        docEdit { doc ->
+            val clips = doc.timeline.tracks.filter { !it.locked }.flatMap { it.clips }.filter { it.id in ids && !Captions.isCaption(it) }
+            when (copied) {
+                is TitleStyle -> clips.filter(Titles::isTitle).ifEmpty { throw EditException("Pick text clips for a text style") }
+                    .fold(doc) { d, c ->
+                        val now = d.timeline.findClip(c.id).second
+                        Branding.restyle(d, c.id, Titles.style(d, now).withLook(copied).copy(
+                            animIn = copied.animIn, animOut = copied.animOut, animDurationUs = copied.animDurationUs,
+                        ), frameAspect(), ::newId)
+                    }
+                is ClipPreset -> clips.filterNot(Titles::isTitle).ifEmpty { throw EditException("Pick video or photo clips for that style") }
+                    .let { picked -> doc.copy(timeline = Presets.apply(doc.timeline, picked.map { it.id }, copied)) }
+                else -> doc
+            }
+        }
     }
 
     /** Live drag preview: no undo step yet. */
@@ -1154,19 +1218,26 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         speakers: Boolean = false,
         speakerCount: Int = 0,
         added: AddedEngine? = null,
+        /** Multi-select: caption just these clips (any lane with sound) instead of the main track. */
+        clipIds: Set<String> = emptySet(),
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.muted }
-        val lanes = listOfNotNull(main) + if (includeAudioTracks) doc.timeline.tracks.filter { it.kind == TrackKind.AUDIO && !it.muted } else emptyList()
-        val items = lanes.flatMap { it.sortedClips }.mapNotNull { clip ->
+        val lanes = if (clipIds.isNotEmpty()) {
+            doc.timeline.tracks.filter { it.kind in setOf(TrackKind.VIDEO, TrackKind.OVERLAY, TrackKind.AUDIO) }
+        } else {
+            listOfNotNull(main) + if (includeAudioTracks) doc.timeline.tracks.filter { it.kind == TrackKind.AUDIO && !it.muted } else emptyList()
+        }
+        val clips = lanes.flatMap { it.sortedClips }.filter { clipIds.isEmpty() || it.id in clipIds }
+        val items = clips.mapNotNull { clip ->
             // Playable media carry a readable URI; anything still unresolved is skipped.
             val media = playable.mediaById(clip.mediaId)?.takeIf { it.kind != MediaKind.IMAGE && it.bundledPath == null }
                 ?: return@mapNotNull null
             AutoCaptions.Item(clip.id, media.originalUri, clip.sourceStartUs, clip.sourceEndUs)
         }
         if (items.isEmpty()) {
-            toast("Add a video or voice clip first")
+            toast(if (clipIds.isEmpty()) "Add a video or voice clip first" else "Pick a video or voice clip to caption")
             return
         }
         flushSave()

@@ -19,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,37 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
 }
 
 private val BubbleInk = Color(0xFF1A1300)
+
+/**
+ * Multi-select (CapCut/VN style): a count with All / Captions / Done over the bubble of batch actions. While it
+ * shows, taps and long-presses on the timeline pick or unpick clips and captions.
+ */
+@Composable
+internal fun MultiSelectBar(
+    count: Int,
+    actions: List<QuickAction>,
+    onAll: () -> Unit,
+    onAllCaptions: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (count == 0) "Tap clips to select" else "$count selected",
+                Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge,
+            )
+            TextButton(onClick = onAll) { Text("All") }
+            TextButton(onClick = onAllCaptions) { Text("All captions") }
+            TextButton(onClick = onDone) { Text("Done") }
+        }
+        if (count > 0) QuickBubble(actions)
+    }
+}
 
 /** Every action for the selected clip, in groups, as a grid of icon tiles (long-press or "More"). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

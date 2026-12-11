@@ -36,9 +36,14 @@ internal class CaptionAiController(
     private val doc: () -> ProjectDocument?,
     private val edit: ((ProjectDocument, () -> String) -> ProjectDocument) -> Unit,
     private val toast: (String) -> Unit,
+    /** The timeline multi-select: when it holds captions or clips, only those captions are worked on. */
+    private val selection: () -> Set<String> = { emptySet() },
 ) {
     val settings = AiSettingsStore(context)
     private val router = AiRouter(UrlConnectionTransport())
+
+    /** True while the timeline multi-select has items: translation and cleanup work on just those. */
+    val hasSelection: Boolean get() = selection().isNotEmpty()
 
     /** Captions being worked on: their track, clip ids and cues, same order. */
     data class Source(val trackId: String, val clipIds: List<String>, val cues: List<SubtitleCue>)
@@ -61,10 +66,10 @@ internal class CaptionAiController(
     val state: StateFlow<State> = _state.asStateFlow()
     private var job: Job? = null
 
-    private fun source(): Source? {
+    private fun source(ids: Set<String> = selection()): Source? {
         val d = doc() ?: return null
-        val track = Captions.primaryTrack(d) ?: return null
-        val clips = track.sortedClips.filter { Captions.isCaption(it) && Captions.text(d, it).isNotBlank() }
+        val (track, picked) = Captions.pick(d, ids) ?: return null
+        val clips = picked.filter { Captions.text(d, it).isNotBlank() }
         if (clips.isEmpty()) return null
         return Source(track.id, clips.map { it.id }, clips.map { SubtitleCue(it.startUs, it.endUs, Captions.text(d, it), Captions.speaker(d, it)) })
     }
@@ -75,7 +80,7 @@ internal class CaptionAiController(
      */
     fun run(task: CaptionAi.Task, language: String, newTrack: Boolean = false, only: AiProvider? = null) {
         if (job?.isActive == true) return
-        val src = source() ?: return toast("Add captions first")
+        val src = source() ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
         job = scope.launch {
             // Added translation engines (P3-01f) go first for translation.
             val configs = withContext(Dispatchers.IO) {
@@ -110,7 +115,7 @@ internal class CaptionAiController(
     /** Translates the captions with Google's on-device models (no key), then shows the same review. */
     fun translateOnDevice(language: String, newTrack: Boolean) {
         if (job?.isActive == true) return
-        val src = source() ?: return toast("Add captions first")
+        val src = source() ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
         job = scope.launch {
             try {
                 val out = GoogleTranslate.translate(src.cues.map { it.text }, language) { i -> _state.value = State.Working(i, src.cues.size) }
@@ -199,13 +204,17 @@ internal class CaptionAiController(
     fun apply(indices: Set<Int>) {
         val s = _state.value as? State.Review ?: return
         _state.value = State.Idle
-        if (source() != s.source) return toast("Captions changed while the AI was working; run it again")
+        if (source(s.source.clipIds.toSet()) != s.source) return toast("Captions changed while the AI was working; run it again")
         val picked = s.parsed.changes.filter { it.index in indices }
         if (picked.isEmpty()) return
         if (s.newTrack) {
-            // Unticked lines keep their original text, so the new track still covers every caption.
-            val after = picked.associate { it.index to it.after }
-            val cues = s.source.cues.mapIndexed { i, c -> after[i]?.let { t -> c.copy(text = t) } ?: c }
+            // Unticked and unselected lines keep their original text, so the new track (the one shown) still
+            // covers every caption on the original track.
+            val now = doc() ?: return
+            val after = picked.associate { s.source.clipIds[it.index] to it.after }
+            val cues = now.timeline.track(s.source.trackId).sortedClips
+                .filter { Captions.isCaption(it) && Captions.text(now, it).isNotBlank() }
+                .map { c -> SubtitleCue(c.startUs, c.endUs, after[c.id] ?: Captions.text(now, c), Captions.speaker(now, c)) }
             edit { d, newId -> Captions.addTrackAbove(d, s.source.trackId, "s-" + newId().take(8), cues, newId) }
             return toast("Added a caption track with ${picked.size} translated lines; the original track is kept below it")
         }

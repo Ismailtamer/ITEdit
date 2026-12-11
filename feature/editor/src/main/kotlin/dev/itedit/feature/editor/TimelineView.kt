@@ -111,6 +111,7 @@ interface TimelineActions {
     fun more(clipId: String) {}
 }
 
+private val SELECT_AMBER = Color(0xFFE0A526)
 private val RULER = 20.dp
 private val MAIN_ROW = 60.dp
 private val LANE_ROW = 34.dp
@@ -168,6 +169,8 @@ fun TimelineView(
     /** Width of the clip area in px, for "fit to width". */
     onWidth: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    /** Multi-select mode: the picked clips (null when off). Taps and long-presses then toggle clips. */
+    multiSelected: Set<String>? = null,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -182,6 +185,7 @@ fun TimelineView(
     val currentPlayhead by rememberUpdatedState(playheadUs)
     val currentPps by rememberUpdatedState(pxPerSecond)
     val currentSelected by rememberUpdatedState(selectedClipId)
+    val currentMulti by rememberUpdatedState(multiSelected)
 
     // Hand the view back to the view model once it shows what the gesture left behind (or after a moment).
     SideEffect { if (view.holding && playheadUs == view.us && pxPerSecond == view.pps) view.holding = false }
@@ -403,6 +407,10 @@ fun TimelineView(
                             Phase.LONG_PRESS -> {
                                 if (hit == null) return@awaitEachGesture
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (currentMulti != null) {
+                                    actions.select(hit.clip.id) // toggles in multi-select
+                                    return@awaitEachGesture
+                                }
                                 actions.select(hit.clip.id)
                                 // Lanes: long-press opens quick actions. Main track: drag to reorder, or let go
                                 // without moving for quick actions.
@@ -536,6 +544,14 @@ fun TimelineView(
                                     size = Size((minOf(r, size.width) - maxOf(l, 0f) - 12f).coerceAtLeast(1f), h - 8f),
                                 )
                             }
+                        }
+                        if (multiSelected != null && clip.id in multiSelected) {
+                            // Picked in multi-select: amber outline and a tick badge at the top-left.
+                            drawRoundRect(SELECT_AMBER, Offset(l, top), Size(r - l, h), corner, style = Stroke(4f))
+                            val c = Offset(maxOf(l, 0f) + 10f, top + 10f)
+                            drawCircle(SELECT_AMBER, 8f, c)
+                            drawLine(Color.Black, c + Offset(-4f, 0f), c + Offset(-1f, 3f), 2.5f)
+                            drawLine(Color.Black, c + Offset(-1f, 3f), c + Offset(4f, -3f), 2.5f)
                         }
                         if (clip.id == selectedClipId) {
                             drawRoundRect(Color.White, Offset(l, top), Size(r - l, h), corner, style = Stroke(3f))
