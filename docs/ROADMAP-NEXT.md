@@ -31,7 +31,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 | Timeline | -1f/+1f, split, ripple delete, freeze, reverse, duplicate | done |
 | Timeline | Slip / slide trim | missing |
 | Timeline | MultiCam audio sync | missing |
-| Timeline | Find beats / beat sync | missing |
+| Timeline | Find beats / beat sync | done (N-03) |
 | Timeline | Auto-reframe | done (P3-03d) |
 | Motion | Bezier keyframes on all params, graph editor | partial (effect intensity, chroma, crop, title, EQ keys) |
 | Motion | Speed 0.1-100x, pitch keep, ramps, optical flow | partial (max 10x) |
@@ -48,13 +48,14 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 | Text | Handwriting / annotation layer with reveal | missing |
 | Audio | Mixer, meters, mute/solo | done; pan + master limiter missing |
 | Audio | Volume envelopes | done |
-| Audio | 1-tap noise cleanup, voice isolation | partial (gate only; no denoiser) |
+| Audio | 1-tap noise cleanup, voice isolation | done (N-02) |
 | Audio | Auto-ducking | done |
 | Audio | EQ, LUFS normalization, constant-power crossfades | partial (EQ done; LUFS, crossfade missing) |
-| Audio | Voiceover with countdown, voice effects | missing; extraction done (P2-22) |
-| Color | Grading, HSL, scopes | done (P2-04, P2-21) |
+| Audio | Voiceover with countdown, voice effects | voiceover done (N-01); voice effects missing; extraction done (P2-22) |
+| Color | Grading, HSL, scopes | partial (brightness, contrast, saturation, temperature, vignette, scopes; exposure, highlights/shadows, whites/blacks, tint, vibrance, HSL, tone curves missing) |
 | Color | `.cube` import, intensity; export; HDR/10-bit | partial (LUT export, HDR export missing) |
-| Color | Effect stack, chroma key, blend modes | done |
+| Color | Effect stack, chroma key | done |
+| Color | Blend modes | partial (Normal, Screen, Multiply; Overlay, Soft Light, Add, Difference missing) |
 | Color | Transitions + saved presets | partial (more transitions, true overlap) |
 | AI | Offline Whisper captions, BYOK translation | done |
 | AI | Non-destructive cutout matte + sticker | missing |
@@ -65,6 +66,37 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 | Export | Audio-only, SRT-only | done |
 | Export | Preset/LUT/style sharing as files, QR | partial (preset files; QR missing) |
 | Export | XML/EDL export | missing |
+
+## Added by the updated spec (2026-12-10, second list)
+| Item | Status |
+|---|---|
+| 10-bit / FP16 pipeline, HDR/Log tonemap with override | missing (SDR tone-map only); decided 2026-12-10: Media3 HDR mode opt-in (N-41), no Vulkan or custom renderer |
+| Preview quality vs stability toggle | missing (proxies automatic only) |
+| 21:9 aspect | done (2.35:1 chip) |
+| Reversible left/right panels, collapsible headers, full-screen timeline | missing |
+| Find clip in library / in timeline | missing |
+| Marker notes; track hide | partial (names; no notes, no hide) |
+| Replace edit mode | done (quick action Replace, P3-06b) |
+| Roll trim | missing |
+| Multicam Studio (6 angles, primary audio, source audio map, tap-to-switch) | missing |
+| Head and tail transitions, batch transition apply | missing |
+| Numerical input for keyframes and speed nodes | missing |
+| Stackable multi-masks with add/subtract/intersect, expansion | missing (one mask per clip) |
+| Breath/pause removal with threshold | partial (silence removal P3-03a; breath detection missing) |
+| Stem separation (vocals/drums/bass/other) | missing |
+| Compressor, stackable audio FX | missing |
+| MCP / JSON-RPC agent interface | missing |
+| APV codec, libx264 master toggle, CRF | missing (APV: hardware dependent; libx264 is GPL, not allowed, so openh264/x265-free path) |
+| Subtitle model manager, word timing, diarization, BYOK ASR | done (P3-01 to P3-01f) |
+| VAD before Whisper | partial (sherpa-onnx present; Silero VAD not wired) |
+| Translation glossary, tone, system prompt | missing |
+| Unlimited bilingual tracks rendered at once, top/bottom placement | partial (only top track renders) |
+| Smart line wrap by script, max CPL / lines | missing |
+| SRT/VTT/ASS/SSA/SBV import and export | done (subtitle codecs); ASS style round-trip partial |
+| Set In/Out at playhead, split/merge cues | partial (split; merge, set in/out missing) |
+| Offset shift, two-point resync, FPS conversion | missing |
+| Find and replace (diacritic/case-insensitive), QA scanner (overlaps, CPS, durations, gaps) | missing |
+| Soft-subtitle muxing (mov_text), per-track subtitle export | partial (SRT export; muxing missing) |
 
 ## Image and Thumbnail Studio
 | Item | Status |
@@ -80,10 +112,10 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 
 ## Milestones (build order, one PR each, highest impact first)
 **M1 Audio essentials**
-- [ ] N-01 Voiceover recording onto an audio lane (countdown, live level, punch-in at playhead).
-- [ ] N-02 1-tap noise cleanup: FFmpeg `afftdn` spectral denoiser (LGPL) rendered to a cleaned copy, strength
+- [x] N-01 Voiceover recording onto an audio lane (countdown, live level, punch-in at playhead).
+- [x] N-02 1-tap noise cleanup: FFmpeg `afftdn` spectral denoiser (LGPL) rendered to a cleaned copy, strength
       chips; voice isolation preset (denoise + band-pass).
-- [ ] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
+- [x] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
 - [ ] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip.
 - [ ] N-05 Voice effects (robot, chipmunk, deep, echo, radio) via FFmpeg filters.
 - [ ] N-06 Loudness normalize to LUFS target at export (-14 / -16 / -23), constant-power crossfades, pan, limiter.
@@ -95,6 +127,25 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
       library.
 - [ ] N-10 Object tracking pinning text/sticker/blur/mask (keyframes written, editable).
 - [ ] N-11 Collage / split-screen layouts.
+
+**M2b Pro precision (from the updated spec)**
+- [ ] N-28 Color grading complete: exposure, highlights/shadows, whites/blacks, tint, vibrance, 8-channel HSL, tone
+      curves (one GLSL pass), keyframable.
+- [ ] N-29 Blend modes: Overlay, Soft Light, Add, Difference, Darken, Lighten.
+- [ ] N-30 Multi-masks per clip with add/subtract/intersect and expansion (schema: list, old single mask migrated).
+- [ ] N-31 Numerical entry for keyframe values, speed nodes, font sizes.
+- [ ] N-32 Subtitle tools: offset, two-point resync, FPS convert, find/replace, QA scanner, merge, set in/out, smart
+      wrap with CPL.
+- [ ] N-33 Translation glossary, tone and custom prompt; all caption tracks rendered with top/bottom placement.
+- [ ] N-34 Head and tail transitions, apply transition to all/selected clips.
+- [ ] N-35 Audio: compressor and limiter, pan, stackable audio FX; breath removal.
+- [ ] N-36 Find clip in library / timeline; marker notes; track hide; preview quality toggle.
+- [ ] N-37 Soft-subtitle muxing on export; per-track subtitle export.
+- [ ] N-38 Local agent interface (JSON-RPC over a local socket or intent, MCP-shaped tools), every call one undo step.
+- [ ] N-39 Stem separation (on-device model, optional download).
+- [ ] N-40 Roll trim; Multicam Studio.
+- [ ] N-42 Clear Social Export: 1080p30 H.264 High VBR (3-8 Mbps), Rec. 709, faststart, optional temporal denoise.
+- [ ] N-41 HDR / 10-bit opt-in: Media3 KEEP_HDR composition for HDR sources, HDR-aware shaders, 10-bit HEVC export, tone-map override.
 
 **M3 Editing depth**
 - [ ] N-12 Slip / slide trim. N-13 Compound clips. N-14 Edit by transcript (delete words = cuts).

@@ -58,6 +58,7 @@ internal fun ExportSheet(
     settings: ExportSettings,
     durationUs: Long,
     hasCaptions: Boolean,
+    hasHdr: Boolean = false,
     onChange: (ExportSettings) -> Unit,
     onExport: () -> Unit,
     onDismiss: () -> Unit,
@@ -68,18 +69,44 @@ internal fun ExportSheet(
             ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4) }, { it.label }) {
                 onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format))
             }
+            // Clear Social Export: one tap for Facebook/Instagram/TikTok; keeps the current shape when it is a social one.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = settings.social,
+                    onClick = {
+                        onChange(
+                            if (settings.social) settings.copy(social = false, socialDenoise = false)
+                            else ExportSettings.clearSocial(settings.aspect).copy(burnCaptions = settings.burnCaptions),
+                        )
+                    },
+                    label = { Text("✦ Clear Social Export") },
+                )
+                if (settings.social) {
+                    Text("Denoise", style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = settings.socialDenoise, onCheckedChange = { onChange(settings.copy(socialDenoise = it)) })
+                }
+            }
+            if (settings.social) {
+                Text(
+                    "1080p · 30 fps · H.264 High · VBR ${"%.1f".format(settings.bitrateBps / 1e6)} Mbps · Rec. 709 · fast start" +
+                        if (settings.socialDenoise) " · grain removed" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             ChipRow("Format", ExportFormat.entries, { it == settings.format }, { it.label }) { onChange(settings.copy(format = it)) }
             val format = settings.format
-            ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) { onChange(settings.copy(aspect = it)) }
+            ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) {
+                onChange(if (settings.social) ExportSettings.clearSocial(it, settings.socialDenoise).copy(burnCaptions = settings.burnCaptions) else settings.copy(aspect = it))
+            }
             ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
-                onChange(settings.copy(shortSide = it).withRecommendedBitrate())
+                onChange(settings.copy(shortSide = it, social = false).withRecommendedBitrate())
             }
             ChipRow("Frame rate", ExportSettings.FRAME_RATES, { it == settings.fps }, { "$it fps" }) {
-                onChange(settings.copy(fps = it).withRecommendedBitrate())
+                onChange(settings.copy(fps = it, social = false).withRecommendedBitrate())
             }
             if (format == ExportFormat.MP4) {
                 ChipRow("Codec", VideoCodec.entries, { it == settings.codec }, { if (it == VideoCodec.H264) "H.264" else "HEVC" }) {
-                    onChange(settings.copy(codec = it).withRecommendedBitrate())
+                    onChange(settings.copy(codec = it, social = false, hdr = settings.hdr && it == VideoCodec.H265).withRecommendedBitrate())
                 }
             }
             if (format == ExportFormat.MP4 || format == ExportFormat.WEBM) {
@@ -87,9 +114,25 @@ internal fun ExportSheet(
                 Text("Bitrate ${"%.1f".format(mbps)} Mbps", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = mbps,
-                    onValueChange = { onChange(settings.copy(bitrateBps = (it * 1_000_000).roundToInt())) },
+                    onValueChange = { onChange(settings.copy(bitrateBps = (it * 1_000_000).roundToInt(), social = false)) },
                     valueRange = MIN_MBPS..MAX_MBPS,
                 )
+            }
+            if (hasHdr && format == ExportFormat.MP4) {
+                // N-41: HDR/10-bit sources can stay HDR (16-bit float pipeline, 10-bit HEVC) instead of tone-mapping.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Keep HDR (10-bit HEVC)", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = settings.hdr, onCheckedChange = { on ->
+                        onChange(if (on) settings.copy(hdr = true, codec = VideoCodec.H265, social = false).withRecommendedBitrate() else settings.copy(hdr = false))
+                    })
+                }
+                if (settings.hdr) {
+                    Text(
+                        "No banding on HDR/Log clips. Looks, tone sliders and vignette are left out in HDR; if the phone " +
+                            "can't encode 10-bit, the export falls back to SDR.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             if (hasCaptions) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

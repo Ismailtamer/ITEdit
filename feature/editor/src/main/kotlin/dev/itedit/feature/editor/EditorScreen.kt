@@ -25,15 +25,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -66,7 +62,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -142,52 +137,6 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
     }
 }
 
-@Composable
-private fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
-    val recents by vm.recents.collectAsStateWithLifecycle()
-    val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let(vm::open)
-    }
-    val changeFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let(vm::setProjectsFolder)
-    }
-    val importArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(vm::importArchive)
-    }
-    var showFonts by rememberSaveable { mutableStateOf(false) }
-    if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("ITEdit", style = MaterialTheme.typography.headlineLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onNewProject) { Text("New project") }
-            OutlinedButton(onClick = { openProject.launch(null) }) { Text("Open .itedit folder") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                Text("Import archive")
-            }
-            OutlinedButton(onClick = { showFonts = true }) { Text("Aa  Fonts") }
-            TextButton(onClick = { changeFolder.launch(null) }) { Text("Change where new projects are saved") }
-        }
-        Text(
-            "New project: pick videos, photos, music or subtitles to start with. Open: pick an existing .itedit folder. " +
-                "Import archive: open an .itedit.zip from any drive, SD card or cloud app.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text("Recent", style = MaterialTheme.typography.titleMedium)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(recents, key = { it.projectId }) { p ->
-                Card(Modifier.fillMaxWidth().clickable { vm.open(p.bundleUri.toUri()) }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(p.name, style = MaterialTheme.typography.titleSmall)
-                        Text(formatTime(p.durationUs), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
 @OptIn(UnstableApi::class)
 @Composable
 private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument, onAddMedia: () -> Unit) {
@@ -236,6 +185,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             settings = state.exportSettings,
             durationUs = doc.timeline.durationUs,
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
+            hasHdr = doc.media.any { it.isHdr },
             onChange = vm::setExportSettings,
             onExport = { startExport() },
             onDismiss = { showExport = false },
@@ -317,12 +267,26 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
+    var showBeats by remember { mutableStateOf(false) }
+    val beatMedia = audioClip?.let { c -> (state.playable ?: doc).mediaById(c.mediaId)?.takeIf { it.audioSampleRate > 0 } }
+    if (showBeats && audioClip != null && beatMedia != null) {
+        BeatSheet(vm, audioClip, beatMedia, waveforms, thumbVersion, onDismiss = { showBeats = false })
+    }
     var showVoiceover by remember { mutableStateOf(false) }
+    var showTts by remember { mutableStateOf(false) }
+    if (showTts) {
+        TtsSheet(vm, state.playheadUs, onDismiss = { showTts = false })
+    }
     if (showVoiceover) {
         VoiceoverSheet(vm, state.playheadUs, onDismiss = { showVoiceover = false })
     }
     if (showMixer) {
         MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
+    }
+    var showCanvas by remember { mutableStateOf(false) }
+    val canvasClip = colorClip?.takeIf { c -> doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == c.id } } }
+    if (showCanvas && canvasClip != null) {
+        CanvasSheet(vm, canvasClip, onDismiss = { showCanvas = false })
     }
     var showTransition by remember { mutableStateOf(false) }
     val transitionClip = colorClip?.takeIf { Edits.nextAdjacent(doc.timeline, it.id) != null }
@@ -416,6 +380,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (colorClip != null) {
             add(QuickAction("🎨", "Filters") { showColor = true })
             add(QuickAction("✨", "Effects") { showEffects = true })
+            if (canvasClip != null) add(QuickAction("▦", "Canvas") { showCanvas = true })
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Motion") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
@@ -430,6 +395,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val videoActions = buildList {
         if (speedClip != null) add(QuickAction("⏩", "Speed") { showSpeed = true })
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
+        if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
         if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
@@ -654,6 +620,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAddMedia = onAddMedia,
                 onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
                 onVoiceover = { showVoiceover = true },
+                onTts = { showTts = true },
                 onAddOverlay = {
                     pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
@@ -709,6 +676,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 audioAvailable = audioClip != null,
                 onAudio = { showAudio = true },
                 onMixer = { showMixer = true },
+                onBeats = { showBeats = true },
+                canvasAvailable = canvasClip != null,
+                onCanvas = { showCanvas = true },
                 onScopes = { showScopes = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
@@ -743,6 +713,7 @@ private fun ToolRail(
     onAddMedia: () -> Unit,
     onAddFiles: () -> Unit,
     onVoiceover: () -> Unit,
+    onTts: () -> Unit,
     onAddOverlay: () -> Unit,
     onFonts: () -> Unit,
     missingCount: Int,
@@ -786,6 +757,9 @@ private fun ToolRail(
     audioAvailable: Boolean,
     onAudio: () -> Unit,
     onMixer: () -> Unit,
+    onBeats: () -> Unit,
+    canvasAvailable: Boolean,
+    onCanvas: () -> Unit,
     onScopes: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -808,9 +782,11 @@ private fun ToolRail(
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
+            if (canvasAvailable) RailItem("▦", "Canvas", onCanvas)
             if (colorAvailable) RailItem("⌧", "Remove text", onErase)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
+            if (audioAvailable) RailItem("♪", "Beats", onBeats)
             if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
             if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
             if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
@@ -837,6 +813,7 @@ private fun ToolRail(
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             RailItem("🎙", "Voiceover", onVoiceover)
+            RailItem("🗨", "Text to speech", onTts)
             if (pro) RailItem("🎚", "Mixer", onMixer)
             if (pro) RailItem("📊", "Scopes", onScopes)
             RailItem("CC", "Subtitles", onSubtitles)

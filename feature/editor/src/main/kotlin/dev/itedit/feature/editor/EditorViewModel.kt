@@ -16,6 +16,9 @@ import dev.itedit.core.project.BrandKit
 import dev.itedit.core.project.BrandLogo
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.CaptionWords
+import kotlin.math.roundToInt
+import dev.itedit.core.project.Waveform
+import dev.itedit.core.project.Beats
 import dev.itedit.core.project.Captions
 import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.project.ClipPreset
@@ -48,6 +51,7 @@ import dev.itedit.core.storage.ProjectStore
 import dev.itedit.core.storage.RecentProject
 import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.VttCodec
+import dev.itedit.core.timeline.Canvas
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
 import dev.itedit.core.timeline.ChromaKey
@@ -90,6 +94,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
+import dev.itedit.core.project.LibraryItem
+import dev.itedit.core.project.LibrarySort
+import dev.itedit.core.project.ProjectLibrary
+import java.io.File
+import kotlinx.coroutines.flow.map
 
 data class EditorUiState(
     val history: History<ProjectDocument>? = null,
@@ -381,6 +393,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Find beats (N-03): beat markers over [clipId]'s range from its waveform, every [every]th beat. Replaces earlier
+     * beat marks in that range, keeps the user's own markers; markers are snap targets, so cuts land on the beat.
+     */
+    fun markBeats(clipId: String, wf: Waveform, every: Int) {
+        val clip = currentDoc()?.let { d -> runCatching { d.timeline.findClip(clipId).second }.getOrNull() } ?: return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.Default) { Beats.detect(wf, clip.sourceStartUs, clip.sourceEndUs) }
+                ?: return@launch toast("No steady beat found in this clip")
+            val times = Beats.onTimeline(clip, r.beatsUs, every)
+            edit { Beats.setMarkers(it, clip.startUs, clip.endUs, times, ::newId) }
+            toast("${times.size} beat marks · ${r.bpm.roundToInt()} BPM")
+        }
+    }
+
+    fun clearBeats() = edit(Beats::clear)
+
     /** Voiceover (N-01): a finished take goes on a free audio lane at [atUs] and is copied into the project. */
     fun addVoiceover(ref: MediaRef, atUs: Long) = launchBusy {
         val doc = currentDoc() ?: return@launchBusy
@@ -590,6 +619,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setClipChromaKey(clipId: String, key: ChromaKey?) = edit { Edits.setChromaKey(it, clipId, key) }
 
     fun setClipMask(clipId: String, mask: Mask?) = edit { Edits.setMask(it, clipId, mask) }
+
+    fun setCanvas(clipId: String, canvas: Canvas?, wholeTrack: Boolean = false) = edit { Edits.setCanvas(it, clipId, canvas, wholeTrack) }
 
     // ---- Photo motion (P3-07) ------------------------------------------------------------------------------
 
@@ -1238,6 +1269,141 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         openLoaded(uri, doc, "Imported ${doc.name}")
     }
 
+    // ---- Home library ---------------------------------------------------------------------------------------
+
+    val library: StateFlow<List<LibraryItem>> = store.recents.map { rows ->
+        rows.map { r ->
+            LibraryItem(
+                id = r.projectId, name = r.name, bundleUri = r.bundleUri, folder = r.folder,
+                editedAtMs = r.modifiedAtMs.takeIf { it > 0 } ?: r.lastOpenedAtMs,
+                createdAtMs = r.createdAtMs.takeIf { it > 0 } ?: r.lastOpenedAtMs,
+                durationUs = r.durationUs, trashedAtMs = r.trashedAtMs, isTemplate = r.isTemplate,
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    var homeGrid: Boolean
+        get() = store.homeGrid
+        set(value) { store.homeGrid = value }
+
+    var homeSort: LibrarySort
+        get() = store.homeSort?.let { runCatching { LibrarySort.valueOf(it) }.getOrNull() } ?: LibrarySort.EDITED
+        set(value) { store.homeSort = value.name }
+
+    private fun rowOf(id: String): RecentProject? = recents.value.firstOrNull { it.projectId == id }
+
+    fun moveToFolder(ids: List<String>, folder: String) = launchBusy {
+        store.setFolder(ids, folder.trim())
+        toast(if (folder.isBlank()) "Moved to Default" else "Moved to \"${folder.trim()}\"")
+    }
+
+    fun trash(ids: List<String>) = launchBusy {
+        store.trash(ids)
+        toast(if (ids.size == 1) "Moved to trash. Restore it from Trash" else "Moved ${ids.size} projects to trash")
+    }
+
+    fun restore(ids: List<String>) = launchBusy {
+        store.restore(ids)
+        toast(if (ids.size == 1) "Restored" else "Restored ${ids.size} projects")
+    }
+
+    /** Deletes the bundles of [ids] (only ever called after the user confirmed, from the trash). */
+    fun deleteForever(ids: List<String>) = launchBusy {
+        var failed = 0
+        for (id in ids) {
+            val row = rowOf(id) ?: continue
+            if (!store.deleteForever(row)) failed++
+            coverFiles(id).forEach(File::delete)
+        }
+        toast(if (failed == 0) "Deleted" else "Removed from the list; $failed folders could not be deleted, remove them in Files")
+    }
+
+    fun rename(id: String, name: String) = launchBusy {
+        val row = rowOf(id) ?: return@launchBusy
+        store.rename(row, name.trim().ifEmpty { return@launchBusy })
+    }
+
+    /** Duplicate, or with [asTemplate] save a reusable template; with [open] the copy opens in the editor. */
+    fun duplicate(id: String, asTemplate: Boolean = false, open: Boolean = false) = launchBusy {
+        val row = rowOf(id) ?: return@launchBusy
+        val taken = recents.value.mapTo(HashSet()) { it.name }
+        val name = if (open || asTemplate) row.name else ProjectStore.uniqueName(row.name) { it in taken }
+        val (uri, doc) = store.duplicate(row, name, asTemplate)
+        coverFiles(id).first().takeIf { it.exists() }?.copyTo(coverFiles(doc.id).first(), overwrite = true)
+        if (open) openLoaded(uri, doc, null)
+        else toast(if (asTemplate) "Saved as a template. Find it under Templates" else "Duplicated as \"$name\"")
+    }
+
+    /** Packs a project from the home list into the `.itedit.zip` the user just created at [destination]. */
+    fun exportArchive(id: String, destination: Uri) = launchBusy {
+        val row = rowOf(id) ?: return@launchBusy
+        val bundle = Uri.parse(row.bundleUri)
+        val doc = store.load(bundle)
+        val found = locator.locate(bundle, doc)
+        val playable = Relink.playable(doc, found.uris, found.missing.mapTo(HashSet()) { it.id })
+        val written = store.exportArchive(doc, playable, destination) { done, total -> toast("Packing media $done of $total") }
+        toast(
+            if (written.skipped == 0) "Archive saved with ${written.packed} media files"
+            else "Archive saved. ${written.skipped} missing files were left out",
+        )
+    }
+
+    // Covers live in app storage: files/covers/<id>.jpg (automatic, redone after edits) and <id>-custom.jpg.
+    private val coverLock = Mutex()
+    private val _coverVersion = MutableStateFlow(0)
+
+    /** Bumps when a custom cover changes, so the home grid reloads pictures. */
+    val coverVersion: StateFlow<Int> = _coverVersion.asStateFlow()
+
+    private fun coverFiles(id: String): List<File> {
+        val dir = File(getApplication<Application>().filesDir, "covers")
+        return listOf(File(dir, "$id$CUSTOM_COVER"), File(dir, "$id.jpg"))
+    }
+
+    /** [image] null goes back to the automatic cover. */
+    fun setCover(id: String, image: Uri?) = launchBusy {
+        val custom = coverFiles(id).first()
+        withContext(Dispatchers.IO) {
+            if (image == null) {
+                custom.delete()
+            } else {
+                val ref = MediaRef(id, MediaKind.IMAGE, "cover", image.toString())
+                val bitmap = FrameGrabber.still(getApplication(), ref, image, 0, COVER_PX)
+                    ?: throw IllegalStateException("Couldn't read that picture")
+                custom.parentFile?.mkdirs()
+                custom.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            }
+        }
+        _coverVersion.update { it + 1 }
+    }
+
+    /** The cover picture for [item]: custom, cached, or grabbed from its first visual clip. Null: no picture. */
+    suspend fun cover(item: LibraryItem): ImageBitmap? = withContext(Dispatchers.IO) {
+        val (custom, auto) = coverFiles(item.id)
+        val file = when {
+            custom.exists() -> custom
+            auto.exists() && auto.lastModified() >= item.editedAtMs -> auto
+            else -> coverLock.withLock { makeCover(item, auto) }
+        } ?: return@withContext null
+        runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+    }
+
+    private suspend fun makeCover(item: LibraryItem, target: File): File? = runCatching {
+        if (target.exists() && target.lastModified() >= item.editedAtMs) return@runCatching target
+        val bundle = Uri.parse(item.bundleUri)
+        val point = ProjectLibrary.coverPoint(store.load(bundle)) ?: return@runCatching null
+        val uri = locator.locate(bundle, ProjectDocument(
+            id = item.id, name = item.name, createdAtMs = 0, modifiedAtMs = 0,
+            timeline = Timeline.empty(), media = listOf(point.media),
+        )).uris[point.media.id] ?: return@runCatching null
+        val bitmap = FrameGrabber.still(getApplication(), point.media, Uri.parse(uri), point.sourceUs, COVER_PX)
+            ?: return@runCatching null
+        target.parentFile?.mkdirs()
+        target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        bitmap.recycle()
+        target
+    }.getOrNull()
+
     fun collectMedia() = launchBusy {
         val uri = _state.value.bundleUri ?: return@launchBusy
         val doc = currentDoc() ?: return@launchBusy
@@ -1381,6 +1547,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val DEFAULT_CAPTION_US = 2_000_000L
+        private const val CUSTOM_COVER = "-custom.jpg"
+        private const val COVER_PX = 480
         const val MIN_PX_PER_S = 0.2f
         /** Share of the width a fitted timeline fills, leaving a small margin at both ends. */
         private const val FIT_FILL = 0.94f

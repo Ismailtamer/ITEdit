@@ -44,16 +44,18 @@ object CompositionFactory {
         luts: (String) -> CubeLut? = { null },
         /** Preview only (P2-06): media id to a light proxy file URI that stands in for the original. */
         proxies: Map<String, String> = emptyMap(),
+        /** Keep HDR (N-41): 10-bit/HDR stays HDR; LUT-based grading is skipped (Media3 LUTs are SDR only). */
+        hdr: Boolean = false,
     ): Composition? {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         val hasVideo = plan.video.any { it is Segment.Item }
         // Layers first (Media3 draws the first input on top), main track last; see LayerCompositorSettings.
         val layersTopFirst = if (hasLayers(plan)) plan.overlays.reversed() else emptyList()
         layersTopFirst.forEach { lane ->
-            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies, overlay = true)
+            sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies, overlay = true, hdr = hdr)
         }
         if (hasVideo) {
-            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies)
+            sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies, hdr = hdr)
         }
         plan.audio.take(maxAudioLanes).forEach { lane ->
             sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts, plan.duckRanges, proxies)
@@ -64,7 +66,7 @@ object CompositionFactory {
         return builder
             .setEffects(effects)
             // SDR output everywhere: HDR sources are tone-mapped so every encoder can take the frames.
-            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            .setHdrMode(if (hdr) Composition.HDR_MODE_KEEP_HDR else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build()
     }
 
@@ -81,12 +83,13 @@ object CompositionFactory {
         duckRanges: List<LongRange>,
         proxies: Map<String, String>,
         overlay: Boolean = false,
+        hdr: Boolean = false,
     ): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is Segment.Gap -> builder.addGap(segment.durationUs)
-                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, duckRanges, proxies, overlay))
+                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, duckRanges, proxies, overlay, hdr))
             }
         }
         return builder.build()
@@ -100,6 +103,7 @@ object CompositionFactory {
         duckRanges: List<LongRange>,
         proxies: Map<String, String>,
         overlay: Boolean,
+        hdr: Boolean,
     ): EditedMediaItem {
         val ref = segment.media
         // A proxy has the same timing as its source, so clipping and speed still use source time.
@@ -110,7 +114,7 @@ object CompositionFactory {
                 val layout = if (overlay) ClipEffects.overlayVideo(segment) else ClipEffects.video(segment, it) + TransitionEffects.video(segment, it)
                 // Blend goes last so it sees the graded, effected layer (P2-05d).
                 val blend = if (overlay && segment.blend != BlendMode.NORMAL) listOf(BlendEffect(segment.blend)) else emptyList()
-                layout + ColorEffects.video(segment, luts) + FxEffects.video(segment.effects) + blend
+                layout + ColorEffects.video(segment, luts, hdr) + FxEffects.video(segment.effects) + blend
             }.orEmpty(),
         )
         return if (ref.kind == MediaKind.IMAGE) {

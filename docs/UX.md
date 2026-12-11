@@ -3,6 +3,18 @@
 Goal: feel as fast and direct as the best mobile editors (CapCut, VN, KineMaster, LumaFusion, InShot) while
 keeping our own look. Copy interaction patterns, never branding, icons, layouts pixel-for-pixel, or asset styles.
 
+## Home (project library, H-01)
+- "Your projects" with a full-width **New project** button. Chips switch Projects / Templates / Trash (with counts);
+  a second chip row filters by folder once any folder exists. Folders are labels in the app database only.
+- Sorted by last edit, projects are grouped **Today / Past 30 days / Older**; other sorts (created, name, length)
+  are one list. Grid or list, remembered. Search ignores case, accents and Arabic tashkeel/letter forms.
+- Each project: cover (custom photo, else a frame ~1 s into the first visual clip, cached in `files/covers`),
+  duration badge, name (bidi-safe, Arabic aligns right), date and folder. Tap opens; long-press starts multi-select
+  (Move to folder, Move to trash; in Trash: Restore, Delete forever).
+- ⋯ sheet: Move to folder, Share / export project (.itedit.zip, never paywalled), Rename, Save as template,
+  Duplicate, Change cover / Automatic cover, Move to trash. Trash is never emptied automatically; Delete forever
+  asks first and removes only the `.itedit` folder, never the original media.
+
 ## Layout (portrait)
 - **Top bar:** back, project name, undo, redo, export button. Export always one tap away.
 - **Preview (top ~40%):** aspect-correct canvas, tap = play/pause, double-tap = fullscreen, pinch on a selected
