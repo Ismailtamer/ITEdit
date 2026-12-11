@@ -14,6 +14,17 @@ enum class ClipProcess(val label: String, val audioOnly: Boolean = false) {
     SMOOTH_SLOWMO("Smooth slow-mo"),
     CLEAN_AUDIO("Clean audio", audioOnly = true),
     ISOLATE_VOICE("Isolate voice", audioOnly = true),
+    // Voice effects (N-05); same length as the source, so the clip keeps its place.
+    VOICE_ROBOT("Robot", audioOnly = true),
+    VOICE_CHIPMUNK("Chipmunk", audioOnly = true),
+    VOICE_DEEP("Deep", audioOnly = true),
+    VOICE_ECHO("Echo", audioOnly = true),
+    VOICE_RADIO("Radio", audioOnly = true),
+    ;
+
+    companion object {
+        val VOICE_EFFECTS = listOf(VOICE_ROBOT, VOICE_CHIPMUNK, VOICE_DEEP, VOICE_ECHO, VOICE_RADIO)
+    }
 }
 
 /**
@@ -80,6 +91,13 @@ object ClipProcessing {
         ClipProcess.CLEAN_AUDIO -> "highpass=f=70,afftdn=nr=18:nf=-38:tn=1"
         ClipProcess.ISOLATE_VOICE ->
             "highpass=f=100,lowpass=f=8000,afftdn=nr=30:nf=-32:tn=1,agate=threshold=0.015:ratio=3:attack=5:release=250"
+        // Pitch shifts keep the duration: play faster/slower via the sample rate, then atempo undoes the speed.
+        ClipProcess.VOICE_CHIPMUNK -> "aresample=48000,asetrate=72000,aresample=48000,atempo=0.6667"
+        ClipProcess.VOICE_DEEP -> "aresample=48000,asetrate=36000,aresample=48000,atempo=1.3333"
+        // Zeroes every FFT bin's phase, which leaves the flat, buzzy "robot" timbre.
+        ClipProcess.VOICE_ROBOT -> "afftfilt=real='hypot(re,im)':imag='0':win_size=512:overlap=0.75"
+        ClipProcess.VOICE_ECHO -> "aecho=0.8:0.85:120|240:0.45|0.25"
+        ClipProcess.VOICE_RADIO -> "highpass=f=300,lowpass=f=3200,acrusher=bits=10:mode=log:aa=1,volume=1.4"
         else -> throw IllegalArgumentException("${process.label} is not an audio treatment")
     }
 

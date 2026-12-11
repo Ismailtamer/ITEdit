@@ -14,6 +14,11 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
 - ⋯ sheet: Move to folder, Share / export project (.itedit.zip, never paywalled), Rename, Save as template,
   Duplicate, Change cover / Automatic cover, Move to trash. Trash is never emptied automatically; Delete forever
   asks first and removes only the `.itedit` folder, never the original media.
+- **Video cover (VN-style):** "🖼 Cover" in the transport row or the Export sheet. Pick any moment (slider, or
+  Use playhead) or import a photo (cropped to the frame), plus optional text (top/middle/bottom, 6 colours,
+  outlined so it stays crisp). Saved in `project.json` (`cover`), photo in `files/covers/<id>-source.jpg`. It
+  becomes the home cover, and MP4/M4A exports embed it as cover art (`covr`, stream copy) using the exact rendered
+  frame. A failed embed never fails the export.
 - ⋮ > **Back up to Google Drive** (B-01): one `ITEdit backup.zip` the user creates once with the system picker
   (Drive is a storage provider there, so no sign-in, API key or Cloud project). Holds every project (with ids,
   folders, templates, trash) plus media that exist only on the phone (copied media, voiceovers, speech, freeze

@@ -181,6 +181,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             saveExport.launch(state.exportSettings.format.let { "${doc.name}.${it.extension}" to it.mimeType })
         }
     }
+    var showCover by remember { mutableStateOf(false) }
+    if (showCover) CoverSheet(vm, doc, state.playheadUs, onDismiss = { showCover = false })
     if (showExport) {
         ExportSheet(
             settings = state.exportSettings,
@@ -190,6 +192,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onChange = vm::setExportSettings,
             onExport = { startExport() },
             onDismiss = { showExport = false },
+            hasCover = doc.cover != null,
+            onCover = { showExport = false; showCover = true },
         )
     }
     var showFonts by remember { mutableStateOf(false) }
@@ -235,10 +239,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
     }
     var showAudio by remember { mutableStateOf(false) }
+    var showVoiceFx by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     if (showAudio && audioClip != null) {
         val onMain = doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == audioClip.id } }
         AudioSheet(vm, audioClip, canDuck = !onMain, onDismiss = { showAudio = false })
+    }
+    if (showVoiceFx && audioClip != null) {
+        VoiceFxSheet(onPick = { vm.processClip(audioClip.id, it) }, onDismiss = { showVoiceFx = false })
     }
     var showScopes by remember { mutableStateOf(false) }
     if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
@@ -402,6 +410,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
+        if (audioClip != null) add(QuickAction("🤖", "Voice effects") { showVoiceFx = true })
         if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
         val video = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
         if (video != null) {
@@ -540,6 +549,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             TextButton(onClick = { vm.stepFrames(1) }) { Text("|▶") }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (doc.timeline.durationUs > 0) ToolPill("🖼 Cover", { showCover = true }, selected = doc.cover != null)
                 if (externalDisplay != null) ToolPill("📺 TV", { useExternal = !useExternal }, selected = useExternal)
                 if (proMode) {
                     ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)
@@ -686,6 +696,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 videoClip = selectedMediaClip?.let { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO } == true,
                 slowClip = (selectedMediaClip?.speed?.factor ?: 1f) < 1f,
                 onProcess = { p -> selectedMediaClip?.let { vm.processClip(it.id, p) } },
+                onVoiceFx = { showVoiceFx = true },
                 pro = proMode,
                 onPro = { vm.setProMode(true) },
                 keyAvailable = keyClip != null,
@@ -769,6 +780,7 @@ private fun ToolRail(
     videoClip: Boolean,
     slowClip: Boolean,
     onProcess: (ClipProcess) -> Unit,
+    onVoiceFx: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -810,6 +822,7 @@ private fun ToolRail(
             if (audioAvailable) RailItem("♪", "Beats", onBeats)
             if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
             if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
+            if (audioAvailable) RailItem("🤖", "Voice effects", onVoiceFx)
             if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
             if (pro) {
                 if (colorAvailable) RailItem("◯", "Mask", onMask)

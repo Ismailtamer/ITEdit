@@ -62,10 +62,17 @@ internal fun ExportSheet(
     onChange: (ExportSettings) -> Unit,
     onExport: () -> Unit,
     onDismiss: () -> Unit,
+    hasCover: Boolean = false,
+    onCover: (() -> Unit)? = null,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Export", style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Export", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (onCover != null) {
+                    FilterChip(selected = hasCover, onClick = onCover, label = { Text(if (hasCover) "🖼 Cover set" else "🖼 Set cover") })
+                }
+            }
             ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4, loudness = 0) }, { it.label }) {
                 onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness))
             }
