@@ -66,4 +66,16 @@ class ClipProcessingTest {
         val clip = ClipProcessing.apply(doc, "c", clean, keepRange = true).timeline.findClip("c").second
         assertEquals(listOf("k", 2_000_000L, 6_000_000L), listOf(clip.mediaId, clip.sourceStartUs, clip.sourceEndUs))
     }
+
+    @Test
+    fun voiceEffectsKeepLength() {
+        for (fx in ClipProcess.VOICE_EFFECTS) {
+            assertTrue(fx.audioOnly)
+            val f = ClipProcessing.audioFilter(fx)
+            val rate = Regex("asetrate=(\\d+)").find(f)?.groupValues?.get(1)?.toDouble() ?: continue
+            val tempo = Regex("atempo=([0-9.]+)").find(f)!!.groupValues[1].toDouble()
+            // Speed from the rate change times atempo must be 1, or the clip would change length.
+            assertEquals(1.0, rate / 48000 * tempo, 0.001)
+        }
+    }
 }
