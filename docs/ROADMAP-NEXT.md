@@ -118,7 +118,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [x] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
 - [x] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip.
 - [x] N-05 Voice effects (robot, chipmunk, deep, echo, radio) via FFmpeg filters.
-- [ ] N-06 Loudness normalize to LUFS target at export (-14 / -16 / -23), constant-power crossfades, pan, limiter.
+- [ ] N-06 Loudness normalize to LUFS target at export (-14 / -16 / -23) with true-peak limit (done); constant-power crossfades, pan (open).
 
 **M2 Visual essentials**
 - [x] N-07 Background canvas for aspect mismatch: blur, colour, gradient, image.

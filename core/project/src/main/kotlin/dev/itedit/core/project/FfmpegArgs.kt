@@ -14,16 +14,16 @@ object FfmpegArgs {
         val head = listOf("-y", "-hide_banner", "-i", input)
         val body = when (format) {
             ExportFormat.MP4 -> error("MP4 needs no conversion")
-            ExportFormat.WEBM -> listOf(
+            ExportFormat.WEBM -> loudnessArgs(settings) + listOf(
                 "-c:v", "libvpx-vp9", "-b:v", "${(settings.bitrateBps * WEBM_BITRATE_FACTOR).toInt()}",
                 "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1",
                 "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k",
             )
             ExportFormat.GIF -> listOf("-an", "-filter_complex", gifFilter(settings), "-loop", "0")
             // The render's AAC track is kept as is: no second lossy encode.
-            ExportFormat.M4A -> listOf("-vn", "-c:a", "copy", "-movflags", "+faststart")
-            ExportFormat.MP3 -> listOf("-vn", "-c:a", "libmp3lame", "-q:a", "2")
-            ExportFormat.WAV -> listOf("-vn", "-c:a", "pcm_s16le")
+            ExportFormat.M4A -> listOf("-vn") + audioCopyOr(settings) + listOf("-movflags", "+faststart")
+            ExportFormat.MP3 -> listOf("-vn") + loudnessArgs(settings) + listOf("-c:a", "libmp3lame", "-q:a", "2")
+            ExportFormat.WAV -> listOf("-vn") + loudnessArgs(settings) + listOf("-c:a", "pcm_s16le")
         }
         return head + body + output
     }
@@ -35,13 +35,29 @@ object FfmpegArgs {
      */
     fun socialFinish(input: String, output: String, settings: ExportSettings): List<String> {
         val tags = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"
-        val video = if (settings.socialDenoise) listOf(
+        val video = if (!settings.social) listOf("-c:v", "copy") else if (settings.socialDenoise) listOf(
             "-vf", "hqdn3d=1.5:1.5:6:6", "-c:v", "libopenh264", "-profile:v", "high",
             "-b:v", "${settings.bitrateBps}", "-maxrate", "${settings.bitrateBps * 3 / 2}", "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
         ) else listOf("-c:v", "copy", "-bsf:v", tags)
-        return listOf("-y", "-hide_banner", "-i", input) + video + listOf("-c:a", "copy", "-movflags", "+faststart", output)
+        return listOf("-y", "-hide_banner", "-i", input) + video + audioCopyOr(settings) + listOf("-movflags", "+faststart", output)
     }
+
+    /** The MP4 export needs a final FFmpeg pass for Clear Social or a loudness target. */
+    fun needsFinish(settings: ExportSettings): Boolean = settings.social || settings.loudness != 0
+
+    /**
+     * EBU R128 loudness (N-06): integrated target [lufs], true peak capped at -1.5 dBTP so nothing clips after
+     * platform re-encoding. loudnorm works at 192 kHz internally, so the result is resampled back to 48 kHz.
+     */
+    fun loudnessFilter(lufs: Int): String = "loudnorm=I=$lufs:TP=-1.5:LRA=11,aresample=48000"
+
+    private fun loudnessArgs(settings: ExportSettings): List<String> =
+        if (settings.loudness == 0) emptyList() else listOf("-af", loudnessFilter(settings.loudness))
+
+    /** Sound copied as rendered, or re-encoded to AAC through the loudness filter. */
+    private fun audioCopyOr(settings: ExportSettings): List<String> =
+        if (settings.loudness == 0) listOf("-c:a", "copy") else loudnessArgs(settings) + listOf("-c:a", "aac", "-b:a", "192k")
 
     /**
      * Embeds [cover] (a JPEG) as cover art without re-encoding: MP4/M4A write it as the `covr` atom, which Android

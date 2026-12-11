@@ -7,6 +7,7 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
+import dev.itedit.core.ai.Languages
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
 
@@ -16,9 +17,12 @@ import java.util.Locale
  */
 internal object GoogleTranslate {
 
-    /** ML Kit code for a language typed as a name ("Arabic") or code ("ar"), or null. */
+    /**
+     * ML Kit code for a language typed as a name ("Arabic") or code ("ar"), or null. Dialects and regional variants
+     * map to their base language (ML Kit has one Arabic: Modern Standard).
+     */
     fun code(language: String): String? {
-        val l = language.trim()
+        val l = Languages.find(language)?.base ?: language.trim()
         return TranslateLanguage.getAllLanguages().firstOrNull { c ->
             c.equals(l, ignoreCase = true) || Locale.forLanguageTag(c).getDisplayLanguage(Locale.ENGLISH).equals(l, ignoreCase = true)
         }

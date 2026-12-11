@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.AiProvider
+import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.CaptionAi
+import dev.itedit.core.ai.Languages
 import kotlinx.coroutines.launch
 
 /** AI tools (P3-02): caption cleanup and translation through the user's own free providers, plus their settings. */
@@ -194,17 +196,23 @@ private fun AddedEngineCard(ai: CaptionAiController, saved: AiSettingsStore.Save
 
 /**
  * Translation into one language, line by line, so videos that switch languages (e.g. Arabic and English) come out
- * fully translated. The engine is any provider the user turned on, or all of them in order.
+ * fully translated. Source and target come from a searchable list with Arabic dialects. The engine is one provider,
+ * all of them in order, or "Best for Arabic" (the default when either side is Arabic).
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.Saved>, hasAdded: Boolean, language: String, onLanguage: (String) -> Unit) {
-    var engine by rememberSaveable { mutableStateOf<AiProvider?>(null) }
-    var google by rememberSaveable { mutableStateOf(false) }
+    var from by rememberSaveable { mutableStateOf("") }
+    // "" = default (Best for Arabic when Arabic is involved, else Auto), "auto", "arabic", "google" or a provider name.
+    var pick by rememberSaveable { mutableStateOf("") }
     var newTrack by rememberSaveable { mutableStateOf(true) }
     val engines = saved.filter { it.config.enabled && it.config.provider.chat && (!it.config.provider.needsKey || it.hasKey) }.map { it.config.provider } +
         if (hasAdded) listOf(AiProvider.ADDED) else emptyList()
-    if (engine != null && engine !in engines) engine = null
+    val arabic = Languages.isArabic(language) || Languages.isArabic(from)
+    val choice = pick.ifEmpty { if (arabic) "arabic" else "auto" }.let { c ->
+        if (c in setOf("auto", "arabic", "google") || engines.any { it.name == c }) c else "auto"
+    }
+    val only = engines.firstOrNull { it.name == choice }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Translate captions", style = MaterialTheme.typography.titleSmall)
@@ -212,31 +220,94 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
             if (ai.hasSelection) {
                 Text("Only your selection: the selected captions, or the captions under the selected clips.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             }
-            OutlinedTextField(language, onLanguage, label = { Text("Into") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            LanguageField("From", from, auto = "Detect each line", onPick = { from = it })
+            LanguageField("Into", language, auto = null, onPick = onLanguage)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("English", "Arabic", "French", "Spanish").forEach { l ->
-                    FilterChip(language == l, { onLanguage(l) }, label = { Text(l) })
-                }
+                Languages.COMMON.forEach { l -> FilterChip(Languages.find(language) == l, { onLanguage(l.name) }, label = { Text(l.name) }) }
             }
             Text("Engine", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(!google && engine == null, { engine = null; google = false }, label = { Text("Auto (in order)") })
-                FilterChip(google, { google = true }, label = { Text("Google · on this phone, no key") })
-                engines.forEach { p -> FilterChip(!google && engine == p, { engine = p; google = false }, label = { Text(if (p == AiProvider.ADDED) "Added engines" else p.label.substringBefore(" (")) }) }
+                FilterChip(choice == "arabic", { pick = "arabic" }, label = { Text("Best for Arabic (recommended)") })
+                FilterChip(choice == "auto", { pick = "auto" }, label = { Text("Auto (in order)") })
+                FilterChip(choice == "google", { pick = "google" }, label = { Text("Google · on this phone, no key") })
+                engines.forEach { p -> FilterChip(choice == p.name, { pick = p.name }, label = { Text(if (p == AiProvider.ADDED) "Added engines" else p.label.substringBefore(" (")) }) }
             }
-            if (google) Text("Each language downloads once from Google (about 30 MB).", style = MaterialTheme.typography.bodySmall)
-            if (engine == AiProvider.OPENAI) Text("OpenAI bills your own account for each use.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            when {
+                choice == "arabic" -> Text(
+                    "Uses the strongest Arabic engine you turned on: Gemini, then Claude, OpenAI, Grok, Qwen, DeepSeek, Jais on Ollama. " +
+                        "Dialects are kept as spoken (e.g. Egyptian stays Egyptian).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                choice == "google" -> Text(
+                    "Each language downloads once from Google (about 30 MB). Arabic dialects come out as Modern Standard Arabic.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            val costly = if (choice == "arabic" || choice == "auto") engines.mapNotNull { it.cost } else listOfNotNull(only?.cost)
+            costly.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Keep the original captions (new track)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Switch(newTrack, { newTrack = it })
             }
-            Button(onClick = { if (google) ai.translateOnDevice(language, newTrack) else ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, engine) }, enabled = language.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    when (choice) {
+                        "google" -> ai.translateOnDevice(language, newTrack)
+                        "arabic" -> ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, from = from, order = AiRouter.BEST_FOR_ARABIC)
+                        else -> ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, only, from)
+                    }
+                },
+                enabled = language.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(if (ai.hasSelection) "Translate selected captions" else "Translate captions")
             }
         }
     }
 }
 
+/** Shows the chosen language; tapping opens a searchable list. [auto] names the "no language" choice, if allowed. */
+@Composable
+private fun LanguageField(label: String, value: String, auto: String?, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val shown = value.ifBlank { auto.orEmpty() }
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("$label: $shown", Modifier.weight(1f))
+        Languages.find(value)?.native?.takeIf { it != shown }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+    if (open) LanguagePicker(label, auto, onDismiss = { open = false }) { onPick(it); open = false }
+}
+
+@Composable
+private fun LanguagePicker(title: String, auto: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val hits = remember(query) { Languages.search(query) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(query, { query = it }, label = { Text("Search ${Languages.ALL.size} languages and dialects") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    if (auto != null && query.isBlank()) item { LanguageRow(auto, "") { onPick("") } }
+                    if (query.isNotBlank() && Languages.find(query) == null) item { LanguageRow("Use \"${query.trim()}\"", "Typed by hand") { onPick(query.trim()) } }
+                    items(hits, key = { it.code }) { l -> LanguageRow(l.name, l.native) { onPick(l.name) } }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun LanguageRow(name: String, native: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        if (native.isNotEmpty() && native != name) Text(native, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ProviderCard(ai: CaptionAiController, saved: AiSettingsStore.Saved) {
     val p = saved.config.provider
@@ -268,12 +339,20 @@ private fun ProviderCard(ai: CaptionAiController, saved: AiSettingsStore.Saved) 
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    p.keyPage?.let { page -> TextButton(onClick = { uri.openUri(page) }) { Text("Get a free key") } }
+                    p.keyPage?.let { page -> TextButton(onClick = { uri.openUri(page) }) { Text(if (p.cost == null) "Get a free key" else "Get a key") } }
                     if (saved.hasKey) TextButton(onClick = { save(true) }) { Text("Remove key") }
                 }
             }
             if (p != AiProvider.CLIPBOARD) {
                 OutlinedTextField(model, { model = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (p.models.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    p.models.forEach { (label, id) -> FilterChip(model == id, { model = id }, label = { Text(label) }) }
+                }
+                if (p == AiProvider.OLLAMA) Text(
+                    "For Arabic, pick a Jais model, then run \"ollama pull\" with that name on your computer once.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                p.cost?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             } else {
                 Text("Copies a prompt for the Claude app; you paste its reply back here.", style = MaterialTheme.typography.bodySmall)
             }
