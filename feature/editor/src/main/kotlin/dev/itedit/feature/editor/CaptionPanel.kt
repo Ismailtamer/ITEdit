@@ -225,7 +225,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
             OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, 1) } }, enabled = any) { Text("+1f") }
             OutlinedButton(onClick = { batch(false) { d, _ -> CaptionBatch.shift(d, sel, half) } }, enabled = any) { Text("+0.5s") }
             OutlinedButton(onClick = { assigning = true }, enabled = any) { Text("Speaker…") }
-            OutlinedButton(onClick = { batch(true) { d, _ -> CaptionBatch.delete(d, sel) } }, enabled = any) { Text("Delete") }
+            DeleteButton(enabled = any) { batch(true) { d, _ -> CaptionBatch.delete(d, sel) } }
         }
         if (cues.isEmpty()) {
             Text(
@@ -319,7 +319,7 @@ private fun CaptionEdit(
                 onClick = { panel.restructure(vm, clip) { d, _ -> CaptionBatch.mergeDown(d, listOf(clip.id)) } },
                 enabled = index in 0 until cues.lastIndex,
             ) { Text("Merge ↓") }
-            OutlinedButton(onClick = { panel.deleteEditing(vm, clip) }) { Text("Delete") }
+            DeleteButton { panel.deleteEditing(vm, clip) }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {

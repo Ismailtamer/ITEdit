@@ -116,12 +116,12 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [x] N-02 1-tap noise cleanup: FFmpeg `afftdn` spectral denoiser (LGPL) rendered to a cleaned copy, strength
       chips; voice isolation preset (denoise + band-pass).
 - [x] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
-- [ ] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip.
-- [ ] N-05 Voice effects (robot, chipmunk, deep, echo, radio) via FFmpeg filters.
+- [x] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip.
+- [x] N-05 Voice effects (robot, chipmunk, deep, echo, radio) via FFmpeg filters.
 - [ ] N-06 Loudness normalize to LUFS target at export (-14 / -16 / -23), constant-power crossfades, pan, limiter.
 
 **M2 Visual essentials**
-- [ ] N-07 Background canvas for aspect mismatch: blur, colour, gradient, image.
+- [x] N-07 Background canvas for aspect mismatch: blur, colour, gradient, image.
 - [ ] N-08 Free music/SFX library (network on user action, offline cache).
 - [ ] N-09 Background removal (MediaPipe selfie/image segmentation, on device) as an editable matte; cutout to sticker
       library.
@@ -129,12 +129,12 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-11 Collage / split-screen layouts.
 
 **M2b Pro precision (from the updated spec)**
-- [ ] N-28 Color grading complete: exposure, highlights/shadows, whites/blacks, tint, vibrance, 8-channel HSL, tone
+- [x] N-28 Color grading complete: exposure, highlights/shadows, whites/blacks, tint, vibrance, 8-channel HSL, tone
       curves (one GLSL pass), keyframable.
 - [ ] N-29 Blend modes: Overlay, Soft Light, Add, Difference, Darken, Lighten.
 - [ ] N-30 Multi-masks per clip with add/subtract/intersect and expansion (schema: list, old single mask migrated).
-- [ ] N-31 Numerical entry for keyframe values, speed nodes, font sizes.
-- [ ] N-32 Subtitle tools: offset, two-point resync, FPS convert, find/replace, QA scanner, merge, set in/out, smart
+- [x] N-31 Numerical entry for keyframe values, speed nodes, font sizes.
+- [x] N-32 Subtitle tools: offset, two-point resync, FPS convert, find/replace, QA scanner, merge, set in/out, smart
       wrap with CPL.
 - [ ] N-33 Translation glossary, tone and custom prompt; all caption tracks rendered with top/bottom placement.
 - [ ] N-34 Head and tail transitions, apply transition to all/selected clips.
@@ -144,8 +144,9 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-38 Local agent interface (JSON-RPC over a local socket or intent, MCP-shaped tools), every call one undo step.
 - [ ] N-39 Stem separation (on-device model, optional download).
 - [ ] N-40 Roll trim; Multicam Studio.
-- [ ] N-42 Clear Social Export: 1080p30 H.264 High VBR (3-8 Mbps), Rec. 709, faststart, optional temporal denoise.
-- [ ] N-41 HDR / 10-bit opt-in: Media3 KEEP_HDR composition for HDR sources, HDR-aware shaders, 10-bit HEVC export, tone-map override.
+- [x] N-42 Clear Social Export: 1080p30 H.264 High VBR (3-8 Mbps), Rec. 709, faststart, optional temporal denoise.
+- [x] N-41 HDR / 10-bit opt-in: Media3 KEEP_HDR composition for HDR sources, HDR-aware shaders, 10-bit HEVC export, tone-map override.
+- [x] N-43 Multi-select clips and captions: batch auto captions, translate, duplicate, paste style, delete.
 
 **M3 Editing depth**
 - [ ] N-12 Slip / slide trim. N-13 Compound clips. N-14 Edit by transcript (delete words = cuts).

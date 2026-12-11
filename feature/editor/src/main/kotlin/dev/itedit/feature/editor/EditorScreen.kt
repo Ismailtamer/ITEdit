@@ -1,9 +1,15 @@
 package dev.itedit.feature.editor
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,24 +17,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.material3.FilterChip
-import dev.itedit.core.project.AspectRatio
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -39,50 +43,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.Manifest
-import android.net.Uri
-import android.content.res.Configuration
-import androidx.compose.ui.platform.LocalConfiguration
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
-import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.ThumbnailCache
 import dev.itedit.core.media.WaveformCache
+import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.Captions
+import dev.itedit.core.project.ClipProcess
 import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
-import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.timeline.Animated
 import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.timeline.Edits
-import dev.itedit.core.project.ClipProcess
-import dev.itedit.core.timeline.Animated
-import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Track
+import dev.itedit.core.timeline.TrackKind
 
 /** App root: the projects home when nothing is open, otherwise the editor. */
 @Composable
@@ -132,7 +133,7 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
                     )
                 }
             }
-            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+            JobStrip(state, Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -180,6 +181,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             saveExport.launch(state.exportSettings.format.let { "${doc.name}.${it.extension}" to it.mimeType })
         }
     }
+    var showCover by remember { mutableStateOf(false) }
+    if (showCover) CoverSheet(vm, doc, state.playheadUs, onDismiss = { showCover = false })
     if (showExport) {
         ExportSheet(
             settings = state.exportSettings,
@@ -189,6 +192,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onChange = vm::setExportSettings,
             onExport = { startExport() },
             onDismiss = { showExport = false },
+            hasCover = doc.cover != null,
+            onCover = { showExport = false; showCover = true },
         )
     }
     var showFonts by remember { mutableStateOf(false) }
@@ -234,10 +239,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
     }
     var showAudio by remember { mutableStateOf(false) }
+    var showVoiceFx by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     if (showAudio && audioClip != null) {
         val onMain = doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == audioClip.id } }
         AudioSheet(vm, audioClip, canDuck = !onMain, onDismiss = { showAudio = false })
+    }
+    if (showVoiceFx && audioClip != null) {
+        VoiceFxSheet(onPick = { vm.processClip(audioClip.id, it) }, onDismiss = { showVoiceFx = false })
     }
     var showScopes by remember { mutableStateOf(false) }
     if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
@@ -317,7 +326,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (uri != null) vm.exportSubtitles(uri, vtt = true)
     }
     var showAutoCaptions by remember { mutableStateOf(false) }
-    if (showAutoCaptions) AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false })
+    if (showAutoCaptions) {
+        AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty())
+    }
     if (showSubtitles) {
         SubtitlesMenu(
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
@@ -365,6 +376,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         add(QuickAction("◆", "Keyframe", vm::quickKeyframe))
         add(QuickAction("✂", "Split", vm::splitAtPlayhead))
         add(QuickAction("⧉", "Duplicate", vm::duplicateSelected))
+        add(QuickAction("☑", "Select more", vm::startMultiSelect))
         add(QuickAction("⌫", "Delete", vm::deleteSelected))
         add(QuickAction("⇤✕", "Delete left") { vm.trimSelectedToPlayhead(keepRight = true) })
         add(QuickAction("✕⇥", "Delete right") { vm.trimSelectedToPlayhead(keepRight = false) })
@@ -398,6 +410,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
+        if (audioClip != null) add(QuickAction("🤖", "Voice effects") { showVoiceFx = true })
         if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
         val video = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
         if (video != null) {
@@ -526,54 +539,51 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
         // Transport: timecode, frame step, play, ripple toggle.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${formatTime(state.playheadUs)} / ${formatTime(doc.timeline.durationUs)}", style = MaterialTheme.typography.labelMedium)
+            Text(
+                "${formatTime(state.playheadUs)} / ${formatTime(doc.timeline.durationUs)}",
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            )
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { vm.stepFrames(-1) }) { Text("◀|") }
             TextButton(onClick = vm::togglePlay) { Text(if (state.isPlaying) "❚❚" else "▶", fontSize = 18.sp) }
             TextButton(onClick = { vm.stepFrames(1) }) { Text("|▶") }
             Spacer(Modifier.weight(1f))
-            if (externalDisplay != null) {
-                TextButton(onClick = { useExternal = !useExternal }) { Text(if (useExternal) "📺 On TV" else "📺 Off", fontSize = 12.sp) }
-            }
-            if (proMode) {
-                TextButton(onClick = { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }) {
-                    Text(if (doc.timeline.rippleEnabled) "Ripple on" else "Ripple off", fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (doc.timeline.durationUs > 0) ToolPill("🖼 Cover", { showCover = true }, selected = doc.cover != null)
+                if (externalDisplay != null) ToolPill("📺 TV", { useExternal = !useExternal }, selected = useExternal)
+                if (proMode) {
+                    ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)
                 }
             }
         }
     }, right = {
         // Frame shape for social formats (P2-15): sets the preview and the export together.
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             for (a in AspectRatio.entries) {
-                FilterChip(
-                    selected = state.exportSettings.aspect == a,
-                    onClick = { vm.setExportSettings(state.exportSettings.copy(aspect = a)) },
-                    label = { Text(a.label, fontSize = 11.sp) },
-                )
+                ToolPill(a.label, { vm.setExportSettings(state.exportSettings.copy(aspect = a)) }, selected = state.exportSettings.aspect == a)
             }
         }
         // Smart timeline (P2-17): fit, markers, snapping and how new media lands on the main track (Pro only).
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { vm.fitToWidth(timelineWidth) }, enabled = doc.timeline.durationUs > 0) {
+            ToolPill("Fit", { vm.fitToWidth(timelineWidth) }, enabled = doc.timeline.durationUs > 0) {
                 Icon(TrackIcons.Fit, contentDescription = null, Modifier.size(16.dp))
-                Text(" Fit", fontSize = 12.sp)
             }
             if (proMode) {
-                TextButton(onClick = { vm.jumpToMarker(forward = false) }) { Text("⚑◀", fontSize = 12.sp) }
-                TextButton(onClick = vm::toggleMarker) { Text("⚑ Marker", fontSize = 12.sp) }
-                TextButton(onClick = { vm.jumpToMarker(forward = true) }) { Text("▶⚑", fontSize = 12.sp) }
-                TextButton(onClick = { vm.edit { Edits.setSnap(it, !it.snapEnabled) } }) {
-                    Text(if (doc.timeline.snapEnabled) "Snap on" else "Snap off", fontSize = 12.sp)
-                }
-                TextButton(onClick = {
+                ToolPill("Snap", { vm.edit { Edits.setSnap(it, !it.snapEnabled) } }, selected = doc.timeline.snapEnabled)
+                ToolPill("Add: ${doc.timeline.editMode.label}", {
                     vm.edit { Edits.setEditMode(it, EditMode.entries[(it.editMode.ordinal + 1) % EditMode.entries.size]) }
-                }) { Text("Add: ${doc.timeline.editMode.label}", fontSize = 12.sp) }
+                })
+                ToolPill("◀", { vm.jumpToMarker(forward = false) })
+                ToolPill("⚑ Marker", vm::toggleMarker)
+                ToolPill("▶", { vm.jumpToMarker(forward = true) })
             }
         }
 
@@ -594,6 +604,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 playheadUs = state.playheadUs,
                 pxPerSecond = state.pxPerSecond,
                 selectedClipId = state.selectedClipId,
+                multiSelected = state.multiSelect,
                 thumbnails = thumbnails,
                 waveforms = waveforms,
                 thumbnailVersion = { thumbVersion },
@@ -608,10 +619,30 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                         QuickAction("✂", "Split", vm::splitAtPlayhead),
                         QuickAction("⧉", "Duplicate", vm::duplicateSelected),
                         QuickAction("⌫", "Delete", vm::deleteSelected),
+                        QuickAction("☑", "Select", vm::startMultiSelect),
                         QuickAction("⋯", "More") { showMore = true },
                     ),
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                 )
+            }
+            val picked = state.multiSelect
+            if (picked != null) {
+                MultiSelectBar(
+                    count = picked.size,
+                    actions = listOf(
+                        QuickAction("CC", "Captions") { showAutoCaptions = true },
+                        QuickAction("文A", "Translate") { showAi = true },
+                        QuickAction("⧉", "Duplicate", vm::duplicateMulti),
+                        QuickAction("📋", "Paste style", vm::pasteStyleToMulti),
+                        QuickAction("⌫", "Delete", vm::deleteMulti),
+                    ),
+                    onAll = { vm.selectAllMulti() },
+                    onAllCaptions = { vm.selectAllMulti(setOf(TrackKind.SUBTITLE)) },
+                    onDone = vm::endMultiSelect,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                )
+            } else if (anyClip == null && doc.timeline.tracks.any { it.clips.isNotEmpty() }) {
+                TextButton(onClick = vm::startMultiSelect, modifier = Modifier.align(Alignment.TopEnd)) { Text("☑ Select") }
             }
             }
 
@@ -665,6 +696,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 videoClip = selectedMediaClip?.let { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO } == true,
                 slowClip = (selectedMediaClip?.speed?.factor ?: 1f) < 1f,
                 onProcess = { p -> selectedMediaClip?.let { vm.processClip(it.id, p) } },
+                onVoiceFx = { showVoiceFx = true },
                 pro = proMode,
                 onPro = { vm.setProMode(true) },
                 keyAvailable = keyClip != null,
@@ -748,6 +780,7 @@ private fun ToolRail(
     videoClip: Boolean,
     slowClip: Boolean,
     onProcess: (ClipProcess) -> Unit,
+    onVoiceFx: () -> Unit,
     keyAvailable: Boolean,
     onKey: () -> Unit,
     transitionAvailable: Boolean,
@@ -789,6 +822,7 @@ private fun ToolRail(
             if (audioAvailable) RailItem("♪", "Beats", onBeats)
             if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
             if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
+            if (audioAvailable) RailItem("🤖", "Voice effects", onVoiceFx)
             if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
             if (pro) {
                 if (colorAvailable) RailItem("◯", "Mask", onMask)
@@ -829,11 +863,38 @@ private fun ToolRail(
 @Composable
 private fun RailItem(glyph: String, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.width(64.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.width(68.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(glyph, fontSize = 18.sp)
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        // Fixed glyph box so every label in the rail starts on the same line.
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (glyph == DELETE_GLYPH) DeleteMark(20.dp) else Text(glyph, fontSize = 18.sp, maxLines = 1)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+/**
+ * Every running long job with its percentage, pinned to the top of the screen: the busy step (import, archive,
+ * copy media), clip processing (clean audio, reverse, stabilize...) and auto captions.
+ */
+@Composable
+private fun JobStrip(state: EditorUiState, modifier: Modifier = Modifier) {
+    val clipJob by ClipJobs.status.collectAsStateWithLifecycle()
+    val captions by AutoCaptions.status.collectAsStateWithLifecycle()
+    val lines = buildList {
+        if (state.busy) add((state.busyLabel ?: "Working") to state.busyPercent.takeIf { it >= 0 })
+        (clipJob as? ClipJobs.Status.Running)?.let { add(it.process.label to it.percent) }
+        (captions as? AutoCaptions.Status.Running)?.let { add("Auto captions: ${it.stage}" to it.percent.takeIf { p -> p > 0 }) }
+    }
+    if (lines.isEmpty()) return
+    Column(
+        modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        lines.forEach { (label, percent) -> ProgressLine(label, percent) }
     }
 }
 

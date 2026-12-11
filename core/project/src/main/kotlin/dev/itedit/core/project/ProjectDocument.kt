@@ -27,6 +27,8 @@ data class ProjectDocument(
     val titles: Map<String, TitleStyle> = emptyMap(),
     /** Spoken words by media id, in source time, kept by auto captions for filler cuts ([Fillers]). Additive. */
     val words: Map<String, List<SpokenWord>> = emptyMap(),
+    /** Cover chosen in the editor ([VideoCover]); null uses the automatic cover. Additive: no schema bump. */
+    val cover: VideoCover? = null,
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 

@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +97,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     var moving by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var showFonts by rememberSaveable { mutableStateOf(false) }
+    var showBackup by rememberSaveable { mutableStateOf(false) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::open) }
@@ -129,6 +131,9 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     }
 
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
+    if (showBackup) BackupSheet(vm, onDismiss = { showBackup = false })
+    // Library changes made here (trash, folders, renames) back up after a short quiet spell; also covers app start.
+    LaunchedEffect(all) { vm.backUpIfDue(HOME_BACKUP_DELAY_MS) }
     fun toggle(id: String) {
         selected = if (id in selection) selection - id else selection + id
     }
@@ -163,6 +168,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                     onOpenFolder = { openProject.launch(null) },
                     onImport = { importArchive.launch(arrayOf("application/zip", "application/octet-stream")) },
                     onFonts = { showFonts = true },
+                    onBackup = { showBackup = true },
                     onChangeFolder = { changeFolder.launch(null) },
                     onSelect = { visibleIds.firstOrNull()?.let { selected = listOf(it) } },
                 )
@@ -264,14 +270,10 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 if (view == LibraryView.TRASH) {
                     TextButton(onClick = { vm.restore(selection); selected = emptyList() }) { Text("Restore") }
-                    TextButton(onClick = { confirmDelete = selection }) {
-                        Text("Delete forever", color = MaterialTheme.colorScheme.error)
-                    }
+                    DeleteButton("Delete forever") { confirmDelete = selection }
                 } else {
                     if (view == LibraryView.PROJECTS) TextButton(onClick = { moving = selection }) { Text("Move to folder") }
-                    TextButton(onClick = { vm.trash(selection); selected = emptyList() }) {
-                        Text("Move to trash", color = MaterialTheme.colorScheme.error)
-                    }
+                    DeleteButton("Move to trash") { vm.trash(selection); selected = emptyList() }
                 }
             }
         }
@@ -469,6 +471,7 @@ private fun OverflowMenu(
     onOpenFolder: () -> Unit,
     onImport: () -> Unit,
     onFonts: () -> Unit,
+    onBackup: () -> Unit,
     onChangeFolder: () -> Unit,
     onSelect: () -> Unit,
 ) {
@@ -480,6 +483,7 @@ private fun OverflowMenu(
                 "Select projects" to onSelect,
                 "Open .itedit folder" to onOpenFolder,
                 "Import archive (.itedit.zip)" to onImport,
+                "Back up to Google Drive" to onBackup,
                 "Fonts" to onFonts,
                 "Change where new projects are saved" to onChangeFolder,
             ).forEach { (label, action) ->
@@ -524,7 +528,7 @@ private fun ProjectSheet(item: LibraryItem, now: Long, zone: ZoneId, onDismiss: 
             when {
                 item.trashedAtMs != null -> {
                     row(HomeIcons.Restore, "Restore", SheetAction.RESTORE)
-                    row(HomeIcons.Delete, "Delete forever", SheetAction.DELETE, danger = true)
+                    row(HomeIcons.Close, "Delete forever", SheetAction.DELETE, danger = true)
                 }
                 else -> {
                     if (item.isTemplate) row(TrackIcons.Add, "New project from template", SheetAction.USE_TEMPLATE)
@@ -539,7 +543,7 @@ private fun ProjectSheet(item: LibraryItem, now: Long, zone: ZoneId, onDismiss: 
                     row(HomeIcons.Image, "Change cover", SheetAction.COVER, hint = "Pick a photo")
                     row(HomeIcons.Restore, "Automatic cover", SheetAction.AUTO_COVER, hint = "A frame from the first clip")
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    row(HomeIcons.Delete, "Move to trash", SheetAction.TRASH, danger = true)
+                    row(HomeIcons.Close, "Move to trash", SheetAction.TRASH, danger = true)
                 }
             }
         }
@@ -619,7 +623,6 @@ private object HomeIcons {
     val MoreVert = icon("more_vert", "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z")
     val Search = icon("search", "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z")
     val Folder = icon("folder", "M10,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z")
-    val Delete = icon("delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z")
     val Share = icon("share", "M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z")
     val Edit = icon("edit", "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z")
     val Copy = icon("content_copy", "M16,1H4c-1.1,0 -2,0.9 -2,2v14h2V3h12V1zM19,5H8c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM19,21H8V7h11v14z")
@@ -632,3 +635,5 @@ private object HomeIcons {
     val Image = icon("image", "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z")
     val Template = icon("dashboard", "M3,13h8V3H3v10zM3,21h8v-6H3v6zM13,21h8V11h-8v10zM13,3v6h8V3h-8z")
 }
+
+private const val HOME_BACKUP_DELAY_MS = 30_000L

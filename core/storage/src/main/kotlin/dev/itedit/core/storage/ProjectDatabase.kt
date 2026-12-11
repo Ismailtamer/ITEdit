@@ -60,6 +60,9 @@ interface RecentProjectDao {
     @Query("DELETE FROM recent_projects WHERE projectId = :projectId")
     suspend fun delete(projectId: String)
 
+    @Query("SELECT * FROM recent_projects")
+    suspend fun all(): List<RecentProject>
+
     @Query("SELECT * FROM recent_projects WHERE projectId = :projectId")
     suspend fun get(projectId: String): RecentProject?
 
@@ -97,6 +100,15 @@ abstract class ProjectDatabase : RoomDatabase() {
     abstract fun journal(): JournalDao
 
     companion object {
+        @Volatile private var shared: ProjectDatabase? = null
+
+        /**
+         * One instance per process: Room only notifies observers (the home list) of writes made through the same
+         * instance, and the backup service writes too.
+         */
+        fun get(context: Context): ProjectDatabase =
+            shared ?: synchronized(this) { shared ?: create(context).also { shared = it } }
+
         fun create(context: Context): ProjectDatabase =
             Room.databaseBuilder<ProjectDatabase>(context.applicationContext, "itedit.db")
                 .setDriver(BundledSQLiteDriver())

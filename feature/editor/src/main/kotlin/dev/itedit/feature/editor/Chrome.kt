@@ -1,0 +1,111 @@
+package dev.itedit.feature.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** The delete mark used everywhere: a white X on a red disc, readable on dark panels and on the amber bubble. */
+@Composable
+internal fun DeleteMark(size: Dp = 20.dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size).background(DeleteRed, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(TrackIcons.Close, contentDescription = null, Modifier.size(size * 0.7f), tint = Color.White)
+    }
+}
+
+/** A text button for deleting: red X plus red label. */
+@Composable
+internal fun DeleteButton(label: String = "Delete", enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        DeleteMark(18.dp)
+        Text(" $label", color = if (enabled) DeleteRed else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+    }
+}
+
+/**
+ * One compact toolbar pill: same height, type and padding for every toggle and action, so a row of them lines up.
+ * [selected] fills it with the accent (a toggle that is on).
+ */
+@Composable
+internal fun ToolPill(
+    label: String,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    val fg = when {
+        !enabled -> c.onSurface.copy(alpha = 0.38f)
+        selected -> c.onPrimary
+        else -> c.onSurface
+    }
+    Row(
+        Modifier.height(32.dp).clip(shape)
+            .background(if (selected) c.primary else c.surfaceContainerHigh)
+            .border(1.dp, if (selected) c.primary else c.outlineVariant, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (leading != null) CompositionLocalProvider(LocalContentColor provides fg, content = leading)
+        Text(label, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+/** Percent from a count, clamped to 0..100. */
+internal fun percentOf(done: Int, total: Int): Int = if (total <= 0) 0 else (done * 100 / total).coerceIn(0, 100)
+
+/**
+ * A long job's progress: what is happening on the left, the percentage on the right, and the bar underneath.
+ * A null [percent] means the step can't be measured, so the bar moves without a number.
+ */
+@Composable
+internal fun ProgressLine(label: String, percent: Int?, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (percent != null) {
+                Text(
+                    "$percent%", Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        if (percent != null) {
+            LinearProgressIndicator(progress = { percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+}

@@ -12,7 +12,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -47,7 +46,13 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss: () -> Unit) {
+internal fun AutoCaptionSheet(
+    vm: EditorViewModel,
+    onKeys: () -> Unit,
+    onDismiss: () -> Unit,
+    /** Multi-select: caption only these clips. Empty = the main track (and audio lanes when switched on). */
+    clipIds: Set<String> = emptySet(),
+) {
     val context = LocalContext.current
     val status by AutoCaptions.status.collectAsStateWithLifecycle()
     var installed by remember { mutableStateOf(WhisperModels.installed(context)) }
@@ -72,6 +77,9 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
+            if (clipIds.isNotEmpty()) {
+                Text("Only the ${clipIds.size} selected items", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
             Text(
                 if (added != null) {
                     if (added.onPhone) "Runs on this phone, also offline, with a model from ${added.source}. It downloads once (${added.approxMb} MB)."
@@ -88,12 +96,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
             )
             val running = status as? AutoCaptions.Status.Running
             if (running != null) {
-                Text(running.stage)
-                if (running.percent > 0) {
-                    LinearProgressIndicator(progress = { running.percent / 100f }, modifier = Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
+                ProgressLine(running.stage, running.percent.takeIf { it > 0 })
                 OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                 return@Column
             }
@@ -162,7 +165,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
                     }
                 }
             }
-            SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
+            if (clipIds.isEmpty()) SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !translating && language == "en"
@@ -171,7 +174,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
                 onClick = {
                     vm.startAutoCaptions(
                         engine, model, language, translating, audioTracks, keepFillers && fillersPossible,
-                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added,
+                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds,
                     )
                     onDismiss()
                 },
@@ -237,6 +240,6 @@ private fun DownloadRow(name: String, size: String, onDelete: () -> Unit) {
             Text(name, style = MaterialTheme.typography.bodyMedium)
             Text(size, style = MaterialTheme.typography.bodySmall)
         }
-        TextButton(onClick = onDelete) { Text("Delete") }
+        DeleteButton(onClick = onDelete)
     }
 }

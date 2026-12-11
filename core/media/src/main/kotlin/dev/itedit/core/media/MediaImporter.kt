@@ -31,13 +31,15 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
         val temporary: Set<String> = emptySet(),
     )
 
-    suspend fun import(uris: List<Uri>): Batch = withContext(Dispatchers.IO) {
+    /** [onProgress] gets the number of files done so far, before each file and once at the end. */
+    suspend fun import(uris: List<Uri>, onProgress: (done: Int) -> Unit = {}): Batch = withContext(Dispatchers.IO) {
         val media = mutableListOf<MediaRef>()
         val subtitles = mutableListOf<Pair<String, List<SubtitleCue>>>()
         val fonts = mutableListOf<Uri>()
         val errors = mutableListOf<String>()
         val temporary = mutableSetOf<String>()
-        for (uri in uris) {
+        for ((i, uri) in uris.withIndex()) {
+            onProgress(i)
             var name = uri.lastPathSegment ?: "file"
             try {
                 val (displayName, size) = nameAndSize(uri)
@@ -66,6 +68,7 @@ class MediaImporter(private val context: Context, private val prober: MediaProbe
                 errors += "$name could not be read"
             }
         }
+        onProgress(uris.size)
         Batch(media, subtitles, fonts, errors, temporary)
     }
 

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -490,7 +491,7 @@ private fun TitleLayers(style: TitleStyle, clipId: String, set: (TitleStyle) -> 
         Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}. ${if (b.shape == TitleShape.NONE) "Text" else b.shape.label}", Modifier.weight(1f))
-                TextButton(onClick = { set(style.copy(blocks = style.blocks.filterIndexed { j, _ -> j != i })) }) { Text("✕") }
+                IconButton(onClick = { set(style.copy(blocks = style.blocks.filterIndexed { j, _ -> j != i })) }) { DeleteMark() }
             }
             if (b.shape == TitleShape.NONE) {
                 var t by remember(clipId, i, b.text) { mutableStateOf(b.text) }

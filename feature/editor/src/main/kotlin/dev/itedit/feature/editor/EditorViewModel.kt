@@ -7,11 +7,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.SpeechEngine
+import dev.itedit.core.media.CoverPainter
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
 import dev.itedit.core.project.ElementCatalog
+import dev.itedit.core.project.VideoCover
 import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.BrandKit
 import dev.itedit.core.project.BrandLogo
@@ -52,6 +54,7 @@ import dev.itedit.core.storage.ProjectStore
 import dev.itedit.core.storage.RecentProject
 import dev.itedit.core.subtitle.SrtCodec
 import dev.itedit.core.subtitle.VttCodec
+import dev.itedit.core.timeline.Batch
 import dev.itedit.core.timeline.Canvas
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
@@ -108,11 +111,16 @@ data class EditorUiState(
     val history: History<ProjectDocument>? = null,
     val bundleUri: Uri? = null,
     val selectedClipId: String? = null,
+    /** Multi-select mode: null when off; otherwise the picked clips and captions (may be empty). */
+    val multiSelect: Set<String>? = null,
     val playheadUs: Long = 0,
     /** Timeline zoom: pixels per second. */
     val pxPerSecond: Float = 120f,
     val isPlaying: Boolean = false,
     val busy: Boolean = false,
+    /** What the busy step is doing, and its percent (-1 when it can't be measured). */
+    val busyLabel: String? = null,
+    val busyPercent: Int = -1,
     val message: String? = null,
     /** Last-used export settings for this session. */
     val exportSettings: ExportSettings = ExportSettings(),
@@ -143,13 +151,15 @@ data class EditorUiState(
  */
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val store = ProjectStore(app, ProjectDatabase.create(app))
+    private val store = ProjectStore(app, ProjectDatabase.get(app))
     private val importer = MediaImporter(app)
     val preview = PreviewController(app).also { it.onProblem = { text -> toast(text) } }
     val fonts = FontLibrary(app)
 
     /** BYOK AI caption tools (P3-02). */
-    internal val captionAi by lazy { CaptionAiController(app, viewModelScope, ::currentDoc, ::editCaptions, ::toast) }
+    internal val captionAi by lazy { CaptionAiController(app, viewModelScope, ::currentDoc, ::editCaptions, ::toast) {
+        _state.value.multiSelect.orEmpty()
+    } }
     private val locator = MediaLocator(app)
 
     private val _state = MutableStateFlow(EditorUiState())
@@ -201,7 +211,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun newProjectWith(parentTree: Uri, uris: List<Uri>) = launchBusy {
         // Media is placed before the project opens, so the editor starts with the clips already on the timeline
         // instead of racing the import against opening (picked videos used to go missing until imported again).
-        val batch = if (uris.isEmpty()) null else importer.import(uris)
+        val batch = if (uris.isEmpty()) null else importer.import(uris) { busyProgress("Adding media ${minOf(it + 1, uris.size)} of ${uris.size}", it, uris.size) }
         val now = System.currentTimeMillis()
         val name = "Project " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date(now))
         val empty = ProjectDocument(
@@ -238,6 +248,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun close() {
         flushSave()
+        // Leaving the editor is a natural point to back up; the wait lets the final save land first.
+        backUpIfDue(CLOSE_BACKUP_DELAY_MS)
         preview.pause()
         positionJob?.cancel()
         _state.value = EditorUiState()
@@ -286,7 +298,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun importNow(uris: List<Uri>, overlay: Boolean) {
         val target = targetTrackId.also { targetTrackId = null }
         if (uris.isEmpty()) return
-        val batch = importer.import(uris)
+        val batch = importer.import(uris) { busyProgress("Adding media ${minOf(it + 1, uris.size)} of ${uris.size}", it, uris.size) }
         val doc = currentDoc() ?: return
         val placed = placeBatch(doc, batch, overlay, _state.value.playheadUs, target) ?: return
         commit(placed.document)
@@ -543,7 +555,66 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Selection and edits --------------------------------------------------------------------------------
 
     fun select(clipId: String?) {
+        // In multi-select a tap adds or removes the clip; tapping empty space does nothing.
+        if (_state.value.multiSelect != null) {
+            clipId?.let(::toggleMulti)
+            return
+        }
         _state.update { it.copy(selectedClipId = clipId) }
+    }
+
+    // ---- Multi-select: pick several clips and captions, then act on all of them ----------------------------
+
+    /** Starts multi-select with the selected clip (if any) already picked. */
+    fun startMultiSelect() = _state.update { it.copy(multiSelect = setOfNotNull(it.selectedClipId), selectedClipId = null) }
+
+    fun endMultiSelect() = _state.update { it.copy(multiSelect = null) }
+
+    fun toggleMulti(clipId: String) = _state.update { s ->
+        val set = s.multiSelect ?: return@update s
+        s.copy(multiSelect = if (clipId in set) set - clipId else set + clipId)
+    }
+
+    /** Picks every clip of [kinds] (all lanes when null); a second tap with everything picked clears it. */
+    fun selectAllMulti(kinds: Set<TrackKind>? = null) {
+        val all = currentDoc()?.timeline?.tracks.orEmpty().filter { kinds == null || it.kind in kinds }
+            .flatMap { it.clips }.mapTo(LinkedHashSet()) { it.id }
+        _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }
+    }
+
+    fun deleteMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        val doc = currentDoc() ?: return
+        val skipped = ids.size - Batch.editable(doc.timeline, ids).size
+        edit { Batch.delete(it, ids) }
+        _state.update { it.copy(multiSelect = emptySet()) }
+        if (skipped > 0) toast("$skipped on locked lanes were kept")
+    }
+
+    fun duplicateMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        edit { Batch.duplicate(it, ids, ::newId) }
+    }
+
+    /** Pastes the copied text style onto every picked text clip, or the copied clip look onto every picked video or photo. */
+    fun pasteStyleToMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        val copied = _copiedStyle.value ?: return toast("Copy a style first: select one clip, tap More, then Copy style")
+        docEdit { doc ->
+            val clips = doc.timeline.tracks.filter { !it.locked }.flatMap { it.clips }.filter { it.id in ids && !Captions.isCaption(it) }
+            when (copied) {
+                is TitleStyle -> clips.filter(Titles::isTitle).ifEmpty { throw EditException("Pick text clips for a text style") }
+                    .fold(doc) { d, c ->
+                        val now = d.timeline.findClip(c.id).second
+                        Branding.restyle(d, c.id, Titles.style(d, now).withLook(copied).copy(
+                            animIn = copied.animIn, animOut = copied.animOut, animDurationUs = copied.animDurationUs,
+                        ), frameAspect(), ::newId)
+                    }
+                is ClipPreset -> clips.filterNot(Titles::isTitle).ifEmpty { throw EditException("Pick video or photo clips for that style") }
+                    .let { picked -> doc.copy(timeline = Presets.apply(doc.timeline, picked.map { it.id }, copied)) }
+                else -> doc
+            }
+        }
     }
 
     /** Live drag preview: no undo step yet. */
@@ -848,6 +919,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     planFor(doc), settings, destination, doc.name,
                     captions = track?.let { CaptionWords.cues(doc, it.id) }.orEmpty(),
                     captionStyle = track?.let { Captions.style(doc, it.id) } ?: SubtitleStyle(),
+                    cover = exportCover(doc),
                 )
             },
         )
@@ -1179,19 +1251,26 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         speakers: Boolean = false,
         speakerCount: Int = 0,
         added: AddedEngine? = null,
+        /** Multi-select: caption just these clips (any lane with sound) instead of the main track. */
+        clipIds: Set<String> = emptySet(),
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.muted }
-        val lanes = listOfNotNull(main) + if (includeAudioTracks) doc.timeline.tracks.filter { it.kind == TrackKind.AUDIO && !it.muted } else emptyList()
-        val items = lanes.flatMap { it.sortedClips }.mapNotNull { clip ->
+        val lanes = if (clipIds.isNotEmpty()) {
+            doc.timeline.tracks.filter { it.kind in setOf(TrackKind.VIDEO, TrackKind.OVERLAY, TrackKind.AUDIO) }
+        } else {
+            listOfNotNull(main) + if (includeAudioTracks) doc.timeline.tracks.filter { it.kind == TrackKind.AUDIO && !it.muted } else emptyList()
+        }
+        val clips = lanes.flatMap { it.sortedClips }.filter { clipIds.isEmpty() || it.id in clipIds }
+        val items = clips.mapNotNull { clip ->
             // Playable media carry a readable URI; anything still unresolved is skipped.
             val media = playable.mediaById(clip.mediaId)?.takeIf { it.kind != MediaKind.IMAGE && it.bundledPath == null }
                 ?: return@mapNotNull null
             AutoCaptions.Item(clip.id, media.originalUri, clip.sourceStartUs, clip.sourceEndUs)
         }
         if (items.isEmpty()) {
-            toast("Add a video or voice clip first")
+            toast(if (clipIds.isEmpty()) "Add a video or voice clip first" else "Pick a video or voice clip to caption")
             return
         }
         flushSave()
@@ -1202,9 +1281,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Auto-reframe (P3-03) ---------------------------------------------------------------------------------
 
-    private val _reframe = MutableStateFlow<String?>(null)
+    private val _reframe = MutableStateFlow<ReframeProgress?>(null)
     /** Progress text while auto-reframe looks for the subject, else null. */
-    val reframeProgress: StateFlow<String?> = _reframe.asStateFlow()
+    val reframeProgress: StateFlow<ReframeProgress?> = _reframe.asStateFlow()
+
+    /** Auto-reframe step and its percent across all clips (null before the first frame is read). */
+    data class ReframeProgress(val label: String, val percent: Int?)
     private var reframeJob: Job? = null
 
     /**
@@ -1223,7 +1305,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (clips.isEmpty()) return toast("Add a video clip to the main track first")
         reframeJob = viewModelScope.launch {
-            _reframe.value = "Starting"
+            _reframe.value = ReframeProgress("Starting", null)
             try {
                 val plans = LinkedHashMap<String, ClipProps>()
                 clips.forEachIndexed { i, c ->
@@ -1231,7 +1313,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val aspect = ReframeAnalyzer.displayAspect(m) ?: return@forEachIndexed
                     val horizontal = Reframe.pansX(c.props.crop.aspect(aspect), out)
                     val samples = ReframeAnalyzer.analyze(getApplication(), Uri.parse(m.originalUri), m, c.sourceStartUs, c.sourceEndUs, horizontal) { p ->
-                        _reframe.value = "Finding the subject in clip ${i + 1} of ${clips.size}: $p%"
+                        _reframe.value = ReframeProgress("Finding the subject in clip ${i + 1} of ${clips.size}", (i * 100 + p) / clips.size)
                     }
                     Reframe.plan(c.props, aspect, out, samples, smoothing)?.let { plans[c.id] = it }
                 }
@@ -1279,6 +1361,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Library backup to Google Drive ---------------------------------------------------------------------
+
+    private var backupJob: Job? = null
+
+    /** Starts an automatic backup [delayMs] after the latest call, when one is due (see [ProjectStore.backupDue]). */
+    fun backUpIfDue(delayMs: Long = 0) {
+        backupJob?.cancel()
+        backupJob = viewModelScope.launch {
+            delay(delayMs)
+            if (!Backups.isRunning && store.backupDue) Backups.backUp(getApplication())
+        }
+    }
+
+    val backupFile: Uri? get() = store.backupFile
+    fun backupFileName(file: Uri) = store.backupFileName(file)
+    val lastBackupAtMs: Long get() = store.lastBackupAtMs
+
+    fun setBackupFile(file: Uri) {
+        store.setBackupFile(file)
+        Backups.backUp(getApplication())
+    }
+
+    var autoBackup: Boolean
+        get() = store.autoBackup
+        set(value) { store.autoBackup = value }
+
+    var backupAllMedia: Boolean
+        get() = store.backupAllMedia
+        set(value) { store.backupAllMedia = value }
+
+    fun backUpNow() = Backups.backUp(getApplication())
+
+    fun restoreBackup(backup: Uri, projectsFolder: Uri) = Backups.restore(getApplication(), backup, projectsFolder)
+
+
     // ---- Portable archives (P2-16) ----------------------------------------------------------------------------
 
     /** Packs the open project and its media into the `.itedit.zip` the user just created at [destination]. */
@@ -1286,7 +1403,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return@launchBusy
         val playable = _state.value.playable ?: doc
         flushSave()
-        val written = store.exportArchive(doc, playable, destination) { done, total -> toast("Packing media $done of $total") }
+        val written = store.exportArchive(doc, playable, destination) { done, total -> busyProgress("Packing media $done of $total", done, total) }
         toast(
             if (written.skipped == 0) "Archive saved with ${written.packed} media files"
             else "Archive saved. ${written.skipped} missing files were left out",
@@ -1297,7 +1414,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun importArchive(archive: Uri) = launchBusy {
         val parent = store.projectsFolder
             ?: throw IllegalStateException("Choose where projects are saved first (Change where new projects are saved).")
-        toast("Unpacking archive")
+        busyProgress("Unpacking archive")
         val (uri, doc) = store.importArchive(parent, archive)
         openLoaded(uri, doc, "Imported ${doc.name}")
     }
@@ -1347,6 +1464,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val row = rowOf(id) ?: continue
             if (!store.deleteForever(row)) failed++
             coverFiles(id).forEach(File::delete)
+            coverSource(id).delete()
         }
         toast(if (failed == 0) "Deleted" else "Removed from the list; $failed folders could not be deleted, remove them in Files")
     }
@@ -1374,7 +1492,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = store.load(bundle)
         val found = locator.locate(bundle, doc)
         val playable = Relink.playable(doc, found.uris, found.missing.mapTo(HashSet()) { it.id })
-        val written = store.exportArchive(doc, playable, destination) { done, total -> toast("Packing media $done of $total") }
+        val written = store.exportArchive(doc, playable, destination) { done, total -> busyProgress("Packing media $done of $total", done, total) }
         toast(
             if (written.skipped == 0) "Archive saved with ${written.packed} media files"
             else "Archive saved. ${written.skipped} missing files were left out",
@@ -1410,6 +1528,62 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _coverVersion.update { it + 1 }
     }
 
+    // ---- Video cover (VN-style): a timeline moment or a photo, with optional text; embedded on export --------
+
+    private fun coverSource(id: String) = File(File(getApplication<Application>().filesDir, "covers"), "$id$COVER_SOURCE")
+
+    /** Copies a picked photo into app storage as this project's cover source. True when it could be read. */
+    suspend fun importCoverImage(image: Uri): Boolean = withContext(Dispatchers.IO) {
+        val id = currentDoc()?.id ?: return@withContext false
+        val ref = MediaRef(id, MediaKind.IMAGE, "cover", image.toString())
+        val bitmap = FrameGrabber.still(getApplication(), ref, image, 0, COVER_SOURCE_PX) ?: return@withContext false
+        CoverPainter.save(bitmap, coverSource(id), quality = 92)
+        bitmap.recycle()
+        true
+    }
+
+    /** What [cover] will look like, in the export frame shape. Null: nothing to show at that moment. */
+    suspend fun coverPreview(cover: VideoCover, maxSide: Int = COVER_PREVIEW_PX): Bitmap? = withContext(Dispatchers.IO) {
+        val doc = currentDoc() ?: return@withContext null
+        val picture = if (cover.fromImage) {
+            BitmapFactory.decodeFile(coverSource(doc.id).path)
+        } else {
+            val point = VideoCover.sourceAt(doc, VideoCover.frameUs(cover.atUs, doc.timeline.durationUs)) ?: return@withContext null
+            val uri = _state.value.mediaUris[point.media.id] ?: point.media.bundledPath ?: point.media.originalUri
+            FrameGrabber.still(getApplication(), point.media, Uri.parse(uri), point.sourceUs, maxSide)
+        } ?: return@withContext null
+        val (w, h) = _state.value.exportSettings.size
+        val scale = maxSide.toFloat() / maxOf(w, h)
+        val framed = CoverPainter.frame(picture, (w * scale).toInt(), (h * scale).toInt(), crop = cover.fromImage)
+        picture.recycle()
+        CoverPainter.paint(framed, cover)
+    }
+
+    /** Saves the video cover (null: back to automatic) and uses it as the home-screen cover too. One undo step. */
+    fun setVideoCover(cover: VideoCover?) = launchBusy {
+        val doc = currentDoc() ?: return@launchBusy
+        commit(doc.copy(cover = cover))
+        withContext(Dispatchers.IO) {
+            val home = coverFiles(doc.id).first()
+            if (cover == null) {
+                home.delete()
+                coverSource(doc.id).delete()
+            } else {
+                coverPreview(cover, COVER_PX)?.let { CoverPainter.save(it, home, quality = 85) }
+            }
+        }
+        _coverVersion.update { it + 1 }
+        toast(if (cover == null) "Automatic cover" else "Cover saved. It is added to MP4 and M4A exports")
+    }
+
+    /** The cover job for an export, or null when the project has none (or its photo is gone). */
+    private fun exportCover(doc: ProjectDocument): ExportManager.Cover? {
+        val cover = doc.cover ?: return null
+        val source = coverSource(doc.id).takeIf { cover.fromImage }
+        if (cover.fromImage && source?.isFile != true) return null
+        return ExportManager.Cover(cover, VideoCover.frameUs(cover.atUs, doc.timeline.durationUs), source, coverFiles(doc.id).first())
+    }
+
     /** The cover picture for [item]: custom, cached, or grabbed from its first visual clip. Null: no picture. */
     suspend fun cover(item: LibraryItem): ImageBitmap? = withContext(Dispatchers.IO) {
         val (custom, auto) = coverFiles(item.id)
@@ -1442,7 +1616,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return@launchBusy
         val target = store.mediaCopyFolder
         val (next, failed) = locator.collect(uri, doc, _state.value.mediaUris, target) { done, total ->
-            toast("Copying media $done of $total")
+            busyProgress("Copying media $done of $total", done, total)
         }
         commit(next)
         flushSave()
@@ -1550,6 +1724,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun save(uri: Uri, doc: ProjectDocument) = saveLock.withLock {
         try {
             store.save(uri, doc)
+            backUpIfDue(AUTO_BACKUP_DELAY_MS)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1564,14 +1739,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun toast(text: String) = _state.update { it.copy(message = text) }
 
     private fun launchBusy(block: suspend () -> Unit) = viewModelScope.launch {
-        _state.update { it.copy(busy = true) }
+        _state.update { it.copy(busy = true, busyLabel = null, busyPercent = -1) }
         try {
             block()
         } catch (e: Exception) {
             toast(e.message ?: e.javaClass.simpleName)
         } finally {
-            _state.update { it.copy(busy = false) }
+            _state.update { it.copy(busy = false, busyLabel = null, busyPercent = -1) }
         }
+    }
+
+    /** Shows what the running busy step is doing; [total] of 0 leaves the percent unknown. */
+    private fun busyProgress(label: String, done: Int = 0, total: Int = 0) {
+        _state.update { it.copy(busyLabel = label, busyPercent = if (total > 0) percentOf(done, total) else -1) }
     }
 
     override fun onCleared() {
@@ -1582,11 +1762,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val DEFAULT_CAPTION_US = 2_000_000L
         private const val CUSTOM_COVER = "-custom.jpg"
         private const val COVER_PX = 480
+        private const val COVER_PREVIEW_PX = 720
+        private const val COVER_SOURCE_PX = 2048
+        private const val COVER_SOURCE = "-source.jpg"
         const val MIN_PX_PER_S = 0.2f
         /** Share of the width a fitted timeline fills, leaving a small margin at both ends. */
         private const val FIT_FILL = 0.94f
         const val MAX_PX_PER_S = 2_400f
         private const val SAVE_DEBOUNCE_MS = 800L
+        /** Quiet time after the last save before an automatic backup, so a busy edit session backs up once. */
+        private const val AUTO_BACKUP_DELAY_MS = 2 * 60_000L
+        private const val CLOSE_BACKUP_DELAY_MS = 3_000L
         /** [EditorUiState.fontsBusy] key while phone files are being imported. */
         const val IMPORTING = "\u0000import"
     }
