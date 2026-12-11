@@ -65,6 +65,7 @@ internal fun SubtitlesMenu(
     onAdd: () -> Unit,
     onExportSrt: () -> Unit,
     onExportVtt: () -> Unit,
+    onTools: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -73,6 +74,7 @@ internal fun SubtitlesMenu(
             Button(onClick = onAuto, modifier = Modifier.fillMaxWidth()) { Text("Auto captions (offline)") }
             OutlinedButton(onClick = onEditAll, modifier = Modifier.fillMaxWidth()) { Text("Edit captions (list, merge, split)") }
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add caption at playhead") }
+            OutlinedButton(onClick = onTools, enabled = hasCaptions, modifier = Modifier.fillMaxWidth()) { Text("Tools: timing, find & replace, line wrap, QA check") }
             OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import .srt or .vtt") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onExportSrt, enabled = hasCaptions, modifier = Modifier.weight(1f)) { Text("Export .srt") }
