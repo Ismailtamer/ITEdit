@@ -18,15 +18,20 @@ object CaptionAi {
     /** Cues per request, so a reply fits in free-tier output limits. */
     const val CHUNK = 120
 
-    fun request(task: Task, cues: List<SubtitleCue>, language: String = ""): AiRequest {
+    /**
+     * [language] is the target and [from] the main source language ("" = detect each line); both may be names from
+     * [Languages] (dialects are spelled out for the engine) or typed by hand.
+     */
+    fun request(task: Task, cues: List<SubtitleCue>, language: String = "", from: String = ""): AiRequest {
         val job = when (task) {
             Task.CLEANUP -> "Fix spelling, punctuation and capitalization in these video captions. " +
                 "Keep the wording and language; do not add or remove ideas."
-            Task.TRANSLATE -> language.ifBlank { "English" }.let { target ->
-                "Translate these video captions into $target. The video may mix several languages, even inside one " +
-                    "line: work out each line's language on its own and translate every part into $target. Lines " +
-                    "already fully in $target stay exactly as they are. Keep names, numbers and the speaker's tone, " +
-                    "and keep each line short enough to read on screen."
+            Task.TRANSLATE -> Languages.promptName(language.ifBlank { "English" }).let { target ->
+                val source = if (from.isBlank()) "" else "The captions are mainly in ${Languages.promptName(from)}. "
+                "Translate these video captions into $target. ${source}The video may mix several languages, even " +
+                    "inside one line: work out each line's language on its own and translate every part into $target. " +
+                    "Lines already fully in $target stay exactly as they are. Keep names, numbers and the speaker's " +
+                    "tone, and keep each line short enough to read on screen."
             }
         }
         val system = "$job Each line is \"number| text\". Reply with exactly the same numbers, one line each, " +
