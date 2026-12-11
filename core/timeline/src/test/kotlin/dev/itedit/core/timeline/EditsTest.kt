@@ -3,6 +3,7 @@ package dev.itedit.core.timeline
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class EditsTest {
     private val sec = US_PER_SECOND
@@ -106,10 +107,7 @@ class EditsTest {
         assertEquals(FrameRate.FPS_30.timeOfFrame(153), t.findClip("music").second.startUs)
     }
 
-    @Test fun nudgeOnTouchingClipsExplainsAndStopsAtNeighbours() {
-        // Main track clips sit edge to edge: nudging into a neighbour is refused with a readable reason.
-        assertEquals("No room: the clip touches the one after it", assertFailsWith<EditException> { Edits.nudge(sample(), "a", 1) }.message)
-        assertEquals("No room: the clip touches the one before it", assertFailsWith<EditException> { Edits.nudge(sample(), "b", -1) }.message)
+    @Test fun nudgeStopsAtNeighboursAndStart() {
         assertEquals("The clip is already at the start", assertFailsWith<EditException> { Edits.nudge(sample(), "a", -1) }.message)
         // The last clip can move right; with a 5-frame gap a 10-frame nudge back stops at the neighbour.
         val right = Edits.nudge(sample(), "b", 5)
@@ -117,6 +115,63 @@ class EditsTest {
         assertEquals(4 * sec, Edits.nudge(right, "b", -10).findClip("b").second.startUs)
         // Music starts at 5 s on its own track: a big left nudge stops at 0:00.
         assertEquals(0L, Edits.nudge(sample(), "music", -1_000).findClip("music").second.startUs)
+    }
+
+    private fun mainTrack() = Timeline(
+        tracks = listOf(
+            Track("v1", TrackKind.VIDEO, listOf(
+                Clip("a", "m1", startUs = 0, sourceStartUs = 0, sourceEndUs = 4 * sec),
+                Clip("b", "m2", startUs = 4 * sec, sourceStartUs = sec, sourceEndUs = 4 * sec),
+                Clip("c", "m3", startUs = 7 * sec, sourceStartUs = 2 * sec, sourceEndUs = 5 * sec),
+            )),
+            Track("a1", TrackKind.AUDIO, listOf(Clip("music", "m4", startUs = 0, sourceStartUs = 0, sourceEndUs = 10 * sec))),
+        ),
+        frameRate = FrameRate.FPS_30,
+    )
+
+    @Test fun nudgeOnTouchingMainTrackClipsSlides() {
+        val f = FrameRate.FPS_30.timeOfFrame(1)
+        // Right: b moves a frame, a fills the space with one more frame, c loses its first frame. Length unchanged.
+        val r = Edits.nudge(mainTrack(), "b", 1)
+        assertEquals(4 * sec + f, r.findClip("b").second.startUs)
+        assertEquals(sec, r.findClip("b").second.sourceStartUs)
+        assertEquals(4 * sec + f, r.findClip("a").second.sourceEndUs)
+        assertEquals(7 * sec + f, r.findClip("c").second.startUs)
+        assertEquals(2 * sec + f, r.findClip("c").second.sourceStartUs)
+        assertEquals(mainTrack().durationUs, r.durationUs)
+        assertEquals(0L, r.findClip("music").second.startUs)
+        // Left: a loses its last frame, c shows one earlier frame.
+        val l = Edits.nudge(mainTrack(), "b", -1)
+        assertEquals(4 * sec - f, l.findClip("b").second.startUs)
+        assertEquals(4 * sec - f, l.findClip("a").second.sourceEndUs)
+        assertEquals(7 * sec - f, l.findClip("c").second.startUs)
+        assertEquals(2 * sec - f, l.findClip("c").second.sourceStartUs)
+        // The last clip has nothing after it to fill the space, so a left slide would shorten the project.
+        assertEquals("The last clip can't slide left: nothing after it would fill the space",
+            assertFailsWith<EditException> { Edits.nudge(mainTrack(), "c", -1) }.message)
+        // Lanes keep the old rule: touching with a gap behind is refused, never trims the neighbour.
+        val lane = Timeline(listOf(Track("o1", TrackKind.OVERLAY, listOf(
+            Clip("x", "m1", startUs = 0, sourceStartUs = 0, sourceEndUs = sec),
+            Clip("y", "m2", startUs = sec, sourceStartUs = 0, sourceEndUs = sec),
+            Clip("z", "m3", startUs = 3 * sec, sourceStartUs = 0, sourceEndUs = sec),
+        ))))
+        assertEquals("No room: the clip touches the one before it", assertFailsWith<EditException> { Edits.nudge(lane, "y", -1) }.message)
+    }
+
+    @Test fun mainTrackSlideNeedsFootageAndExplainsWhenNoneFits() {
+        // a's media is exactly 4 s long, so it can't fill a slide to the right.
+        assertEquals(
+            "No room: the clip before has no more footage to fill the space",
+            assertFailsWith<EditException> { Edits.nudge(mainTrack(), "b", 1) { if (it == "m1") 4 * sec else Long.MAX_VALUE } }.message,
+        )
+        // a is 120 frames long: a 200-frame right slide of b stops while a's neighbour c keeps a frame (c is 90).
+        val far = Edits.nudge(mainTrack(), "b", 200)
+        assertTrue(far.findClip("c").second.durationUs > 0)
+        assertEquals(mainTrack().durationUs, far.durationUs)
+        assertEquals("The first clip can't slide right: nothing before it would fill the space",
+            assertFailsWith<EditException> { Edits.nudge(mainTrack(), "a", 1) }.message)
+        // c's footage starts at 2 s, so b can slide left by at most 60 frames.
+        assertEquals(4 * sec - 2 * sec, Edits.nudge(mainTrack(), "b", -200).findClip("b").second.startUs)
     }
 
     @Test fun nudgeMovesOneFrameAtNtsc() {

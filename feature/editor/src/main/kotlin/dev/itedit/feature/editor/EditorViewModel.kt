@@ -742,7 +742,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun nudgeSelected(frames: Int) {
         val id = _state.value.selectedClipId ?: return
-        edit { Edits.nudge(it, id, frames) }
+        // Main-track slides may lengthen the clip before; it can't run past the end of its media.
+        val media = currentDoc()?.media.orEmpty().associateBy { it.id }
+        val available = { mediaId: String ->
+            media[mediaId]?.takeIf { it.kind != MediaKind.IMAGE && it.durationUs > 0 }?.durationUs ?: Long.MAX_VALUE
+        }
+        edit { Edits.nudge(it, id, frames, available) }
     }
 
     // ---- Quick actions (P3-06b) ---------------------------------------------------------------------------

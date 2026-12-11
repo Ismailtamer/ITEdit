@@ -381,30 +381,84 @@ object Edits {
     }
 
     /**
-     * Nudge a clip by whole frames (negative = left). Never ripples. If a neighbour or 0:00 is closer than
-     * [frames], the clip moves up to it; if it already touches it, the edit fails with a plain-words reason
-     * (e.g. on the gap-free main track, where clips sit edge to edge).
+     * Nudge a clip by whole frames (negative = left). Never ripples. With free space on that side the clip moves
+     * up to the neighbour or 0:00. When it already touches the neighbour (the gap-free main track) the nudge
+     * becomes a slide edit: the clip keeps its content and length, the clip it moves into gets shorter and the clip
+     * on the other side fills the space with its spare footage (with no clip there to fill it, it fails) ([availableUs] = a media's full length, so the
+     * clip before can't run past its end). Total length and all other tracks stay put. If fewer frames fit, it
+     * moves as far as it can; if none fit, the edit fails with a plain-words reason.
      */
-    fun nudge(timeline: Timeline, clipId: String, frames: Int): Timeline {
+    fun nudge(timeline: Timeline, clipId: String, frames: Int, availableUs: (mediaId: String) -> Long = { Long.MAX_VALUE }): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
         if (frames == 0) return timeline
         val fr = timeline.frameRate
         val others = track.clips.filter { it.id != clipId }
+        val before = others.filter { it.endUs <= clip.startUs }.maxByOrNull { it.endUs }
+        val after = others.filter { it.startUs >= clip.endUs }.minByOrNull { it.startUs }
         val wanted = fr.timeOfFrame(fr.frameAt(clip.startUs) + frames)
         val target = if (frames < 0) {
-            val limit = others.filter { it.endUs <= clip.startUs }.maxOfOrNull { it.endUs } ?: 0L
+            val limit = before?.endUs ?: 0L
             if (clip.startUs <= limit) {
-                throw EditException(if (limit == 0L) "The clip is already at the start" else "No room: the clip touches the one before it")
+                if (before == null) throw EditException("The clip is already at the start")
+                return slide(timeline, track, clip, frames, availableUs)
             }
             maxOf(wanted, limit)
         } else {
-            val limit = others.filter { it.startUs >= clip.endUs }.minOfOrNull { it.startUs }
-            if (limit != null && clip.endUs >= limit) throw EditException("No room: the clip touches the one after it")
-            if (limit == null) wanted else minOf(wanted, limit - clip.durationUs)
+            if (after != null && clip.endUs >= after.startUs) return slide(timeline, track, clip, frames, availableUs)
+            if (after == null) wanted else minOf(wanted, after.startUs - clip.durationUs)
         }
         if (target == clip.startUs) return timeline
         return followAnchors(timeline, timeline.replaceClip(track, clip.copy(startUs = target)))
+    }
+
+    /** Slide [clip] by up to [frames] between touching neighbours (see [nudge]); tries fewer frames if needed. */
+    private fun slide(timeline: Timeline, track: Track, clip: Clip, frames: Int, availableUs: (String) -> Long): Timeline {
+        val fr = timeline.frameRate
+        val minLen = halfFrame(timeline)
+        val right = frames > 0
+        // "into" is the touching clip the slide eats into; "behind" (if it touches) grows to fill the space.
+        val into = track.clips.first { if (right) it.startUs == clip.endUs else it.endUs == clip.startUs }
+        val behind = track.clips.firstOrNull { it.id != into.id && if (right) it.endUs == clip.startUs else it.startUs == clip.endUs }
+        if (behind == null) {
+            // Nothing to fill the space: sliding would leave a hole or shorten the project, so refuse.
+            val edge = track.clips.none { if (right) it.endUs <= clip.startUs else it.startUs >= clip.endUs }
+            throw EditException(
+                when {
+                    edge && right -> "The first clip can't slide right: nothing before it would fill the space"
+                    edge -> "The last clip can't slide left: nothing after it would fill the space"
+                    else -> "No room: the clip touches the one ${if (right) "after" else "before"} it"
+                },
+            )
+        }
+        var reason = "No room to slide the clip"
+        for (n in kotlin.math.abs(frames) downTo 1) {
+            val d = fr.timeOfFrame(fr.frameAt(clip.startUs) + if (right) n else -n) - clip.startUs
+            // Clip's constructor rejects empty clips and negative times: those candidates come back null.
+            val moved = runCatching { clip.copy(startUs = clip.startUs + d) }.getOrNull() ?: continue
+            val shrunk = runCatching {
+                if (right) {
+                    into.copy(startUs = into.startUs + d, sourceStartUs = into.sourceFor(into.startUs + d))
+                } else {
+                    into.copy(sourceEndUs = into.sourceFor(into.endUs + d))
+                }
+            }.getOrNull()
+            if (shrunk == null || shrunk.durationUs <= minLen) {
+                reason = "No room: the clip ${if (right) "after" else "before"} is too short"
+                continue
+            }
+            val grown = runCatching {
+                if (right) behind.copy(sourceEndUs = behind.sourceFor(behind.endUs + d)) else behind.copy(startUs = behind.startUs + d, sourceStartUs = behind.sourceFor(behind.startUs + d))
+            }.getOrNull()
+            if (grown == null || grown.sourceStartUs < 0 || grown.sourceEndUs > availableUs(grown.mediaId)) {
+                reason = "No room: the clip ${if (right) "before" else "after"} has no more footage to fill the space"
+                continue
+            }
+            val changed = listOf(moved, shrunk, grown).associateBy { it.id }
+            val t = timeline.replaceTrack(track.copy(clips = track.clips.map { changed[it.id] ?: it }))
+            return followAnchors(timeline, t)
+        }
+        throw EditException(reason)
     }
 
     /**
