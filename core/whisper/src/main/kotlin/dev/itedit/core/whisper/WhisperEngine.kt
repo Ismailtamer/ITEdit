@@ -27,7 +27,7 @@ class WhisperEngine private constructor(private var handle: Long) : Closeable {
         prompt: String? = null,
     ): List<Transcripts.Segment>? {
         check(handle != 0L) { "Model is closed" }
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+        val threads = CpuInfo.fastCores
         val bytes = nativeTranscribe(handle, samples, language, threads, translate, prompt, listener) ?: return null
         return Transcripts.parse(String(bytes, Charsets.UTF_8))
     }
@@ -44,7 +44,8 @@ class WhisperEngine private constructor(private var handle: Long) : Closeable {
 
     companion object {
         init {
-            System.loadLibrary("itwhisper")
+            // ARMv8.2 phones get the build with dot product and half-precision maths; older ones the plain build.
+            System.loadLibrary(if (CpuInfo.hasFastMath) "itwhisper_fast" else "itwhisper")
         }
 
         /** Loads a ggml model file. Throws when the file is not a usable model. */

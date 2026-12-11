@@ -168,6 +168,89 @@ object Transcripts {
     }
 
     /**
+     * 16 kHz mono audio with its long quiet stretches cut out, and the way back to the original times. Whisper's
+     * encoder costs the same for 30 s of silence as for 30 s of speech, so skipping pauses, intros and gaps saves time.
+     */
+    class Squeezed internal constructor(val pcm: FloatArray, private val keptAt: IntArray, private val originalAt: IntArray) {
+        /** A time in [pcm] (ms) mapped to the original audio. */
+        fun toOriginalMs(ms: Long): Long {
+            val sample = ms * WHISPER_RATE / 1000
+            var i = keptAt.size - 1
+            while (i > 0 && keptAt[i] > sample) i--
+            return (originalAt[i] + sample - keptAt[i]) * 1000 / WHISPER_RATE
+        }
+
+        /** [segments] heard in [pcm], with every time moved back to the original audio. */
+        fun restore(segments: List<Segment>): List<Segment> = segments.map { s ->
+            s.copy(
+                startMs = toOriginalMs(s.startMs), endMs = toOriginalMs(s.endMs),
+                words = s.words.map { w -> w.copy(startMs = toOriginalMs(w.startMs), endMs = toOriginalMs(w.endMs)) },
+            )
+        }
+    }
+
+    /**
+     * Cuts quiet stretches longer than [minGapMs] out of 16 kHz mono [pcm], keeping [padMs] of each edge so words
+     * are never clipped. Quiet is relative to the loud parts, so soft recordings keep their speech.
+     */
+    fun skipSilence(pcm: FloatArray, minGapMs: Long = 1_500, padMs: Long = 300): Squeezed {
+        val frame = WHISPER_RATE / 50
+        val frames = pcm.size / frame
+        val rms = FloatArray(frames) { f ->
+            var e = 0.0
+            for (i in f * frame until (f + 1) * frame) e += pcm[i] * pcm[i]
+            kotlin.math.sqrt(e / frame).toFloat()
+        }
+        val loud = rms.sortedArray().let { if (it.isEmpty()) 0f else it[(it.size * 95) / 100] }
+        val quiet = minOf(0.01f, loud * 0.05f)
+        val minGap = (minGapMs * 50 / 1000).toInt()
+        val pad = (padMs * 50 / 1000).toInt()
+        // Cut ranges in frames: the middle of each long quiet run.
+        val cuts = mutableListOf<IntRange>()
+        var f = 0
+        while (f < frames) {
+            if (rms[f] > quiet) { f++; continue }
+            val start = f
+            while (f < frames && rms[f] <= quiet) f++
+            if (f - start >= minGap) {
+                val from = if (start == 0) 0 else start + pad
+                val to = if (f == frames) frames else f - pad
+                if (to > from) cuts += from until to
+            }
+        }
+        if (cuts.isEmpty()) return Squeezed(pcm, intArrayOf(0), intArrayOf(0))
+        val keptAt = mutableListOf<Int>()
+        val originalAt = mutableListOf<Int>()
+        val out = FloatArray(pcm.size)
+        var written = 0
+        var from = 0
+        fun keep(until: Int) {
+            if (until <= from) return
+            keptAt += written
+            originalAt += from
+            pcm.copyInto(out, written, from, until)
+            written += until - from
+        }
+        for (c in cuts) {
+            keep(c.first * frame)
+            from = if (c.last + 1 == frames) pcm.size else (c.last + 1) * frame
+        }
+        keep(pcm.size)
+        if (keptAt.isEmpty()) return Squeezed(FloatArray(0), intArrayOf(0), intArrayOf(0))
+        return Squeezed(out.copyOf(written), keptAt.toIntArray(), originalAt.toIntArray())
+    }
+
+    /** "About 4 min left" from the time spent so far and the share done (0..1); null until there is enough to judge. */
+    fun timeLeft(elapsedMs: Long, done: Double): String? {
+        if (done < 0.02 || elapsedMs < 5_000) return null
+        val leftS = (elapsedMs * (1 - done) / done / 1000).toLong()
+        return when {
+            leftS < 60 -> "under a minute left"
+            else -> "about ${(leftS + 30) / 60} min left"
+        }
+    }
+
+    /**
      * Interleaved PCM ([channels], [sampleRate] Hz, -1..1) to mono 16 kHz, what Whisper expects. Averages the
      * channels, then box-filters and linearly interpolates down (or up) to 16 kHz.
      */
