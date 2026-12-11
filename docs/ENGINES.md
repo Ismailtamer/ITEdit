@@ -1,6 +1,6 @@
 # Engines from a GitHub link (P3-01f)
 
-AI tools > Added engines: paste a GitHub repo link, tap Find, Add what it offers, Remove it later (deletes its
+AI > Engines > "Add from a GitHub link…" (in the engine dropdown): paste a GitHub repo link, tap Find, Add what it offers, Remove it later (deletes its
 model and key). ITEdit never runs code from a repo. An engine is data the app already knows how to drive:
 
 | runtime | kind | What ITEdit does |

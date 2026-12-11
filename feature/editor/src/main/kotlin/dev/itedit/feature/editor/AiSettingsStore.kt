@@ -49,7 +49,10 @@ internal class AiSettingsStore(context: Context) {
     private fun secretKey(p: AiProvider) = stringPreferencesKey("${p.name}_key")
 
     /** Settings without keys, for the UI. [Saved.hasKey] tells whether a key is stored. */
-    data class Saved(val config: ProviderConfig, val hasKey: Boolean)
+    data class Saved(val config: ProviderConfig, val hasKey: Boolean) {
+        /** Turned on and has what it needs to run. */
+        val ready: Boolean get() = config.enabled && (!config.provider.needsKey || hasKey)
+    }
 
     val saved: Flow<List<Saved>> = app.aiStore.data.map { prefs ->
         PROVIDERS.map { p -> Saved(read(prefs, p), prefs[secretKey(p)] != null) }
