@@ -163,7 +163,8 @@ class ExportService : Service() {
                 shortSide = ExportSettings.SHORT_SIDES.first(),
                 bitrateBps = ExportSettings.recommendedBitrate(ExportSettings.SHORT_SIDES.first(), request.settings.fps, request.settings.codec),
             )
-            val share = if (converted) RENDER_SHARE else if (request.settings.social) SOCIAL_SHARE else 100
+            val finish = FfmpegArgs.needsFinish(request.settings)
+            val share = if (converted) RENDER_SHARE else if (finish) SOCIAL_SHARE else 100
             val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts, titleLogos) { percent ->
                 report(percent * share / 100, request.settings)
             }.let { if (converted) request.settings else it }
@@ -174,8 +175,8 @@ class ExportService : Service() {
                         report(share + (f * (100 - share)).toInt(), request.settings)
                     }
                 }
-            } else if (request.settings.social) {
-                // Clear Social Export: Rec. 709 tags + faststart (and optional denoise) as a final FFmpeg pass.
+            } else if (finish) {
+                // Clear Social Export (Rec. 709 tags, optional denoise) and/or loudness target, plus faststart.
                 File(Ffmpeg.workDir(this), "social.mp4").also { out ->
                     converting = out
                     out.delete()
