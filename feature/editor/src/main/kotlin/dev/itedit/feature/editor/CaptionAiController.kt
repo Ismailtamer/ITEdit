@@ -7,6 +7,7 @@ import dev.itedit.core.ai.AiRequest
 import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.CaptionAi
+import dev.itedit.core.ai.Instructions
 import dev.itedit.core.ai.ProviderConfig
 import dev.itedit.core.ai.RoughCutAi
 import dev.itedit.core.ai.TitleAi
@@ -90,16 +91,17 @@ internal class CaptionAiController(
             val configs = withContext(Dispatchers.IO) {
                 if (task == CaptionAi.Task.TRANSLATE) settings.translationConfigs() + settings.configs() else settings.configs()
             }
+            val notes = Instructions.forTextAi(withContext(Dispatchers.IO) { settings.activeInstructions() })
             val chunks = src.cues.chunked(CaptionAi.CHUNK)
             val edited = ArrayList<SubtitleCue>(src.cues.size)
             var via = ""
             for ((i, chunk) in chunks.withIndex()) {
                 _state.value = State.Working(i, chunks.size)
-                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language, from), only, order) }
+                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language, from, notes), only, order) }
                 when (result) {
                     is AiResult.Clipboard -> {
                         // One prompt with every caption, so a single paste covers it.
-                        val all = CaptionAi.request(task, src.cues, language, from)
+                        val all = CaptionAi.request(task, src.cues, language, from, notes)
                         _state.value = State.Paste(src, "${all.system}\n\n${all.prompt}", newTrack)
                         return@launch
                     }

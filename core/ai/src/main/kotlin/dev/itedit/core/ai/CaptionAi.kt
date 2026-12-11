@@ -20,9 +20,10 @@ object CaptionAi {
 
     /**
      * [language] is the target and [from] the main source language ("" = detect each line); both may be names from
-     * [Languages] (dialects are spelled out for the engine) or typed by hand.
+     * [Languages] (dialects are spelled out for the engine) or typed by hand. [instructions] is the user's saved
+     * preset as [Instructions.forTextAi] text, appended after the format rules.
      */
-    fun request(task: Task, cues: List<SubtitleCue>, language: String = "", from: String = ""): AiRequest {
+    fun request(task: Task, cues: List<SubtitleCue>, language: String = "", from: String = "", instructions: String = ""): AiRequest {
         val job = when (task) {
             Task.CLEANUP -> "Fix spelling, punctuation and capitalization in these video captions. " +
                 "Keep the wording and language; do not add or remove ideas."
@@ -35,7 +36,7 @@ object CaptionAi {
             }
         }
         val system = "$job Each line is \"number| text\". Reply with exactly the same numbers, one line each, " +
-            "in the same format and order, and nothing else. Keep \"<br>\" where it appears."
+            "in the same format and order, and nothing else. Keep \"<br>\" where it appears." + instructions
         val prompt = cues.mapIndexed { i, c -> "${i + 1}| ${c.text.replace("\n", BREAK).trim()}" }.joinToString("\n")
         return AiRequest(system, prompt)
     }
