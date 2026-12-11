@@ -51,155 +51,105 @@ import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.CaptionAi
+import dev.itedit.core.ai.EngineSetup
 import dev.itedit.core.ai.Languages
 import kotlinx.coroutines.launch
 
-/** AI tools (P3-02): caption cleanup and translation through the user's own free providers, plus their settings. */
+/**
+ * AI (P3-02b): three tabs so each screen stays short. Tools runs the jobs, Engines sets up providers from one
+ * dropdown (fields appear only for the engine picked), Instructions holds the user's saved rules and glossary.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers: () -> Unit, onReframe: () -> Unit, onScript: () -> Unit, onDismiss: () -> Unit) {
+internal fun AiSheet(
+    ai: CaptionAiController,
+    onSilences: () -> Unit,
+    onFillers: () -> Unit,
+    onReframe: () -> Unit,
+    onScript: () -> Unit,
+    onDismiss: () -> Unit,
+    startTab: Int = 0,
+) {
     val state by ai.state.collectAsStateWithLifecycle()
     val saved by ai.settings.saved.collectAsStateWithLifecycle(initialValue = emptyList())
     val added by ai.settings.engines.collectAsStateWithLifecycle(initialValue = emptyList())
+    val instructions by ai.settings.instructions.collectAsStateWithLifecycle(initialValue = null)
     val hasAddedEngines = added.any { it.engine.enabled && it.engine.kind == AddedEngine.Kind.TRANSLATION }
+    val anyEngine = hasAddedEngines || saved.any { it.ready && it.config.provider.chat }
     var language by rememberSaveable { mutableStateOf("English") }
+    var tab by rememberSaveable { mutableIntStateOf(startTab) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("AI tools", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Your captions are sent only to the providers you turn on below. You review every change before it is applied.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            InstructionsCard(ai.settings)
-            val working = state as? CaptionAiController.State.Working
-            if (working != null) {
-                ProgressLine(
-                    if (working.total > 1) "Working on part ${working.done + 1} of ${working.total}" else "Working…",
-                    if (working.total > 1) percentOf(working.done, working.total) else null,
-                )
-                OutlinedButton(onClick = ai::dismiss) { Text("Cancel") }
-            } else {
-                Button(onClick = { ai.run(CaptionAi.Task.CLEANUP, "") }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Fix caption spelling and punctuation")
+            Text("AI", style = MaterialTheme.typography.titleLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("Tools", "Engines", "Instructions").forEachIndexed { i, label ->
+                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(label) }
                 }
-                TranslateCard(ai, saved, hasAddedEngines, language) { language = it }
-                OutlinedButton(onClick = ai::suggestTitles, modifier = Modifier.fillMaxWidth()) { Text("Suggest titles from captions") }
             }
-            OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
-            OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
-            OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
-            OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
-            HorizontalDivider()
-            Text("Providers (tried in this order)", style = MaterialTheme.typography.titleMedium)
-            saved.forEach { ProviderCard(ai, it) }
-            OutlinedButton(onClick = ai::test, modifier = Modifier.fillMaxWidth()) { Text("Test connection") }
-            HorizontalDivider()
-            AddedEnginesSection(ai)
-        }
-    }
-}
-
-/**
- * Engines from a GitHub link (P3-01f): paste a repo link, pick what it offers, remove it later. Speech engines show
- * up in Auto captions; translation engines are tried first by "Translate captions".
- */
-@Composable
-private fun AddedEnginesSection(ai: CaptionAiController) {
-    val search by ai.engineSearch.collectAsStateWithLifecycle()
-    val engines by ai.settings.engines.collectAsStateWithLifecycle(initialValue = emptyList())
-    var link by rememberSaveable { mutableStateOf("") }
-    Text("Added engines", style = MaterialTheme.typography.titleMedium)
-    Text(
-        "Paste a GitHub link to a speech or translation engine. It works when the repo has an itedit-engine.json " +
-            "file (an online API or a Whisper model for this phone) or Whisper models (ggml-*.bin) in its latest release.",
-        style = MaterialTheme.typography.bodySmall,
-    )
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(link, { link = it }, label = { Text("GitHub link") }, singleLine = true, modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = { ai.findEngines(link) }, enabled = link.isNotBlank() && search != CaptionAiController.EngineSearch.Busy) {
-            Text("Find")
-        }
-    }
-    when (val s = search) {
-        CaptionAiController.EngineSearch.Busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        is CaptionAiController.EngineSearch.Failed ->
-            Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        is CaptionAiController.EngineSearch.Found -> s.engines.forEach { e ->
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(e.name, style = MaterialTheme.typography.titleSmall)
-                        Text(engineSummary(e), style = MaterialTheme.typography.bodySmall)
+            when (tab) {
+                1 -> EnginesTab(ai, saved, added)
+                2 -> {
+                    Text("Rules and a glossary sent with every caption and translation job.", style = MaterialTheme.typography.bodySmall)
+                    InstructionsCard(ai.settings)
+                }
+                else -> {
+                    if (!anyEngine) Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("No AI engine set up yet", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Gemini is free and the best for Arabic: get a key, paste it, done. Tools marked \"on this phone\" work without one.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Button(onClick = { tab = 1 }) { Text("Set up an engine") }
+                        }
                     }
-                    val already = engines.any { it.engine.id == e.id }
-                    Button(onClick = { ai.addEngine(e) }) { Text(if (already) "Update" else "Add") }
+                    SectionTitle("Captions")
+                    val working = state as? CaptionAiController.State.Working
+                    if (working != null) {
+                        ProgressLine(
+                            if (working.total > 1) "Working on part ${working.done + 1} of ${working.total}" else "Working…",
+                            if (working.total > 1) percentOf(working.done, working.total) else null,
+                        )
+                        OutlinedButton(onClick = ai::dismiss) { Text("Cancel") }
+                    } else {
+                        Button(onClick = { ai.run(CaptionAi.Task.CLEANUP, "") }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Fix caption spelling and punctuation")
+                        }
+                        TranslateCard(ai, saved, hasAddedEngines, language) { language = it }
+                        OutlinedButton(onClick = ai::suggestTitles, modifier = Modifier.fillMaxWidth()) { Text("Suggest titles from captions") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Instructions: ${instructions?.active?.name ?: "none"}",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { tab = 2 }) { Text("Change") }
+                    }
+                    SectionTitle("Editing")
+                    OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
+                    OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
+                    OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
+                    OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
+                    Text(
+                        "Captions go only to the engines you turn on. You review every change before it is applied.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
-        CaptionAiController.EngineSearch.Idle -> Unit
     }
-    engines.forEach { AddedEngineCard(ai, it) }
-}
-
-private fun engineSummary(e: AddedEngine): String {
-    val what = if (e.kind == AddedEngine.Kind.SPEECH) "Captions" else "Translation"
-    val where = if (e.onPhone) "on this phone, ${e.approxMb} MB download" else "online, ${e.model} at ${e.baseUrl}"
-    return "$what · $where"
 }
 
 @Composable
-private fun AddedEngineCard(ai: CaptionAiController, saved: AiSettingsStore.SavedEngine) {
-    val e = saved.engine
-    val scope = rememberCoroutineScope()
-    val uri = LocalUriHandler.current
-    var key by remember(saved) { mutableStateOf("") }
-    var confirmRemove by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(e.name, style = MaterialTheme.typography.titleSmall)
-                    Text(engineSummary(e), style = MaterialTheme.typography.bodySmall)
-                    Text(e.source, style = MaterialTheme.typography.bodySmall, textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.clickable { uri.openUri(e.source) })
-                }
-                Switch(e.enabled, { on -> scope.launch { ai.saveEngine(e.copy(enabled = on), null) } })
-            }
-            if (e.needsKey) {
-                OutlinedTextField(
-                    key, { key = it },
-                    label = { Text(if (saved.hasKey) "Key saved (type to replace)" else "API key") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (key.isNotEmpty()) Button(onClick = { scope.launch { ai.saveEngine(e, key) } }) { Text("Save key") }
-                e.keyPage?.let { page -> TextButton(onClick = { uri.openUri(page) }) { Text("Get a key") } }
-                DeleteButton("Remove") { confirmRemove = true }
-            }
-        }
-    }
-    if (confirmRemove) {
-        AlertDialog(
-            onDismissRequest = { confirmRemove = false },
-            title = { Text("Remove ${e.name}?") },
-            text = { Text(if (e.onPhone) "Its downloaded model and settings are deleted from this phone." else "Its settings and key are deleted from this phone.") },
-            confirmButton = { TextButton(onClick = { confirmRemove = false; ai.removeEngine(e) }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
-        )
-    }
+internal fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
 }
 
-/**
- * Translation into one language, line by line, so videos that switch languages (e.g. Arabic and English) come out
- * fully translated. Source and target come from a searchable list with Arabic dialects. The engine is one provider,
- * all of them in order, or "Best for Arabic" (the default when either side is Arabic).
- */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.Saved>, hasAdded: Boolean, language: String, onLanguage: (String) -> Unit) {
@@ -207,7 +157,7 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
     // "" = default (Best for Arabic when Arabic is involved, else Auto), "auto", "arabic", "google" or a provider name.
     var pick by rememberSaveable { mutableStateOf("") }
     var newTrack by rememberSaveable { mutableStateOf(true) }
-    val engines = saved.filter { it.config.enabled && it.config.provider.chat && (!it.config.provider.needsKey || it.hasKey) }.map { it.config.provider } +
+    val engines = saved.filter { it.ready && it.config.provider.chat }.map { it.config.provider } +
         if (hasAdded) listOf(AiProvider.ADDED) else emptyList()
     val arabic = Languages.isArabic(language) || Languages.isArabic(from)
     val choice = pick.ifEmpty { if (arabic) "arabic" else "auto" }.let { c ->
@@ -226,13 +176,12 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Languages.COMMON.forEach { l -> FilterChip(Languages.find(language) == l, { onLanguage(l.name) }, label = { Text(l.name) }) }
             }
-            Text("Engine", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(choice == "arabic", { pick = "arabic" }, label = { Text("Best for Arabic (recommended)") })
-                FilterChip(choice == "auto", { pick = "auto" }, label = { Text("Auto (in order)") })
-                FilterChip(choice == "google", { pick = "google" }, label = { Text("Google · on this phone, no key") })
-                engines.forEach { p -> FilterChip(choice == p.name, { pick = p.name }, label = { Text(if (p == AiProvider.ADDED) "Added engines" else p.label.substringBefore(" (")) }) }
-            }
+            ChoiceDropdown(
+                "Engine",
+                listOf("arabic" to "Best for Arabic (recommended)", "auto" to "Auto (each engine in order)", "google" to "Google · on this phone, no key") +
+                    engines.map { p -> p.name to if (p == AiProvider.ADDED) "Added engines" else EngineSetup.short(p) },
+                choice,
+            ) { pick = it }
             when {
                 choice == "arabic" -> Text(
                     "Uses the strongest Arabic engine you turned on: Gemini, then Claude, OpenAI, Grok, Qwen, DeepSeek, Jais on Ollama. " +
@@ -305,66 +254,6 @@ private fun LanguageRow(name: String, native: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         if (native.isNotEmpty() && native != name) Text(native, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun ProviderCard(ai: CaptionAiController, saved: AiSettingsStore.Saved) {
-    val p = saved.config.provider
-    val scope = rememberCoroutineScope()
-    val uri = LocalUriHandler.current
-    // Re-seeded when the stored settings change.
-    var enabled by remember(saved) { mutableStateOf(saved.config.enabled) }
-    var model by remember(saved) { mutableStateOf(saved.config.model) }
-    var url by remember(saved) { mutableStateOf(saved.config.baseUrl) }
-    var key by remember(saved) { mutableStateOf("") }
-    val dirty = enabled != saved.config.enabled || model != saved.config.model || url != saved.config.baseUrl || key.isNotEmpty()
-    val save = { removeKey: Boolean ->
-        scope.launch {
-            ai.save(saved.config.copy(enabled = enabled, model = model, baseUrl = url), if (removeKey) "" else key.ifEmpty { null })
-        }
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Switch(enabled, { enabled = it })
-            }
-            if (p.needsKey) {
-                OutlinedTextField(
-                    key, { key = it },
-                    label = { Text(if (saved.hasKey) "Key saved (type to replace)" else "API key") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    p.keyPage?.let { page -> TextButton(onClick = { uri.openUri(page) }) { Text(if (p.cost == null) "Get a free key" else "Get a key") } }
-                    if (saved.hasKey) TextButton(onClick = { save(true) }) { Text("Remove key") }
-                }
-            }
-            if (p != AiProvider.CLIPBOARD) {
-                OutlinedTextField(model, { model = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (p.models.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    p.models.forEach { (label, id) -> FilterChip(model == id, { model = id }, label = { Text(label) }) }
-                }
-                if (p == AiProvider.OLLAMA) Text(
-                    "For Arabic, pick a Jais model, then run \"ollama pull\" with that name on your computer once.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                p.cost?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            } else {
-                Text("Copies a prompt for the Claude app; you paste its reply back here.", style = MaterialTheme.typography.bodySmall)
-            }
-            if (p == AiProvider.OLLAMA) {
-                OutlinedTextField(url, { url = it }, label = { Text("Computer address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            saved.config.copy(model = model, baseUrl = url).problem()?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            if (dirty) Button(onClick = { save(false) }) { Text("Save") }
-        }
     }
 }
 
