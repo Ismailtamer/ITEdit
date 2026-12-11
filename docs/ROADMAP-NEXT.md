@@ -122,7 +122,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 
 **M2 Visual essentials**
 - [x] N-07 Background canvas for aspect mismatch: blur, colour, gradient, image.
-- [ ] N-08 Free music/SFX library (network on user action, offline cache).
+- [x] N-08 Free music/SFX library (network on user action, offline cache).
 - [ ] N-09 Background removal (MediaPipe selfie/image segmentation, on device) as an editable matte; cutout to sticker
       library.
 - [ ] N-10 Object tracking pinning text/sticker/blur/mask (keyframes written, editable).
@@ -138,7 +138,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
       wrap with CPL.
 - [ ] N-33 Translation glossary, tone and custom prompt; all caption tracks rendered with top/bottom placement.
 - [ ] N-34 Head and tail transitions, apply transition to all/selected clips.
-- [ ] N-35 Audio: compressor and limiter, pan, stackable audio FX; breath removal.
+- [ ] N-35 Audio: compressor and pan (done); limiter at export via loudness true peak; stackable audio FX, breath removal (open).
 - [ ] N-36 Find clip in library / timeline; marker notes; track hide; preview quality toggle.
 - [ ] N-37 Soft-subtitle muxing on export; per-track subtitle export.
 - [ ] N-38 Local agent interface (JSON-RPC over a local socket or intent, MCP-shaped tools), every call one undo step.

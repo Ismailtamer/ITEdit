@@ -77,7 +77,8 @@ internal object ClipEffects {
         val v = item.props.volume
         val fx = item.audioFx
         val ducks = fx.duck && duckRanges.isNotEmpty()
-        val neutral = !v.isAnimated && v.value == 1f && fx.fadeInUs == 0L && fx.fadeOutUs == 0L && !fx.hasEq && !fx.cleanVoice && !ducks && item.laneGain == 1f
+        val neutral = !v.isAnimated && v.value == 1f && fx.fadeInUs == 0L && fx.fadeOutUs == 0L && !fx.hasEq && !fx.cleanVoice && !ducks && item.laneGain == 1f &&
+            fx.pan == 0f && !fx.compress
         return if (neutral) emptyList() else listOf(ClipAudioProcessor(item, if (ducks) duckRanges else emptyList()))
     }
 
@@ -136,6 +137,9 @@ internal class ClipAudioProcessor(private val item: Segment.Item, private val du
     /** Clean voice (P2-19): per channel, an 80 Hz high-pass then a soft noise gate. */
     private var rumble: List<AudioMath.Biquad> = emptyList()
     private var gates: List<AudioMath.NoiseGate> = emptyList()
+    private var compressors: List<AudioMath.Compressor> = emptyList()
+    private var panL = 1f
+    private var panR = 1f
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
@@ -151,6 +155,10 @@ internal class ClipAudioProcessor(private val item: Segment.Item, private val du
         val fs = inputAudioFormat.sampleRate.toDouble()
         rumble = if (fx.cleanVoice) List(inputAudioFormat.channelCount) { AudioMath.Biquad.highPass(80.0, fs) } else emptyList()
         gates = if (fx.cleanVoice) List(inputAudioFormat.channelCount) { AudioMath.NoiseGate(fs) } else emptyList()
+        compressors = if (fx.compress) List(inputAudioFormat.channelCount) { AudioMath.Compressor(fs) } else emptyList()
+        val (l, r) = if (inputAudioFormat.channelCount == 2) AudioMath.panGains(fx.pan) else 1f to 1f
+        panL = l
+        panR = r
         return inputAudioFormat
     }
 
@@ -160,6 +168,7 @@ internal class ClipAudioProcessor(private val item: Segment.Item, private val du
         eq.forEach { chain -> chain.forEach { it.reset() } }
         rumble.forEach { it.reset() }
         gates.forEach { it.reset() }
+        compressors.forEach { it.reset() }
     }
 
     private fun gainAt(t: Long): Float {
@@ -184,8 +193,10 @@ internal class ClipAudioProcessor(private val item: Segment.Item, private val du
                 var x = if (float) input.getFloat().toDouble() else input.getShort() / 32768.0
                 // Clean voice works on the source level, so faders, fades and ducking don't move the gate threshold.
                 if (rumble.isNotEmpty()) x = gates[ch].process(rumble[ch].process(x))
+                if (compressors.isNotEmpty()) x = compressors[ch].process(x)
                 x *= gain
                 if (eq.isNotEmpty()) eq[ch].forEach { x = it.process(x) }
+                if (ch == 0) x *= panL else if (ch == 1) x *= panR
                 if (float) {
                     out.putFloat(x.toFloat())
                 } else {
@@ -202,5 +213,8 @@ internal class ClipAudioProcessor(private val item: Segment.Item, private val du
         eq = emptyList()
         rumble = emptyList()
         gates = emptyList()
+        compressors = emptyList()
+        panL = 1f
+        panR = 1f
     }
 }

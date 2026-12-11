@@ -283,6 +283,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showVoiceover by remember { mutableStateOf(false) }
     var showTts by remember { mutableStateOf(false) }
+    var showMusic by remember { mutableStateOf(false) }
+    if (showMusic) {
+        MusicSheet(vm, state.playheadUs, onDismiss = { showMusic = false })
+    }
     if (showTts) {
         TtsSheet(vm, state.playheadUs, onDismiss = { showTts = false })
     }
@@ -652,6 +656,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onAddFiles = { pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
                 onVoiceover = { showVoiceover = true },
                 onTts = { showTts = true },
+                onMusic = { showMusic = true },
                 onAddOverlay = {
                     pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
@@ -746,6 +751,7 @@ private fun ToolRail(
     onAddFiles: () -> Unit,
     onVoiceover: () -> Unit,
     onTts: () -> Unit,
+    onMusic: () -> Unit,
     onAddOverlay: () -> Unit,
     onFonts: () -> Unit,
     missingCount: Int,
@@ -846,6 +852,7 @@ private fun ToolRail(
             RailItem("★", "Logo", onBrand)
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
+            RailItem("🎵", "Music & SFX", onMusic)
             RailItem("🎙", "Voiceover", onVoiceover)
             RailItem("🗨", "Text to speech", onTts)
             if (pro) RailItem("🎚", "Mixer", onMixer)
