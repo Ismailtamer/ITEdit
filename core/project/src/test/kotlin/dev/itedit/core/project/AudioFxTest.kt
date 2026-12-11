@@ -55,4 +55,30 @@ class AudioFxTest {
 
     private var n = 0
     private fun it() = n++.toString()
+
+    @Test
+    fun panKeepsCentreAndPower() {
+        val (l, r) = AudioMath.panGains(0f)
+        assertEquals(1f, l, 1e-5f); assertEquals(1f, r, 1e-5f)
+        for (p in listOf(-1f, -0.4f, 0.7f, 1f)) {
+            val (a, b) = AudioMath.panGains(p)
+            assertEquals(2f, a * a + b * b, 1e-4f)
+        }
+        val (hl, hr) = AudioMath.panGains(-1f)
+        assertTrue(hr < 1e-5f && hl > 1.41f)
+    }
+
+    @Test
+    fun compressorSquashesLoudPartsAndLiftsQuietOnes() {
+        val c = AudioMath.Compressor(48_000.0)
+        assertEquals(6f, c.staticGainDb(-40f), 1e-4f)
+        assertEquals(6f - 12f * (2f / 3f), c.staticGainDb(-12f), 1e-4f)
+        // Settled on a loud constant signal, output is quieter than input; on a quiet one, louder.
+        var y = 0.0
+        repeat(48_000) { y = c.process(0.5) }
+        assertTrue(y < 0.5)
+        val q = AudioMath.Compressor(48_000.0)
+        repeat(48_000) { y = q.process(0.01) }
+        assertTrue(y > 0.01)
+    }
 }

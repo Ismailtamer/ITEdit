@@ -143,6 +143,48 @@ object AudioMath {
         }
     }
 
+    /**
+     * Constant-power pan (N-35) as (left, right) gains, scaled so the centre is (1, 1): a centred clip sounds
+     * exactly as before, and hard left/right keeps the same loudness (+3 dB on the one side).
+     */
+    fun panGains(pan: Float): Pair<Float, Float> {
+        val a = (pan.coerceIn(-1f, 1f) + 1f) * (Math.PI / 4).toFloat()
+        val k = kotlin.math.sqrt(2f)
+        return kotlin.math.cos(a) * k to kotlin.math.sin(a) * k
+    }
+
+    /**
+     * Feed-forward voice compressor (N-35): above [thresholdDb] the level rises only 1/[ratio] as fast, with
+     * [makeupDb] added back. Peak envelope with fast attack and slower release, so words don't pump.
+     */
+    class Compressor(
+        fs: Double,
+        private val thresholdDb: Float = -24f,
+        private val ratio: Float = 3f,
+        private val makeupDb: Float = 6f,
+    ) {
+        private val attack = kotlin.math.exp(-1.0 / (0.005 * fs))
+        private val release = kotlin.math.exp(-1.0 / (0.12 * fs))
+        private val makeup = dbToGain(makeupDb).toDouble()
+        private var env = 0.0
+
+        /** Gain the compressor applies at an input level of [db] dBFS, once settled. */
+        fun staticGainDb(db: Float): Float =
+            makeupDb - if (db > thresholdDb) (db - thresholdDb) * (1 - 1 / ratio) else 0f
+
+        fun process(x: Double): Double {
+            val a = kotlin.math.abs(x)
+            env = if (a > env) attack * env + (1 - attack) * a else release * env + (1 - release) * a
+            if (env < 1e-6) return x * makeup
+            val db = (20 * kotlin.math.log10(env)).toFloat()
+            return x * dbToGain(staticGainDb(db))
+        }
+
+        fun reset() {
+            env = 0.0
+        }
+    }
+
     /** The 3-band EQ: low shelf 200 Hz, bell 1 kHz, high shelf 5 kHz. */
     fun eqBands(lowDb: Float, midDb: Float, highDb: Float, fs: Double): List<Biquad> = listOf(
         Biquad.lowShelf(200.0, lowDb.toDouble(), fs),
