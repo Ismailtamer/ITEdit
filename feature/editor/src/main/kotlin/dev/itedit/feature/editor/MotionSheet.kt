@@ -83,7 +83,7 @@ internal fun MotionSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, onDis
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Photo motion", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (clip.kenBurns != null || clip.parallax != null) TextButton(onClick = { vm.setClipMotion(clip.id, null, null) }) { Text("Remove") }
+                if (clip.kenBurns != null || clip.parallax != null) DeleteButton("Remove") { vm.setClipMotion(clip.id, null, null) }
             }
             SecondaryTabRow(selectedTabIndex = tab) {
                 Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Ken Burns") })
@@ -149,8 +149,7 @@ private fun ParallaxPanel(vm: EditorViewModel, clip: Clip, media: MediaRef) {
             Button(onClick = vm.photoMotion::downloadModel) { Text("Download depth model") }
         }
         is PhotoMotionController.ModelState.Downloading -> Column(Modifier.fillMaxWidth()) {
-            Text(if (m.percent >= 0) "Downloading depth model… ${m.percent}%" else "Downloading depth model…", style = MaterialTheme.typography.bodySmall)
-            LinearProgressIndicator(progress = { (m.percent.coerceAtLeast(0)) / 100f }, modifier = Modifier.fillMaxWidth())
+            ProgressLine("Downloading depth model", m.percent.takeIf { it >= 0 })
         }
         PhotoMotionController.ModelState.Ready -> if (!layered && busy == null) {
             Button(onClick = { vm.applyParallax(clip.id, base) }) { Text("Find depth layers") }

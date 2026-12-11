@@ -12,7 +12,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -88,12 +87,7 @@ internal fun AutoCaptionSheet(vm: EditorViewModel, onKeys: () -> Unit, onDismiss
             )
             val running = status as? AutoCaptions.Status.Running
             if (running != null) {
-                Text(running.stage)
-                if (running.percent > 0) {
-                    LinearProgressIndicator(progress = { running.percent / 100f }, modifier = Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
+                ProgressLine(running.stage, running.percent.takeIf { it > 0 })
                 OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                 return@Column
             }
@@ -237,6 +231,6 @@ private fun DownloadRow(name: String, size: String, onDelete: () -> Unit) {
             Text(name, style = MaterialTheme.typography.bodyMedium)
             Text(size, style = MaterialTheme.typography.bodySmall)
         }
-        TextButton(onClick = onDelete) { Text("Delete") }
+        DeleteButton(onClick = onDelete)
     }
 }

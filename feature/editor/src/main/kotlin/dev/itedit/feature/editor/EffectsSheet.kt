@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -80,7 +81,7 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
                     Switch(checked = e.enabled, onCheckedChange = { vm.updateClipEffect(clip.id, i, enabled = it) })
                     TextButton(onClick = { vm.moveClipEffect(clip.id, i, i - 1) }, enabled = i > 0) { Text("▲") }
                     TextButton(onClick = { vm.moveClipEffect(clip.id, i, i + 1) }, enabled = i < clip.effects.lastIndex) { Text("▼") }
-                    TextButton(onClick = { vm.removeClipEffect(clip.id, i) }) { Text("✕") }
+                    IconButton(onClick = { vm.removeClipEffect(clip.id, i) }) { DeleteMark() }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -123,7 +124,7 @@ private fun PresetSection(vm: EditorViewModel, clip: Clip) {
                 TextButton(onClick = { vm.applyPreset(clip.id, p, wholeTrack = false) }) { Text("Apply") }
                 TextButton(onClick = { vm.applyPreset(clip.id, p, wholeTrack = true) }) { Text("Apply to track") }
                 TextButton(onClick = { exporting = p; exportLauncher.launch(p.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "_") + ".itpreset.json") }) { Text("Export") }
-                TextButton(onClick = { vm.deletePreset(p.name) }) { Text("Delete") }
+                DeleteButton { vm.deletePreset(p.name) }
             }
         }
     }

@@ -73,8 +73,10 @@ internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers:
             )
             val working = state as? CaptionAiController.State.Working
             if (working != null) {
-                Text("Working on part ${working.done + 1} of ${working.total}…")
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                ProgressLine(
+                    if (working.total > 1) "Working on part ${working.done + 1} of ${working.total}" else "Working…",
+                    if (working.total > 1) percentOf(working.done, working.total) else null,
+                )
                 OutlinedButton(onClick = ai::dismiss) { Text("Cancel") }
             } else {
                 Button(onClick = { ai.run(CaptionAi.Task.CLEANUP, "") }, modifier = Modifier.fillMaxWidth()) {
@@ -175,7 +177,7 @@ private fun AddedEngineCard(ai: CaptionAiController, saved: AiSettingsStore.Save
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (key.isNotEmpty()) Button(onClick = { scope.launch { ai.saveEngine(e, key) } }) { Text("Save key") }
                 e.keyPage?.let { page -> TextButton(onClick = { uri.openUri(page) }) { Text("Get a key") } }
-                TextButton(onClick = { confirmRemove = true }) { Text("Remove") }
+                DeleteButton("Remove") { confirmRemove = true }
             }
         }
     }
