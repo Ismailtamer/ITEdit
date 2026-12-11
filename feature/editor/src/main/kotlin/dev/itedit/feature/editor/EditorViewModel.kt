@@ -203,7 +203,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun newProjectWith(parentTree: Uri, uris: List<Uri>) = launchBusy {
         // Media is placed before the project opens, so the editor starts with the clips already on the timeline
         // instead of racing the import against opening (picked videos used to go missing until imported again).
-        val batch = if (uris.isEmpty()) null else importer.import(uris) { busyProgress("Adding media $it of ${uris.size}", it, uris.size) }
+        val batch = if (uris.isEmpty()) null else importer.import(uris) { busyProgress("Adding media ${minOf(it + 1, uris.size)} of ${uris.size}", it, uris.size) }
         val now = System.currentTimeMillis()
         val name = "Project " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date(now))
         val empty = ProjectDocument(
@@ -288,7 +288,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun importNow(uris: List<Uri>, overlay: Boolean) {
         val target = targetTrackId.also { targetTrackId = null }
         if (uris.isEmpty()) return
-        val batch = importer.import(uris) { busyProgress("Adding media $it of ${uris.size}", it, uris.size) }
+        val batch = importer.import(uris) { busyProgress("Adding media ${minOf(it + 1, uris.size)} of ${uris.size}", it, uris.size) }
         val doc = currentDoc() ?: return
         val placed = placeBatch(doc, batch, overlay, _state.value.playheadUs, target) ?: return
         commit(placed.document)
