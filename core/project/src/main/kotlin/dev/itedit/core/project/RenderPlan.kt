@@ -110,6 +110,16 @@ data class RenderPlan(
             return merged
         }
 
+        /**
+         * Head (in from black) or tail (out to black) transition on one clip (N-34). The render plays half a
+         * transition on each side of a cut, so the length is doubled here to play the whole style on this clip.
+         */
+        fun edgeTransition(t: Transition?, clip: dev.itedit.core.timeline.Clip): Transition? {
+            t ?: return null
+            val d = minOf(2 * t.durationUs, 2 * clip.durationUs, Transition.MAX_US)
+            return if (d < Transition.MIN_US) null else t.copy(durationUs = d)
+        }
+
         /** The transition at the cut [a] -> [b], shortened so each half fits inside its clip; null if not adjacent. */
         fun transition(a: dev.itedit.core.timeline.Clip, b: dev.itedit.core.timeline.Clip): Transition? {
             val t = a.transitionOut ?: return null
@@ -128,8 +138,10 @@ data class RenderPlan(
                 val next = clips.getOrNull(i + 1)?.takeIf { doc.mediaById(it.mediaId) != null }
                 out += Segment.Item(
                     media, clip.sourceStartUs, clip.sourceEndUs, clip.startUs, clip.props, clip.speed, clip.color, clip.effects,
-                    transitionIn = prev?.let { transition(it, clip) },
-                    transitionOut = next?.let { transition(clip, it) },
+                    transitionIn = prev?.takeIf { it.endUs == clip.startUs }?.let { transition(it, clip) }
+                        ?: edgeTransition(clip.transitionHead.takeIf { prev?.endUs != clip.startUs }, clip),
+                    transitionOut = if (next != null && next.startUs == clip.endUs) transition(clip, next)
+                    else edgeTransition(clip.transitionOut, clip),
                     chromaKey = clip.chromaKey,
                     audioFx = clip.audio,
                     mask = clip.mask,

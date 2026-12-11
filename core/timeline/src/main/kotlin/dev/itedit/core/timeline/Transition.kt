@@ -25,7 +25,7 @@ data class Transition(val kind: TransitionKind, val durationUs: Long = 500_000) 
 
     companion object {
         const val MIN_US = 100_000L
-        const val MAX_US = 2_000_000L
+        const val MAX_US = 4_000_000L
         val DURATIONS = listOf(300_000L, 500_000L, 800_000L, 1_200_000L)
     }
 }

@@ -24,8 +24,13 @@ data class Clip(
     val color: ColorAdjust = ColorAdjust(),
     /** Video effects in apply order (P2-10). */
     val effects: List<ClipEffect> = emptyList(),
-    /** Transition into the next adjacent clip on this track (P2-11). Ignored when no clip follows directly. */
+    /**
+     * Transition into the next adjacent clip on this track (P2-11). With no clip directly after, it is a tail
+     * transition out to black over its full length (N-34).
+     */
     val transitionOut: Transition? = null,
+    /** Head transition in from black (N-34); used only when no clip ends right where this one starts. */
+    val transitionHead: Transition? = null,
     /** Green-screen key, for layer clips (P2-05b). */
     val chromaKey: ChromaKey? = null,
     /** Fades, EQ and ducking (P2-07). */

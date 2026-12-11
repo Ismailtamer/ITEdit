@@ -137,7 +137,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [x] N-32 Subtitle tools: offset, two-point resync, FPS convert, find/replace, QA scanner, merge, set in/out, smart
       wrap with CPL.
 - [ ] N-33 Translation glossary, tone and custom prompt; all caption tracks rendered with top/bottom placement.
-- [ ] N-34 Head and tail transitions, apply transition to all/selected clips.
+- [x] N-34 Head and tail transitions, apply transition to all/selected clips.
 - [ ] N-35 Audio: compressor and pan (done); limiter at export via loudness true peak; stackable audio FX, breath removal (open).
 - [ ] N-36 Find clip in library / timeline; marker notes; track hide; preview quality toggle.
 - [ ] N-37 Soft-subtitle muxing on export; per-track subtitle export.

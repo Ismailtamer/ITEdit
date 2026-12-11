@@ -1,13 +1,11 @@
 package dev.itedit.core.project
 
-import dev.itedit.core.timeline.EditException
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Transition
 import dev.itedit.core.timeline.TransitionKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -28,8 +26,31 @@ class TransitionsTest {
         assertEquals(400_000L, a.transitionOut?.durationUs) // the 0.2 s clip limits each half to 0.2 s
         assertEquals(a.transitionOut, b.transitionIn)
         assertNull(a.transitionIn)
-        assertFailsWith<EditException> { Edits.setTransition(t, "c1", Transition(TransitionKind.FADE_BLACK)) }
         assertNull(Edits.nextAdjacent(t, "c1"))
+    }
+
+    @Test fun headAndTailPlayTheWholeStyleOnOneClip() {
+        val d = doc()
+        var t = Edits.setTransition(d.timeline, "c1", Transition(TransitionKind.FADE_BLACK, 300_000))
+        t = Edits.setHeadTransition(t, "c0", Transition(TransitionKind.ZOOM_IN, 500_000))
+        // A head on a clip that follows another directly is ignored: the cut already has its own transition.
+        t = Edits.setHeadTransition(t, "c1", Transition(TransitionKind.SPIN, 500_000))
+        val (a, b) = RenderPlan.from(d.copy(timeline = t)).video.filterIsInstance<RenderPlan.Segment.Item>()
+        assertEquals(Transition(TransitionKind.ZOOM_IN, 1_000_000), a.transitionIn) // doubled: both halves on this clip
+        assertNull(a.transitionOut)
+        assertNull(b.transitionIn)
+        assertEquals(Transition(TransitionKind.FADE_BLACK, 400_000), b.transitionOut) // 0.2 s clip caps it
+        assertEquals("c0", Edits.previousAdjacent(t, "c1")?.id)
+    }
+
+    @Test fun allCutsGetTheTransitionButTailsStay() {
+        val d = doc()
+        val tail = Transition(TransitionKind.FADE_BLACK, 800_000)
+        var t = Edits.setTransition(d.timeline, "c1", tail)
+        t = Edits.setTransitionAllCuts(t, "c1", Transition(TransitionKind.BLUR))
+        val clips = t.tracks.first { it.clips.isNotEmpty() }.clips
+        assertEquals(listOf(Transition(TransitionKind.BLUR), tail), clips.map { it.transitionOut })
+        assertNull(Edits.setTransitionAllCuts(t, "c0", null).tracks.first { it.clips.isNotEmpty() }.clips[0].transitionOut)
     }
 
     @Test fun framesAreNeutralAtTheEndsAndPeakAtTheCut() {
