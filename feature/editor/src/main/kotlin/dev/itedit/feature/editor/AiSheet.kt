@@ -73,6 +73,7 @@ internal fun AiSheet(ai: CaptionAiController, onSilences: () -> Unit, onFillers:
                 "Your captions are sent only to the providers you turn on below. You review every change before it is applied.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            InstructionsCard(ai.settings)
             val working = state as? CaptionAiController.State.Working
             if (working != null) {
                 ProgressLine(

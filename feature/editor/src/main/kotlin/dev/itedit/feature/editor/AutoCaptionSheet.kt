@@ -170,6 +170,7 @@ internal fun AutoCaptionSheet(
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !translating && language == "en"
+            InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
             Button(
                 onClick = {

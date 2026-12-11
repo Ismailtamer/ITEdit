@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.AddedEngines
+import dev.itedit.core.ai.Instructions
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.ai.SpeechToText
 import dev.itedit.core.ai.UrlConnectionTransport
@@ -66,10 +67,15 @@ object AutoCaptions {
         val speakerCount: Int = 0,
         /** An engine added from a GitHub link (P3-01f); used instead of [engine] and [model] when set. */
         val added: AddedEngine? = null,
+        /** Glossary terms from the user's saved instructions, as a Whisper vocabulary hint. */
+        val vocabulary: String? = null,
+        /** The user's saved notes for speech engines that follow instructions (Gemini). */
+        val instructions: String? = null,
     ) {
         val engineLabel: String get() = added?.name ?: engine.label
 
-        val prompt: String? get() = if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null
+        val prompt: String? get() =
+            listOfNotNull(if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null, vocabulary).joinToString(" ").ifEmpty { null }
     }
 
     sealed interface Status {
@@ -165,7 +171,10 @@ class CaptionService : Service() {
         goForeground(stage, percent)
     }
 
-    private suspend fun run(request: AutoCaptions.Request) {
+    private suspend fun run(asked: AutoCaptions.Request) {
+        // The user's active saved instructions: glossary as a vocabulary hint, notes for Gemini.
+        val notes = runCatching { AiSettingsStore(this).activeInstructions() }.getOrNull()
+        val request = asked.copy(vocabulary = Instructions.forWhisper(notes), instructions = Instructions.forSpeechAi(notes))
         val wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ITEdit:captions")
             .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
@@ -268,6 +277,7 @@ class CaptionService : Service() {
                     } else {
                         SpeechToText.transcribe(
                             http, request.engine, config!!, piece, request.language, request.translate, request.prompt, request.speakers,
+                            instructions = request.instructions,
                         )
                     }
                 }

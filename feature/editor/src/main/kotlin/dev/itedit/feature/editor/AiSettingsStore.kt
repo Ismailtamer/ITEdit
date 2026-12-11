@@ -15,6 +15,8 @@ import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.AddedEngines
 import dev.itedit.core.ai.AiProvider
+import dev.itedit.core.ai.InstructionPreset
+import dev.itedit.core.ai.Instructions
 import dev.itedit.core.ai.ProviderConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -119,6 +121,42 @@ internal class AiSettingsStore(context: Context) {
                 else -> prefs[engineSecret(engine.id)] = sealed
             }
         }
+    }
+
+    private val instructionsKey = stringPreferencesKey("instructions")
+    private val activeInstructionsKey = stringPreferencesKey("instructions_active")
+
+    /** Saved instruction presets and the active one's id (null = none). */
+    data class SavedInstructions(val presets: List<InstructionPreset>, val activeId: String?) {
+        val active: InstructionPreset? get() = presets.firstOrNull { it.id == activeId }
+    }
+
+    val instructions: Flow<SavedInstructions> = app.aiStore.data.map { prefs ->
+        SavedInstructions(Instructions.decode(prefs[instructionsKey]), prefs[activeInstructionsKey])
+    }
+
+    /** The active preset, or null. Call off the main thread. */
+    suspend fun activeInstructions(): InstructionPreset? = instructions.first().active
+
+    /** Adds or replaces [presets] (same id) and makes [activate] the active one when set. */
+    suspend fun saveInstructions(presets: List<InstructionPreset>, activate: String? = null) {
+        app.aiStore.edit { prefs ->
+            val ids = presets.map { it.id }.toSet()
+            prefs[instructionsKey] = Instructions.encode(Instructions.decode(prefs[instructionsKey]).filter { it.id !in ids } + presets)
+            if (activate != null) prefs[activeInstructionsKey] = activate
+        }
+    }
+
+    suspend fun removeInstructions(id: String) {
+        app.aiStore.edit { prefs ->
+            prefs[instructionsKey] = Instructions.encode(Instructions.decode(prefs[instructionsKey]).filter { it.id != id })
+            if (prefs[activeInstructionsKey] == id) prefs.remove(activeInstructionsKey)
+        }
+    }
+
+    /** [id] null turns instructions off. */
+    suspend fun setActiveInstructions(id: String?) {
+        app.aiStore.edit { prefs -> if (id == null) prefs.remove(activeInstructionsKey) else prefs[activeInstructionsKey] = id }
     }
 
     /** Forgets the engine and its key. */

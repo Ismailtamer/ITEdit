@@ -116,7 +116,7 @@ object SpeechToText {
 
     // ---- Gemini (audio understanding, JSON reply) ----------------------------------------------------------
 
-    fun geminiCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, speakers: Boolean = false): HttpCall {
+    fun geminiCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, speakers: Boolean = false, instructions: String? = null): HttpCall {
         val lang = when {
             translate -> "Translate the speech into English."
             language == "auto" || language.isBlank() ->
@@ -128,7 +128,7 @@ object SpeechToText {
         val who = if (speakers) " Number the speakers 1, 2, 3 in order of first speaking; the same voice keeps its number." else ""
         val prompt = "Transcribe the speech in this audio as captions. $lang Return a JSON array of objects " +
             "{$fields}, one per spoken phrase of at most two short lines and one speaker, in time order, timed from " +
-            "the start of the audio.$who Return [] if nobody speaks."
+            "the start of the audio.$who Return [] if nobody speaks." + (instructions?.let { " $it" } ?: "")
         val body = buildJsonObject {
             putJsonArray("contents") {
                 addJsonObject {
@@ -186,13 +186,15 @@ object SpeechToText {
         translate: Boolean,
         prompt: String? = null,
         speakers: Boolean = false,
+        /** The user's saved notes for engines that follow instructions (Gemini); see [Instructions.forSpeechAi]. */
+        instructions: String? = null,
     ): List<Transcripts.Segment> {
         if (config.apiKey.isBlank()) throw IllegalStateException("Add a ${config.provider.label} key in AI tools first")
         val wav = wav(pcm)
         val windowMs = pcm.size * 1000L / Transcripts.WHISPER_RATE
         val call = when (engine) {
             SpeechEngine.GROQ, SpeechEngine.COHERE -> groqCall(config, wav, language, translate && engine.canTranslate, prompt)
-            SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate, speakers)
+            SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate, speakers, instructions)
             SpeechEngine.WHISPER_LOCAL, SpeechEngine.GOOGLE_LOCAL -> error("${engine.label} runs on the phone")
         }
         val reply = http.post(call)
