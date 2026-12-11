@@ -20,7 +20,7 @@ import dev.itedit.core.project.CubeLut
 @OptIn(UnstableApi::class)
 internal object ColorEffects {
 
-    fun video(item: Segment.Item, luts: (String) -> CubeLut?): List<Effect> {
+    fun video(item: Segment.Item, luts: (String) -> CubeLut?, hdr: Boolean = false): List<Effect> {
         val color = item.color
         val animated = item.props.colorAnimated
         if (color.isIdentity && !animated) return emptyList()
@@ -34,6 +34,8 @@ internal object ColorEffects {
             out += RgbMatrix { _, _ -> m }
         }
         // Exposure, tone, HSL and curve (N-28) as one generated LUT, before the look LUT.
+        // Media3 LUTs and bitmap vignettes are SDR only: skipped when keeping HDR (N-41).
+        if (hdr) return out
         ColorGrade.toneLut(color)?.let { out += SingleColorLut.createFromCube(it.toArgbCube()) }
         if (color.hasLut) {
             color.lut?.let(luts)?.let { out += SingleColorLut.createFromCube(it.toArgbCube(color.lutIntensity)) }
