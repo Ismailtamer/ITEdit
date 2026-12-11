@@ -1,0 +1,40 @@
+name: Launch probe (temporary)
+on:
+  pull_request:
+    paths: ['.github/workflows/launch-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Download released APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.1.241 -R ${{ github.repository }} -p '*.apk' -D apk && ls -la apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r apk/*.apk || adb install -r -t apk/*.apk
+            adb logcat -c
+            adb shell monkey -p dev.itedit.app -c android.intent.category.LAUNCHER 1
+            sleep 25
+            adb shell pidof dev.itedit.app || echo "PROCESS NOT RUNNING"
+            adb logcat -d -b crash || true
+            adb logcat -d | grep -iE "AndroidRuntime|FATAL|itedit|DEBUG  |libc  |linker|ActivityManager.*itedit" | tail -150 || true
+            adb shell monkey -p dev.itedit.app -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb shell pidof dev.itedit.app || echo "PROCESS NOT RUNNING (2nd)"
+            adb logcat -d -b crash | tail -80 || true
+            adb shell screencap -p /sdcard/s.png || true
+            adb shell dumpsys activity activities | grep -iE "mResumedActivity|topResumed" || true
