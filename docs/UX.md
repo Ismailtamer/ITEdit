@@ -40,7 +40,8 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
 - Long-press a lane clip, or long-press a main clip and let go without moving = quick actions grid. While a clip is
   selected a bubble over the timeline offers Edit, Keyframe, Split, Duplicate, Delete and More.
 - **Magnetic main track:** clips on the main track always close gaps (ripple on). Overlay/audio lanes are free.
-  The ripple toggle and per-track lock sit in the track header.
+  The ripple toggle and per-track lock sit in the track header. Nudge on a main clip that touches its neighbours
+  is a slide: the clip moves a frame, the neighbour it moves into gets shorter, the one behind fills the space.
 - **Snapping** to playhead, clip edges, markers and beat marks, with a haptic tick; hold a second finger to
   temporarily disable snapping.
 - Audio lanes always show waveforms so cuts land on speech gaps and beats.
