@@ -30,23 +30,32 @@ object CrashReport {
     fun take(context: Context): String? {
         val f = file(context)
         val java = f.takeIf { it.exists() }?.readText()?.also { f.delete() }
-        return java ?: nativeCrash(context)
+        val exit = nativeCrash(context) // also marks the exit record shown, so a Java crash isn't reported twice
+        return java ?: exit
     }
 
     private fun nativeCrash(context: Context): String? {
         if (Build.VERSION.SDK_INT < 30) return null
         val am = context.getSystemService(ActivityManager::class.java) ?: return null
         val last = am.getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return null
-        if (last.reason != ApplicationExitInfo.REASON_CRASH_NATIVE) return null
+        // Java crashes are normally in the file; the exit record covers one the handler missed, and a freeze (ANR).
+        if (last.reason != ApplicationExitInfo.REASON_CRASH_NATIVE && last.reason != ApplicationExitInfo.REASON_CRASH &&
+            last.reason != ApplicationExitInfo.REASON_ANR
+        ) return null
         val prefs = context.getSharedPreferences("crash", Context.MODE_PRIVATE)
         if (prefs.getLong("shown", 0) == last.timestamp) return null
         prefs.edit().putLong("shown", last.timestamp).apply()
         // Android 12+ keeps the tombstone (a protobuf): its readable strings name the libraries and functions.
-        val trace = if (Build.VERSION.SDK_INT >= 31) {
+        val trace = if (Build.VERSION.SDK_INT >= 31 && last.reason != ApplicationExitInfo.REASON_CRASH) {
             runCatching { last.traceInputStream?.use { it.readBytes().toString(Charsets.ISO_8859_1) } }.getOrNull()
                 ?.let { raw -> Regex("[\\x20-\\x7e]{6,}").findAll(raw).map { it.value }.filter { ".so" in it || "signal" in it || "Abort" in it || "itedit" in it }.distinct().take(40).joinToString("\n") }
         } else null
-        return "${header(context)}, native crash: ${last.description}\n${trace.orEmpty()}"
+        val kind = when (last.reason) {
+            ApplicationExitInfo.REASON_ANR -> "froze (not responding)"
+            ApplicationExitInfo.REASON_CRASH -> "crash"
+            else -> "native crash"
+        }
+        return "${header(context)}, $kind: ${last.description}\n${trace.orEmpty()}"
     }
 
     private fun header(context: Context): String {
