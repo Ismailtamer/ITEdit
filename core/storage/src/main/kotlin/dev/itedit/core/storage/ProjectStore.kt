@@ -280,7 +280,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         internal fun sanitize(name: String): String =
             name.replace(Regex("""[\\/:*?"<>|\x00-\x1F]"""), "_").trim().ifEmpty { "Untitled" }.take(80)
 
-        internal fun uniqueName(base: String, taken: (String) -> Boolean): String {
+        fun uniqueName(base: String, taken: (String) -> Boolean): String {
             if (!taken(base)) return base
             var n = 2
             while (taken("$base ($n)")) n++
