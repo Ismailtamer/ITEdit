@@ -132,7 +132,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [x] N-28 Color grading complete: exposure, highlights/shadows, whites/blacks, tint, vibrance, 8-channel HSL, tone
       curves (one GLSL pass), keyframable.
 - [ ] N-29 Blend modes: Overlay, Soft Light, Add, Difference, Darken, Lighten.
-- [ ] N-30 Multi-masks per clip with add/subtract/intersect and expansion (schema: list, old single mask migrated).
+- [x] N-30 Multi-masks per clip with add/subtract/intersect and expansion (additive `Clip.extraMasks`, no migration needed; extras not keyframed or in presets yet).
 - [x] N-31 Numerical entry for keyframe values, speed nodes, font sizes.
 - [x] N-32 Subtitle tools: offset, two-point resync, FPS convert, find/replace, QA scanner, merge, set in/out, smart
       wrap with CPL.

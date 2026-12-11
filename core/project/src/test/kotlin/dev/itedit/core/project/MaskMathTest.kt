@@ -1,5 +1,13 @@
 package dev.itedit.core.project
 
+import kotlin.test.assertFailsWith
+import dev.itedit.core.timeline.TrackKind
+import dev.itedit.core.timeline.Track
+import dev.itedit.core.timeline.Timeline
+import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.EditException
+import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.MaskOp
 import dev.itedit.core.timeline.Mask
 import dev.itedit.core.timeline.MaskShape
 import kotlin.test.Test
@@ -49,5 +57,38 @@ class MaskMathTest {
         val m = Mask(MaskShape.MIRROR, height = 0.2f, feather = 0f)
         assertEquals(1f, cov(m, 0.1f, 0.5f), 1e-3f)
         assertEquals(0f, cov(m, 0.1f, 0.7f), 1e-3f)
+    }
+
+    @Test fun stackedMasksAddSubtractAndIntersect() {
+        val left = Mask(MaskShape.RECT, centerX = 0.25f, width = 0.5f, height = 1f, feather = 0f)
+        val right = left.copy(centerX = 0.75f)
+        val ring = Mask(MaskShape.CIRCLE, width = 0.2f, height = 0.2f, feather = 0f, op = MaskOp.SUBTRACT)
+        val aspect = 1f
+        // Add: both halves covered.
+        assertEquals(1f, MaskMath.coverage(left, listOf(right.copy(op = MaskOp.ADD)), 0.9f, 0.5f, aspect), 1e-3f)
+        // Subtract: hole in the middle of the left half.
+        val holed = listOf(ring.copy(centerX = 0.25f))
+        assertEquals(0f, MaskMath.coverage(left, holed, 0.25f, 0.5f, aspect), 1e-3f)
+        assertEquals(1f, MaskMath.coverage(left, holed, 0.05f, 0.1f, aspect), 1e-3f)
+        // Intersect: only where both are.
+        assertEquals(0f, MaskMath.coverage(left, listOf(right.copy(op = MaskOp.INTERSECT)), 0.1f, 0.5f, aspect), 1e-3f)
+        assertEquals(0.3f, MaskMath.combine(0.5f, 0.6f, MaskOp.INTERSECT), 1e-6f)
+    }
+
+    @Test fun expandGrowsTheShape() {
+        val c = Mask(MaskShape.CIRCLE, width = 0.2f, height = 0.2f, feather = 0f)
+        assertEquals(0f, MaskMath.coverage(c, 0.5f, 0.65f, 1f), 1e-3f)
+        assertEquals(1f, MaskMath.coverage(c.copy(expand = 0.1f), 0.5f, 0.65f, 1f), 1e-3f)
+    }
+
+    @Test fun extraMasksNeedAFirstAndAreCapped() {
+        val tl = Timeline(listOf(Track("v", TrackKind.VIDEO, listOf(Clip("c", "m", 0, 0, 1_000_000)))))
+        assertFailsWith<EditException> { Edits.setExtraMasks(tl, "c", listOf(Mask())) }
+        val masked = Edits.setMask(tl, "c", Mask())
+        assertFailsWith<EditException> { Edits.setExtraMasks(masked, "c", List(Mask.MAX_EXTRA + 1) { Mask() }) }
+        val stacked = Edits.setExtraMasks(masked, "c", listOf(Mask(op = MaskOp.SUBTRACT)))
+        assertEquals(1, stacked.findClip("c").second.extraMasks.size)
+        // Removing the first mask drops the stack too.
+        assertTrue(Edits.setMask(stacked, "c", null).findClip("c").second.extraMasks.isEmpty())
     }
 }

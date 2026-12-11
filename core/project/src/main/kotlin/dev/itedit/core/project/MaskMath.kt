@@ -19,12 +19,26 @@ import kotlin.math.sqrt
 object MaskMath {
     /** Coverage 0..1 at frame point [u], [v] (0..1, y down) for a frame of [aspect] = width / height. */
     fun coverage(m: Mask, u: Float, v: Float, aspect: Float): Float {
-        val d = distance(m, u, v, aspect)
+        val d = distance(m, u, v, aspect) - m.expand
         val f = m.feather * 0.5f + 1e-4f
         val x = ((d + f / 2) / f).coerceIn(0f, 1f)
         val a = 1f - x * x * (3 - 2 * x)
         return if (m.invert) 1f - a else a
     }
+
+    /**
+     * Combines [current] coverage with a further mask's coverage [m] (N-30). Mirrors the `uOp` branch in
+     * `MaskEffect`, where coverage rides in the frame's alpha from one mask pass to the next.
+     */
+    fun combine(current: Float, m: Float, op: dev.itedit.core.timeline.MaskOp): Float = when (op) {
+        dev.itedit.core.timeline.MaskOp.ADD -> max(current, m)
+        dev.itedit.core.timeline.MaskOp.SUBTRACT -> current * (1f - m)
+        dev.itedit.core.timeline.MaskOp.INTERSECT -> current * m
+    }
+
+    /** Coverage of the first mask combined with every extra one, in order. */
+    fun coverage(first: Mask, extra: List<Mask>, u: Float, v: Float, aspect: Float): Float =
+        extra.fold(coverage(first, u, v, aspect)) { a, m -> combine(a, coverage(m, u, v, aspect), m.op) }
 
     fun distance(m: Mask, u: Float, v: Float, aspect: Float): Float {
         val px = (u - m.centerX) * aspect

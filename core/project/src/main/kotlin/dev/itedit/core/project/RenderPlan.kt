@@ -47,6 +47,8 @@ data class RenderPlan(
             val chromaKey: ChromaKey? = null,
             val audioFx: AudioFx = AudioFx(),
             val mask: Mask? = null,
+            /** Extra masks combined with [mask] (N-30). */
+            val extraMasks: List<Mask> = emptyList(),
             /** Mixer lane gain (P2-19) from the clip's track: level, mute and solo. */
             val laneGain: Float = 1f,
             /** Layer blend mode (P2-05d); NORMAL on the main track. */
@@ -145,6 +147,7 @@ data class RenderPlan(
                     chromaKey = clip.chromaKey,
                     audioFx = clip.audio,
                     mask = clip.mask,
+                    extraMasks = if (clip.mask != null) clip.extraMasks else emptyList(),
                     erase = clip.erase,
                     laneGain = laneGain,
                     blend = clip.blend,

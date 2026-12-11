@@ -691,6 +691,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipMask(clipId: String, mask: Mask?) = edit { Edits.setMask(it, clipId, mask) }
 
+    fun setExtraMasks(clipId: String, masks: List<Mask>) = edit { Edits.setExtraMasks(it, clipId, masks) }
+
     fun setCanvas(clipId: String, canvas: Canvas?, wholeTrack: Boolean = false) = edit { Edits.setCanvas(it, clipId, canvas, wholeTrack) }
 
     // ---- Photo motion (P3-07) ------------------------------------------------------------------------------

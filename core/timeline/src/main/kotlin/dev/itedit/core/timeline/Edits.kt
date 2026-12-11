@@ -158,13 +158,24 @@ object Edits {
         return timeline.copy(tracks = timeline.tracks.map { if (it.id == track.id) next else it })
     }
 
+    /** Replaces the extra masks stacked on [clipId]'s first mask (N-30); at most [Mask.MAX_EXTRA]. */
+    fun setExtraMasks(timeline: Timeline, clipId: String, masks: List<Mask>): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (masks.isNotEmpty() && clip.mask == null) throw EditException("Add a first mask before stacking more")
+        if (masks.size > Mask.MAX_EXTRA) throw EditException("Up to ${Mask.MAX_EXTRA + 1} masks per clip")
+        return timeline.replaceClip(track, clip.copy(extraMasks = masks))
+    }
+
     /** Sets or clears a clip's shape mask (P2-12). */
     fun setMask(timeline: Timeline, clipId: String, mask: Mask?): Timeline {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
         // Removing the mask drops its keyframes too.
         val more = if (mask == null) clip.props.more.filterKeys { it.group != PropGroup.MASK } else clip.props.more
-        return timeline.replaceClip(track, clip.copy(mask = mask, props = clip.props.copy(more = more)))
+        // Extra masks only make sense on top of a first one.
+        val extra = if (mask == null) emptyList() else clip.extraMasks
+        return timeline.replaceClip(track, clip.copy(mask = mask, extraMasks = extra, props = clip.props.copy(more = more)))
     }
 
     /** Turns [kind] on (at [intensity]) or updates its intensity; null [intensity] removes it. One of each kind. */
