@@ -71,7 +71,14 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
 - Autosave on every edit (journal) with a subtle "Saved" indicator; no save button.
 - Undo/redo always visible; long-press undo shows history.
 - Long jobs (export, proxies, transcription) show progress in the UI and in a notification and never block
-  editing other projects.
+  editing other projects. Every measurable job shows its percentage (`ProgressLine`: label left, % right, bar
+  below); the editor's top strip lists running imports, archive/copy media, clip processing and auto captions.
+- Deleting is always the red X (`DeleteMark`, white X on a red disc); delete buttons use `DeleteButton`.
+
+## Look (`Theme.kt`)
+- Dark neutral surfaces, near-white text, one amber accent (same as the quick bubble). Type is Roboto with
+  tighter tracking, SemiBold titles and labels, centred in the line box. Use theme text styles, not ad hoc `sp`.
+- Toolbar toggles and actions are `ToolPill`s (32 dp, same type and padding); a filled pill means on.
 - Export sheet: preset chips (Original, 1080p, 4K, Story 9:16) plus an Advanced panel with the sliders, and an
   estimated file size.
 

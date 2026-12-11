@@ -111,7 +111,7 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(Color(c)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(8.dp)).clickable { input = Branding.hex(c) })
                         Text(Branding.hex(c), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                        Text("✕", fontSize = 12.sp, modifier = Modifier.clickable { vm.setBrandKit(kit.copy(colors = kit.colors - c)) }.padding(2.dp))
+                        DeleteMark(16.dp, Modifier.clickable { vm.setBrandKit(kit.copy(colors = kit.colors - c)) })
                     }
                 }
             }
@@ -165,7 +165,7 @@ private fun LogoTile(vm: EditorViewModel, logo: BrandLogo, onAdd: () -> Unit, on
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(logo.name, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("✕", fontSize = 12.sp, modifier = Modifier.clickable(onClick = onRemove).padding(2.dp))
+            DeleteMark(16.dp, Modifier.clickable(onClick = onRemove))
         }
     }
 }

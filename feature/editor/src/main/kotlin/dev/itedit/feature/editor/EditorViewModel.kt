@@ -114,6 +114,9 @@ data class EditorUiState(
     val pxPerSecond: Float = 120f,
     val isPlaying: Boolean = false,
     val busy: Boolean = false,
+    /** What the busy step is doing, and its percent (-1 when it can't be measured). */
+    val busyLabel: String? = null,
+    val busyPercent: Int = -1,
     val message: String? = null,
     /** Last-used export settings for this session. */
     val exportSettings: ExportSettings = ExportSettings(),
@@ -202,7 +205,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun newProjectWith(parentTree: Uri, uris: List<Uri>) = launchBusy {
         // Media is placed before the project opens, so the editor starts with the clips already on the timeline
         // instead of racing the import against opening (picked videos used to go missing until imported again).
-        val batch = if (uris.isEmpty()) null else importer.import(uris)
+        val batch = if (uris.isEmpty()) null else importer.import(uris) { busyProgress("Adding media ${minOf(it + 1, uris.size)} of ${uris.size}", it, uris.size) }
         val now = System.currentTimeMillis()
         val name = "Project " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date(now))
         val empty = ProjectDocument(
@@ -287,7 +290,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun importNow(uris: List<Uri>, overlay: Boolean) {
         val target = targetTrackId.also { targetTrackId = null }
         if (uris.isEmpty()) return
-        val batch = importer.import(uris)
+        val batch = importer.import(uris) { busyProgress("Adding media ${minOf(it + 1, uris.size)} of ${uris.size}", it, uris.size) }
         val doc = currentDoc() ?: return
         val placed = placeBatch(doc, batch, overlay, _state.value.playheadUs, target) ?: return
         commit(placed.document)
@@ -1177,9 +1180,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Auto-reframe (P3-03) ---------------------------------------------------------------------------------
 
-    private val _reframe = MutableStateFlow<String?>(null)
+    private val _reframe = MutableStateFlow<ReframeProgress?>(null)
     /** Progress text while auto-reframe looks for the subject, else null. */
-    val reframeProgress: StateFlow<String?> = _reframe.asStateFlow()
+    val reframeProgress: StateFlow<ReframeProgress?> = _reframe.asStateFlow()
+
+    /** Auto-reframe step and its percent across all clips (null before the first frame is read). */
+    data class ReframeProgress(val label: String, val percent: Int?)
     private var reframeJob: Job? = null
 
     /**
@@ -1198,7 +1204,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (clips.isEmpty()) return toast("Add a video clip to the main track first")
         reframeJob = viewModelScope.launch {
-            _reframe.value = "Starting"
+            _reframe.value = ReframeProgress("Starting", null)
             try {
                 val plans = LinkedHashMap<String, ClipProps>()
                 clips.forEachIndexed { i, c ->
@@ -1206,7 +1212,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val aspect = ReframeAnalyzer.displayAspect(m) ?: return@forEachIndexed
                     val horizontal = Reframe.pansX(c.props.crop.aspect(aspect), out)
                     val samples = ReframeAnalyzer.analyze(getApplication(), Uri.parse(m.originalUri), m, c.sourceStartUs, c.sourceEndUs, horizontal) { p ->
-                        _reframe.value = "Finding the subject in clip ${i + 1} of ${clips.size}: $p%"
+                        _reframe.value = ReframeProgress("Finding the subject in clip ${i + 1} of ${clips.size}", (i * 100 + p) / clips.size)
                     }
                     Reframe.plan(c.props, aspect, out, samples, smoothing)?.let { plans[c.id] = it }
                 }
@@ -1261,7 +1267,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return@launchBusy
         val playable = _state.value.playable ?: doc
         flushSave()
-        val written = store.exportArchive(doc, playable, destination) { done, total -> toast("Packing media $done of $total") }
+        val written = store.exportArchive(doc, playable, destination) { done, total -> busyProgress("Packing media $done of $total", done, total) }
         toast(
             if (written.skipped == 0) "Archive saved with ${written.packed} media files"
             else "Archive saved. ${written.skipped} missing files were left out",
@@ -1272,7 +1278,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun importArchive(archive: Uri) = launchBusy {
         val parent = store.projectsFolder
             ?: throw IllegalStateException("Choose where projects are saved first (Change where new projects are saved).")
-        toast("Unpacking archive")
+        busyProgress("Unpacking archive")
         val (uri, doc) = store.importArchive(parent, archive)
         openLoaded(uri, doc, "Imported ${doc.name}")
     }
@@ -1350,7 +1356,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = store.load(bundle)
         val found = locator.locate(bundle, doc)
         val playable = Relink.playable(doc, found.uris, found.missing.mapTo(HashSet()) { it.id })
-        val written = store.exportArchive(doc, playable, destination) { done, total -> toast("Packing media $done of $total") }
+        val written = store.exportArchive(doc, playable, destination) { done, total -> busyProgress("Packing media $done of $total", done, total) }
         toast(
             if (written.skipped == 0) "Archive saved with ${written.packed} media files"
             else "Archive saved. ${written.skipped} missing files were left out",
@@ -1474,7 +1480,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return@launchBusy
         val target = store.mediaCopyFolder
         val (next, failed) = locator.collect(uri, doc, _state.value.mediaUris, target) { done, total ->
-            toast("Copying media $done of $total")
+            busyProgress("Copying media $done of $total", done, total)
         }
         commit(next)
         flushSave()
@@ -1596,14 +1602,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun toast(text: String) = _state.update { it.copy(message = text) }
 
     private fun launchBusy(block: suspend () -> Unit) = viewModelScope.launch {
-        _state.update { it.copy(busy = true) }
+        _state.update { it.copy(busy = true, busyLabel = null, busyPercent = -1) }
         try {
             block()
         } catch (e: Exception) {
             toast(e.message ?: e.javaClass.simpleName)
         } finally {
-            _state.update { it.copy(busy = false) }
+            _state.update { it.copy(busy = false, busyLabel = null, busyPercent = -1) }
         }
+    }
+
+    /** Shows what the running busy step is doing; [total] of 0 leaves the percent unknown. */
+    private fun busyProgress(label: String, done: Int = 0, total: Int = 0) {
+        _state.update { it.copy(busyLabel = label, busyPercent = if (total > 0) percentOf(done, total) else -1) }
     }
 
     override fun onCleared() {

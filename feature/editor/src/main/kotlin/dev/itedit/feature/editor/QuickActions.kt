@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,12 +24,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** One quick action on a clip (P3-06b). */
 internal data class QuickAction(val glyph: String, val label: String, val run: () -> Unit)
+
+/** Glyph that marks a delete action; it is drawn as the red X ([DeleteMark]). */
+internal const val DELETE_GLYPH = "⌫"
+
+/** The action's glyph, or the red X for a delete, in a fixed box so every label below sits on one line. */
+@Composable
+private fun ActionGlyph(a: QuickAction, box: Dp, fontSize: TextUnit, color: Color = Color.Unspecified) {
+    Box(Modifier.size(box), contentAlignment = Alignment.Center) {
+        if (a.glyph == DELETE_GLYPH) DeleteMark(box * 0.85f) else Text(a.glyph, color = color, fontSize = fontSize, maxLines = 1)
+    }
+}
 
 /**
  * The small bubble over the timeline while a clip is selected (VN style): the everyday actions in one tap, plus
@@ -36,21 +53,27 @@ internal data class QuickAction(val glyph: String, val label: String, val run: (
 @Composable
 internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE0A526)).horizontalScroll(rememberScrollState())
+        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary).horizontalScroll(rememberScrollState())
             .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (a in actions) {
             Column(
-                Modifier.width(52.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = a.run).padding(vertical = 3.dp),
+                Modifier.width(56.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = a.run).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(a.glyph, color = Color(0xFF1A1300), fontSize = 15.sp)
-                Text(a.label, color = Color(0xFF1A1300), fontSize = 10.sp, maxLines = 1)
+                ActionGlyph(a, 22.dp, 16.sp, BubbleInk)
+                Text(
+                    a.label, color = BubbleInk, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
+
+private val BubbleInk = Color(0xFF1A1300)
 
 /** Every action for the selected clip, in groups, as a grid of icon tiles (long-press or "More"). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -72,8 +95,9 @@ internal fun QuickActionSheet(title: String, groups: List<Pair<String, List<Quic
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .clickable { onDismiss(); a.run() }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(a.glyph, fontSize = 20.sp)
+                            ActionGlyph(a, 26.dp, 20.sp)
                             Text(a.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }

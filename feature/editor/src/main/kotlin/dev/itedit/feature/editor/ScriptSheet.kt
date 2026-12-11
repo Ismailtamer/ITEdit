@@ -12,7 +12,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -79,8 +78,9 @@ internal fun ScriptSheet(vm: EditorViewModel, doc: ProjectDocument, onDismiss: (
             } else {
                 val found = p.count { it.takes.isNotEmpty() }
                 Text("$found of ${p.size} lines found. Untick a line to leave it out; tap the take to try another.", style = MaterialTheme.typography.bodySmall)
-                if (aiState is CaptionAiController.State.Working) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                val working = aiState as? CaptionAiController.State.Working
+                if (working != null) {
+                    ProgressLine("Asking AI to match lines", working.total.takeIf { it > 1 }?.let { percentOf(working.done, it) })
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { plan = null }) { Text("Edit script") }
