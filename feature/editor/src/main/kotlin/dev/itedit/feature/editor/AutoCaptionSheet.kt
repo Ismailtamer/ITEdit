@@ -62,7 +62,6 @@ internal fun AutoCaptionSheet(
     var engine by rememberSaveable { mutableStateOf(SpeechEngine.WHISPER_LOCAL) }
     var language by rememberSaveable { mutableStateOf("auto") }
     var translate by rememberSaveable { mutableStateOf(false) }
-    var audioTracks by rememberSaveable { mutableStateOf(false) }
     var keepFillers by rememberSaveable { mutableStateOf(false) }
     var mixed by rememberSaveable { mutableStateOf(false) }
     var speakers by rememberSaveable { mutableStateOf(false) }
@@ -77,9 +76,12 @@ internal fun AutoCaptionSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
-            if (clipIds.isNotEmpty()) {
-                Text("Only the ${clipIds.size} selected items", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
+            Text(
+                if (clipIds.isEmpty()) "All video and audio clips. To caption only some, tap Select on the timeline first."
+                else "Only the ${clipIds.size} selected items",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
             Text(
                 if (added != null) {
                     if (added.onPhone) "Runs on this phone, also offline, with a model from ${added.source}. It downloads once (${added.approxMb} MB)."
@@ -165,7 +167,6 @@ internal fun AutoCaptionSheet(
                     }
                 }
             }
-            if (clipIds.isEmpty()) SwitchRow("Also caption audio tracks (voice-over)", audioTracks) { audioTracks = it }
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !translating && language == "en"
@@ -173,7 +174,7 @@ internal fun AutoCaptionSheet(
             Button(
                 onClick = {
                     vm.startAutoCaptions(
-                        engine, model, language, translating, audioTracks, keepFillers && fillersPossible,
+                        engine, model, language, translating, keepFillers && fillersPossible,
                         mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds,
                     )
                     onDismiss()

@@ -1243,15 +1243,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Offline auto captions (P3-01) ------------------------------------------------------------------------
 
     /**
-     * Transcribes the main track's video clips (and audio-track clips when [includeAudioTracks]) on the device.
-     * The model downloads first if it isn't installed yet.
+     * Transcribes every video and audio clip on unmuted lanes (main, video layers, audio), or only the
+     * multi-selected [clipIds] when there are any. The model downloads first if it isn't installed yet.
      */
     fun startAutoCaptions(
         engine: SpeechEngine,
         model: WhisperModels.Model,
         language: String,
         translate: Boolean,
-        includeAudioTracks: Boolean,
         keepFillers: Boolean = false,
         mixedLanguages: Boolean = false,
         speakers: Boolean = false,
@@ -1262,12 +1261,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
-        val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.muted }
-        val lanes = if (clipIds.isNotEmpty()) {
-            doc.timeline.tracks.filter { it.kind in setOf(TrackKind.VIDEO, TrackKind.OVERLAY, TrackKind.AUDIO) }
-        } else {
-            listOfNotNull(main) + if (includeAudioTracks) doc.timeline.tracks.filter { it.kind == TrackKind.AUDIO && !it.muted } else emptyList()
-        }
+        // Nothing selected = every clip with sound on unmuted lanes; a selection is taken as asked, muted or not.
+        val lanes = doc.timeline.tracks.filter { it.kind in setOf(TrackKind.VIDEO, TrackKind.OVERLAY, TrackKind.AUDIO) && (clipIds.isNotEmpty() || !it.muted) }
         val clips = lanes.flatMap { it.sortedClips }.filter { clipIds.isEmpty() || it.id in clipIds }
         val items = clips.mapNotNull { clip ->
             // Playable media carry a readable URI; anything still unresolved is skipped.
