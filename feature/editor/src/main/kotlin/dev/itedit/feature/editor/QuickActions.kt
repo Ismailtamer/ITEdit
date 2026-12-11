@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -29,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -39,11 +40,19 @@ internal data class QuickAction(val glyph: String, val label: String, val run: (
 /** Glyph that marks a delete action; it is drawn as the red X ([DeleteMark]). */
 internal const val DELETE_GLYPH = "⌫"
 
-/** The action's glyph, or the red X for a delete, in a fixed box so every label below sits on one line. */
+/**
+ * A tool's icon ([AppIcons]), the red X for a delete, or the glyph as text when no icon fits, in a fixed [size] box
+ * so every label below sits on one line.
+ */
 @Composable
-private fun ActionGlyph(a: QuickAction, box: Dp, fontSize: TextUnit, color: Color = Color.Unspecified) {
-    Box(Modifier.size(box), contentAlignment = Alignment.Center) {
-        if (a.glyph == DELETE_GLYPH) DeleteMark(box * 0.85f) else Text(a.glyph, color = color, fontSize = fontSize, maxLines = 1)
+internal fun ToolGlyph(glyph: String, label: String, size: Dp, tint: Color = LocalContentColor.current) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        val icon = AppIcons.of(glyph, label)
+        when {
+            glyph == DELETE_GLYPH -> DeleteMark(size * 0.82f)
+            icon != null -> Icon(icon, contentDescription = null, Modifier.size(size), tint = tint)
+            else -> Text(glyph, color = tint, fontSize = (size.value * 0.7f).sp, maxLines = 1)
+        }
     }
 }
 
@@ -60,11 +69,11 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
     ) {
         for (a in actions) {
             Column(
-                Modifier.width(56.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = a.run).padding(vertical = 4.dp),
+                Modifier.width(62.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = a.run).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ActionGlyph(a, 22.dp, 16.sp, BubbleInk)
+                ToolGlyph(a.glyph, a.label, 26.dp, BubbleInk)
                 Text(
                     a.label, color = BubbleInk, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -123,13 +132,13 @@ internal fun QuickActionSheet(title: String, groups: List<Pair<String, List<Quic
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (a in actions) {
                         Column(
-                            Modifier.width(76.dp).clip(RoundedCornerShape(10.dp))
+                            Modifier.width(80.dp).clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .clickable { onDismiss(); a.run() }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            ActionGlyph(a, 26.dp, 20.sp)
+                            ToolGlyph(a.glyph, a.label, 30.dp)
                             Text(a.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }

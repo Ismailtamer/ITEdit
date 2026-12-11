@@ -89,6 +89,8 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
 ## Look (`Theme.kt`)
 - Dark neutral surfaces, near-white text, one amber accent (same as the quick bubble). Type is Roboto with
   tighter tracking, SemiBold titles and labels, centred in the line box. Use theme text styles, not ad hoc `sp`.
+- Tool icons are rounded Material Symbols (`AppIcons`, drawn by `ToolGlyph`): 28 dp in the rail, 26 dp in the
+  quick bubble, 30 dp in the More sheet. Call sites pass a short glyph key; add new icons to `AppIcons`.
 - Toolbar toggles and actions are `ToolPill`s (32 dp, same type and padding); a filled pill means on.
 - Export sheet: preset chips (Original, 1080p, 4K, Story 9:16) plus an Advanced panel with the sliders, and an
   estimated file size.

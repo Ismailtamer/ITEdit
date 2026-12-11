@@ -637,15 +637,15 @@ private fun TrackHeader(track: Track, isMain: Boolean, actions: TimelineActions)
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.padding(start = 6.dp).size(30.dp)) {
+            Box(Modifier.padding(start = 6.dp).size(32.dp)) {
                 Icon(
                     TrackIcons.of(track.kind), contentDescription = "Add $label",
-                    Modifier.size(22.dp).align(Alignment.Center),
+                    Modifier.size(25.dp).align(Alignment.Center),
                     tint = if (track.muted) colors.onSurfaceVariant.copy(alpha = 0.5f) else TrackIcons.color(track.kind).let { if (isMain) colors.onSurface else lerp(it, Color.White, 0.35f) },
                 )
                 Icon(
                     TrackIcons.Add, contentDescription = null,
-                    Modifier.size(13.dp).align(Alignment.BottomEnd).clip(CircleShape).background(colors.primary),
+                    Modifier.size(14.dp).align(Alignment.BottomEnd).clip(CircleShape).background(colors.primary),
                     tint = colors.onPrimary,
                 )
             }

@@ -815,7 +815,7 @@ private fun ToolRail(
     onDeselect: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        Modifier.fillMaxWidth().height(78.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -878,14 +878,11 @@ private fun ToolRail(
 @Composable
 private fun RailItem(glyph: String, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.width(68.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.width(72.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Fixed glyph box so every label in the rail starts on the same line.
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (glyph == DELETE_GLYPH) DeleteMark(20.dp) else Text(glyph, fontSize = 18.sp, maxLines = 1)
-        }
+        ToolGlyph(glyph, label, 28.dp)
         Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
