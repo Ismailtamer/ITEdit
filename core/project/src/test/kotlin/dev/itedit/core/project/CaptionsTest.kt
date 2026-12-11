@@ -97,4 +97,14 @@ class CaptionsTest {
         assertEquals("Ana", Captions.rawCues(next, "s1").first().speaker)
         assertEquals(2, next.captions.size) // old texts pruned
     }
+    @Test fun pickFollowsTheMultiSelect() {
+        val (doc0, _) = Captions.import(empty(), listOf(SubtitleCue(0, 1_000_000, "One"), SubtitleCue(1_000_000, 2_000_000, "Two"), SubtitleCue(3_000_000, 4_000_000, "Three")), ids)
+        val video = dev.itedit.core.timeline.Clip("v", "m", 900_000, 0, 1_500_000)
+        val doc = doc0.copy(timeline = doc0.timeline.copy(tracks = doc0.timeline.tracks.map { if (it.id == "v1") it.copy(clips = listOf(video)) else it }))
+        val caps = doc.timeline.tracks.single { it.id == "s1" }.sortedClips
+        fun texts(ids: Set<String>) = Captions.pick(doc, ids)?.second?.map { Captions.text(doc, it) }
+        assertEquals(listOf("One", "Two", "Three"), texts(emptySet()))
+        assertEquals(listOf("Three"), texts(setOf(caps[2].id, "v")), "selected captions win over clips")
+        assertEquals(listOf("One", "Two"), texts(setOf("v")), "captions under a selected clip")
+    }
 }

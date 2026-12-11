@@ -209,6 +209,9 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Translate captions", style = MaterialTheme.typography.titleSmall)
             Text("Works when the video mixes languages: each line is translated from whatever language it is in.", style = MaterialTheme.typography.bodySmall)
+            if (ai.hasSelection) {
+                Text("Only your selection: the selected captions, or the captions under the selected clips.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            }
             OutlinedTextField(language, onLanguage, label = { Text("Into") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("English", "Arabic", "French", "Spanish").forEach { l ->
@@ -228,7 +231,7 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
                 Switch(newTrack, { newTrack = it })
             }
             Button(onClick = { if (google) ai.translateOnDevice(language, newTrack) else ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, engine) }, enabled = language.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                Text("Translate captions")
+                Text(if (ai.hasSelection) "Translate selected captions" else "Translate captions")
             }
         }
     }
