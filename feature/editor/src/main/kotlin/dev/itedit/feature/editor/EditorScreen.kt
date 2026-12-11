@@ -25,15 +25,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -66,7 +62,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -138,52 +133,6 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
                 }
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
-        }
-    }
-}
-
-@Composable
-private fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
-    val recents by vm.recents.collectAsStateWithLifecycle()
-    val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let(vm::open)
-    }
-    val changeFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let(vm::setProjectsFolder)
-    }
-    val importArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(vm::importArchive)
-    }
-    var showFonts by rememberSaveable { mutableStateOf(false) }
-    if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("ITEdit", style = MaterialTheme.typography.headlineLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onNewProject) { Text("New project") }
-            OutlinedButton(onClick = { openProject.launch(null) }) { Text("Open .itedit folder") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                Text("Import archive")
-            }
-            OutlinedButton(onClick = { showFonts = true }) { Text("Aa  Fonts") }
-            TextButton(onClick = { changeFolder.launch(null) }) { Text("Change where new projects are saved") }
-        }
-        Text(
-            "New project: pick videos, photos, music or subtitles to start with. Open: pick an existing .itedit folder. " +
-                "Import archive: open an .itedit.zip from any drive, SD card or cloud app.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text("Recent", style = MaterialTheme.typography.titleMedium)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(recents, key = { it.projectId }) { p ->
-                Card(Modifier.fillMaxWidth().clickable { vm.open(p.bundleUri.toUri()) }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(p.name, style = MaterialTheme.typography.titleSmall)
-                        Text(formatTime(p.durationUs), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
         }
     }
 }
