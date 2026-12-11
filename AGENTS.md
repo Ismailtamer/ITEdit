@@ -19,7 +19,8 @@ Details live in `docs/`; read only the doc your task needs.
    local models (whisper.cpp, Ollama) or the clipboard bridge to the Claude Pro app. No paid SDKs, no analytics,
    no ads, no telemetry.
 2. **Offline core.** Import, edit, preview, render, normalize audio: all on-device. Network is allowed only in
-   the AI router, Google Fonts (catalog and font downloads) and optional model downloads, behind explicit user action.
+   the AI router, Google Fonts (catalog and font downloads), the free music/SFX library (Openverse search and
+   downloads) and optional model downloads, behind explicit user action.
 3. **No legacy FFmpegKit** (`com.arthenica:ffmpeg-kit-*`). FFmpeg is the LGPL `dev.ffmpegkit-maintained` build,
    used only inside `core:ffmpeg` (ARCHITECTURE.md). No GPL builds.
 4. **No `EncryptedSharedPreferences`** (deprecated). Secrets: Tink AEAD keyed by Android Keystore + DataStore.
