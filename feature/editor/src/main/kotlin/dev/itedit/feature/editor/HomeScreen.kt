@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +97,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     var moving by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var showFonts by rememberSaveable { mutableStateOf(false) }
+    var showBackup by rememberSaveable { mutableStateOf(false) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::open) }
@@ -129,6 +131,9 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     }
 
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
+    if (showBackup) BackupSheet(vm, onDismiss = { showBackup = false })
+    // Library changes made here (trash, folders, renames) back up after a short quiet spell; also covers app start.
+    LaunchedEffect(all) { vm.backUpIfDue(HOME_BACKUP_DELAY_MS) }
     fun toggle(id: String) {
         selected = if (id in selection) selection - id else selection + id
     }
@@ -163,6 +168,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                     onOpenFolder = { openProject.launch(null) },
                     onImport = { importArchive.launch(arrayOf("application/zip", "application/octet-stream")) },
                     onFonts = { showFonts = true },
+                    onBackup = { showBackup = true },
                     onChangeFolder = { changeFolder.launch(null) },
                     onSelect = { visibleIds.firstOrNull()?.let { selected = listOf(it) } },
                 )
@@ -465,6 +471,7 @@ private fun OverflowMenu(
     onOpenFolder: () -> Unit,
     onImport: () -> Unit,
     onFonts: () -> Unit,
+    onBackup: () -> Unit,
     onChangeFolder: () -> Unit,
     onSelect: () -> Unit,
 ) {
@@ -476,6 +483,7 @@ private fun OverflowMenu(
                 "Select projects" to onSelect,
                 "Open .itedit folder" to onOpenFolder,
                 "Import archive (.itedit.zip)" to onImport,
+                "Back up to Google Drive" to onBackup,
                 "Fonts" to onFonts,
                 "Change where new projects are saved" to onChangeFolder,
             ).forEach { (label, action) ->
@@ -627,3 +635,5 @@ private object HomeIcons {
     val Image = icon("image", "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z")
     val Template = icon("dashboard", "M3,13h8V3H3v10zM3,21h8v-6H3v6zM13,21h8V11h-8v10zM13,3v6h8V3h-8z")
 }
+
+private const val HOME_BACKUP_DELAY_MS = 30_000L

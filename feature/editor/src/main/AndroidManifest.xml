@@ -25,5 +25,10 @@
             android:name=".ProxyService"
             android:exported="false"
             android:foregroundServiceType="mediaProcessing|dataSync" />
+        <!-- Library backup to a file in Google Drive (or anywhere the user picked). -->
+        <service
+            android:name=".BackupService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>
