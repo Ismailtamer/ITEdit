@@ -48,6 +48,8 @@ data class ExportSettings(
      * 10-bit HEVC. Looks (LUTs), tone sliders and vignette are skipped in this mode; off = tone-map to SDR.
      */
     val hdr: Boolean = false,
+    /** Loudness target in LUFS (N-06): -14 web/social, -16 podcasts, -23 broadcast; 0 = leave the mix as is. */
+    val loudness: Int = 0,
 ) {
     /** Even width and height, as encoders require. */
     val size: Pair<Int, Int>
@@ -70,6 +72,9 @@ data class ExportSettings(
     companion object {
         val SHORT_SIDES = listOf(720, 1080, 1440, 2160)
         val FRAME_RATES = listOf(24, 25, 30, 50, 60)
+
+        /** LUFS targets offered at export, with what each is for. */
+        val LOUDNESS_TARGETS = listOf(-14 to "Web", -16 to "Podcast", -23 to "Broadcast")
 
         /** Shapes the social platforms take as is; anything else becomes 16:9. */
         val SOCIAL_ASPECTS = listOf(AspectRatio.PORTRAIT_9_16, AspectRatio.PORTRAIT_4_5, AspectRatio.SQUARE_1_1, AspectRatio.LANDSCAPE_16_9)

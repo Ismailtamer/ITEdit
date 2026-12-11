@@ -66,8 +66,8 @@ internal fun ExportSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Export", style = MaterialTheme.typography.titleLarge)
-            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4) }, { it.label }) {
-                onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format))
+            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4, loudness = 0) }, { it.label }) {
+                onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness))
             }
             // Clear Social Export: one tap for Facebook/Instagram/TikTok; keeps the current shape when it is a social one.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,7 +76,7 @@ internal fun ExportSheet(
                     onClick = {
                         onChange(
                             if (settings.social) settings.copy(social = false, socialDenoise = false)
-                            else ExportSettings.clearSocial(settings.aspect).copy(burnCaptions = settings.burnCaptions),
+                            else ExportSettings.clearSocial(settings.aspect).copy(burnCaptions = settings.burnCaptions, loudness = settings.loudness),
                         )
                     },
                     label = { Text("✦ Clear Social Export") },
@@ -94,9 +94,15 @@ internal fun ExportSheet(
                 )
             }
             ChipRow("Format", ExportFormat.entries, { it == settings.format }, { it.label }) { onChange(settings.copy(format = it)) }
+            if (settings.format != ExportFormat.GIF) {
+                // N-06: one loudness for the whole export, so clips from different sources play at the same level.
+                ChipRow("Loudness", listOf(0) + ExportSettings.LOUDNESS_TARGETS.map { it.first }, { it == settings.loudness }, { lufs ->
+                    if (lufs == 0) "As mixed" else "${ExportSettings.LOUDNESS_TARGETS.first { it.first == lufs }.second} $lufs LUFS"
+                }) { onChange(settings.copy(loudness = it)) }
+            }
             val format = settings.format
             ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) {
-                onChange(if (settings.social) ExportSettings.clearSocial(it, settings.socialDenoise).copy(burnCaptions = settings.burnCaptions) else settings.copy(aspect = it))
+                onChange(if (settings.social) ExportSettings.clearSocial(it, settings.socialDenoise).copy(burnCaptions = settings.burnCaptions, loudness = settings.loudness) else settings.copy(aspect = it))
             }
             ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
                 onChange(settings.copy(shortSide = it, social = false).withRecommendedBitrate())
