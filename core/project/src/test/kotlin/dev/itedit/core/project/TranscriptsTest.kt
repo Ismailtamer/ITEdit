@@ -101,4 +101,37 @@ class TranscriptsTest {
         assertEquals(1200L, out[1].startMs)
         assertEquals(segs, Transcripts.assignSpeakers(segs, emptyList()))
     }
+
+    private fun tone(ms: Int) = FloatArray(ms * 16) { (0.3 * sin(2 * PI * 440 * it / 16_000.0)).toFloat() }
+
+    @Test fun skipSilenceCutsLongPausesAndMapsTimesBack() {
+        // 2 s speech, 5 s silence, 2 s speech.
+        val pcm = tone(2_000) + FloatArray(5_000 * 16) + tone(2_000)
+        val sq = Transcripts.skipSilence(pcm)
+        // The 5 s gap shrinks to 2 x 300 ms padding.
+        assertEquals((4_600 * 16), sq.pcm.size)
+        assertEquals(1_000L, sq.toOriginalMs(1_000))
+        assertEquals(2_200L, sq.toOriginalMs(2_200))
+        // 2.6 s into the squeezed audio is the start of the second tone at 7 s.
+        assertEquals(7_000L, sq.toOriginalMs(2_600))
+        val seg = Transcripts.Segment(2_700, 3_000, "hi", listOf(Transcripts.Word(2_700, 3_000, "hi")))
+        val back = sq.restore(listOf(seg)).single()
+        assertEquals(7_100L, back.startMs)
+        assertEquals(7_400L, back.words.single().endMs)
+    }
+
+    @Test fun skipSilenceKeepsShortPausesAndSoftSpeech() {
+        val soft = tone(1_000).map { it * 0.02f }.toFloatArray()
+        val pcm = soft + FloatArray(1_000 * 16) + soft
+        val sq = Transcripts.skipSilence(pcm)
+        assertEquals(pcm.size, sq.pcm.size)
+        assertEquals(1_500L, sq.toOriginalMs(1_500))
+        assertTrue(Transcripts.skipSilence(FloatArray(48_000)).pcm.isEmpty())
+    }
+
+    @Test fun timeLeftEstimates() {
+        assertEquals(null, Transcripts.timeLeft(60_000, 0.01))
+        assertEquals("about 3 min left", Transcripts.timeLeft(60_000, 0.25))
+        assertEquals("under a minute left", Transcripts.timeLeft(60_000, 0.9))
+    }
 }

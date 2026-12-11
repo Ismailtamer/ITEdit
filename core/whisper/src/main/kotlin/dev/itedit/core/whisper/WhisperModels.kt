@@ -15,10 +15,14 @@ import java.net.URL
  */
 object WhisperModels {
 
-    enum class Model(val label: String, val file: String, val approxMb: Int) {
-        TINY("Tiny (fast)", "ggml-tiny.bin", 75),
-        BASE("Base (balanced)", "ggml-base.bin", 142),
-        SMALL("Small (best, slower)", "ggml-small.bin", 466),
+    /**
+     * 5-bit quantized models: a third of the full-size files' download and memory, and faster on phones, with
+     * nearly the same accuracy. [oldFile] is the full-size file earlier versions downloaded, deleted on upgrade.
+     */
+    enum class Model(val label: String, val file: String, val approxMb: Int, val oldFile: String) {
+        TINY("Tiny (fastest)", "ggml-tiny-q5_1.bin", 31, "ggml-tiny.bin"),
+        BASE("Base (balanced)", "ggml-base-q5_1.bin", 57, "ggml-base.bin"),
+        SMALL("Small (best, slower)", "ggml-small-q5_1.bin", 181, "ggml-small.bin"),
     }
 
     private const val BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
@@ -30,11 +34,13 @@ object WhisperModels {
     fun installed(context: Context): List<Model> = Model.entries.filter { file(context, it).length() > MIN_BYTES }
 
     /** Frees the space of a downloaded [model]; it downloads again when next used. */
-    fun delete(context: Context, model: Model) = file(context, model).delete()
+    fun delete(context: Context, model: Model) = file(context, model).delete().also { File(dir(context), model.oldFile).delete() }
 
     /** Downloads [model] (resumable is not needed: a failed download is simply retried). */
-    suspend fun download(context: Context, model: Model, onProgress: (Int) -> Unit) =
+    suspend fun download(context: Context, model: Model, onProgress: (Int) -> Unit) {
         fetch(BASE_URL + model.file, file(context, model), MIN_BYTES, onProgress)
+        File(dir(context), model.oldFile).delete()
+    }
 
     /** Downloads a whisper.cpp model from [url] (an engine added from a GitHub link) to [target]. */
     suspend fun downloadTo(url: String, target: File, onProgress: (Int) -> Unit) = fetch(url, target, MIN_BYTES, onProgress)

@@ -130,6 +130,12 @@ class CaptionService : Service() {
     @Volatile private var engine: WhisperEngine? = null
     private var diarizer: Diarizer? = null
 
+    // Overall progress across every clip and window, for the percent and the time left.
+    private var totalUs = 0L
+    private var doneUs = 0L
+    private var currentWindowUs = 0L
+    private var startedMs = 0L
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -213,11 +219,19 @@ class CaptionService : Service() {
         engine = loaded
         return loaded.use { whisper ->
             windows(request, WINDOW_US) { label, pcm ->
-                pieces(request, pcm) { part, piece ->
-                    withContext(Dispatchers.Default) {
-                        whisper.transcribe(piece, request.language, request.translate, { p -> report("$label: listening$part", p) }, request.prompt)
-                    } ?: throw CancellationException()
-                }
+                // Pauses, intros and gaps cost Whisper as much as speech: leave them out, then map times back.
+                val speech = withContext(Dispatchers.Default) { Transcripts.skipSilence(pcm) }
+                if (speech.pcm.size < Transcripts.WHISPER_RATE / 2) return@windows emptyList()
+                speech.restore(
+                    pieces(request, speech.pcm) { part, piece, index, count ->
+                        withContext(Dispatchers.Default) {
+                            whisper.transcribe(
+                                piece, request.language, request.translate,
+                                { p -> listening("$label: listening$part", (index + p / 100.0) / count) }, request.prompt,
+                            )
+                        } ?: throw CancellationException()
+                    },
+                )
             }
         }
     }
@@ -243,7 +257,7 @@ class CaptionService : Service() {
         val split = added != null || request.engine != SpeechEngine.GEMINI
         var lastSent = 0L
         return windows(request, windowUs) { label, pcm ->
-            pieces(request.takeIf { split } ?: request.copy(mixedLanguages = false), pcm) { part, piece ->
+            pieces(request.takeIf { split } ?: request.copy(mixedLanguages = false), pcm) { part, piece, _, _ ->
                 // Many short requests: stay under the free tier's 20 a minute.
                 delay(lastSent + CLOUD_GAP_MS - System.currentTimeMillis())
                 lastSent = System.currentTimeMillis()
@@ -268,13 +282,13 @@ class CaptionService : Service() {
     private suspend fun pieces(
         request: AutoCaptions.Request,
         pcm: FloatArray,
-        recognize: suspend (part: String, piece: FloatArray) -> List<Transcripts.Segment>,
+        recognize: suspend (part: String, piece: FloatArray, index: Int, count: Int) -> List<Transcripts.Segment>,
     ): List<Transcripts.Segment> {
-        if (!request.mixedLanguages || request.language != "auto") return recognize("", pcm)
+        if (!request.mixedLanguages || request.language != "auto") return recognize("", pcm, 0, 1)
         val ranges = Transcripts.chunks(pcm)
         return ranges.flatMapIndexed { i, r ->
             if (r.count() < Transcripts.WHISPER_RATE / 2) return@flatMapIndexed emptyList()
-            val found = recognize(" (part ${i + 1} of ${ranges.size})", pcm.copyOfRange(r.first, r.last + 1))
+            val found = recognize(" (part ${i + 1} of ${ranges.size})", pcm.copyOfRange(r.first, r.last + 1), i, ranges.size)
             shift(found, r.first * 1_000L / Transcripts.WHISPER_RATE)
         }
     }
@@ -293,28 +307,40 @@ class CaptionService : Service() {
         recognize: suspend (label: String, pcm: FloatArray) -> List<Transcripts.Segment>,
     ): Map<String, List<Transcripts.Segment>> {
         val results = HashMap<String, List<Transcripts.Segment>>()
+        totalUs = request.items.sumOf { it.sourceEndUs - it.sourceStartUs }.coerceAtLeast(1)
+        doneUs = 0
+        startedMs = System.currentTimeMillis()
         request.items.forEachIndexed { index, item ->
             val label = "Clip ${index + 1} of ${request.items.size}"
             val segments = mutableListOf<Transcripts.Segment>()
             var from = item.sourceStartUs
             while (from < item.sourceEndUs) {
                 val to = minOf(item.sourceEndUs, from + windowUs)
-                report("$label: reading sound", 0)
+                currentWindowUs = to - from
+                listening("$label: reading sound", 0.0)
                 val pcm = AudioDecoder.mono16k(this, Uri.parse(item.uri), from, to)
                 if (pcm.size >= Transcripts.WHISPER_RATE / 2) {
                     val heard = recognize(label, pcm)
                     val found = diarizer?.let { d ->
-                        report("$label: telling speakers apart", 0)
+                        listening("$label: telling speakers apart", 1.0)
                         Transcripts.assignSpeakers(heard, withContext(Dispatchers.Default) { d.turns(pcm) })
                     } ?: heard
                     // Window times are relative to the window: shift them to the clip's source start.
                     segments += shift(found, (from - item.sourceStartUs) / 1_000)
                 }
+                doneUs += to - from
                 from = to
             }
             results[item.clipId] = segments
         }
         return results
+    }
+
+    /** Reports [stage] with the overall percent and time left, [windowShare] (0..1) being how far into this window. */
+    private fun listening(stage: String, windowShare: Double) {
+        val done = ((doneUs + currentWindowUs * windowShare) / totalUs).coerceIn(0.0, 1.0)
+        val left = Transcripts.timeLeft(System.currentTimeMillis() - startedMs, done)
+        report(if (left != null) "$stage, $left" else stage, (done * 100).toInt())
     }
 
     private fun goForeground(stage: String, percent: Int) {

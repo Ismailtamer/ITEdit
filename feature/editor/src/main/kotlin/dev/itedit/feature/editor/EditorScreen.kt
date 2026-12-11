@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -654,7 +655,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                 )
             } else if (anyClip == null && doc.timeline.tracks.any { it.clips.isNotEmpty() }) {
-                TextButton(onClick = vm::startMultiSelect, modifier = Modifier.align(Alignment.TopEnd)) { Text("☑ Select") }
+                // A dark pill so the label stays readable over the video lane's thumbnails.
+                TextButton(
+                    onClick = vm::startMultiSelect,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                    colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(alpha = 0.7f)),
+                ) { Text("☑ Select") }
             }
             }
 
