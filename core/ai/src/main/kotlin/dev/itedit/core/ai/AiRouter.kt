@@ -69,10 +69,20 @@ object ProviderCalls {
                 mapOf("Authorization" to "Bearer ${config.apiKey.trim()}", "X-Title" to "ITEdit"),
                 chatBody(config.model.trim(), req) {}.toString(),
             )
-            AiProvider.GROQ, AiProvider.OPENAI, AiProvider.ADDED -> HttpCall(
+            AiProvider.GROQ, AiProvider.OPENAI, AiProvider.QWEN, AiProvider.XAI, AiProvider.DEEPSEEK, AiProvider.ADDED -> HttpCall(
                 "$base/chat/completions",
                 bearer(config.apiKey),
                 chatBody(config.model.trim(), req) {}.toString(),
+            )
+            AiProvider.ANTHROPIC -> HttpCall(
+                "$base/messages",
+                mapOf("x-api-key" to config.apiKey.trim(), "anthropic-version" to "2023-06-01"),
+                buildJsonObject {
+                    put("model", config.model.trim())
+                    put("max_tokens", 16000)
+                    put("system", req.system)
+                    putJsonArray("messages") { addJsonObject { put("role", "user"); put("content", req.prompt) } }
+                }.toString(),
             )
             AiProvider.OLLAMA -> HttpCall(
                 "$base/api/chat",
@@ -106,7 +116,12 @@ object ProviderCalls {
                 ?.get("content")?.jsonObject?.get("parts")?.jsonArray
                 ?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
                 ?.joinToString("")
-            AiProvider.OPENROUTER, AiProvider.GROQ, AiProvider.OPENAI, AiProvider.ADDED -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            // Only text blocks count; a refusal has none and comes out as an empty reply.
+            AiProvider.ANTHROPIC -> root["content"]?.jsonArray
+                ?.mapNotNull { (it as? JsonObject)?.takeIf { b -> b["type"]?.jsonPrimitive?.contentOrNull == "text" }?.get("text")?.jsonPrimitive?.contentOrNull }
+                ?.joinToString("")
+            AiProvider.OPENROUTER, AiProvider.GROQ, AiProvider.OPENAI, AiProvider.QWEN, AiProvider.XAI, AiProvider.DEEPSEEK,
+            AiProvider.ADDED -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.OLLAMA -> root["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.CLIPBOARD, AiProvider.COHERE -> null
@@ -135,9 +150,14 @@ object ClipboardBridge {
  */
 class AiRouter(private val http: HttpTransport) {
 
-    /** [only], when set, limits the chain to that provider (the user picked one engine for this job). */
-    fun complete(configs: List<ProviderConfig>, req: AiRequest, only: AiProvider? = null): AiResult {
+    /**
+     * [only], when set, limits the chain to that provider (the user picked one engine for this job). [order], when set,
+     * tries providers in that order instead of the settings order (e.g. [BEST_FOR_ARABIC]); providers not in it are
+     * skipped.
+     */
+    fun complete(configs: List<ProviderConfig>, req: AiRequest, only: AiProvider? = null, order: List<AiProvider>? = null): AiResult {
         val usable = configs.filter { it.usable && it.provider.chat && (only == null || it.provider == only) }
+            .let { list -> if (order == null) list else list.filter { it.provider in order }.sortedBy { order.indexOf(it.provider) } }
         if (usable.isEmpty()) return AiResult.Failed(only?.let { "Turn on ${it.label} in AI settings first" } ?: "Turn on an AI provider in AI settings first")
         val errors = mutableListOf<String>()
         for (c in usable) {
@@ -157,5 +177,17 @@ class AiRouter(private val http: HttpTransport) {
             if (text == null) errors += "${c.name}: empty reply" else return AiResult.Ok(text, c.provider, c.name)
         }
         return AiResult.Failed(errors.joinToString("\n"))
+    }
+
+    companion object {
+        /**
+         * "Best for Arabic": strongest Arabic and dialect translators first, free before paid where they are close.
+         * Gemini (free) leads; Claude, OpenAI and Grok are the strongest paid ones; Qwen and DeepSeek next; Jais on
+         * Ollama is the best free open model for dialects; the rest are fallbacks. Paid ones only run if turned on.
+         */
+        val BEST_FOR_ARABIC = listOf(
+            AiProvider.GEMINI, AiProvider.ANTHROPIC, AiProvider.OPENAI, AiProvider.XAI, AiProvider.QWEN, AiProvider.DEEPSEEK,
+            AiProvider.OLLAMA, AiProvider.ADDED, AiProvider.OPENROUTER, AiProvider.GROQ, AiProvider.CLIPBOARD,
+        )
     }
 }

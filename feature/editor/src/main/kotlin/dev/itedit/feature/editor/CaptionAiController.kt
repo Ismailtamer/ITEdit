@@ -71,9 +71,13 @@ internal class CaptionAiController(
 
     /**
      * Cleans up or translates the shown captions. [newTrack] keeps the original track and puts the result on a new one;
-     * [only] uses just that provider instead of the whole chain.
+     * [only] uses just that provider instead of the whole chain; [order] reorders the chain (e.g. best for Arabic).
+     * [from] is the main source language, "" to detect each line.
      */
-    fun run(task: CaptionAi.Task, language: String, newTrack: Boolean = false, only: AiProvider? = null) {
+    fun run(
+        task: CaptionAi.Task, language: String, newTrack: Boolean = false, only: AiProvider? = null,
+        from: String = "", order: List<AiProvider>? = null,
+    ) {
         if (job?.isActive == true) return
         val src = source() ?: return toast("Add captions first")
         job = scope.launch {
@@ -86,11 +90,11 @@ internal class CaptionAiController(
             var via = ""
             for ((i, chunk) in chunks.withIndex()) {
                 _state.value = State.Working(i, chunks.size)
-                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language), only) }
+                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language, from), only, order) }
                 when (result) {
                     is AiResult.Clipboard -> {
                         // One prompt with every caption, so a single paste covers it.
-                        val all = CaptionAi.request(task, src.cues, language)
+                        val all = CaptionAi.request(task, src.cues, language, from)
                         _state.value = State.Paste(src, "${all.system}\n\n${all.prompt}", newTrack)
                         return@launch
                     }

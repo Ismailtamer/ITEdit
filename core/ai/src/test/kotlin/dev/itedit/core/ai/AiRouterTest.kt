@@ -84,6 +84,44 @@ class AiRouterTest {
     }
 
     @Test
+    fun claudeUsesMessagesApi() {
+        val claude = ProviderConfig(AiProvider.ANTHROPIC, enabled = true, apiKey = "ak")
+        val call = ProviderCalls.build(claude, req)
+        assertEquals("https://api.anthropic.com/v1/messages", call.url)
+        assertEquals("ak", call.headers["x-api-key"])
+        assertEquals("2023-06-01", call.headers["anthropic-version"])
+        assertTrue("\"system\":\"sys\"" in call.body && "claude-opus-5-5" in call.body && "max_tokens" in call.body)
+        val body = """{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"مرحبا"}],"stop_reason":"end_turn"}"""
+        assertEquals("مرحبا", ProviderCalls.parse(AiProvider.ANTHROPIC, body))
+        assertNull(ProviderCalls.parse(AiProvider.ANTHROPIC, """{"content":[],"stop_reason":"refusal"}"""))
+    }
+
+    @Test
+    fun openAiStyleProviders() {
+        for ((p, url) in listOf(
+            AiProvider.XAI to "https://api.x.ai/v1/chat/completions",
+            AiProvider.DEEPSEEK to "https://api.deepseek.com/chat/completions",
+            AiProvider.QWEN to "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+        )) {
+            val call = ProviderCalls.build(ProviderConfig(p, enabled = true, apiKey = "k"), req)
+            assertEquals(url, call.url)
+            assertEquals("Bearer k", call.headers["Authorization"])
+            assertEquals("ok", ProviderCalls.parse(p, """{"choices":[{"message":{"content":"ok"}}]}"""))
+            assertNotNull(p.cost)
+        }
+    }
+
+    @Test
+    fun bestForArabicOrderBeatsSettingsOrder() {
+        val seen = mutableListOf<String>()
+        val http = HttpTransport { call -> seen += call.url; HttpResponse(500, "") }
+        val claude = ProviderConfig(AiProvider.ANTHROPIC, enabled = true, apiKey = "a")
+        val groq = ProviderConfig(AiProvider.GROQ, enabled = true, apiKey = "g")
+        AiRouter(http).complete(listOf(groq, router, claude, gemini), req, order = AiRouter.BEST_FOR_ARABIC)
+        assertEquals(listOf("generativelanguage", "anthropic", "openrouter", "groq"), seen.map { u -> listOf("generativelanguage", "anthropic", "openrouter", "groq").first { it in u } })
+    }
+
+    @Test
     fun translatePromptHandlesMixedLanguages() {
         val mixed = listOf(SubtitleCue(0, 1_000_000, "مرحبا يا جماعة, welcome back"), SubtitleCue(1_000_000, 2_000_000, "Today we cook"))
         val r = CaptionAi.request(CaptionAi.Task.TRANSLATE, mixed, "French")

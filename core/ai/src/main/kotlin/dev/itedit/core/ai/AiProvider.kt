@@ -3,8 +3,9 @@ package dev.itedit.core.ai
 import java.net.URI
 
 /**
- * The free AI back ends the router can use (P3-02). Keys are the user's own (BYOK); nothing here costs money:
- * OpenRouter is limited to free models and Ollama runs on the user's own computer.
+ * The AI back ends the router can use (P3-02). Keys are the user's own (BYOK). Free ones come first: OpenRouter is
+ * limited to free models and Ollama runs on the user's own computer. Paid ones carry a [cost] note and stay off until
+ * the user turns them on.
  */
 enum class AiProvider(
     val label: String,
@@ -15,10 +16,15 @@ enum class AiProvider(
     val keyPage: String?,
     /** False for speech-only services: the text router skips them. */
     val chat: Boolean = true,
+    /** Shown in red when set: this provider may bill the user's own account. */
+    val cost: String? = null,
+    /** Model names worth one tap: label to model. The model field still takes any name. */
+    val models: List<Pair<String, String>> = emptyList(),
 ) {
     GEMINI(
         "Gemini (Google AI Studio, free tier)", true, "gemini-flash-latest",
         "https://generativelanguage.googleapis.com/v1beta", "https://aistudio.google.com/apikey",
+        models = listOf("Flash" to "gemini-flash-latest", "Pro (stronger, may not be on the free tier)" to "gemini-pro-latest"),
     ),
     OPENROUTER(
         "OpenRouter (free models)", true, "openrouter/free",
@@ -28,16 +34,49 @@ enum class AiProvider(
         "Groq (free tier)", true, "llama-3.3-70b-versatile",
         "https://api.groq.com/openai/v1", "https://console.groq.com/keys",
     ),
+    /** Alibaba Model Studio (international): new accounts get a free token quota, then it bills. */
+    QWEN(
+        "Qwen (Alibaba Model Studio, free quota then paid)", true, "qwen-plus",
+        "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "https://modelstudio.console.alibabacloud.com/",
+        cost = "Qwen is free only until the new-account quota runs out, then it bills your Alibaba account.",
+        models = listOf("Qwen Plus" to "qwen-plus", "Qwen Max" to "qwen-max"),
+    ),
     /** Not free: billed to the user's own OpenAI account, so it is off until they turn it on. */
     OPENAI(
         "OpenAI (your own key, may cost money)", true, "gpt-5-mini",
         "https://api.openai.com/v1", "https://platform.openai.com/api-keys",
+        cost = "OpenAI bills your own account for each use.",
+    ),
+    /** Claude through Anthropic's Messages API. Not free. */
+    ANTHROPIC(
+        "Claude (Anthropic, your own key, may cost money)", true, "claude-opus-5-5",
+        "https://api.anthropic.com/v1", "https://console.anthropic.com/settings/keys",
+        cost = "Anthropic bills your own account for each use.",
+        models = listOf("Opus 5.5 (best)" to "claude-opus-5-5", "Sonnet 5.5" to "claude-sonnet-5-5", "Haiku 5.5 (cheapest)" to "claude-haiku-5-5"),
+    ),
+    XAI(
+        "Grok (xAI, your own key, may cost money)", true, "grok-4.7",
+        "https://api.x.ai/v1", "https://console.x.ai/",
+        cost = "xAI bills your own account for each use.",
+    ),
+    DEEPSEEK(
+        "DeepSeek (your own key, may cost money)", true, "deepseek-flash",
+        "https://api.deepseek.com", "https://platform.deepseek.com/api_keys",
+        cost = "DeepSeek bills your own account for each use (low prices).",
+        models = listOf("Flash" to "deepseek-flash", "V4 Pro" to "deepseek-v4-pro"),
     ),
     COHERE(
         "Cohere Transcribe (free trial key, speech only)", true, "cohere-transcribe-2.0-nano",
         "https://api.cohere.com/v2", "https://dashboard.cohere.com/api-keys", chat = false,
     ),
-    OLLAMA("Ollama on your network", false, "llama3.2", "http://192.168.1.2:11434", null),
+    /** Open Arabic models (Jais) run here for free; Ollama pulls GGUF builds straight from Hugging Face. */
+    OLLAMA(
+        "Ollama on your network", false, "llama3.2", "http://192.168.1.2:11434", null,
+        models = listOf(
+            "Jais 3 7B (Arabic)" to "hf.co/IFM/Jais-3-7B-GGUF",
+            "Jais 2 8B Chat (Arabic)" to "hf.co/inception42/Jais-2-8B-Chat-GGUF",
+        ),
+    ),
     CLIPBOARD("Claude app (copy and paste)", false, "", "", null),
 
     /** An engine added from a GitHub link ([AddedEngine]): any OpenAI-compatible chat endpoint. Not in settings. */
