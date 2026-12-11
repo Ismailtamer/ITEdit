@@ -367,7 +367,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showCopyMedia by remember { mutableStateOf(false) }
     if (showCopyMedia) CopyMediaSheet(vm, onDismiss = { showCopyMedia = false })
     var showElements by remember { mutableStateOf(false) }
-    if (showElements) ElementsSheet(onPick = { vm.addTitle(it.style) }, onDismiss = { showElements = false })
+    if (showElements) ElementsSheet(vm, onDismiss = { showElements = false })
     var showBrand by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.loadBrandKit() }
     if (showBrand) BrandSheet(vm, onAdded = {
@@ -543,7 +543,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             } else {
                 PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             }
-            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.aspect.let { it.w.toFloat() / it.h }), state.playheadUs, vm.fonts, vm.brand, Modifier.fillMaxSize())
+            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.aspect.let { it.w.toFloat() / it.h }), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
         }

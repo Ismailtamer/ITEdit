@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import dev.itedit.core.media.BurnInCaptions
 import dev.itedit.core.media.CoverPainter
 import dev.itedit.core.media.Exporter
+import dev.itedit.core.media.StickerFrames
 import dev.itedit.core.ffmpeg.Ffmpeg
 import dev.itedit.core.project.ExportFormat
 import dev.itedit.core.project.FfmpegArgs
@@ -156,6 +157,8 @@ class ExportService : Service() {
             val brand = BrandStore(this)
             val titleLogos = request.plan.titles.mapNotNull { it.style.logo }.distinct()
                 .mapNotNull { key -> brand.logo(key)?.let { key to it } }.toMap()
+            val titleStickers = request.plan.titles.takeIf { t -> t.any { it.style.sticker != null } }
+                ?.let { StickerFrames(java.io.File(filesDir, "stickers")) }
             val format = request.settings.format
             val converted = format != ExportFormat.MP4
             // Audio-only formats don't need a sharp picture: render the cheapest video and keep the sound.
@@ -165,7 +168,7 @@ class ExportService : Service() {
             )
             val finish = FfmpegArgs.needsFinish(request.settings)
             val share = if (converted) RENDER_SHARE else if (finish) SOCIAL_SHARE else 100
-            val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts, titleLogos) { percent ->
+            val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts, titleLogos, titleStickers) { percent ->
                 report(percent * share / 100, request.settings)
             }.let { if (converted) request.settings else it }
             val result = if (converted) {

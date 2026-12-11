@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
@@ -18,6 +19,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.TextureOverlay
+import dev.itedit.core.project.ElementCatalog
 import dev.itedit.core.project.TitleAlign
 import dev.itedit.core.project.TitleBlock
 import dev.itedit.core.project.TitleShape
@@ -42,17 +44,22 @@ object TitleRenderer {
         layers: List<TitleLayer>,
         timeUs: Long,
         logos: (String) -> Bitmap? = { null },
+        stickers: StickerFrames? = null,
         fonts: (String?) -> Typeface?,
     ) {
         for (layer in layers) {
             if (!layer.isActive(timeUs)) continue
             val logo = layer.style.logo
-            if (logo != null) drawLogo(canvas, width, height, layer, timeUs, logos(logo))
-            else drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
+            val sticker = layer.style.sticker
+            when {
+                logo != null -> drawLogo(canvas, width, height, layer, timeUs, logos(logo))
+                sticker != null -> drawLogo(canvas, width, height, layer, timeUs, stickers?.frame(sticker, timeUs - layer.startUs))
+                else -> drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
+            }
         }
     }
 
-    /** A logo layer: the picture, [TitleStyle.sizeFraction] tall, on its plate (the background box) when set. */
+    /** A logo or sticker layer: the picture (tinted in the layer color for one-colour icons), [TitleStyle.sizeFraction] tall, on its plate (the background box) when set. */
     private fun drawLogo(canvas: Canvas, w: Int, h: Int, layer: TitleLayer, timeUs: Long, bitmap: Bitmap?) {
         val style = layer.style
         val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)
@@ -74,7 +81,9 @@ object TitleRenderer {
             val r = (style.boxRadius * size).coerceAtMost(rect.height() / 2f)
             canvas.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = box })
         }
-        canvas.drawBitmap(bitmap, null, RectF(-lw / 2, -size / 2, lw / 2, size / 2), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (style.stickerTint) paint.colorFilter = PorterDuffColorFilter(style.color, PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(bitmap, null, RectF(-lw / 2, -size / 2, lw / 2, size / 2), paint)
         canvas.restoreToCount(save)
     }
 
@@ -84,6 +93,8 @@ object TitleRenderer {
         listOf(
             l, TitleAnimation.frame(l.style, timeUs - l.startUs, l.durationUs),
             l.props.x.at(src), l.props.y.at(src), l.props.scale.at(src), l.props.rotation.at(src), l.props.opacity.at(src),
+            // Animated stickers change every frame (30 fps is plenty for Lottie emoji).
+            if (l.style.sticker?.let(ElementCatalog::isAnimated) == true) (timeUs - l.startUs) / 33_333 else 0L,
         )
     }
 
@@ -213,6 +224,7 @@ internal class TitleOverlay(
     private val layers: List<TitleLayer>,
     private val fonts: Map<String, Typeface>,
     private val logos: Map<String, Bitmap>,
+    private val stickers: StickerFrames?,
     private val width: Int,
     private val height: Int,
 ) : BitmapOverlay() {
@@ -224,14 +236,14 @@ internal class TitleOverlay(
         val sig = TitleRenderer.signature(layers, presentationTimeUs)
         if (sig != last) {
             canvas.drawColor(0, PorterDuff.Mode.CLEAR)
-            TitleRenderer.draw(canvas, width, height, layers, presentationTimeUs, { logos[it] }) { key -> key?.let(fonts::get) }
+            TitleRenderer.draw(canvas, width, height, layers, presentationTimeUs, { logos[it] }, stickers) { key -> key?.let(fonts::get) }
             last = sig
         }
         return bitmap
     }
 
     companion object {
-        fun effect(layers: List<TitleLayer>, fonts: Map<String, Typeface>, logos: Map<String, Bitmap>, width: Int, height: Int): OverlayEffect =
-            OverlayEffect(listOf<TextureOverlay>(TitleOverlay(layers, fonts, logos, width, height)))
+        fun effect(layers: List<TitleLayer>, fonts: Map<String, Typeface>, logos: Map<String, Bitmap>, stickers: StickerFrames?, width: Int, height: Int): OverlayEffect =
+            OverlayEffect(listOf<TextureOverlay>(TitleOverlay(layers, fonts, logos, stickers, width, height)))
     }
 }

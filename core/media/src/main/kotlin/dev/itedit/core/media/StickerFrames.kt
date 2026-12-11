@@ -1,0 +1,64 @@
+package dev.itedit.core.media
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
+import dev.itedit.core.project.ElementCatalog
+import java.io.File
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Pictures for catalog sticker layers (P3-06e), read from the sticker cache [dir] (files named by
+ * [ElementCatalog.fileName]). Stills are decoded once; Lottie animations are drawn frame by frame into a reused
+ * bitmap and loop over the layer. Not shared across threads: the preview and each export make their own.
+ */
+class StickerFrames(private val dir: File, private val maxSide: Int = 512) {
+    private val stills = HashMap<String, Bitmap>()
+    private val anims = HashMap<String, Anim>()
+
+    private class Anim(val drawable: LottieDrawable, val bitmap: Bitmap, val durationUs: Long) {
+        val canvas = Canvas(bitmap)
+        var shownFrame = -1L
+    }
+
+    /** The picture of [key] at [layerTimeUs] into its layer, or null while it isn't downloaded (or is unreadable). */
+    @Synchronized
+    fun frame(key: String, layerTimeUs: Long): Bitmap? {
+        val file = File(dir, ElementCatalog.fileName(key))
+        if (!ElementCatalog.isAnimated(key)) {
+            stills[key]?.let { return it }
+            if (!file.exists()) return null
+            return BitmapFactory.decodeFile(file.path)?.also { stills[key] = it }
+        }
+        val anim = anims[key] ?: load(file)?.also { anims[key] = it } ?: return null
+        val frame = (layerTimeUs.coerceAtLeast(0) % anim.durationUs) / FRAME_US
+        if (frame != anim.shownFrame) {
+            anim.bitmap.eraseColor(0)
+            anim.drawable.progress = (frame * FRAME_US).toFloat() / anim.durationUs
+            anim.drawable.draw(anim.canvas)
+            anim.shownFrame = frame
+        }
+        return anim.bitmap
+    }
+
+    private fun load(file: File): Anim? {
+        if (!file.exists()) return null
+        val composition = runCatching { LottieCompositionFactory.fromJsonStringSync(file.readText(), file.name).value }.getOrNull() ?: return null
+        val b = composition.bounds
+        if (b.width() <= 0 || b.height() <= 0) return null
+        val scale = maxSide.toFloat() / max(b.width(), b.height())
+        val bitmap = Bitmap.createBitmap((b.width() * scale).roundToInt().coerceAtLeast(1), (b.height() * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val drawable = LottieDrawable().apply {
+            setComposition(composition)
+            setBounds(0, 0, bitmap.width, bitmap.height)
+        }
+        return Anim(drawable, bitmap, (composition.duration * 1000).toLong().coerceAtLeast(FRAME_US))
+    }
+
+    private companion object {
+        const val FRAME_US = 33_333L
+    }
+}

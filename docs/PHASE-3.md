@@ -60,6 +60,16 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 - [x] P3-06c Elements and lane look: "Elements" tool (emoji, stickers, shapes, callout badges as title clips,
   `Elements`), text lane = "Text & elements", per-kind lane colors (gold text, blue subtitles, purple layers, green
   audio), tinted lanes with "Tap + to add" hints, shape-only titles.
+- [x] P3-06e Element and template libraries (requested by Ismail 2026-12-11): online catalog (`ElementCatalog`,
+  hand-edited `catalog/curated.json` with `#hex` colours, shipped as `assets/catalog/builtin.json` via
+  `tools/catalog/build_catalog.py --builtin`; `.github/workflows/catalog.yml` rebuilds the full catalog weekly from
+  Animated Noto Emoji (Lottie, CC BY 4.0), Fluent 3D Emoji, Tabler and Phosphor icons (MIT) onto the
+  `catalog-data` branch). Own CC0 shapes and Arabic ornaments in `catalog/shapes`, `catalog/ornaments`. Text
+  templates (16 English, 27 Arabic with Arabic Google fonts; `ElementCatalog.arabicProblems` enforces no letter
+  spacing, no uppercase, no typewriter). Stickers are title clips with `TitleStyle.sticker` drawn by
+  `StickerFrames` (Lottie via lottie-android) in preview and export. GIPHY skipped (key + attribution + unclear
+  footage rights); Tenor API shut down June 2026. New templates or items added to `catalog/curated.json` reach
+  phones without an app update.
 - [ ] P3-06d Word-by-word effects (`WordFx`) on title layers, like VN's text animations.
 
 ### [ ] P3-08 Brand kit, logos and text/watermark removal (requested by Ismail 2026-12-10)
