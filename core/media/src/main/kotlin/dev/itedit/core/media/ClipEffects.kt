@@ -40,7 +40,7 @@ internal object ClipEffects {
         // Photo motion moves the whole picture inside its own frame, before crop, mask and letterboxing (P3-07).
         out += PhotoMotionEffects.video(item)
         crop(props.crop)?.let { out += it }
-        item.mask?.let { out += MaskEffect(it, toBlack = true, item) }
+        out += masks(item, toBlack = true)
         val canvas = item.canvas
         if (canvas != null) {
             // Canvas (N-07) does the resize, fit and transform itself so it can paint around the moved picture.
@@ -66,7 +66,14 @@ internal object ClipEffects {
      */
     fun overlayVideo(item: Segment.Item): List<Effect> =
         listOfNotNull(item.erase?.let(::EraseEffect)) + PhotoMotionEffects.video(item) +
-            listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect), item.mask?.let { MaskEffect(it, toBlack = false, item) })
+            listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect)) + masks(item, toBlack = false)
+
+    /** One pass per mask (N-30); only the last one turns coverage into black on the main track. */
+    private fun masks(item: Segment.Item, toBlack: Boolean): List<Effect> {
+        val first = item.mask ?: return emptyList()
+        val all = listOf(first) + item.extraMasks
+        return all.mapIndexed { i, m -> MaskEffect(m, toBlack && i == all.lastIndex, item, op = if (i == 0) null else m.op) }
+    }
 
     /** Media3 crop in NDC; null when nothing is cut. */
     private fun crop(c: dev.itedit.core.timeline.Crop): Effect? =

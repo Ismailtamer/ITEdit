@@ -46,6 +46,8 @@ data class Clip(
     val canvas: Canvas? = null,
     /** Text/watermark removal areas (P3-08b); null = none. */
     val erase: Erase? = null,
+    /** More masks combined with [mask] by their [Mask.op] (N-30); not keyframed. Needs [mask] set. */
+    val extraMasks: List<Mask> = emptyList(),
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }

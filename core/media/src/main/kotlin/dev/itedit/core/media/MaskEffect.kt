@@ -13,20 +13,27 @@ import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import dev.itedit.core.project.RenderPlan.Segment
 import dev.itedit.core.timeline.Mask
+import dev.itedit.core.timeline.MaskOp
 import dev.itedit.core.timeline.MaskShape
 
 /**
- * Shape mask (P2-12), same math as `MaskMath`. Layers ([toBlack] false) get the coverage as alpha; the main
- * track has nothing underneath, so it fades to black instead.
+ * Shape mask (P2-12), same math as `MaskMath`. Coverage rides in the frame's alpha, so stacked masks (N-30) are
+ * one pass each: the first sets it ([op] null), each extra one combines with it by its op. Layers keep the
+ * coverage as alpha; on the main track ([toBlack], last pass only) nothing is underneath, so it fades to black.
  */
 @OptIn(UnstableApi::class)
-internal class MaskEffect(private val mask: Mask, private val toBlack: Boolean, private val item: Segment.Item) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(mask, toBlack, item, useHdr)
+internal class MaskEffect(
+    private val mask: Mask,
+    private val toBlack: Boolean,
+    private val item: Segment.Item,
+    private val op: MaskOp? = null,
+) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(mask, toBlack, item, op, useHdr)
 
-    private class Program(private val mask: Mask, toBlack: Boolean, private val item: Segment.Item, useHdr: Boolean) :
+    private class Program(private val mask: Mask, toBlack: Boolean, private val item: Segment.Item, op: MaskOp?, useHdr: Boolean) :
         BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
-        /** Set when mask settings are keyframed (P2-13): uniforms then follow the clip's source time. */
-        private val clock = if (item.props.maskAnimated) SourceClock(item) else null
+        /** Set when the first mask's settings are keyframed (P2-13): uniforms then follow the clip's source time. */
+        private val clock = if (op == null && item.props.maskAnimated) SourceClock(item) else null
 
         private val program: GlProgram = try {
             GlProgram(VERTEX, FRAGMENT)
@@ -41,6 +48,8 @@ internal class MaskEffect(private val mask: Mask, private val toBlack: Boolean, 
             setGeometry(mask)
             program.setFloatUniform("uInvert", if (mask.invert) 1f else 0f)
             program.setFloatUniform("uToBlack", if (toBlack) 1f else 0f)
+            program.setFloatUniform("uOp", if (op == null) 0f else op.ordinal + 1f)
+            program.setFloatUniform("uExpand", mask.expand)
         }
 
         private fun setGeometry(m: Mask) {
@@ -80,6 +89,7 @@ internal class MaskEffect(private val mask: Mask, private val toBlack: Boolean, 
     private companion object {
         init {
             check(MaskShape.entries.map { it.ordinal } == listOf(0, 1, 2, 3, 4, 5)) { "Shader shape ids out of date" }
+            check(MaskOp.entries == listOf(MaskOp.ADD, MaskOp.SUBTRACT, MaskOp.INTERSECT)) { "Shader op ids out of date" }
         }
 
         const val VERTEX = """
@@ -102,6 +112,8 @@ uniform float uRound;
 uniform float uInvert;
 uniform float uToBlack;
 uniform float uAspect;
+uniform float uOp;
+uniform float uExpand;
 varying vec2 vUv;
 float dot2(vec2 v) { return dot(v, v); }
 float heart(vec2 p) {
@@ -144,9 +156,15 @@ void main() {
   } else {
     d = star(vec2(p.x, -p.y), h.y, 0.5);
   }
+  d -= uExpand;
   float a = 1.0 - smoothstep(-uFeather * 0.5, uFeather * 0.5, d);
   a = mix(a, 1.0 - a, uInvert);
-  gl_FragColor = mix(vec4(c.rgb, c.a * a), vec4(c.rgb * a, c.a), uToBlack);
+  float cov;
+  if (uOp < 0.5) cov = c.a * a;
+  else if (uOp < 1.5) cov = max(c.a, a);
+  else if (uOp < 2.5) cov = c.a * (1.0 - a);
+  else cov = c.a * a;
+  gl_FragColor = mix(vec4(c.rgb, cov), vec4(c.rgb * cov, 1.0), uToBlack);
 }
 """
     }
