@@ -181,6 +181,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             saveExport.launch(state.exportSettings.format.let { "${doc.name}.${it.extension}" to it.mimeType })
         }
     }
+    var showCover by remember { mutableStateOf(false) }
+    if (showCover) CoverSheet(vm, doc, state.playheadUs, onDismiss = { showCover = false })
     if (showExport) {
         ExportSheet(
             settings = state.exportSettings,
@@ -190,6 +192,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onChange = vm::setExportSettings,
             onExport = { startExport() },
             onDismiss = { showExport = false },
+            hasCover = doc.cover != null,
+            onCover = { showExport = false; showCover = true },
         )
     }
     var showFonts by remember { mutableStateOf(false) }
@@ -540,6 +544,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             TextButton(onClick = { vm.stepFrames(1) }) { Text("|▶") }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (doc.timeline.durationUs > 0) ToolPill("🖼 Cover", { showCover = true }, selected = doc.cover != null)
                 if (externalDisplay != null) ToolPill("📺 TV", { useExternal = !useExternal }, selected = useExternal)
                 if (proMode) {
                     ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)

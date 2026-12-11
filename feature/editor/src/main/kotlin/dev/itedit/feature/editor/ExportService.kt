@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -16,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.itedit.core.media.BurnInCaptions
+import dev.itedit.core.media.CoverPainter
 import dev.itedit.core.media.Exporter
 import dev.itedit.core.ffmpeg.Ffmpeg
 import dev.itedit.core.project.ExportFormat
@@ -24,6 +27,7 @@ import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.RenderPlan
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.project.VideoCover
 import dev.itedit.core.storage.FontLibrary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +53,12 @@ object ExportManager {
         /** Cues to burn in (empty for none) and their style. */
         val captions: List<CaptionWords.Cue> = emptyList(),
         val captionStyle: SubtitleStyle = SubtitleStyle(),
+        /** Cover art to embed (MP4 and M4A only). */
+        val cover: Cover? = null,
     )
+
+    /** [atUs]: timeline frame of the render to use, unless [image] (a cropped-to-fill photo) is set. */
+    data class Cover(val cover: VideoCover, val atUs: Long, val image: File?, val homeFile: File)
 
     sealed interface Status {
         data object Idle : Status
@@ -176,10 +185,12 @@ class ExportService : Service() {
                     if (!out.isFile || out.length() == 0L) error("FFmpeg wrote no file")
                 }
             } else temp
+            val output = request.cover?.takeIf { format == ExportFormat.MP4 || format == ExportFormat.M4A }
+                ?.let { withCover(result, temp, it, request) } ?: result
             withContext(Dispatchers.IO) {
                 val out = contentResolver.openOutputStream(request.destination, "wt")
                     ?: error("Could not open the chosen file for writing")
-                out.use { o -> result.inputStream().use { it.copyTo(o) } }
+                out.use { o -> output.inputStream().use { it.copyTo(o) } }
             }
             ExportManager.update(ExportManager.Status.Done(request.destination, used, request.settings))
         } catch (e: CancellationException) {
@@ -192,10 +203,50 @@ class ExportService : Service() {
             temp.delete()
             converting?.delete()
             converting = null
+            File(Ffmpeg.workDir(this), COVER_JPG).delete()
+            File(Ffmpeg.workDir(this), "covered.mp4").delete()
+            File(Ffmpeg.workDir(this), "covered.m4a").delete()
             if (wakeLock.isHeld) wakeLock.release()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
+    }
+
+    /**
+     * Embeds the cover as cover art (stream copy, a second or two). The picture is the exact rendered frame, or the
+     * photo cropped to the frame, with the cover text. Also refreshes the home-screen cover. A failure keeps the
+     * export without cover art rather than failing it.
+     */
+    private suspend fun withCover(result: File, render: File, job: ExportManager.Cover, request: ExportManager.Request): File? = try {
+        val dir = Ffmpeg.workDir(this)
+        val jpg = File(dir, COVER_JPG)
+        val painted = withContext(Dispatchers.IO) {
+            val (w, h) = request.settings.size
+            val picture = if (job.image != null) {
+                BitmapFactory.decodeFile(job.image.path)?.let { CoverPainter.frame(it, w, h, crop = true) }
+            } else MediaMetadataRetriever().run {
+                try {
+                    setDataSource(render.path)
+                    getFrameAtTime(job.atUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                } finally {
+                    release()
+                }
+            }
+            picture?.let { CoverPainter.paint(it, job.cover) }
+        }
+        if (painted == null) null else {
+            withContext(Dispatchers.IO) {
+                CoverPainter.save(painted, jpg, COVER_MAX_SIDE)
+                CoverPainter.save(painted, job.homeFile, HOME_COVER_PX, quality = 85)
+            }
+            val out = File(dir, "covered.${request.settings.format.extension}").apply { delete() }
+            Ffmpeg.run(FfmpegArgs.attachCover(result.absolutePath, jpg.absolutePath, out.absolutePath, request.settings.format.video), request.plan.durationUs)
+            out.takeIf { it.isFile && it.length() > 0 }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /** The picker already created an empty document; remove it so a failed export leaves nothing behind. */
@@ -244,5 +295,9 @@ class ExportService : Service() {
         /** Share of the progress bar for the Media3 render when FFmpeg converts afterwards. */
         private const val RENDER_SHARE = 70
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
+        private const val COVER_JPG = "cover.jpg"
+        /** Cover art is a picture, not a frame: 1920 px keeps it sharp without bloating the file. */
+        private const val COVER_MAX_SIDE = 1920
+        private const val HOME_COVER_PX = 480
     }
 }

@@ -43,6 +43,15 @@ object FfmpegArgs {
         return listOf("-y", "-hide_banner", "-i", input) + video + listOf("-c:a", "copy", "-movflags", "+faststart", output)
     }
 
+    /**
+     * Embeds [cover] (a JPEG) as cover art without re-encoding: MP4/M4A write it as the `covr` atom, which Android
+     * galleries and most players show as the thumbnail. [hasVideo] false for audio-only M4A.
+     */
+    fun attachCover(input: String, cover: String, output: String, hasVideo: Boolean): List<String> = listOf(
+        "-y", "-hide_banner", "-i", input, "-i", cover, "-map", "0", "-map", "1", "-c", "copy",
+        "-disposition:v:${if (hasVideo) 1 else 0}", "attached_pic", "-movflags", "+faststart", output,
+    )
+
     /** One-pass palette: a per-video palette keeps GIF colors clean without a second decode. */
     fun gifFilter(settings: ExportSettings): String {
         val (w, h) = settings.size
