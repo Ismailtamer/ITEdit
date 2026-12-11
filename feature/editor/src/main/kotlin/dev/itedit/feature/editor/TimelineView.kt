@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.itedit.core.media.ThumbnailCache
 import dev.itedit.core.media.WaveformCache
+import dev.itedit.core.project.Beats
 import dev.itedit.core.project.AudioMath
 import dev.itedit.core.project.Waveform
 import dev.itedit.core.project.Captions
@@ -560,6 +561,12 @@ fun TimelineView(
                     val mx = usToX(m.timeUs)
                     if (mx < -40f || mx > size.width + 40f) continue
                     val mc = Color(m.color)
+                    if (Beats.isBeat(m)) {
+                        // Beat marks (N-03): a light tick, no flag or label, so a whole song stays readable.
+                        drawLine(mc.copy(alpha = 0.25f), Offset(mx, rulerPx), Offset(mx, size.height), strokeWidth = 1.5f)
+                        drawCircle(mc, 4f, Offset(mx, rulerPx - 5f))
+                        continue
+                    }
                     drawLine(mc.copy(alpha = 0.5f), Offset(mx, rulerPx), Offset(mx, size.height), strokeWidth = 2f)
                     drawRect(mc, Offset(mx, 2f), Size(14f, 10f))
                     drawLine(mc, Offset(mx, 2f), Offset(mx, rulerPx), strokeWidth = 2f)

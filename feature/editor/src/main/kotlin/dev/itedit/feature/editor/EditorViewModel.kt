@@ -16,6 +16,9 @@ import dev.itedit.core.project.BrandKit
 import dev.itedit.core.project.BrandLogo
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.CaptionWords
+import kotlin.math.roundToInt
+import dev.itedit.core.project.Waveform
+import dev.itedit.core.project.Beats
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.ClipProcess
@@ -388,6 +391,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
         }
     }
+
+    /**
+     * Find beats (N-03): beat markers over [clipId]'s range from its waveform, every [every]th beat. Replaces earlier
+     * beat marks in that range, keeps the user's own markers; markers are snap targets, so cuts land on the beat.
+     */
+    fun markBeats(clipId: String, wf: Waveform, every: Int) {
+        val clip = currentDoc()?.let { d -> runCatching { d.timeline.findClip(clipId).second }.getOrNull() } ?: return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.Default) { Beats.detect(wf, clip.sourceStartUs, clip.sourceEndUs) }
+                ?: return@launch toast("No steady beat found in this clip")
+            val times = Beats.onTimeline(clip, r.beatsUs, every)
+            edit { Beats.setMarkers(it, clip.startUs, clip.endUs, times, ::newId) }
+            toast("${times.size} beat marks · ${r.bpm.roundToInt()} BPM")
+        }
+    }
+
+    fun clearBeats() = edit(Beats::clear)
 
     /** Voiceover (N-01): a finished take goes on a free audio lane at [atUs] and is copied into the project. */
     fun addVoiceover(ref: MediaRef, atUs: Long) = launchBusy {

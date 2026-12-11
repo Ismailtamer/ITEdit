@@ -266,6 +266,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
+    var showBeats by remember { mutableStateOf(false) }
+    val beatMedia = audioClip?.let { c -> (state.playable ?: doc).mediaById(c.mediaId)?.takeIf { it.audioSampleRate > 0 } }
+    if (showBeats && audioClip != null && beatMedia != null) {
+        BeatSheet(vm, audioClip, beatMedia, waveforms, thumbVersion, onDismiss = { showBeats = false })
+    }
     var showVoiceover by remember { mutableStateOf(false) }
     var showTts by remember { mutableStateOf(false) }
     if (showTts) {
@@ -386,6 +391,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val videoActions = buildList {
         if (speedClip != null) add(QuickAction("⏩", "Speed") { showSpeed = true })
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
+        if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
         if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
@@ -666,6 +672,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 audioAvailable = audioClip != null,
                 onAudio = { showAudio = true },
                 onMixer = { showMixer = true },
+                onBeats = { showBeats = true },
                 canvasAvailable = canvasClip != null,
                 onCanvas = { showCanvas = true },
                 onScopes = { showScopes = true },
@@ -746,6 +753,7 @@ private fun ToolRail(
     audioAvailable: Boolean,
     onAudio: () -> Unit,
     onMixer: () -> Unit,
+    onBeats: () -> Unit,
     canvasAvailable: Boolean,
     onCanvas: () -> Unit,
     onScopes: () -> Unit,
@@ -774,6 +782,7 @@ private fun ToolRail(
             if (colorAvailable) RailItem("⌧", "Remove text", onErase)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
+            if (audioAvailable) RailItem("♪", "Beats", onBeats)
             if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
             if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
             if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
