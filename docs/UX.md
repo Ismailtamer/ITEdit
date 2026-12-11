@@ -19,6 +19,12 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
   outlined so it stays crisp). Saved in `project.json` (`cover`), photo in `files/covers/<id>-source.jpg`. It
   becomes the home cover, and MP4/M4A exports embed it as cover art (`covr`, stream copy) using the exact rendered
   frame. A failed embed never fails the export.
+- ⋮ > **Back up to Google Drive** (B-01): one `ITEdit backup.zip` the user creates once with the system picker
+  (Drive is a storage provider there, so no sign-in, API key or Cloud project). Holds every project (with ids,
+  folders, templates, trash) plus media that exist only on the phone (copied media, voiceovers, speech, freeze
+  frames, processed clips); gallery media only if switched on. Automatic: 2 min after the last save, 3 s after
+  leaving a project, 30 s after library changes, only when something changed. Progress shows as a percentage.
+  Restore adds projects that aren't already present (same id) and never replaces anything.
 
 ## Layout (portrait)
 - **Top bar:** back, project name, undo, redo, export button. Export always one tap away.
@@ -40,6 +46,11 @@ keeping our own look. Copy interaction patterns, never branding, icons, layouts 
   kind of element to that lane. Long-press or ⋮ = lock, hide, new lane of that kind, remove an empty lane.
   "+ Lane" under the headers adds a video layer, audio, text or subtitle lane.
 - Tap clip = select (handles appear); tap empty space = deselect.
+- **Multi-select:** "Select" in the clip bubble or the sheet, or the ☑ Select button at the timeline's top right
+  when nothing is selected. Then tap or long-press clips and captions on any lane to pick or unpick them (amber
+  outline with a tick). The bar shows the count, All, All captions and Done, plus batch actions: Captions (auto
+  captions for just the picked clips), Translate (the picked captions, or the captions under picked clips),
+  Duplicate, Paste style and Delete. Locked lanes are skipped.
 - Drag clip edge handles = trim, with a live frame preview in the canvas and a duration bubble.
 - Long-press clip = lift and reorder; the main track collapses to equal-width thumbnails while dragging.
 - Long-press a lane clip, or long-press a main clip and let go without moving = quick actions grid. While a clip is

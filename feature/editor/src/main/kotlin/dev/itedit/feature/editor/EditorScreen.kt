@@ -322,7 +322,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (uri != null) vm.exportSubtitles(uri, vtt = true)
     }
     var showAutoCaptions by remember { mutableStateOf(false) }
-    if (showAutoCaptions) AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false })
+    if (showAutoCaptions) {
+        AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty())
+    }
     if (showSubtitles) {
         SubtitlesMenu(
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
@@ -370,6 +372,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         add(QuickAction("◆", "Keyframe", vm::quickKeyframe))
         add(QuickAction("✂", "Split", vm::splitAtPlayhead))
         add(QuickAction("⧉", "Duplicate", vm::duplicateSelected))
+        add(QuickAction("☑", "Select more", vm::startMultiSelect))
         add(QuickAction("⌫", "Delete", vm::deleteSelected))
         add(QuickAction("⇤✕", "Delete left") { vm.trimSelectedToPlayhead(keepRight = true) })
         add(QuickAction("✕⇥", "Delete right") { vm.trimSelectedToPlayhead(keepRight = false) })
@@ -596,6 +599,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 playheadUs = state.playheadUs,
                 pxPerSecond = state.pxPerSecond,
                 selectedClipId = state.selectedClipId,
+                multiSelected = state.multiSelect,
                 thumbnails = thumbnails,
                 waveforms = waveforms,
                 thumbnailVersion = { thumbVersion },
@@ -610,10 +614,30 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                         QuickAction("✂", "Split", vm::splitAtPlayhead),
                         QuickAction("⧉", "Duplicate", vm::duplicateSelected),
                         QuickAction("⌫", "Delete", vm::deleteSelected),
+                        QuickAction("☑", "Select", vm::startMultiSelect),
                         QuickAction("⋯", "More") { showMore = true },
                     ),
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                 )
+            }
+            val picked = state.multiSelect
+            if (picked != null) {
+                MultiSelectBar(
+                    count = picked.size,
+                    actions = listOf(
+                        QuickAction("CC", "Captions") { showAutoCaptions = true },
+                        QuickAction("文A", "Translate") { showAi = true },
+                        QuickAction("⧉", "Duplicate", vm::duplicateMulti),
+                        QuickAction("📋", "Paste style", vm::pasteStyleToMulti),
+                        QuickAction("⌫", "Delete", vm::deleteMulti),
+                    ),
+                    onAll = { vm.selectAllMulti() },
+                    onAllCaptions = { vm.selectAllMulti(setOf(TrackKind.SUBTITLE)) },
+                    onDone = vm::endMultiSelect,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                )
+            } else if (anyClip == null && doc.timeline.tracks.any { it.clips.isNotEmpty() }) {
+                TextButton(onClick = vm::startMultiSelect, modifier = Modifier.align(Alignment.TopEnd)) { Text("☑ Select") }
             }
             }
 

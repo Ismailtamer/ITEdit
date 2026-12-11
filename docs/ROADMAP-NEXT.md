@@ -146,6 +146,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-40 Roll trim; Multicam Studio.
 - [ ] N-42 Clear Social Export: 1080p30 H.264 High VBR (3-8 Mbps), Rec. 709, faststart, optional temporal denoise.
 - [ ] N-41 HDR / 10-bit opt-in: Media3 KEEP_HDR composition for HDR sources, HDR-aware shaders, 10-bit HEVC export, tone-map override.
+- [x] N-43 Multi-select clips and captions: batch auto captions, translate, duplicate, paste style, delete.
 
 **M3 Editing depth**
 - [ ] N-12 Slip / slide trim. N-13 Compound clips. N-14 Edit by transcript (delete words = cuts).

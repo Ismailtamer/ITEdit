@@ -114,6 +114,25 @@ object Captions {
         return doc.copy(captionSpeakers = next)
     }
 
+    /**
+     * Captions a multi-select points at (translate or clean up just those): the selected captions on the first
+     * track that has any, else the [primaryTrack] captions overlapping a selected video, audio or text clip in time.
+     * An empty [ids] means every caption on the primary track. Returns the track and its caption clips in time order.
+     */
+    fun pick(doc: ProjectDocument, ids: Set<String>): Pair<Track, List<Clip>>? {
+        val chosen = doc.timeline.tracks.firstOrNull { t -> t.kind == TrackKind.SUBTITLE && t.clips.any { it.id in ids && isCaption(it) } }
+        val track = chosen ?: primaryTrack(doc) ?: return null
+        val spans = doc.timeline.tracks.flatMap { it.clips }.filter { it.id in ids && !isCaption(it) }
+        val clips = track.sortedClips.filter { c ->
+            isCaption(c) && when {
+                chosen != null -> c.id in ids
+                ids.isEmpty() -> true
+                else -> spans.any { s -> c.startUs < s.endUs && s.startUs < c.endUs }
+            }
+        }
+        return track to clips
+    }
+
     /** The first subtitle track that has captions, else the first subtitle track. */
     fun primaryTrack(doc: ProjectDocument): Track? {
         val subs = doc.timeline.tracks.filter { it.kind == TrackKind.SUBTITLE }
