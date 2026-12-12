@@ -1,0 +1,10 @@
+build/
+.gradle/
+app/build/
+*.apk
+*.aab
+*.so
+*.bin
+assets/models/
+jniLibs/
+gradle/wrapper/
