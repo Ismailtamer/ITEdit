@@ -27,6 +27,8 @@ import dev.itedit.core.project.Captions
 import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.ClipProcess
+import dev.itedit.core.project.UpscaleTarget
+import dev.itedit.core.project.Upscaling
 import dev.itedit.core.project.ClipProcessing
 import dev.itedit.core.project.Erasing
 import dev.itedit.core.project.ExportSettings
@@ -465,20 +467,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Renders a reversed, stabilized or smoothed copy of the selected clip with FFmpeg in the background (P2-18). */
-    fun processClip(clipId: String, process: ClipProcess) {
+    fun processClip(clipId: String, process: ClipProcess, target: UpscaleTarget = UpscaleTarget.HD) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         val (track, clip) = runCatching { doc.timeline.findClip(clipId) }.getOrNull() ?: return
         val media = playable.mediaById(clip.mediaId)?.takeIf {
-            it.kind == MediaKind.VIDEO || (process.audioOnly && it.kind == MediaKind.AUDIO)
+            it.kind == MediaKind.VIDEO || (process.audioOnly && it.kind == MediaKind.AUDIO) || (process.imageOk && it.kind == MediaKind.IMAGE)
         } ?: return toast(if (process.audioOnly) "${process.label} works on clips with sound" else "${process.label} works on video clips")
+        if (process.imageOk) {
+            if (Upscaling.targetSize(media.width, media.height, target) == null) return toast("Already ${target.label} or larger")
+            val limit = Upscaling.maxAiVideoUs(target)
+            if (process == ClipProcess.UPSCALE_AI && media.kind == MediaKind.VIDEO && clip.sourceDurationUs > limit) {
+                return toast("AI upscale takes clips up to ${limit / 1_000_000} s: trim it or use Fast")
+            }
+        }
         if (track.locked) return toast("Track ${track.id} is locked")
         if (process == ClipProcess.SMOOTH_SLOWMO && clip.speed.factor >= 1f) return toast("Slow the clip below 1x first (Speed)")
         if (ClipJobs.isRunning) return toast("Another clip is still being processed")
         flushSave()
         ClipJobs.start(
             getApplication(),
-            ClipJobs.Request(doc.id, clip.id, process, media, media.originalUri, clip.sourceStartUs, clip.sourceEndUs, clip.speed.factor.toDouble()),
+            ClipJobs.Request(doc.id, clip.id, process, media, media.originalUri, clip.sourceStartUs, clip.sourceEndUs, clip.speed.factor.toDouble(), target),
         )
         toast("${process.label}: working in the background")
     }

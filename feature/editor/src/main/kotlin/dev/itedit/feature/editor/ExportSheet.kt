@@ -102,8 +102,8 @@ internal fun ExportSheet(
                 }
             }
             if (!audioOnly) {
-            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4, loudness = 0) }, { it.label }) {
-                onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness))
+            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4, loudness = 0, sharpen = false) }, { it.label }) {
+                onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness, sharpen = settings.sharpen))
             }
             // Clear Social Export: one tap for Facebook/Instagram/TikTok; keeps the current shape when it is a social one.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,6 +144,10 @@ internal fun ExportSheet(
             }
             ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
                 onChange(settings.copy(shortSide = it, social = false).withRecommendedBitrate())
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sharpen detail (helps when upscaling)", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Switch(checked = settings.sharpen, onCheckedChange = { onChange(settings.copy(sharpen = it)) })
             }
             ChipRow("Frame rate", ExportSettings.FRAME_RATES, { it == settings.fps }, { "$it fps" }) {
                 onChange(settings.copy(fps = it, social = false).withRecommendedBitrate())

@@ -162,6 +162,6 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-24 Cutout with stroke and shadow, background replace, save as sticker (reuses N-09).
 - [ ] N-25 Selective masks, crop/straighten/perspective, healing brush (shares the watermark-removal inpaint).
 - [ ] N-26 Collage grids, carousel splitter, batch preset apply, beat-synced slideshow (reuses N-03).
-- [ ] N-27 Upscale/denoise (on device), RAW/DNG import, BYOK generative fill hook.
+- [~] N-27 Upscale done (Upscale quick action HD/UHD for photos+video: Fast = FFmpeg Lanczos+unsharp, AI = EDSR x4 LiteRT tiles; export "Sharpen detail"). Open: denoise, RAW/DNG import, BYOK generative fill hook.
 
 Low priority / out of scope for $0 offline: AI avatars, dubbing with voice clone, image-to-video, Vulkan renderer.

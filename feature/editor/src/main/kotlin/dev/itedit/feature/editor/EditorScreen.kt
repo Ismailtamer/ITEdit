@@ -270,10 +270,18 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showAudio by remember { mutableStateOf(false) }
     var showVoiceFx by remember { mutableStateOf(false) }
+    var showUpscale by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     if (showAudio && audioClip != null) {
         val onMain = doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == audioClip.id } }
         AudioSheet(vm, audioClip, canDuck = !onMain, onDismiss = { showAudio = false })
+    }
+    if (showUpscale && selectedMediaClip != null) {
+        UpscaleSheet(
+            video = doc.mediaById(selectedMediaClip.mediaId)?.kind == MediaKind.VIDEO,
+            onPick = { p, t -> vm.processClip(selectedMediaClip.id, p, t) },
+            onDismiss = { showUpscale = false },
+        )
     }
     if (showVoiceFx && audioClip != null) {
         VoiceFxSheet(onPick = { vm.processClip(audioClip.id, it) }, onDismiss = { showVoiceFx = false })
@@ -489,6 +497,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("⏪", "Reverse") { vm.processClip(video.id, ClipProcess.REVERSE) })
             add(QuickAction("≋", "Stabilize") { vm.processClip(video.id, ClipProcess.STABILIZE) })
             if (video.speed.factor < 1f) add(QuickAction("∿", "Smooth slow-mo") { vm.processClip(video.id, ClipProcess.SMOOTH_SLOWMO) })
+        }
+        if (selectedMediaClip != null && doc.mediaById(selectedMediaClip.mediaId)?.kind.let { it == MediaKind.VIDEO || it == MediaKind.IMAGE }) {
+            add(QuickAction("⤢", "Upscale") { showUpscale = true })
         }
         if (selectedMediaClip != null && (anyTrack?.kind == TrackKind.VIDEO || anyTrack?.kind == TrackKind.OVERLAY) &&
             (doc.mediaById(selectedMediaClip.mediaId)?.audioSampleRate ?: 0) > 0
