@@ -50,4 +50,11 @@ class EngineSetupTest {
         assertEquals(2, EngineSetup.problems(cfg, "", hasSaved = false).size)
         assertTrue(EngineSetup.problems(cfg.copy(model = "openrouter/free"), "sk-or-1234567890abcdef", hasSaved = false).isEmpty())
     }
+
+    @Test
+    fun usedByNamesEveryFunctionAndFlagsSharedEngines() {
+        assertTrue(EngineSetup.usedBy(AiProvider.GEMINI).startsWith("Used for both"))
+        assertTrue(EngineSetup.usedBy(AiProvider.COHERE).contains("Auto captions"))
+        assertTrue(EngineSetup.usedBy(AiProvider.DEEPSEEK).contains("translation"))
+    }
 }

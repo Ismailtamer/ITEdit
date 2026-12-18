@@ -21,6 +21,20 @@ object EngineSetup {
         else -> listOfNotNull(Field.KEY.takeIf { p.needsKey }, Field.MODEL)
     }
 
+    /**
+     * Which functions use this engine, shown on its form. Speech engines are the providers behind [SpeechEngine];
+     * chat engines serve translation, caption fixes, titles, script-to-cut and any AI prompt on text, photo or video.
+     */
+    fun usedBy(p: AiProvider): String {
+        val speech = SpeechEngine.entries.any { it.provider == p }
+        return when {
+            p == AiProvider.ADDED -> "Used by: translation and, if it offers speech, Auto captions."
+            speech && p.chat -> "Used for both: Auto captions (speech to text) and AI text tools (translation, caption fixes, titles, prompts for text, photo and video)."
+            speech -> "Used by: Auto captions (speech to text)."
+            else -> "Used by: AI text tools (translation, caption fixes, titles, prompts for text, photo and video)."
+        }
+    }
+
     fun group(p: AiProvider): Group = when {
         p == AiProvider.OLLAMA -> Group.LOCAL
         p.cost != null -> Group.PAID

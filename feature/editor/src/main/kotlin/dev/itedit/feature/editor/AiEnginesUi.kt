@@ -2,8 +2,8 @@ package dev.itedit.feature.editor
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -55,7 +58,11 @@ private const val ADDED = "added:"
 @Composable
 internal fun EnginesTab(ai: CaptionAiController, saved: List<AiSettingsStore.Saved>, added: List<AiSettingsStore.SavedEngine>) {
     var pick by rememberSaveable { mutableStateOf<String?>(null) }
-    Text("Pick an engine to set it up. Only engines you turn on are used.", style = MaterialTheme.typography.bodySmall)
+    Text(
+        "All engines live here, once, for every AI function. Pick one to set it up; an engine used by more than one " +
+            "function is marked \"Used for both\" and its key is shared. Only engines you turn on are used.",
+        style = MaterialTheme.typography.bodySmall,
+    )
     EnginePicker(pick, saved, added) { pick = it }
     val savedPick = saved.firstOrNull { it.config.provider.name == pick }
     val addedPick = added.firstOrNull { ADDED + it.engine.id == pick }
@@ -115,26 +122,20 @@ private fun EnginePicker(pick: String?, saved: List<AiSettingsStore.Saved>, adde
         pick.startsWith(ADDED) -> added.firstOrNull { ADDED + it.engine.id == pick }?.engine?.name ?: "Added engine"
         else -> runCatching { EngineSetup.short(AiProvider.valueOf(pick)) }.getOrDefault(pick)
     }
-    Box {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(shown, Modifier.weight(1f))
-            Text("▾")
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            val choose = { id: String -> onPick(id); open = false }
-            MenuHeader("On this phone")
-            MenuItem("Whisper captions, Google translation", "No setup") { choose(PHONE) }
-            EngineSetup.byGroup().forEach { (group, providers) ->
-                MenuHeader(group.title)
-                providers.forEach { p ->
-                    val s = saved.firstOrNull { it.config.provider == p }
-                    MenuItem(EngineSetup.short(p), s?.let(::status) ?: "Off") { choose(p.name) }
-                }
+    DropdownField("Engine", shown) { close ->
+        val choose = { id: String -> onPick(id); close() }
+        MenuHeader("On this phone")
+        MenuItem("Whisper captions, Google translation", "No setup") { choose(PHONE) }
+        EngineSetup.byGroup().forEach { (group, providers) ->
+            MenuHeader(group.title)
+            providers.forEach { p ->
+                val s = saved.firstOrNull { it.config.provider == p }
+                MenuItem(EngineSetup.short(p), s?.let(::status) ?: "Off") { choose(p.name) }
             }
-            MenuHeader("From GitHub")
-            added.forEach { s -> MenuItem(s.engine.name, if (s.engine.enabled) "On" else "Off") { choose(ADDED + s.engine.id) } }
-            MenuItem("Add from a GitHub link…", "") { choose(GITHUB) }
         }
+        MenuHeader("From GitHub")
+        added.forEach { s -> MenuItem(s.engine.name, if (s.engine.enabled) "On" else "Off") { choose(ADDED + s.engine.id) } }
+        MenuItem("Add from a GitHub link…", "") { choose(GITHUB) }
     }
 }
 
@@ -157,18 +158,29 @@ private fun MenuItem(label: String, status: String, onClick: () -> Unit) {
     )
 }
 
+/** A real dropdown field (label, current value, arrow); [content] fills the menu and calls `close` after a pick. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DropdownField(label: String, shown: String, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        OutlinedTextField(
+            shown, {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) { content { open = false } }
+    }
+}
+
 /** A plain single-choice dropdown: [options] are id to label. */
 @Composable
 internal fun ChoiceDropdown(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("$label: ${options.firstOrNull { it.first == selected }?.second.orEmpty()}", Modifier.weight(1f))
-            Text("▾")
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (id, text) -> DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(id); open = false }) }
-        }
+    DropdownField(label, options.firstOrNull { it.first == selected }?.second.orEmpty()) { close ->
+        options.forEach { (id, text) -> DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(id); close() }) }
     }
 }
 
@@ -193,10 +205,10 @@ private fun EngineForm(ai: CaptionAiController, saved: AiSettingsStore.Saved) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(p.label, style = MaterialTheme.typography.titleSmall)
             p.cost?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Text(EngineSetup.usedBy(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (p == AiProvider.CLIPBOARD) {
                 Text("Nothing to fill in: it copies a prompt for the Claude app and you paste its reply back.", style = MaterialTheme.typography.bodySmall)
             }
-            if (p == AiProvider.COHERE) Text("Speech only: it shows up in Auto captions.", style = MaterialTheme.typography.bodySmall)
             if (EngineSetup.Field.KEY in fields) {
                 OutlinedTextField(
                     key, { key = it; test = null },
