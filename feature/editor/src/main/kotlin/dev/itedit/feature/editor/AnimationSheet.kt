@@ -33,7 +33,7 @@ internal fun AnimationSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Un
                     }
                 }
             }
-            Text("Edit the result with the keyframe tools.", style = MaterialTheme.typography.bodySmall)
+            Text("Loop replaces other keyframes on size, rotation and position. Edit the result with the keyframe tools.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

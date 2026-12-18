@@ -269,10 +269,6 @@ object Edits {
         return timeline.replaceClip(track, placed)
     }
 
-    /**
-     * Sets [prop] at timeline time [atUs] (the playhead). With keyframes, updates or adds the one there;
-     * without, changes the static value. Values are clamped to the property's range.
-     */
     /** Applies an In / Out / Loop motion preset to [clipId] as keyframes ([ClipAnimations]); null clears [phase]. */
     fun setClipAnimation(timeline: Timeline, clipId: String, phase: AnimPhase, anim: ClipAnim?): Timeline {
         val (track, clip) = timeline.findClip(clipId)
@@ -280,6 +276,10 @@ object Edits {
         return timeline.replaceClip(track, if (anim == null) ClipAnimations.clear(clip, phase) else ClipAnimations.apply(clip, anim))
     }
 
+    /**
+     * Sets [prop] at timeline time [atUs] (the playhead). With keyframes, updates or adds the one there;
+     * without, changes the static value. Values are clamped to the property's range.
+     */
     fun setProp(timeline: Timeline, clipId: String, prop: Prop, atUs: Long, value: Float): Timeline =
         updateAnimated(timeline, clipId, prop) { clip, a -> a.set(clip.sourceAt(atUs), value.coerceIn(prop.min, prop.max), halfFrame(timeline)) }
 
