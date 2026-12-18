@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -609,6 +612,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         externalDisplay, player, state.exportSettings.frameAspect,
         onFailed = { useExternal = false },
     )
+    // Height cap of the preview in portrait; the handle under it drags this (video grows, timeline shrinks).
+    var previewMaxDp by rememberSaveable { mutableStateOf(420f) }
+    val maxPreviewDp = LocalConfiguration.current.screenHeightDp * 0.62f
     EditorFrame(landscape, left = {
         // Top bar: back, name, mode, undo, redo, export.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -640,7 +646,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             contentAlignment = Alignment.Center,
         ) {
         Box(
-            (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
+            (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = previewMaxDp.coerceIn(160f, maxPreviewDp).dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
                 .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = {
                     val now = System.currentTimeMillis()
@@ -669,7 +675,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             if (onExternal) {
                 Text("Playing on external display", color = Color.White)
             } else {
-                PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+                // Re-create the surface when the panel opens or closes: a stale surface size left the video
+                // drawn at its old size, shifted to one side, after pressing Done.
+                key(panelOpen, landscape) { PlayerSurface(player = player, modifier = Modifier.fillMaxSize()) }
             }
             TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag)
@@ -694,6 +702,22 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 }
             }
         }
+        }
+
+        if (!landscape) {
+            // Drag handle: pull down to make the video bigger, up to give the timeline room.
+            val density = LocalDensity.current
+            Box(
+                Modifier.fillMaxWidth().height(22.dp).pointerInput(Unit) {
+                    detectVerticalDragGestures { change, dy ->
+                        change.consume()
+                        previewMaxDp = (previewMaxDp + dy / density.density).coerceIn(160f, maxPreviewDp)
+                    }
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.width(72.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)))
+            }
         }
 
         // Transport: timecode, frame step, play, ripple toggle.
