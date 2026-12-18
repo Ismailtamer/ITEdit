@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,8 +106,11 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> 
         source = s
         catalogLink = null
         error = null
+        results = emptyList()
         scope.launch { hasKey = s.keyPage == null || store.musicKey(s.name).isNotBlank() }
     }
+
+    LaunchedEffect(source) { hasKey = source.keyPage == null || store.musicKey(source.name).isNotBlank() }
 
     fun openCatalog(link: String) {
         busy = true
@@ -172,6 +176,9 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> 
                     FilterChip(selected = catalogLink == link, onClick = { openCatalog(link) }, label = { Text(link.removePrefix("https://github.com/")) },
                         trailingIcon = { Text("✕", Modifier.clickable { scope.launch { store.setMusicCatalogs(catalogs - link) }; if (catalogLink == link) pickSource(source) }) })
                 }
+            }
+            if (hasKey && source.keyPage != null && catalogLink == null) {
+                TextButton(onClick = { hasKey = false }) { Text("Change key") }
             }
             if (!hasKey && source.keyPage != null && catalogLink == null) {
                 Text("${source.label} needs your own free key (no cost). Get it at ${source.keyPage}, then paste it here. It stays on this phone.", style = MaterialTheme.typography.bodySmall)

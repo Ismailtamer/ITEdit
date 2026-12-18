@@ -107,7 +107,8 @@ object MusicLibrary {
 
     private fun track(source: String, rawId: String, title: String, creator: String, ms: Long, url: String, license: String, version: String, page: String): LibraryTrack? {
         if (!commercialOk(license) || !url.startsWith("https://") || rawId.isEmpty()) return null
-        val ext = url.substringBefore('?').substringAfterLast('.', "mp3").take(4).filter(Char::isLetterOrDigit).ifEmpty { "mp3" }
+        val last = url.substringBefore('?').substringAfterLast('/')
+        val ext = last.substringAfterLast('.', "").lowercase().takeIf { it in setOf("mp3", "ogg", "wav", "flac", "m4a", "opus", "aac") } ?: "mp3"
         val t = LibraryTrack("$source-$rawId", title.ifEmpty { "Untitled" }, creator, ms, url, ext, license, version, "", page, source)
         return t.copy(attribution = credit(t.title, creator, t.licenseLabel, page))
     }
@@ -118,7 +119,9 @@ object MusicLibrary {
             "&search=${URLEncoder.encode(query.trim(), "UTF-8")}"
 
     fun parseJamendo(body: String): List<LibraryTrack> {
-        val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonArray ?: return emptyList()
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root["headers"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull == "failed") error("Jamendo refused the key. Change it with Change key.")
+        val results = root["results"]?.jsonArray ?: return emptyList()
         return results.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             fun str(k: String) = o[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
@@ -158,11 +161,11 @@ object MusicLibrary {
         return items.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             fun str(k: String) = o[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
-            val id = str("id").filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+            val id = str("id").filter { it.isLetterOrDigit() || it == '-' }
             track(catalogId, id, str("title"), str("creator"), o["durationMs"]?.let { runCatching { it.jsonPrimitive.longOrNull }.getOrNull() } ?: 0L,
                 str("url"), str("license").lowercase().removePrefix("cc-").removePrefix("cc "), str("licenseVersion"), str("pageUrl"))
                 ?.let { it.copy(attribution = str("attribution").ifEmpty { it.attribution }) }
-        }
+        }.distinctBy { it.id }
     }
 
     /** Catalog tracks that match [query] in title or creator (blank matches all). */
@@ -179,9 +182,11 @@ object MusicLibrary {
         try {
             val code = conn.responseCode
             if (code == 429) error("The music library is busy. Try again in a minute.")
-            if (code == 401 || code == 403) error("The library refused the key. Check it in the key box.")
+            if (code == 401 || code == 403) error("The library refused the key. Change it with Change key.")
             if (code !in 200..299) error("The music library answered $code")
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            if (text.length > 2_000_000) error("The answer is too large")
+            return text
         } finally {
             conn.disconnect()
         }
@@ -198,6 +203,8 @@ object MusicLibrary {
     fun loadCatalog(link: String): Pair<String, List<LibraryTrack>>? {
         val src = AddedEngines.parseLink(link)?.let { if (it.path == AddedEngines.MANIFEST) it.copy(path = CATALOG_FILE) else it } ?: return null
         val id = "cat" + (src.owner + "/" + src.repo).hashCode().toUInt().toString(16)
-        return src.link to parseCatalog(get(src.manifestUrl), id)
+        val tracks = runCatching { parseCatalog(get(src.manifestUrl), id) }
+            .getOrElse { error("$CATALOG_FILE isn't a valid catalog (${it.message?.take(60)})") }
+        return src.link to tracks
     }
 }
