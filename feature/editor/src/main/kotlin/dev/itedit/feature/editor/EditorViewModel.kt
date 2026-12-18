@@ -874,6 +874,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { Edits.duplicate(it, id, UUID.randomUUID().toString()) }
     }
 
+    /** Slip: moves the footage inside the selected clip by [frames] without moving or resizing the clip. */
+    fun slipSelected(frames: Int) {
+        val id = _state.value.selectedClipId ?: return
+        val media = currentDoc()?.media.orEmpty().associateBy { it.id }
+        edit { Edits.slip(it, id, frames) { mediaId -> media[mediaId]?.durationUs?.takeIf { d -> d > 0 } ?: Long.MAX_VALUE } }
+    }
+
     fun nudgeSelected(frames: Int) {
         val id = _state.value.selectedClipId ?: return
         // Main-track slides may lengthen the clip before; it can't run past the end of its media.

@@ -37,3 +37,23 @@ class SpotTest {
         assertFailsWith<EditException> { Edits.addSpot(base, "music", SpotKind.BLUR, "s", "o1") }
     }
 }
+
+class SlipTest {
+    private val sec = US_PER_SECOND
+    private val t = Timeline(listOf(Track("v1", TrackKind.VIDEO, listOf(Clip("a", "m", startUs = 0, sourceStartUs = 2 * sec, sourceEndUs = 4 * sec)))))
+
+    @Test fun slipMovesFootageNotTheClip() {
+        val c = Edits.slip(t, "a", 30, availableUs = { 10 * sec }).findClip("a").second
+        assertEquals(0L, c.startUs)
+        assertEquals(2 * sec, c.durationUs)
+        assertEquals(3 * sec, c.sourceStartUs)
+    }
+
+    @Test fun slipStopsAtTheMediaEdges() {
+        val late = Edits.slip(t, "a", 3000, availableUs = { 5 * sec }).findClip("a").second
+        assertEquals(5 * sec, late.sourceEndUs)
+        val early = Edits.slip(t, "a", -3000, availableUs = { 5 * sec }).findClip("a").second
+        assertEquals(0L, early.sourceStartUs)
+        assertFailsWith<EditException> { Edits.slip(Edits.slip(t, "a", -3000), "a", -1) }
+    }
+}

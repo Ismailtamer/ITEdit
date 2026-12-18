@@ -269,6 +269,22 @@ object Edits {
         return timeline.replaceClip(track, placed)
     }
 
+    /**
+     * Slip: moves the footage inside the clip by [frames] (positive = later footage) without changing the clip's
+     * place or length. Stops at the start of the media or at its end ([availableUs] = the media's full length).
+     * Keyframes stay with the footage.
+     */
+    fun slip(timeline: Timeline, clipId: String, frames: Int, availableUs: (mediaId: String) -> Long = { Long.MAX_VALUE }): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (frames == 0) return timeline
+        val perFrame = timeline.frameRate.timeOfFrame(1) * clip.sourceDurationUs.toDouble() / clip.durationUs.coerceAtLeast(1)
+        val wanted = (perFrame * frames).toLong()
+        val d = wanted.coerceIn(-clip.sourceStartUs, (availableUs(clip.mediaId) - clip.sourceEndUs).coerceAtLeast(0))
+        if (d == 0L) throw EditException(if (frames > 0) "No more footage after this clip to slip into" else "No more footage before this clip to slip into")
+        return timeline.replaceClip(track, clip.copy(sourceStartUs = clip.sourceStartUs + d, sourceEndUs = clip.sourceEndUs + d))
+    }
+
     /** Applies an In / Out / Loop motion preset to [clipId] as keyframes ([ClipAnimations]); null clears [phase]. */
     fun setClipAnimation(timeline: Timeline, clipId: String, phase: AnimPhase, anim: ClipAnim?): Timeline {
         val (track, clip) = timeline.findClip(clipId)

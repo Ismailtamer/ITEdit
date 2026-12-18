@@ -9,9 +9,9 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Sharpen | Have | Effect stack (this PR) |
 | Fade (lifted blacks) | Have | Effect stack (this PR) |
 | Grain | Have | Film grain effect |
-| Speed constant 0.1-10x, ramps (Montage, Hero...) | Partial | Max 10x (list says 100x); custom curve editor missing (T1, N-17) |
+| Speed constant 0.1-100x, ramps (Montage, Hero...) | Partial | Up to 100x; custom curve editor missing (T1) |
 | Split, trim, delete, duplicate, replace, delete left/right | Have | |
-| Slip trim | Missing (T1) | N-12 |
+| Slip trim | Have | Quick actions Slip back/forward (5 frames) |
 | Effects: blur, shake, zoom, glitch, RGB split, pixelate, flash... | Have | |
 | Volume, fades, extract audio, EQ, pan, compressor, duck | Have | |
 | Noise reduction, voice isolation, voice effects, beats, loudness | Have | N-02/03/05/06 |
@@ -48,5 +48,5 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 2. Blend modes (N-29) and motion blur.
 3. In/Out/Loop clip animations.
 4. Regional blur/mosaic and magnifier (mask-driven).
-5. Slip trim and speed to 100x.
+5. Slip trim and speed to 100x (done).
 6. T2 items (cutout, tracking) as separate threads.
