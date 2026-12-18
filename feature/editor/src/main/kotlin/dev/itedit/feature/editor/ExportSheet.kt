@@ -9,11 +9,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -79,8 +79,10 @@ internal fun ExportSheet(
     onExportCaptions: ((String) -> Unit)? = null,
 ) {
     val audioLane = lanes.firstOrNull { it.trackId == laneId }?.kind == TrackKind.AUDIO
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+        // Settings scroll; the size estimate and Export button below stay pinned and always visible.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Export", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (onCover != null) {
@@ -198,6 +200,7 @@ internal fun ExportSheet(
                     }
                 }
             }
+        }
             val (w, h) = settings.size
             val size = if (settings.hasSizeEstimate) " · about ${formatBytes(settings.estimatedBytes(durationUs))}" else ""
             Text(
@@ -208,9 +211,9 @@ internal fun ExportSheet(
                     else -> "Sound only · ${formatTime(durationUs)}$size"
                 },
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp),
             )
-            Spacer(Modifier.height(4.dp))
-            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export") }
+            Button(onClick = onExport, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) { Text("Export") }
         }
     }
 }
