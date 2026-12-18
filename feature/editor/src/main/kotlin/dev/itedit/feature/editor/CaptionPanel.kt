@@ -399,6 +399,7 @@ private fun CaptionEdit(
                 },
             )
         }
+        CaptionAdvancedStyle(style, brandColors) { vm.setSubtitleStyle(it) }
         Text("Position", style = MaterialTheme.typography.labelLarge)
         // The preview follows the drag live; the style is saved on release, so one drag is one undo step.
         Slider(
@@ -506,3 +507,39 @@ private fun TimeRow(label: String, timeUs: Long, frameUs: Long, onChange: (Long)
 }
 
 private const val SHIFT_SECONDS = 0.5
+
+/** Outline, background box, shadow, glow, highlight and case: the look options that sit beside Font and Color. */
+@Composable
+private fun CaptionAdvancedStyle(style: SubtitleStyle, brandColors: List<Int>, onChange: (SubtitleStyle) -> Unit) {
+    val swatches = (brandColors.map { it or 0xFF000000.toInt() } + SubtitleStyle.COLORS).distinct()
+    @Composable
+    fun colorRow(label: String, current: Int?, nullable: Boolean, pick: (Int?) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (nullable) {
+                    FilterChip(selected = current == null, onClick = { pick(null) }, label = { Text("Off") })
+                }
+                swatches.forEach { c ->
+                    Box(
+                        Modifier.size(28.dp).background(Color(c), CircleShape)
+                            .border(if (current == c) 3.dp else 1.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            .clickable { pick(c) },
+                    )
+                }
+            }
+        }
+    }
+    Text("More style", style = MaterialTheme.typography.titleSmall)
+    colorRow("Outline", style.outlineColor, false) { c -> onChange(style.copy(outlineColor = c ?: style.outlineColor, outlineFraction = style.outlineFraction.takeIf { it > 0f } ?: SubtitleStyle().outlineFraction)) }
+    colorRow("Background", style.boxColor, true) { onChange(style.copy(boxColor = it)) }
+    colorRow("Glow", style.glowColor, true) { onChange(style.copy(glowColor = it)) }
+    colorRow("Gradient", style.gradientColor, true) { onChange(style.copy(gradientColor = it)) }
+    colorRow("Highlight", style.highlightColor, false) { onChange(style.copy(highlightColor = it ?: style.highlightColor)) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Shadow")
+        Switch(checked = style.shadow, onCheckedChange = { onChange(style.copy(shadow = it)) })
+        Text("CAPS", Modifier.padding(start = 12.dp))
+        Switch(checked = style.uppercase, onCheckedChange = { onChange(style.copy(uppercase = it)) })
+    }
+}

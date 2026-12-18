@@ -53,8 +53,7 @@ import dev.itedit.core.storage.MediaLocator
 import dev.itedit.core.storage.ProjectDatabase
 import dev.itedit.core.storage.ProjectStore
 import dev.itedit.core.storage.RecentProject
-import dev.itedit.core.subtitle.SrtCodec
-import dev.itedit.core.subtitle.VttCodec
+import dev.itedit.core.subtitle.SubtitleFormats
 import dev.itedit.core.timeline.Batch
 import dev.itedit.core.timeline.Canvas
 import dev.itedit.core.timeline.AudioFx
@@ -1242,12 +1241,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         Captions.setStyle(doc, track.id, style)
     }
 
-    /** Writes the primary subtitle track as `.srt` or `.vtt` into a document the user created. */
-    fun exportSubtitles(destination: Uri, vtt: Boolean) = launchBusy {
+    /** Writes the primary subtitle track as `.srt`, `.vtt`, `.sbv`, `.ass` or `.txt` into a document the user created. */
+    fun exportSubtitles(destination: Uri, extension: String) = launchBusy {
         val doc = currentDoc() ?: return@launchBusy
         val track = Captions.primaryTrack(doc) ?: return@launchBusy
         val cues = Captions.cues(doc, track.id)
-        val text = if (vtt) VttCodec.serialize(cues) else SrtCodec.serialize(cues)
+        val text = SubtitleFormats.serialize(extension, cues)
         withContext(Dispatchers.IO) {
             val out = getApplication<Application>().contentResolver.openOutputStream(destination, "wt")
                 ?: error("Could not open the file for writing")

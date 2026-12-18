@@ -8,6 +8,18 @@ object SubtitleFormats {
     /** Extensions ITEdit can import as captions. */
     val EXTENSIONS = setOf("srt", "vtt", "ass", "ssa", "sbv")
 
+    /** Extensions captions can be exported as, with the MIME type to hand the file picker. */
+    val EXPORTS = listOf("srt" to "application/x-subrip", "vtt" to "text/vtt", "sbv" to "application/octet-stream", "ass" to "application/octet-stream", "txt" to "text/plain")
+
+    /** File text for [cues] in the format of [extension] (srt, vtt, sbv, ass, txt = just the lines of text). */
+    fun serialize(extension: String, cues: List<SubtitleCue>): String = when (extension.lowercase()) {
+        "vtt" -> VttCodec.serialize(cues)
+        "sbv" -> SbvCodec.serialize(cues)
+        "ass" -> AssCodec.serialize(cues)
+        "txt" -> cues.joinToString("\n") { it.text }
+        else -> SrtCodec.serialize(cues)
+    }
+
     fun parse(fileName: String, text: String): List<SubtitleCue> =
         when (fileName.substringAfterLast('.', "").lowercase()) {
             "vtt" -> VttCodec.parse(text)

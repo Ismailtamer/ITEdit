@@ -53,4 +53,12 @@ class SubtitleFormatsTest {
         assertEquals(1, SubtitleFormats.parse("yt.txt", "0:00:01.000,0:00:02.000\nHi\n").size)
         assertEquals(1, SubtitleFormats.parse("a.txt", "; comment\n[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,D,,0,0,0,,Hi\n").size)
     }
+
+    @Test fun everyExportFormatReadsBackTheSameCues() {
+        val cues = listOf(SubtitleCue(200_000, 1_000_000, "First"), SubtitleCue(1_500_000, 3_250_000, "Hello, world\nsecond line"))
+        for (ext in listOf("srt", "vtt", "sbv", "ass")) {
+            assertEquals(cues, SubtitleFormats.parse("x.$ext", SubtitleFormats.serialize(ext, cues)), ext)
+        }
+        assertEquals("First\nHello, world\nsecond line", SubtitleFormats.serialize("txt", cues))
+    }
 }

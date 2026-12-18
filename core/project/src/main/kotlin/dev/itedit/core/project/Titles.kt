@@ -312,7 +312,7 @@ object Titles {
     /** Every visible title, bottom track first, for the renderer. */
     fun layers(doc: ProjectDocument): List<TitleLayer> =
         doc.timeline.tracks.filter { it.kind == TrackKind.TEXT && !it.muted }.flatMap { t ->
-            t.sortedClips.filter(::isTitle).map { TitleLayer(it.startUs, it.durationUs, it.sourceStartUs, it.props, style(doc, it)) }
+            t.sortedClips.filter(::isTitle).map { TitleLayer(it.startUs, it.durationUs, it.sourceStartUs, it.props, style(doc, it), it.id) }
         }
 
     /** Drops styles no clip uses any more (after deletes). */
@@ -329,6 +329,8 @@ data class TitleLayer(
     val sourceStartUs: Long,
     val props: ClipProps,
     val style: TitleStyle,
+    /** The clip this layer draws, so a tap on the preview can select it. */
+    val clipId: String = "",
 ) {
     fun isActive(timeUs: Long) = timeUs >= startUs && timeUs < startUs + durationUs
 
