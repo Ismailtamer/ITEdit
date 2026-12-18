@@ -261,6 +261,13 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showCutout && colorClip != null && erasePlayable != null) {
         CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showCutout = false }
     }
+    var showTrack by remember { mutableStateOf(false) }
+    val trackBase = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { state.playheadUs in it }
+    val trackMedia = trackBase?.let { state.playable?.mediaById(it.mediaId) }?.takeIf { it.kind == MediaKind.VIDEO }
+    val trackLayer = selectedMediaClip?.takeIf { c -> state.playheadUs in c && doc.timeline.tracks.any { t -> t.kind != TrackKind.VIDEO && t.kind != TrackKind.AUDIO && t.clips.any { it.id == c.id } } }
+    if (showTrack && trackLayer != null && trackBase != null && trackMedia != null) {
+        TrackEditor(vm, trackLayer, trackBase, trackMedia, state.playheadUs, onDismiss = { showTrack = false })
+    }
     var showAudio by remember { mutableStateOf(false) }
     var showVoiceFx by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
@@ -440,6 +447,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     val styleActions = buildList {
         if (titleClip != null) add(QuickAction("Aa", "Text style") { textPanel.open(titleClip.id) })
+        if (anyClip != null && anyTrack != null && anyTrack.kind != TrackKind.VIDEO && anyTrack.kind != TrackKind.AUDIO && anyTrack.kind != TrackKind.SUBTITLE) {
+            add(QuickAction("◎", "Track") {
+                if (trackLayer != null && trackBase != null && trackMedia != null) showTrack = true
+                else vm.say("Put the playhead on this layer, over a video clip, to track.")
+            })
+        }
         if (colorClip != null) {
             add(QuickAction("🎨", "Filters") { showColor = true })
             add(QuickAction("✨", "Effects") { showEffects = true })

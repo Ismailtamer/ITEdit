@@ -126,7 +126,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [x] N-09 Background removal (MediaPipe selfie segmenter, bundled 250 KB, LiteRT, on device) as an editable matte
       (`Clip.cutout`: softness/grow/invert; mattes in files/cutout, 8/s for video). People only; cutout to sticker
       library is still open (N-24).
-- [ ] N-10 Object tracking pinning text/sticker/blur/mask (keyframes written, editable).
+- [x] N-10 Object tracking pinning text/sticker/blur/mask (keyframes written, editable).
 - [ ] N-11 Collage / split-screen layouts.
 
 **M2b Pro precision (from the updated spec)**
