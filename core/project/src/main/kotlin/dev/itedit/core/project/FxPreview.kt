@@ -5,6 +5,7 @@ import dev.itedit.core.timeline.EffectKind
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -92,6 +93,12 @@ object FxPreview {
             EffectKind.FLIP_V -> src.flip(horizontal = false)
             EffectKind.MOTION_BLUR -> src.streak(0.06f * i, zoom = false)
             EffectKind.ZOOM_BLUR -> src.streak(0.12f * i, zoom = true)
+            EffectKind.SKIN_SMOOTH -> src.skinSmooth(i)
+            EffectKind.SOFT_GLOW -> src.softGlow(i)
+            EffectKind.RELIGHT_LEFT -> src.relight(i) { u, _ -> 1f - u }
+            EffectKind.RELIGHT_RIGHT -> src.relight(i) { u, _ -> u }
+            EffectKind.RELIGHT_TOP -> src.relight(i) { _, v -> v }
+            EffectKind.RELIGHT_FILL -> src.fillLight(i)
         }
         return dst.toArgb(argb)
     }
@@ -226,6 +233,65 @@ object FxPreview {
             for (c in 0..2) out[o + c] = acc[c] / taps
         }
 
+        private fun luma(s: Int) = 0.2126f * px[s] + 0.7152f * px[s + 1] + 0.0722f * px[s + 2]
+
+        /** Skin-tone weight 0..1, as the shader (colour tested in display values, gamma 2.2). */
+        private fun skin(s: Int): Float {
+            val r = px[s].coerceAtLeast(0f).pow(1f / 2.2f)
+            val g = px[s + 1].coerceAtLeast(0f).pow(1f / 2.2f)
+            val b = px[s + 2].coerceAtLeast(0f).pow(1f / 2.2f)
+            return smooth(0.02f, 0.08f, r - g) * smooth(0f, 0.04f, g - b) * (1f - smooth(0.25f, 0.4f, r - g)) * smooth(0.2f, 0.35f, r)
+        }
+
+        /** 16 taps in two rings, weighted by luma similarity so edges stay; only skin-toned pixels change. Tile radius is at least 1 px. */
+        fun skinSmooth(i: Float) = map { x, y, out, o ->
+            val s = (y * w + x) * 3
+            val rad = (0.006f + 0.012f * i) * h
+            val acc = floatArrayOf(px[s], px[s + 1], px[s + 2])
+            var wsum = 1f
+            for (k in 0 until 16) {
+                val a = k * 0.7854f
+                val rr = maxOf(1f, if (k < 8) rad else rad * 0.5f)
+                val sx = (x + cos(a) * rr).roundToInt().coerceIn(0, w - 1)
+                val sy = (y - sin(a) * rr).roundToInt().coerceIn(0, h - 1)
+                val t = (sy * w + sx) * 3
+                val dl = luma(t) - luma(s)
+                val wt = kotlin.math.exp(-dl * dl * 100f)
+                for (c in 0..2) acc[c] += px[t + c] * wt
+                wsum += wt
+            }
+            val m = skin(s) * minOf(1f, i * 1.2f)
+            for (c in 0..2) out[o + c] = px[s + c] + (acc[c] / wsum - px[s + c]) * m
+        }
+
+        fun softGlow(i: Float) = map { x, y, out, o ->
+            val s = (y * w + x) * 3
+            val glow = FloatArray(3)
+            for (k in 0 until 16) {
+                val a = k * 0.7854f
+                val rr = maxOf(1f, (if (k < 8) 0.03f else 0.015f) * h)
+                val t = ((y - sin(a) * rr).roundToInt().coerceIn(0, h - 1) * w + (x + cos(a) * rr).roundToInt().coerceIn(0, w - 1)) * 3
+                for (c in 0..2) glow[c] += px[t + c] / 16f
+            }
+            for (c in 0..2) out[o + c] = 1f - (1f - px[s + c]) * (1f - glow[c] * 0.6f * i)
+        }
+
+        /** Directional light: gain rises along [axis] (0..1 over the frame), the far side dims a little, the lit side warms. */
+        fun relight(i: Float, axis: (u: Float, v: Float) -> Float) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            val t = smooth(0f, 1f, axis(u, v))
+            val gain = 1f + i * (t - 0.4f * (1f - t))
+            val s = (y * w + x) * 3
+            val warm = floatArrayOf(1f, 1f - 0.04f * t * i, 1f - 0.1f * t * i)
+            for (c in 0..2) out[o + c] = (px[s + c] * gain * warm[c]).coerceIn(0f, 1f)
+        }
+
+        fun fillLight(i: Float) = map { x, y, out, o ->
+            val s = (y * w + x) * 3
+            val dark = 1f - luma(s)
+            for (c in 0..2) out[o + c] = (px[s + c] * (1f + i * 1.2f * dark * dark)).coerceIn(0f, 1f)
+        }
+
         fun flip(horizontal: Boolean) = map { x, y, out, o ->
             val s = ((if (horizontal) y else h - 1 - y) * w + (if (horizontal) w - 1 - x else x)) * 3
             for (k in 0..2) out[o + k] = px[s + k]
@@ -248,6 +314,11 @@ object FxPreview {
             val (u, v) = uv(x, y)
             tex(if (u < 0.5f) u else 1f - u, v, out, o)
         }
+    }
+
+    private fun smooth(a: Float, b: Float, x: Float): Float {
+        val t = ((x - a) / (b - a)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     /** The shader's hash: fract(sin(dot(p, (12.9898, 78.233))) * 43758.5453). */

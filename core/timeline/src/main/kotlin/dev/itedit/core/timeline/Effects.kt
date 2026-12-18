@@ -23,6 +23,12 @@ enum class EffectKind(val label: String) {
     FLIP_V("Flip vertical"),
     MOTION_BLUR("Motion blur"),
     ZOOM_BLUR("Zoom blur"),
+    SKIN_SMOOTH("Smooth skin"),
+    SOFT_GLOW("Soft glow"),
+    RELIGHT_LEFT("Light from left"),
+    RELIGHT_RIGHT("Light from right"),
+    RELIGHT_TOP("Light from above"),
+    RELIGHT_FILL("Fill light"),
 }
 
 /** One entry of a clip's effect stack (P2-14): applied top to bottom; the same kind may appear twice. */
