@@ -45,6 +45,26 @@ class CaptionRenderer {
         drawGroup(canvas, width, height, cue, text, groups[g], style, timeUs, typeface)
     }
 
+    /** Pixel box of the caption block (unrotated) that [draw] paints at [timeUs], for the preview's handles; null when nothing shows. */
+    fun bounds(width: Int, height: Int, cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long, typeface: Typeface?): RectF? {
+        val text = displayed(cue.text, style)
+        val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
+        if (groups.isEmpty()) return null
+        val group = groups[WordAnimation.activeGroup(groups, cue.words, timeUs)]
+        val shown = text.substring(cue.words[group.first].start, cue.words[group.last].end)
+        val p = cue.placement
+        val size = style.sizeFraction * (p?.scale ?: 1f) * height
+        val maxWidth = (width * 0.9f).toInt().coerceAtLeast(1)
+        val layout = layout(shown, size, maxWidth, typeface)
+        val top = (((p?.y ?: style.positionY) * height) - layout.height / 2f).coerceIn(0f, (height - layout.height).toFloat().coerceAtLeast(0f))
+        val left = (width - maxWidth) / 2f + ((p?.x ?: 0.5f) - 0.5f) * width
+        var l = Float.MAX_VALUE
+        var r = 0f
+        for (i in 0 until layout.lineCount) { l = minOf(l, layout.getLineLeft(i)); r = maxOf(r, layout.getLineRight(i)) }
+        val pad = size * 0.3f
+        return RectF(left + l - pad, top - pad * 0.3f, left + r + pad, top + layout.height + pad * 0.3f)
+    }
+
     /** Changes whenever [draw] would draw something different; lets the export reuse its last bitmap. */
     fun signature(cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long): Any {
         val groups = WordAnimation.groups(cue.text, cue.words, style.wordsOnScreen)
@@ -77,12 +97,15 @@ class CaptionRenderer {
             prevEnd = word.end
         }
         val text = sb.toString()
-        val size = style.sizeFraction * h
+        val p = cue.placement
+        val size = style.sizeFraction * (p?.scale ?: 1f) * h
         val maxWidth = (w * 0.9f).toInt().coerceAtLeast(1)
         val layout = layout(text, size, maxWidth, typeface)
-        val top = (style.positionY * h - layout.height / 2f).coerceIn(0f, (h - layout.height).toFloat().coerceAtLeast(0f))
+        val top = (((p?.y ?: style.positionY) * h) - layout.height / 2f).coerceIn(0f, (h - layout.height).toFloat().coerceAtLeast(0f))
+        val shiftX = ((p?.x ?: 0.5f) - 0.5f) * w
         val save = canvas.save()
-        canvas.translate((w - maxWidth) / 2f, top)
+        canvas.translate((w - maxWidth) / 2f + shiftX, top)
+        if (p != null && p.rotation != 0f) canvas.rotate(p.rotation, maxWidth / 2f, layout.height / 2f)
 
         style.boxColor?.let { box ->
             val a = frames.maxOf { it.alpha.coerceIn(0f, 1f) * (if (it.visible) 1f else 0f) }

@@ -490,7 +490,13 @@ fun TimelineView(
                     val isMain = track.id == mainTrackId
                     drawRect(colors.surfaceContainerLow, Offset(0f, top), Size(size.width, h))
                     // Faint lane tint in the lane's color, and a hint on empty lanes (VN's "Tap to add ...").
-                    drawRect(TrackIcons.color(track.kind).copy(alpha = 0.08f), Offset(0f, top), Size(size.width, h))
+                    // The lane holding the selected clip gets a strong tint and edge lines so it stands out.
+                    val laneSelected = selectedClipId != null && track.clips.any { it.id == selectedClipId }
+                    drawRect(TrackIcons.color(track.kind).copy(alpha = if (laneSelected) 0.30f else 0.08f), Offset(0f, top), Size(size.width, h))
+                    if (laneSelected) {
+                        drawRect(SELECT_AMBER, Offset(0f, top), Size(size.width, 3f))
+                        drawRect(SELECT_AMBER, Offset(0f, top + h - 3f), Size(size.width, 3f))
+                    }
                     if (track.clips.isEmpty()) {
                         drawText(
                             measurer, "Tap + to add ${TrackIcons.label(track.kind, isMain).lowercase()}",

@@ -48,6 +48,13 @@ data class SubtitleStyle(
 }
 
 /**
+ * Where one caption sits, set by dragging it on the preview. [x]/[y] are the block centre as fractions of the
+ * frame, [scale] multiplies the track style's size, [rotation] is degrees. Without one a caption follows its track style.
+ */
+@Serializable
+data class CaptionPlacement(val x: Float = 0.5f, val y: Float = 0.88f, val scale: Float = 1f, val rotation: Float = 0f)
+
+/**
  * Caption operations on a [ProjectDocument]. A caption is a clip on a subtitle track whose media id is
  * `subtitle:<captionId>`; its text is `captions[mediaId]`. Split halves share text until one is edited
  * (copy-on-write), so split and duplicate behave like they do for media clips.
@@ -214,6 +221,20 @@ object Captions {
     internal fun ProjectDocument.withSpeakerOf(from: String, vararg to: String): ProjectDocument {
         val who = captionSpeakers[from] ?: return this
         return copy(captionSpeakers = captionSpeakers + to.map { it to who })
+    }
+
+    /** A caption's own placement (by clip id, so split halves move independently), or null to follow the track style. */
+    fun placement(doc: ProjectDocument, clipId: String): CaptionPlacement? = doc.captionPlacements[clipId]
+
+    /** Sets (or with null clears) the placement of one caption only. */
+    fun setPlacement(doc: ProjectDocument, clipId: String, placement: CaptionPlacement?): ProjectDocument =
+        doc.copy(captionPlacements = if (placement == null) doc.captionPlacements - clipId else doc.captionPlacements + (clipId to placement))
+
+    /** Copies [fromClipId]'s placement to every other caption on its track ("apply to all"). */
+    fun applyPlacementToTrack(doc: ProjectDocument, fromClipId: String): ProjectDocument {
+        val track = doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == fromClipId } } ?: return doc
+        val p = doc.captionPlacements[fromClipId]
+        return track.clips.filter(::isCaption).fold(doc) { d, c -> setPlacement(d, c.id, p) }
     }
 
     fun style(doc: ProjectDocument, trackId: String): SubtitleStyle = doc.subtitleStyles[trackId] ?: SubtitleStyle()

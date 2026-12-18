@@ -34,17 +34,12 @@ internal fun CaptionOverlay(
     fonts: FontLibrary,
     modifier: Modifier = Modifier,
     override: CaptionOverride? = null,
+    drag: CaptionDrag? = null,
 ) {
-    val track = Captions.primaryTrack(doc) ?: return
-    val clip = track.clips.firstOrNull { Captions.isCaption(it) && playheadUs in it } ?: return
-    val edited = override?.takeIf { it.clipId == clip.id }
-    val text = Captions.displayText(doc, track.id, clip, edited?.text ?: Captions.text(doc, clip)).ifBlank { return }
-    val style = Captions.style(doc, track.id).let { s -> edited?.positionY?.let { s.copy(positionY = it) } ?: s }
-    val cue = remember(doc, clip, text) { CaptionWords.Cue(clip.startUs, clip.endUs, text, CaptionWords.timings(doc, track.id, clip, text)) }
-    val typeface = rememberTypeface(fonts, style.fontKey)
+    val c = rememberActiveCaption(doc, playheadUs, fonts, override, drag) ?: return
     val renderer = remember { CaptionRenderer() }
     Canvas(modifier) {
-        renderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), cue, style, playheadUs, typeface)
+        renderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), c.cue, c.style, playheadUs, c.typeface)
     }
 }
 

@@ -21,6 +21,17 @@ class CaptionsTest {
         assertEquals(listOf(SubtitleCue(3_000_000, 4_000_000, "Hello")), Captions.cues(moved, "s1"))
     }
 
+    @Test fun placementIsPerCaptionUnlessAppliedToAll() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 1_000_000, "A"), SubtitleCue(1_000_000, 2_000_000, "B")), ids)
+        val clips = doc.timeline.tracks.single { it.id == "s1" }.clips
+        val p = CaptionPlacement(x = 0.3f, y = 0.4f, scale = 1.5f)
+        val one = Captions.setPlacement(doc, clips[0].id, p)
+        assertEquals(listOf(p, null), CaptionWords.cues(one, "s1").map { it.placement })
+        val all = Captions.applyPlacementToTrack(one, clips[0].id)
+        assertEquals(listOf(p, p), CaptionWords.cues(all, "s1").map { it.placement })
+        assertEquals(listOf<CaptionPlacement?>(null, null), CaptionWords.cues(Captions.applyPlacementToTrack(Captions.setPlacement(all, clips[0].id, null), clips[0].id), "s1").map { it.placement })
+    }
+
     @Test fun splitHalvesShareTextUntilEdited() {
         val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 2_000_000, "Hi")), ids)
         val id = doc.timeline.tracks.single { it.id == "s1" }.clips.single().id

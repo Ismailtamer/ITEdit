@@ -469,6 +469,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
         add(QuickAction("◀", "Nudge left") { vm.nudgeSelected(-1) })
         add(QuickAction("▶", "Nudge right") { vm.nudgeSelected(1) })
+        if (selectedCaption != null) {
+            add(QuickAction("⤢", "Position to all") { vm.applyCaptionPlacementToAll(selectedCaption.id) })
+            add(QuickAction("↺", "Reset position") { vm.setCaptionPlacement(selectedCaption.id, null) })
+        }
         if (anyTrack != null) add(QuickAction(if (anyTrack.locked) "🔓" else "🔒", if (anyTrack.locked) "Unlock lane" else "Lock lane", vm::toggleSelectedLock))
         if (selectedMediaClip != null) add(QuickAction("🏷", "Tag") { showTag = true })
     }
@@ -560,11 +564,20 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
         // Preview: tap to play/pause; drag, pinch and rotate the selected clip or layer.
         val frameAspect = state.exportSettings.frameAspect
+        var captionDrag by remember { mutableStateOf<CaptionDrag?>(null) }
+        val activeCaption = rememberActiveCaption(doc, state.playheadUs, vm.fonts, captionPanel.override, captionDrag)
+        val activeCaptionNow by rememberUpdatedState(activeCaption)
+        val selectedCaptionNow by rememberUpdatedState(selectedCaption != null && selectedCaption.id == activeCaption?.clipId)
         Box(if (landscape) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
-                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay, onGuide = { rotationGuide = it }),
+                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay, onGuide = { rotationGuide = it })
+                .captionGestures(
+                    caption = { activeCaptionNow }, playhead = { gesturePlayhead }, selected = { selectedCaptionNow },
+                    onSelect = vm::select, onEdit = { captionPanel.edit(vm, it) }, onMore = { showMore = true },
+                    onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (onExternal) {
@@ -573,7 +586,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             }
             TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
-            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
+            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag)
+            CaptionHandlesOverlay(activeCaption, state.playheadUs, selectedCaption?.id == activeCaption?.clipId, Modifier.fillMaxSize())
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
             if (motionPhoto != null) {
                 // Photo selected: make Ken Burns and 3D parallax impossible to miss.

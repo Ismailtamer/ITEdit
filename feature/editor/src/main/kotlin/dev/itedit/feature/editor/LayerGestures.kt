@@ -20,7 +20,7 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
     // Keyed on nothing: the gesture reads the latest clip at touch-down, so live edits don't restart it.
     pointerInput(Unit) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
+            awaitFirstDown(requireUnconsumed = true)
             val playheadUs = playhead()
             val active = clip()?.takeIf { playheadUs in it }
             val src = active?.sourceAt(playheadUs) ?: 0L
