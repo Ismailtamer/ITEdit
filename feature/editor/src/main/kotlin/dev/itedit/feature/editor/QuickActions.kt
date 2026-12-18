@@ -108,7 +108,7 @@ internal fun MultiSelectBar(
                 if (count == 0) "Tap clips to select" else "$count selected",
                 Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge,
             )
-            TextButton(onClick = onAll) { Text("All") }
+            TextButton(onClick = onAll) { Text("All in lane") }
             TextButton(onClick = onAllCaptions) { Text("All captions") }
             TextButton(onClick = onDone) { Text("Done") }
         }

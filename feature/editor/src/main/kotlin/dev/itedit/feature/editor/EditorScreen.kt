@@ -440,6 +440,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (!main) {
             add(QuickAction("⤒", "Lane up") { vm.moveSelectedLane(up = true) })
             add(QuickAction("⤓", "Lane down") { vm.moveSelectedLane(up = false) })
+            if (anyTrack?.kind == TrackKind.OVERLAY || anyTrack?.kind == TrackKind.TEXT) {
+                add(QuickAction("⇈", "Bring to front") { vm.bringSelectedLane(toFront = true) })
+                add(QuickAction("⇊", "Send to back") { vm.bringSelectedLane(toFront = false) })
+            }
             if (selectedMediaClip != null) add(QuickAction("⚓", if (selectedMediaClip.anchorId != null) "Unlink" else "Link") { vm.toggleAnchor(selectedMediaClip.id) })
         }
         add(QuickAction("◀", "Nudge left") { vm.nudgeSelected(-1) })
@@ -649,7 +653,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                         QuickAction("📋", "Paste style", vm::pasteStyleToMulti),
                         QuickAction("⌫", "Delete", vm::deleteMulti),
                     ),
-                    onAll = { vm.selectAllMulti() },
+                    onAll = vm::selectAllInLane,
                     onAllCaptions = { vm.selectAllMulti(setOf(TrackKind.SUBTITLE)) },
                     onDone = vm::endMultiSelect,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
@@ -730,6 +734,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onBeats = { showBeats = true },
                 canvasAvailable = canvasClip != null,
                 onCanvas = { showCanvas = true },
+                motionAvailable = motionPhoto != null,
+                onMotion = { showMotion = true },
                 onScopes = { showScopes = true },
                 onSplit = vm::splitAtPlayhead,
                 onDuplicate = vm::duplicateSelected,
@@ -813,6 +819,8 @@ private fun ToolRail(
     onBeats: () -> Unit,
     canvasAvailable: Boolean,
     onCanvas: () -> Unit,
+    motionAvailable: Boolean,
+    onMotion: () -> Unit,
     onScopes: () -> Unit,
     onSplit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -827,38 +835,43 @@ private fun ToolRail(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (clipSelected) {
-            // Quick mode keeps the everyday tools (VN/CapCut style); Pro shows everything.
+            // Common tools for this clip first; "All" adds the rest. Split, Duplicate and Delete live in the yellow bubble.
+            var all by remember { mutableStateOf(false) }
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             if (titleSelected) RailItem(if (logoSelected) "★" else "T", if (logoSelected) "Edit logo" else "Edit text", onEditTitle)
-            RailItem("✂", "Split", onSplit)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
-            if (canvasAvailable) RailItem("▦", "Canvas", onCanvas)
-            if (colorAvailable) RailItem("⌧", "Remove text", onErase)
+            if (motionAvailable) RailItem("🎞", "Ken Burns & 3D", onMotion)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
-            if (audioAvailable) RailItem("♪", "Beats", onBeats)
-            if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
-            if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
-            if (audioAvailable) RailItem("🤖", "Voice effects", onVoiceFx)
-            if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
-            if (pro) {
-                if (colorAvailable) RailItem("◯", "Mask", onMask)
-                if (keyAvailable) RailItem("▩", "Green screen", onKey)
-                if (speedAvailable && colorAvailable) RailItem("❄", "Freeze", onFreeze)
-                if (videoClip) RailItem("⏪", "Reverse", { onProcess(ClipProcess.REVERSE) })
-                if (videoClip) RailItem("≋", "Stabilize", { onProcess(ClipProcess.STABILIZE) })
-                if (videoClip && slowClip) RailItem("∿", "Smooth slow-mo", { onProcess(ClipProcess.SMOOTH_SLOWMO) })
-                RailItem("🏷", "Tag", onTag)
-                anchorState?.let { RailItem("⚓", if (it) "Unlink" else "Link", onAnchor) }
-                RailItem("◀", "Nudge", { onNudge(-1) })
-                RailItem("▶", "Nudge", { onNudge(1) })
+            if (all) {
+                RailItem("✂", "Split", onSplit)
+                if (canvasAvailable) RailItem("▦", "Canvas", onCanvas)
+                if (colorAvailable) RailItem("⌧", "Remove text", onErase)
+                if (audioAvailable) RailItem("♪", "Beats", onBeats)
+                if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
+                if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
+                if (audioAvailable) RailItem("🤖", "Voice effects", onVoiceFx)
+                if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
+                if (pro) {
+                    if (colorAvailable) RailItem("◯", "Mask", onMask)
+                    if (keyAvailable) RailItem("▩", "Green screen", onKey)
+                    if (speedAvailable && colorAvailable) RailItem("❄", "Freeze", onFreeze)
+                    if (videoClip) RailItem("⏪", "Reverse", { onProcess(ClipProcess.REVERSE) })
+                    if (videoClip) RailItem("≋", "Stabilize", { onProcess(ClipProcess.STABILIZE) })
+                    if (videoClip && slowClip) RailItem("∿", "Smooth slow-mo", { onProcess(ClipProcess.SMOOTH_SLOWMO) })
+                    RailItem("🏷", "Tag", onTag)
+                    anchorState?.let { RailItem("⚓", if (it) "Unlink" else "Link", onAnchor) }
+                    RailItem("◀", "Nudge", { onNudge(-1) })
+                    RailItem("▶", "Nudge", { onNudge(1) })
+                }
+                RailItem("⧉", "Duplicate", onDuplicate)
+                RailItem("⌫", "Delete", onDelete)
+                if (!pro) RailItem("⋯", "More (Pro)", onPro)
             }
-            RailItem("⧉", "Duplicate", onDuplicate)
-            RailItem("⌫", "Delete", onDelete)
-            if (!pro) RailItem("⋯", "More (Pro)", onPro)
+            RailItem("⋯", if (all) "Common" else "All tools", { all = !all })
         } else {
             RailItem("＋", "Media", onAddMedia)
             RailItem("T", "Text", onAddTitle)
