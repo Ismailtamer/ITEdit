@@ -362,6 +362,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
             onEditAll = { showSubtitles = false; captionPanel.showList(vm) },
             onAuto = { showSubtitles = false; showAutoCaptions = true },
+            onTranslate = { showSubtitles = false; showAi = true },
             onImport = { showSubtitles = false; pickDocs.launch(MediaImporter.DOCUMENT_MIME_TYPES) },
             onAdd = {
                 showSubtitles = false
@@ -435,8 +436,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val videoActions = buildList {
         if (speedClip != null) add(QuickAction("⏩", "Speed") { showSpeed = true })
         if (selectedMediaClip != null && selectedMedia?.kind != MediaKind.IMAGE) {
-            add(QuickAction("CC", "Captions") { showAutoCaptions = true })
-            add(QuickAction("文A", "Translate") { showAi = true })
+            add(QuickAction("CC", "Captions") { showSubtitles = true })
         }
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
@@ -690,8 +690,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 MultiSelectBar(
                     count = picked.size,
                     actions = listOf(
-                        QuickAction("CC", "Captions") { showAutoCaptions = true },
-                        QuickAction("文A", "Translate") { showAi = true },
+                        QuickAction("CC", "Captions") { showSubtitles = true },
                         QuickAction("⛓", "Link/Unlink", vm::linkMulti),
                         QuickAction("⧉", "Duplicate", vm::duplicateMulti),
                         QuickAction("📋", "Paste style", vm::pasteStyleToMulti),
@@ -925,7 +924,7 @@ private fun ToolRail(
             RailItem("🗨", "Text to speech", onTts)
             if (pro) RailItem("🎚", "Mixer", onMixer)
             if (pro) RailItem("📊", "Scopes", onScopes)
-            RailItem("CC", "Subtitles", onSubtitles)
+            RailItem("CC", "Captions", onSubtitles)
             RailItem("✦", "AI", onAi)
             RailItem("Aa", "Fonts", onFonts)
             if (missingCount > 0) RailItem("⚠", "$missingCount missing", onMissing)

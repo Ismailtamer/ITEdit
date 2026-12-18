@@ -54,13 +54,14 @@ internal fun rememberTypeface(fonts: FontLibrary, key: String?): Typeface? {
     return face
 }
 
-/** Subtitles menu: caption list, import, add a caption at the playhead, export standalone files. */
+/** Captions menu: caption list, import, add a caption at the playhead, export standalone files. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SubtitlesMenu(
     hasCaptions: Boolean,
     onEditAll: () -> Unit,
     onAuto: () -> Unit,
+    onTranslate: () -> Unit,
     onImport: () -> Unit,
     onAdd: () -> Unit,
     onExportSrt: () -> Unit,
@@ -70,8 +71,9 @@ internal fun SubtitlesMenu(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Subtitles", style = MaterialTheme.typography.titleLarge)
+            Text("Captions", style = MaterialTheme.typography.titleLarge)
             Button(onClick = onAuto, modifier = Modifier.fillMaxWidth()) { Text("Auto captions (offline)") }
+            OutlinedButton(onClick = onTranslate, enabled = hasCaptions, modifier = Modifier.fillMaxWidth()) { Text("Translate captions") }
             OutlinedButton(onClick = onEditAll, modifier = Modifier.fillMaxWidth()) { Text("Edit captions (list, merge, split)") }
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add caption at playhead") }
             OutlinedButton(onClick = onTools, enabled = hasCaptions, modifier = Modifier.fillMaxWidth()) { Text("Tools: timing, find & replace, line wrap, QA check") }

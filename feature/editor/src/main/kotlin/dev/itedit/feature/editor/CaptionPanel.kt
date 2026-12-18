@@ -72,6 +72,8 @@ internal class CaptionPanelState {
     var draft by mutableStateOf(TextFieldValue(""))
     var dragPositionY by mutableStateOf<Float?>(null)
     var selected by mutableStateOf<Set<String>>(emptySet())
+    /** Saving the draft also rewrites every caption that said the same before (one-shot, cleared on save). */
+    var applyToAll by mutableStateOf(false)
 
     val override: CaptionOverride? get() = editingId?.let { CaptionOverride(it, draft.text, dragPositionY) }
 
@@ -85,6 +87,7 @@ internal class CaptionPanelState {
         val clip = doc?.let { findCaption(it, id) }
         if (doc == null || clip == null) {
             editingId = null
+            applyToAll = false
         } else {
             val text = Captions.text(doc, clip)
             draft = TextFieldValue(text, TextRange(draft.selection.start.coerceAtMost(text.length)))
@@ -122,10 +125,12 @@ internal class CaptionPanelState {
 
     fun deleteEditing(vm: EditorViewModel, clip: Clip) {
         editingId = null
+        applyToAll = false
         vm.editCaptions { d, _ -> CaptionBatch.delete(d, listOf(clip.id)) }
     }
 
     private fun load(vm: EditorViewModel, clipId: String) {
+        applyToAll = false
         val doc = vm.state.value.document ?: return
         val clip = findCaption(doc, clipId) ?: return
         val text = Captions.text(doc, clip)
@@ -141,7 +146,11 @@ internal class CaptionPanelState {
         val id = editingId ?: return
         val doc = vm.state.value.document ?: return
         val clip = findCaption(doc, id) ?: return
-        if (draft.text != Captions.text(doc, clip)) vm.setCaptionText(id, draft.text)
+        val all = applyToAll
+        applyToAll = false
+        if (draft.text == Captions.text(doc, clip)) return
+        if (all) vm.editCaptions { d, newId -> CaptionBatch.setText(d, id, draft.text, applyToAll = true, newId = newId) }
+        else vm.setCaptionText(id, draft.text)
     }
 }
 
@@ -187,6 +196,9 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
     val speakers = Captions.speakers(doc)
     var renaming by rememberSaveable { mutableStateOf(false) }
     var assigning by rememberSaveable { mutableStateOf(false) }
+    var inlineId by rememberSaveable { mutableStateOf<String?>(null) }
+    var inlineText by rememberSaveable { mutableStateOf("") }
+    var inlineAll by rememberSaveable { mutableStateOf(false) }
     if (renaming) SpeakersDialog(vm, doc) { renaming = false }
     if (assigning) {
         AssignSpeakerDialog(speakers, onDismiss = { assigning = false }) { who ->
@@ -229,7 +241,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
         }
         if (cues.isEmpty()) {
             Text(
-                "No captions yet. Tap ＋ Add, or import an .srt/.vtt from the Subtitles menu.",
+                "No captions yet. Tap ＋ Add, or import an .srt/.vtt from the Captions menu.",
                 Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -252,12 +264,30 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                         val who = Captions.speaker(doc, clip)?.let { " · $it" }.orEmpty()
                         Text("${formatTime(clip.startUs)} → ${formatTime(clip.endUs)}$who", style = MaterialTheme.typography.labelSmall)
-                        Text(
-                            Captions.text(doc, clip).ifBlank { "(empty)" },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        if (inlineId == clip.id) {
+                            OutlinedTextField(inlineText, { inlineText = it }, Modifier.fillMaxWidth(), minLines = 2)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(inlineAll, { inlineAll = it })
+                                Text("Apply to all with the same text", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { inlineId = null }) { Text("Cancel") }
+                                TextButton(onClick = {
+                                    val text = inlineText
+                                    val all = inlineAll
+                                    inlineId = null
+                                    if (text != Captions.text(doc, clip)) vm.editCaptions { d, newId -> CaptionBatch.setText(d, clip.id, text, all, newId) }
+                                }) { Text("Save") }
+                            }
+                        } else {
+                            Text(
+                                Captions.text(doc, clip).ifBlank { "(empty)" },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                    if (inlineId != clip.id) {
+                        TextButton(onClick = { inlineText = Captions.text(doc, clip); inlineAll = false; inlineId = clip.id }) { Text("Edit") }
                     }
                 }
                 HorizontalDivider()
@@ -301,6 +331,10 @@ private fun CaptionEdit(
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(panel.applyToAll, { panel.applyToAll = it })
+            Text("Apply to all captions with the same text", style = MaterialTheme.typography.bodySmall)
+        }
         SpeakerRow(vm, doc, clip, panel)
         TimeRow("Start", clip.startUs, frameUs) { retime(it, clip.endUs) }
         TimeRow("End", clip.endUs, frameUs) { retime(clip.startUs, it) }

@@ -65,7 +65,7 @@ internal fun AutoCaptionSheet(
     var model by rememberSaveable { mutableStateOf(installed.lastOrNull() ?: WhisperModels.Model.BASE) }
     var engine by rememberSaveable { mutableStateOf(SpeechEngine.WHISPER_LOCAL) }
     var language by rememberSaveable { mutableStateOf("auto") }
-    var translate by rememberSaveable { mutableStateOf(false) }
+    var formalArabic by rememberSaveable { mutableStateOf(false) }
     var keepFillers by rememberSaveable { mutableStateOf(false) }
     var mixed by rememberSaveable { mutableStateOf(false) }
     var speakers by rememberSaveable { mutableStateOf(false) }
@@ -149,11 +149,15 @@ internal fun AutoCaptionSheet(
                     FilterChip(selected = language == code, onClick = { language = code }, label = { Text(name) })
                 }
             }
-            val canTranslate = added?.canTranslate ?: engine.canTranslate
-            if (canTranslate) SwitchRow("Translate to English", translate) { translate = it }
-            val translating = translate && canTranslate
+            SwitchRow("Formal Arabic (Modern Standard)", formalArabic) { formalArabic = it }
+            if (formalArabic && !gemini) {
+                Text(
+                    "Only AI engines that follow instructions (Gemini) turn dialect into formal Arabic; this engine writes what it hears in Arabic.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
-            val mixedPossible = language == "auto" && !translating && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
+            val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
             CaptionSection("Speakers")
             SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
@@ -172,15 +176,15 @@ internal fun AutoCaptionSheet(
             }
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
-            val fillersPossible = whisper && !translating && language == "en"
+            val fillersPossible = whisper && !formalArabic && language == "en"
             CaptionSection("Extras")
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
             Button(
                 onClick = {
                     vm.startAutoCaptions(
-                        engine, model, language, translating, keepFillers && fillersPossible,
-                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds,
+                        engine, model, if (formalArabic) "ar" else language, false, keepFillers && fillersPossible,
+                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds, formalArabic = formalArabic,
                     )
                     onDismiss()
                 },

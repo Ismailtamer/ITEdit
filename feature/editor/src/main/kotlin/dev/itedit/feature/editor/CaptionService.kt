@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -71,6 +72,8 @@ object AutoCaptions {
         val vocabulary: String? = null,
         /** The user's saved notes for speech engines that follow instructions (Gemini). */
         val instructions: String? = null,
+        /** Write formal Modern Standard Arabic (language is already set to "ar"); uses the matching saved prompt. */
+        val formalArabic: Boolean = false,
     ) {
         val engineLabel: String get() = added?.name ?: engine.label
 
@@ -173,8 +176,12 @@ class CaptionService : Service() {
 
     private suspend fun run(asked: AutoCaptions.Request) {
         // The user's active saved instructions: glossary as a vocabulary hint, notes for Gemini.
-        val notes = runCatching { AiSettingsStore(this).activeInstructions() }.getOrNull()
-        val request = asked.copy(vocabulary = Instructions.forWhisper(notes), instructions = Instructions.forSpeechAi(notes))
+        val saved = runCatching { AiSettingsStore(this).instructions.first() }.getOrNull()
+        val notes = if (asked.formalArabic) saved?.let { Instructions.formalArabicPreset(it.presets, it.active) } else saved?.active
+        val request = asked.copy(
+            vocabulary = Instructions.forWhisper(notes),
+            instructions = if (asked.formalArabic) Instructions.forFormalArabic(notes) else Instructions.forSpeechAi(notes),
+        )
         val wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ITEdit:captions")
             .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
