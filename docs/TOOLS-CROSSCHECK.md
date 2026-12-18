@@ -25,7 +25,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Masks (linear, mirror, circle, rect, heart, star, feather, stacked) | Have | |
 | Chroma key | Have | |
 | Cutout / auto background removal | Missing (T2) | N-09 |
-| Camera / object tracking | Missing (T2) | N-10 |
+| Camera / object tracking | Done: Track quick action (patch tracker, X/Y keyframes; no AI model) | N-10 |
 | Stabilize | Have | deshake |
 | Motion blur | Partial | Sideways and zoom blur effects; true per-motion blur missing |
 | Mosaic (whole clip) | Have | Pixelate effect |

@@ -129,6 +129,18 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(erase = erase?.takeUnless { it.isEmpty }))
     }
 
+    /**
+     * Pins a layer to a tracked subject (N-10): replaces its X and Y keyframes so it follows [samples]. The layer
+     * keeps its offset from the subject at the first sample. [yDown] is true for text and sticker layers.
+     */
+    fun pinToTrack(timeline: Timeline, clipId: String, samples: List<TrackSample>, yDown: Boolean): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (samples.size < 2) throw EditException("Nothing was tracked")
+        val (x, y) = Tracking.keys(clip, samples, yDown)
+        return timeline.replaceClip(track, clip.copy(props = clip.props.copy(x = x, y = y)))
+    }
+
     /** Blend mode for a layer clip (P2-05d); main-track and audio clips have nothing under them to blend with. */
     fun setBlend(timeline: Timeline, clipId: String, mode: BlendMode): Timeline {
         val (track, clip) = timeline.findClip(clipId)
