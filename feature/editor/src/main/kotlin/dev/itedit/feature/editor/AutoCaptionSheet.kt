@@ -15,6 +15,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.nl.translate.TranslateRemoteModel
@@ -70,6 +73,8 @@ internal fun AutoCaptionSheet(
     val addedEngines by store.engines.collectAsStateWithLifecycle(initialValue = emptyList())
     val savedKeys by store.saved.collectAsStateWithLifecycle(initialValue = emptyList())
     val speechEngines = addedEngines.map { it.engine }.filter { it.enabled && it.kind == AddedEngine.Kind.SPEECH }
+    val scope = rememberCoroutineScope()
+    val savedEngineKeys = addedEngines.associate { it.engine.id to it.hasKey }
     var addedId by rememberSaveable { mutableStateOf<String?>(null) }
     val added = speechEngines.firstOrNull { it.id == addedId }
     val gemini = added == null && engine == SpeechEngine.GEMINI
@@ -102,35 +107,29 @@ internal fun AutoCaptionSheet(
                 OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                 return@Column
             }
-            // Two clear groups: offline on the phone, and online services that need the user's own free key.
+            // One dropdown with every transcription engine; an API key box shows for the one picked.
+            fun status(e: SpeechEngine) = when {
+                e.provider == null -> "on this phone"
+                savedKeys.any { it.config.provider == e.provider && it.hasKey } -> "key saved"
+                else -> "needs key"
+            }
+            val options = SpeechEngine.entries.map { "e:${it.name}" to "${it.label} (${status(it)})" } +
+                speechEngines.map { "a:${it.id}" to "${it.name} (added, ${if (it.onPhone) "on this phone" else if (!it.needsKey || savedEngineKeys[it.id] == true) "online" else "needs key"})" }
+            ChoiceDropdown("Engine", options, if (added != null) "a:${added.id}" else "e:${engine.name}") { id ->
+                if (id.startsWith("a:")) addedId = id.removePrefix("a:") else { engine = SpeechEngine.valueOf(id.removePrefix("e:")); addedId = null }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("On this phone · offline, no key", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { onDismiss(); onKeys() }) { Text("Add an engine from a GitHub link") }
                 TextButton(onClick = { managing = true }) { Text("Downloaded models") }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpeechEngine.entries.filter { it.provider == null }.forEach { e ->
-                    FilterChip(selected = added == null && engine == e, onClick = { engine = e; addedId = null }, label = { Text(e.label) })
-                }
-                speechEngines.filter { it.onPhone }.forEach { e ->
-                    FilterChip(selected = added?.id == e.id, onClick = { addedId = e.id }, label = { Text(e.name) })
-                }
+            val provider = if (added == null) engine.provider else null
+            val savedProvider = savedKeys.firstOrNull { it.config.provider == provider }
+            if (savedProvider != null && provider != null) EngineKeyBox(savedProvider.config.provider.name, savedProvider.config.provider.keyPage, savedProvider.hasKey) { key ->
+                scope.launch { store.save(savedProvider.config.copy(enabled = true), key) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Online · free API key", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { onDismiss(); onKeys() }) { Text("Add keys") }
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpeechEngine.entries.filter { it.provider != null }.forEach { e ->
-                    val ready = savedKeys.any { it.config.provider == e.provider && it.hasKey }
-                    FilterChip(
-                        selected = added == null && engine == e,
-                        onClick = { engine = e; addedId = null },
-                        label = { Text(e.label + if (ready) " ✓" else " · needs key") },
-                    )
-                }
-                speechEngines.filter { !it.onPhone }.forEach { e ->
-                    FilterChip(selected = added?.id == e.id, onClick = { addedId = e.id }, label = { Text(e.name) })
-                }
+            val addedSaved = addedEngines.firstOrNull { it.engine.id == added?.id }
+            if (addedSaved != null && addedSaved.engine.needsKey) EngineKeyBox("a:" + addedSaved.engine.id, addedSaved.engine.keyPage, addedSaved.hasKey) { key ->
+                scope.launch { store.saveEngine(addedSaved.engine, key) }
             }
             if (added == null && engine == SpeechEngine.WHISPER_LOCAL) {
                 Text("Model", style = MaterialTheme.typography.titleSmall)
@@ -244,4 +243,22 @@ private fun DownloadRow(name: String, size: String, onDelete: () -> Unit) {
         }
         DeleteButton(onClick = onDelete)
     }
+}
+
+/** The API key box for the picked engine: shown only when it needs a key. */
+@Composable
+private fun EngineKeyBox(id: String, keyPage: String?, hasKey: Boolean, onSave: (String) -> Unit) {
+    var key by remember(id) { mutableStateOf("") }
+    val uri = LocalUriHandler.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            key, { key = it },
+            label = { Text(if (hasKey) "API key saved (type to replace)" else "API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.weight(1f),
+        )
+        Button(onClick = { onSave(key.trim()); key = "" }, enabled = key.isNotBlank() && key.none { it.isWhitespace() }) { Text("Save") }
+    }
+    keyPage?.let { TextButton(onClick = { uri.openUri(it) }) { Text("Get a key") } }
 }

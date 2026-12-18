@@ -251,6 +251,19 @@ internal class CaptionAiController(
 
     suspend fun save(config: ProviderConfig, newKey: String?) = settings.save(config, newKey)
 
+    /**
+     * Tests one engine with what the user typed, before or after saving. [newKey] blank uses the saved key.
+     * Returns true and "Gemini works" or false and the reason.
+     */
+    suspend fun testOne(config: ProviderConfig, newKey: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val key = newKey.trim().ifEmpty { settings.configs().firstOrNull { it.provider == config.provider }?.apiKey.orEmpty() }
+        when (val r = router.complete(listOf(config.copy(enabled = true, apiKey = key)), AiRequest("Reply with the single word OK.", "Test"))) {
+            is AiResult.Ok -> true to "${r.via} works"
+            is AiResult.Failed -> false to r.message
+            is AiResult.Clipboard -> true to "Ready: it copies a prompt for the Claude app"
+        }
+    }
+
     // ---- Engines from a GitHub link (P3-01f) --------------------------------------------------------------
 
     sealed interface EngineSearch {
