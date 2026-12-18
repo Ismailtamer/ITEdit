@@ -33,4 +33,11 @@ class HistoryCodecTest {
         for (i in 1..50) h = h.push(doc("$i"))
         assertEquals(HistoryCodec.MAX_STEPS, HistoryCodec.decode(HistoryCodec.encode(h), h.present).past.size)
     }
+
+    @Test fun timestampOnlyDifferenceKeepsRedo() {
+        val h = History(present = doc("a")).push(doc("b")).undo()
+        val back = HistoryCodec.decode(HistoryCodec.encode(h), h.present.copy(modifiedAtMs = 99))
+        assertTrue(back.canRedo)
+        assertTrue(back.past.isEmpty())
+    }
 }

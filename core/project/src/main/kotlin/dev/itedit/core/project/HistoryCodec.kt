@@ -31,6 +31,9 @@ object HistoryCodec {
         ).toString()
     }
 
+    private fun sameContent(a: ProjectDocument, b: ProjectDocument) =
+        ProjectCodec.encode(a.copy(modifiedAtMs = 0)) == ProjectCodec.encode(b.copy(modifiedAtMs = 0))
+
     /**
      * Rebuilds the history for [opened]. When the saved present is not the opened document (crash recovery), the
      * saved present becomes one more undo step. Any damage or a different project gives a fresh history.
@@ -40,13 +43,12 @@ object HistoryCodec {
         if (text == null) return fresh
         return runCatching {
             val o = Json.parseToJsonElement(text).jsonObject
-            val savedText = o.getValue("present").jsonPrimitive.content
-            val saved = ProjectCodec.decode(savedText)
+            val saved = ProjectCodec.decode(o.getValue("present").jsonPrimitive.content)
             if (saved.id != opened.id) return fresh
             fun list(k: String) = o.getValue(k).jsonArray.map { ProjectCodec.decode(it.jsonPrimitive.content) }
             val past = list("past")
             val future = list("future")
-            if (savedText == ProjectCodec.encode(opened)) History(past, opened, future)
+            if (sameContent(saved, opened)) History(past, opened, future)
             else History((past + saved).takeLast(MAX_STEPS), opened, emptyList())
         }.getOrDefault(fresh)
     }

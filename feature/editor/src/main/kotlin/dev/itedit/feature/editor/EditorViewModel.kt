@@ -1823,7 +1823,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun save(uri: Uri, doc: ProjectDocument, history: History<ProjectDocument>?) = saveLock.withLock {
         try {
             store.save(uri, doc)
-            history?.let { h -> runCatching { HistoryCodec.encode(h) }.getOrNull()?.let { store.saveHistory(uri, it) } }
+            history?.let { h ->
+                // Encoding up to 60 snapshots is heavy: keep it off the main thread.
+                withContext(Dispatchers.Default) { runCatching { HistoryCodec.encode(h) }.getOrNull() }
+                    ?.let { store.saveHistory(uri, it) }
+            }
             backUpIfDue(AUTO_BACKUP_DELAY_MS)
         } catch (e: CancellationException) {
             throw e
