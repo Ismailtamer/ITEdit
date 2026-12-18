@@ -29,7 +29,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Stabilize | Have | deshake |
 | Motion blur | Partial | Sideways and zoom blur effects; true per-motion blur missing |
 | Mosaic (whole clip) | Have | Pixelate effect |
-| Regional mosaic / blur, Magnifier | Missing (T1) | Reuse mask |
+| Regional mosaic / blur, Magnifier | Have | Quick action "Spot blur/zoom": masked copy on a new lane |
 | TTS | Have | N-04 |
 | Stories / multi-clip layouts, collage | Missing (T1) | N-11 |
 | Reverse, freeze | Have | |
