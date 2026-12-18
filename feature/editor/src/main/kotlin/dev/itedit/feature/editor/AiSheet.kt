@@ -162,6 +162,7 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
     // "" = default (Best for Arabic when Arabic is involved, else Auto), "auto", "arabic", "google" or a provider name.
     var pick by rememberSaveable { mutableStateOf("") }
     var newTrack by rememberSaveable { mutableStateOf(true) }
+    var extra by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val engines = saved.filter { it.ready && it.config.provider.chat }.map { it.config.provider } +
         if (hasAdded) listOf(AiProvider.ADDED) else emptyList()
     val arabic = Languages.isArabic(language) || Languages.isArabic(from)
@@ -180,6 +181,12 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
             LanguageField("Into", language, auto = null, onPick = onLanguage)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Languages.COMMON.forEach { l -> FilterChip(Languages.find(language) == l, { onLanguage(l.name) }, label = { Text(l.name) }) }
+            }
+            Text("Also translate into (each gets its own caption track)", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Languages.COMMON.filter { it.name != language }.forEach { l ->
+                    FilterChip(l.name in extra, { extra = if (l.name in extra) extra - l.name else extra + l.name }, label = { Text(l.name) })
+                }
             }
             ChoiceDropdown(
                 "Engine",
@@ -207,11 +214,15 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
             }
             Button(
                 onClick = {
-                    when (choice) {
-                        "google" -> ai.translateOnDevice(language, newTrack)
-                        "arabic" -> ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, from = from, order = AiRouter.BEST_FOR_ARABIC)
-                        else -> ai.run(CaptionAi.Task.TRANSLATE, language, newTrack, only, from)
+                    fun go(lang: String, track: Boolean, ids: Set<String>?) = when (choice) {
+                        "google" -> ai.translateOnDevice(lang, track, ids)
+                        "arabic" -> ai.run(CaptionAi.Task.TRANSLATE, lang, track, from = from, order = AiRouter.BEST_FOR_ARABIC, ids = ids)
+                        else -> ai.run(CaptionAi.Task.TRANSLATE, lang, track, only, from, ids = ids)
                     }
+                    val more = extra.filter { it != language }
+                    // Extra languages always keep the original: each is its own new track.
+                    ai.queueMore(more.map { l -> { ids: Set<String> -> go(l, true, ids) } })
+                    go(language, newTrack || more.isNotEmpty(), null)
                 },
                 enabled = language.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
