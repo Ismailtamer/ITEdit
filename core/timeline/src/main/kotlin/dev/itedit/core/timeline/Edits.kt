@@ -129,6 +129,14 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(erase = erase?.takeUnless { it.isEmpty }))
     }
 
+    /** Face retouch (N-44); null removes it. */
+    fun setRetouch(timeline: Timeline, clipId: String, retouch: Retouch?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (retouch != null && track.kind != TrackKind.VIDEO && track.kind != TrackKind.OVERLAY) throw EditException("Retouch works on picture clips")
+        return timeline.replaceClip(track, clip.copy(retouch = retouch))
+    }
+
     /** AI background removal (N-09); null removes it. */
     fun setCutout(timeline: Timeline, clipId: String, cutout: Cutout?): Timeline {
         val (track, clip) = timeline.findClip(clipId)

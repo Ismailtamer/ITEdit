@@ -54,3 +54,4 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 ## Retouch and relight (2026-12-18, approved by Ismail)
 - Done (effect stack, live preview in player and tiles): Smooth skin (edge-preserving, skin-tone mask only), Soft glow, Light from left / right / above, Fill light (lifts shadows).
 - Open: face landmarks (MediaPipe Face Landmarker) for reshape (slim face, enlarge eyes), makeup (lips, blush), teeth whitening, face-aware relight.
+- N-44 Face retouch (quick action "Retouch face"): on-device BlazeFace + 478-point landmarks (LiteRT, bundled 2.8 MB) find the face on the playhead frame; shader does slim face, bigger eyes, lip colour, blush, teeth whitening. One static face position per clip (not tracked per frame); upright faces only; first face only.
