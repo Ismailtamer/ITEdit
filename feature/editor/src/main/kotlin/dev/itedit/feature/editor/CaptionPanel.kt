@@ -87,6 +87,7 @@ internal class CaptionPanelState {
         val clip = doc?.let { findCaption(it, id) }
         if (doc == null || clip == null) {
             editingId = null
+            applyToAll = false
         } else {
             val text = Captions.text(doc, clip)
             draft = TextFieldValue(text, TextRange(draft.selection.start.coerceAtMost(text.length)))
@@ -124,10 +125,12 @@ internal class CaptionPanelState {
 
     fun deleteEditing(vm: EditorViewModel, clip: Clip) {
         editingId = null
+        applyToAll = false
         vm.editCaptions { d, _ -> CaptionBatch.delete(d, listOf(clip.id)) }
     }
 
     private fun load(vm: EditorViewModel, clipId: String) {
+        applyToAll = false
         val doc = vm.state.value.document ?: return
         val clip = findCaption(doc, clipId) ?: return
         val text = Captions.text(doc, clip)

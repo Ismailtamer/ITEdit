@@ -150,6 +150,12 @@ internal fun AutoCaptionSheet(
                 }
             }
             SwitchRow("Formal Arabic (Modern Standard)", formalArabic) { formalArabic = it }
+            if (formalArabic && !gemini) {
+                Text(
+                    "Only AI engines that follow instructions (Gemini) turn dialect into formal Arabic; this engine writes what it hears in Arabic.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
             val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
@@ -170,7 +176,7 @@ internal fun AutoCaptionSheet(
             }
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
-            val fillersPossible = whisper && language == "en"
+            val fillersPossible = whisper && !formalArabic && language == "en"
             CaptionSection("Extras")
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
