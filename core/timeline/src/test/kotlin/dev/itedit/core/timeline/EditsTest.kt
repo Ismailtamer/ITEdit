@@ -209,9 +209,10 @@ class MotionEditsTest {
     }
 
     @Test fun cutoutIsSetClearedAndRefusedOnAudio() {
-        val withCutout = Edits.setCutout(sample(), "a", Cutout("m"))
+        val withCutout = Edits.setCutout(t, "a", Cutout("m"))
         assertEquals("m", withCutout.findClip("a").second.cutout?.matteId)
         assertEquals(null, Edits.setCutout(withCutout, "a", null).findClip("a").second.cutout)
-        assertFailsWith<EditException> { Edits.setCutout(sample(), "music", Cutout("m")) }
+        val audio = Timeline(listOf(Track("a1", TrackKind.AUDIO, listOf(Clip("music", "m", 0, 0, US_PER_SECOND)))))
+        assertFailsWith<EditException> { Edits.setCutout(audio, "music", Cutout("m")) }
     }
 }
