@@ -295,6 +295,20 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
+    // Double-tap on any clip (timeline or preview) opens its editor: caption panel, text panel, mixer for sound, adjust for picture.
+    val editClip: (String) -> Unit = { id ->
+        val c = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == id }
+        if (c != null) {
+            vm.select(id)
+            when {
+                Captions.isCaption(c) -> captionPanel.edit(vm, id)
+                Titles.isTitle(c) -> textPanel.open(id)
+                doc.mediaById(c.mediaId)?.kind == MediaKind.AUDIO -> showMixer = true
+                else -> showAdjust = true
+            }
+        }
+    }
+    var lastPreviewTap by remember { mutableStateOf(0L) }
     var showBeats by remember { mutableStateOf(false) }
     val beatMedia = audioClip?.let { c -> (state.playable ?: doc).mediaById(c.mediaId)?.takeIf { it.audioSampleRate > 0 } }
     if (showBeats && audioClip != null && beatMedia != null) {
@@ -526,6 +540,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             override fun select(clipId: String?) = vm.select(clipId)
             override fun moveToEdge(clipId: String, toEnd: Boolean) = vm.moveClipToEdge(clipId, toEnd)
             override fun more(clipId: String) { showMore = true }
+            override fun edit(clipId: String) = editClip(clipId)
             override fun snapshot(): ProjectDocument? = vm.state.value.document
             override fun previewEdit(edit: (Timeline) -> Timeline) = vm.previewEdit(edit)
             override fun commitDrag(before: ProjectDocument) = vm.commitDrag(before)
@@ -572,14 +587,26 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         Box(
             (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
-                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = { if (System.currentTimeMillis() - TitleTap.at > 80) vm.togglePlay() }, onGuide = { rotationGuide = it })
+                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = {
+                    val now = System.currentTimeMillis()
+                    if (now - TitleTap.at > 80) {
+                        if (textPanel.open || captionPanel.open) {
+                            // A tap outside the object closes the editor and brings the timeline back.
+                            textPanel.close(); captionPanel.close(vm); vm.select(null)
+                        } else if (gestureClip != null && now - lastPreviewTap < 350) {
+                            vm.togglePlay() // undo the first tap's play/pause
+                            editClip(gestureClip!!.id)
+                        } else vm.togglePlay()
+                    }
+                    lastPreviewTap = now
+                }, onGuide = { rotationGuide = it })
                 .titleGestures(
                     layers = { titleLayersNow }, playhead = { gesturePlayhead }, selectedId = { gestureClip?.id },
-                    onSelect = vm::select, onEdit = { textPanel.open(it) },
+                    onSelect = vm::select, onEdit = editClip,
                 )
                 .captionGestures(
                     caption = { activeCaptionNow }, playhead = { gesturePlayhead }, selected = { selectedCaptionNow },
-                    onSelect = vm::select, onEdit = { captionPanel.edit(vm, it) }, onMore = { showMore = true },
+                    onSelect = vm::select, onEdit = editClip, onMore = { showMore = true },
                     onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
                 ),
             contentAlignment = Alignment.Center,
