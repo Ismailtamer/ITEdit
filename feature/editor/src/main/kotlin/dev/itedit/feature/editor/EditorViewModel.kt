@@ -58,6 +58,7 @@ import dev.itedit.core.timeline.Batch
 import dev.itedit.core.timeline.Canvas
 import dev.itedit.core.timeline.AudioFx
 import dev.itedit.core.timeline.Bezier
+import dev.itedit.core.timeline.Links
 import dev.itedit.core.timeline.ChromaKey
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipProps
@@ -603,6 +604,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (skipped > 0) toast("$skipped on locked lanes were kept")
     }
 
+    /** Links the picked clips so split and delete act on all of them; picking already linked clips unlinks them. */
+    fun linkMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        val tl = currentDoc()?.timeline ?: return
+        val linked = tl.tracks.flatMap { it.clips }.any { it.id in ids && it.linkId != null }
+        edit { if (linked) Links.unlink(it, ids) else Links.link(it, ids, newId()) }
+        toast(if (linked) "Unlinked" else "Linked: split and delete now act together")
+    }
+
     fun duplicateMulti() {
         val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
         edit { Batch.duplicate(it, ids, ::newId) }
@@ -822,7 +832,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun splitAtPlayhead() {
         val id = _state.value.selectedClipId ?: return
-        edit { Edits.split(it, id, _state.value.playheadUs, UUID.randomUUID().toString()) }
+        edit { Links.split(it, id, _state.value.playheadUs, ::newId, ::newId) }
     }
 
     fun duplicateSelected() {
@@ -1658,9 +1668,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _mediaCopyFolder.value = store.mediaCopyFolder?.let(store::folderName)
     }
 
+    /** Main track: reorder to last/first. Other lanes: end aligned with the timeline end, or start at 0. */
+    fun moveClipToEdge(clipId: String, toEnd: Boolean) = edit { t ->
+        val (track, clip) = t.findClip(clipId)
+        if (track.kind == TrackKind.VIDEO && track.id == t.tracks.first { it.kind == TrackKind.VIDEO }.id) {
+            Edits.reorder(t, clipId, if (toEnd) Int.MAX_VALUE else 0)
+        } else {
+            Edits.move(t, clipId, if (toEnd) maxOf(0L, t.durationUs - clip.durationUs) else 0L)
+        }
+    }
+
     fun deleteSelected() {
         val id = _state.value.selectedClipId ?: return
-        edit { Edits.delete(it, id) }
+        edit { Links.delete(it, id) }
         select(null)
     }
 

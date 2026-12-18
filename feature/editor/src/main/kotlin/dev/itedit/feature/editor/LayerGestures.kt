@@ -16,7 +16,7 @@ import dev.itedit.core.timeline.Prop
  * moves it, two fingers pinch-scale and rotate it; the whole gesture is one undo step. A tap without movement
  * calls [onTap] (play/pause).
  */
-internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, playhead: () -> Long, onTap: () -> Unit): Modifier =
+internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, playhead: () -> Long, onTap: () -> Unit, onGuide: (Boolean) -> Unit = {}): Modifier =
     // Keyed on nothing: the gesture reads the latest clip at touch-down, so live edits don't restart it.
     pointerInput(Unit) {
         awaitEachGesture {
@@ -27,7 +27,8 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
             var x = active?.props?.x?.at(src) ?: 0f
             var y = active?.props?.y?.at(src) ?: 0f
             var scale = active?.props?.scale?.at(src) ?: 1f
-            var rotation = active?.props?.rotation?.at(src) ?: 0f
+            var rawRotation = active?.props?.rotation?.at(src) ?: 0f
+            var rotation = rawRotation
             var moved = false
             do {
                 val event = awaitPointerEvent()
@@ -41,7 +42,12 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
                         x = (x + pan.x * 2f / size.width).coerceIn(Prop.X.min, Prop.X.max)
                         y = (y + pan.y * 2f / size.height).coerceIn(Prop.Y.min, Prop.Y.max)
                         scale = (scale * zoom).coerceIn(Prop.SCALE.min, Prop.SCALE.max)
-                        rotation = (rotation + rot).coerceIn(Prop.ROTATION.min, Prop.ROTATION.max)
+                        // Rotation locks to horizontal/vertical (multiples of 90°) within SNAP_DEGREES; the raw angle keeps accumulating.
+                        rawRotation = (rawRotation + rot).coerceIn(Prop.ROTATION.min, Prop.ROTATION.max)
+                        val nearest = Math.round(rawRotation / 90f) * 90f
+                        val snapped = kotlin.math.abs(rawRotation - nearest) <= SNAP_DEGREES
+                        rotation = if (snapped) nearest else rawRotation
+                        onGuide(snapped && rot != 0f)
                         vm.previewClipProps(
                             active.id,
                             mapOf(Prop.X to x, Prop.Y to y, Prop.SCALE to scale, Prop.ROTATION to rotation),
@@ -50,6 +56,10 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
                     }
                 }
             } while (event.changes.any { it.pressed })
+            onGuide(false)
             if (moved) vm.commitClipPropDrag() else onTap()
         }
     }
+
+/** How close (degrees) a rotation must be to a multiple of 90 to lock onto it. */
+private const val SNAP_DEGREES = 4f

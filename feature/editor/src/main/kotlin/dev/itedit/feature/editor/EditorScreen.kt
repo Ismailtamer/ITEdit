@@ -231,6 +231,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         EffectsSheet(vm, colorClip, onDismiss = { showEffects = false })
     }
     var showMotion by remember { mutableStateOf(false) }
+    var rotationGuide by remember { mutableStateOf(false) }
     val motionPhoto = colorClip?.let { c -> doc.mediaById(c.mediaId)?.takeIf { it.kind == MediaKind.IMAGE } }
     if (showMotion && colorClip != null && motionPhoto != null) {
         state.playable?.mediaById(colorClip.mediaId)?.let { MotionSheet(vm, colorClip, it, onDismiss = { showMotion = false }) }
@@ -421,7 +422,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("✨", "Effects") { showEffects = true })
             if (canvasClip != null) add(QuickAction("▦", "Canvas") { showCanvas = true })
             add(QuickAction("◯", "Mask") { showMask = true })
-            if (motionPhoto != null) add(QuickAction("🎞", "Motion") { showMotion = true })
+            if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
@@ -511,6 +512,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 }
             }
             override fun select(clipId: String?) = vm.select(clipId)
+            override fun moveToEdge(clipId: String, toEnd: Boolean) = vm.moveClipToEdge(clipId, toEnd)
             override fun more(clipId: String) { showMore = true }
             override fun snapshot(): ProjectDocument? = vm.state.value.document
             override fun previewEdit(edit: (Timeline) -> Timeline) = vm.previewEdit(edit)
@@ -554,7 +556,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         Box(
             (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
-                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay),
+                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay, onGuide = { rotationGuide = it }),
             contentAlignment = Alignment.Center,
         ) {
             if (onExternal) {
@@ -565,6 +567,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             TitlePreview(textPanel.previewDoc(doc, state.exportSettings.aspect.let { it.w.toFloat() / it.h }), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
+            if (rotationGuide) {
+                // Dotted horizontal + vertical guides while a rotation is locked to 0/90/180/270 degrees.
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+                    val c = Color(0xFFFFC107)
+                    drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), 3f, pathEffect = dash)
+                    drawLine(c, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 3f, pathEffect = dash)
+                }
+            }
         }
         }
 
@@ -663,6 +674,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     actions = listOf(
                         QuickAction("CC", "Captions") { showAutoCaptions = true },
                         QuickAction("文A", "Translate") { showAi = true },
+                        QuickAction("⛓", "Link/Unlink", vm::linkMulti),
                         QuickAction("⧉", "Duplicate", vm::duplicateMulti),
                         QuickAction("📋", "Paste style", vm::pasteStyleToMulti),
                         QuickAction("⌫", "Delete", vm::deleteMulti),
@@ -849,18 +861,17 @@ private fun ToolRail(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (clipSelected) {
-            // Common tools for this clip first; "All" adds the rest. Split, Duplicate and Delete live in the yellow bubble.
-            var all by remember { mutableStateOf(false) }
+            // Every tool for this clip, no expander. Split, Duplicate and Delete live in the yellow bubble.
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             if (titleSelected) RailItem(if (logoSelected) "★" else "T", if (logoSelected) "Edit logo" else "Edit text", onEditTitle)
+            if (motionAvailable) RailItem("🎞", "Ken Burns & 3D", onMotion)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)
-            if (motionAvailable) RailItem("🎞", "Ken Burns & 3D", onMotion)
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
-            if (all) {
+            run {
                 if (canvasAvailable) RailItem("▦", "Canvas", onCanvas)
                 if (colorAvailable) RailItem("⌧", "Remove text", onErase)
                 if (audioAvailable) RailItem("♪", "Beats", onBeats)
@@ -882,7 +893,6 @@ private fun ToolRail(
                 }
                 if (!pro) RailItem("⋯", "More (Pro)", onPro)
             }
-            RailItem("⋯", if (all) "Common" else "All tools", { all = !all })
         } else {
             RailItem("＋", "Media", onAddMedia)
             RailItem("T", "Text", onAddTitle)

@@ -53,6 +53,8 @@ data class Clip(
     val erase: Erase? = null,
     /** More masks combined with [mask] by their [Mask.op] (N-30); not keyframed. Needs [mask] set. */
     val extraMasks: List<Mask> = emptyList(),
+    /** Clips sharing a link id are split and deleted together (see [Links]); null = not linked. */
+    val linkId: String? = null,
 ) {
     init {
         require(startUs >= 0) { "Clip $id starts before 0" }
