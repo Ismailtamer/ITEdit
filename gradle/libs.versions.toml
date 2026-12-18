@@ -5,8 +5,10 @@
 [versions]
 # whisper.cpp v1.9.6 release commit (P3-01); fetched by core/whisper CMake.
 whisperCpp = "96ec4d9823e9d0211944172da35f9f29134af990"
+whisperCppSha256 = "4d46e659151f31535b3947e322a58b0c604d3cbe93dfb284294e989a19d25ad7"
 # sherpa-onnx prebuilt Android libraries (speaker tags, P3-01d); fetched by core/whisper from the GitHub release.
 sherpaOnnx = "2.0.4"
+sherpaOnnxSha256 = "f173fd0253aba5a2258816a72dc2789e34f9a7ac27d29994e347adb9bdfe7305"
 agp = "9.5.3"
 kotlin = "2.4.21"                  # pinned via the compose/serialization plugins; AGP 9 built-in Kotlin
 ksp = "2.3.15"

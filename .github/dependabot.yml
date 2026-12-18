@@ -7,10 +7,16 @@ updates:
     groups:
       androidx:
         patterns: ["androidx.*"]
-      kotlin:
-        patterns: ["org.jetbrains.kotlin*", "com.google.devtools.ksp*"]
+      kotlin-agp-ksp:
+        patterns:
+          - "com.android.*"
+          - "org.jetbrains.kotlin*"
+          - "com.google.devtools.ksp*"
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions-all:
+        patterns: ["*"]

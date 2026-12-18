@@ -1,6 +1,9 @@
+import org.gradle.api.GradleException
+import org.gradle.api.tasks.CacheableTask
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import javax.inject.Inject
 
 plugins {
@@ -11,11 +14,13 @@ plugins {
  * Downloads the sherpa-onnx prebuilt Android libraries (Apache-2.0) for the pinned version and keeps the arm64
  * ones. Logs each library's ELF segment alignment so 16 KB page support can be checked in the CI log.
  */
+@CacheableTask
 abstract class FetchSherpaLibs @Inject constructor(
     private val archives: ArchiveOperations,
     private val files: FileSystemOperations,
 ) : DefaultTask() {
     @get:Input abstract val version: Property<String>
+    @get:Input abstract val sha256: Property<String>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
@@ -24,6 +29,21 @@ abstract class FetchSherpaLibs @Inject constructor(
         val tar = temporaryDir.resolve("sherpa-onnx-android.tar.bz2")
         val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$v/sherpa-onnx-v$v-android.tar.bz2"
         URI(url).toURL().openStream().use { input -> tar.outputStream().use { input.copyTo(it) } }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(8192)
+        tar.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                if (read > 0) digest.update(buffer, 0, read)
+            }
+        }
+        val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        val expectedSha256 = sha256.get().lowercase()
+        if (actualSha256 != expectedSha256) {
+            tar.delete()
+            throw GradleException("sherpa-onnx SHA-256 mismatch: expected $expectedSha256, got $actualSha256")
+        }
         files.sync {
             from(archives.tarTree(archives.bzip2(tar))) {
                 include("**/arm64-v8a/*.so")
@@ -46,6 +66,7 @@ abstract class FetchSherpaLibs @Inject constructor(
 
 val fetchSherpaLibs = tasks.register<FetchSherpaLibs>("fetchSherpaLibs") {
     version.set(libs.versions.sherpaOnnx)
+    sha256.set(libs.versions.sherpaOnnxSha256)
     outputDir.set(layout.buildDirectory.dir("sherpa/jniLibs"))
 }
 
@@ -69,7 +90,11 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DANDROID_STL=c++_static", "-DWHISPER_CPP_TAG=${libs.versions.whisperCpp.get()}")
+                arguments += listOf(
+                    "-DANDROID_STL=c++_static",
+                    "-DWHISPER_CPP_TAG=${libs.versions.whisperCpp.get()}",
+                    "-DWHISPER_CPP_SHA256=${libs.versions.whisperCppSha256.get()}",
+                )
             }
         }
     }

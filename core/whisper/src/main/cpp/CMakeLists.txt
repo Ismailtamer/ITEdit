@@ -7,9 +7,8 @@ include(FetchContent)
 include(ExternalProject)
 FetchContent_Declare(
     whispercpp
-    GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
-    GIT_TAG ${WHISPER_CPP_TAG}
-    GIT_SHALLOW FALSE
+    URL https://github.com/ggml-org/whisper.cpp/archive/${WHISPER_CPP_TAG}.tar.gz
+    URL_HASH SHA256=${WHISPER_CPP_SHA256}
     SOURCE_SUBDIR source-only
 )
 FetchContent_MakeAvailable(whispercpp)
