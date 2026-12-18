@@ -43,7 +43,8 @@ private class LayoutTemplates(context: Context) {
 /** "Lines per caption" (words per line, 1-3 lines, Auto, saved templates) and "Match to a script" for one track. */
 @Composable
 internal fun CaptionLayoutSection(cues: List<SubtitleCue>, apply: (String, (List<SubtitleCue>) -> List<SubtitleCue>) -> Unit) {
-    val templates = remember { LayoutTemplates(LocalContext.current) }
+    val context = LocalContext.current
+    val templates = remember { LayoutTemplates(context) }
     var saved by remember { mutableStateOf(templates.all()) }
     var words by rememberSaveable { mutableStateOf(0) }
     var lines by rememberSaveable { mutableStateOf(2) }
