@@ -6,8 +6,8 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Tool | Status | Notes |
 |---|---|---|
 | Filters, LUTs, exposure, contrast, saturation, temperature, vignette, HSL, curves, highlights/shadows | Have | N-28 |
-| Sharpen | Missing (T1) | |
-| Fade (lifted blacks) | Missing (T1) | |
+| Sharpen | Have | Effect stack (this PR) |
+| Fade (lifted blacks) | Have | Effect stack (this PR) |
 | Grain | Have | Film grain effect |
 | Speed constant 0.1-10x, ramps (Montage, Hero...) | Partial | Max 10x (list says 100x); custom curve editor missing (T1, N-17) |
 | Split, trim, delete, duplicate, replace, delete left/right | Have | |
@@ -16,10 +16,10 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Volume, fades, extract audio, EQ, pan, compressor, duck | Have | |
 | Noise reduction, voice isolation, voice effects, beats, loudness | Have | N-02/03/05/06 |
 | Crop and aspect ratios, rotate (any angle) | Have | |
-| Flip horizontal / vertical, rotate 90 | Partial (T1) | Mirror effect only; no flip toggle |
+| Flip horizontal / vertical | Have | Effect stack (this PR); rotate any angle via keyframes |
 | Fit / Fill | Have | |
 | Background (blur, colour, gradient) | Have | Image fill missing |
-| Border (coloured frame) | Missing (T1) | |
+| Border | Partial | White frame in the effect stack (this PR); colour choice missing |
 | Opacity, blend modes | Partial | Normal/Screen/Multiply only; Overlay, Soft Light, Add, Difference, Darken, Lighten missing (T1, N-29) |
 | In / Out / Loop animation presets for clips | Missing (T1) | Keyframes and titles have them |
 | Masks (linear, mirror, circle, rect, heart, star, feather, stacked) | Have | |
@@ -44,7 +44,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Batch / multi-select | Have | N-43 |
 
 ## Build order (one PR per group)
-1. Clip look: sharpen, fade, border, flip/rotate-90.
+1. Clip look: sharpen, fade, border, flip (done).
 2. Blend modes (N-29) and motion blur.
 3. In/Out/Loop clip animations.
 4. Regional blur/mosaic and magnifier (mask-driven).

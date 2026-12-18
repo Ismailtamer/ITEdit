@@ -22,11 +22,20 @@ class FxPreviewTest {
     }
 
     @Test fun everyEffectChangesTheSampleAndKeepsItsSize() {
-        for (kind in EffectKind.entries) {
+        for (kind in EffectKind.entries - EffectKind.SHARPEN) {
             val out = FxPreview.effect(sample, w, h, kind)
             assertEquals(sample.size, out.size, kind.name)
             assertTrue(out.indices.count { out[it] != sample[it] } > sample.size / 20, "${kind.name} shows no change")
         }
+    }
+
+    @Test fun sharpenSteepensAnEdgeAndLeavesFlatAreasAlone() {
+        val sw = 8
+        val edge = IntArray(sw * sw) { if (it % sw < sw / 2) 0xFF404040.toInt() else 0xFFC0C0C0.toInt() }
+        val out = FxPreview.effect(edge, sw, sw, EffectKind.SHARPEN, 1f)
+        assertTrue(g(out[sw / 2 - 1]) < g(edge[sw / 2 - 1]), "dark side of the edge gets darker")
+        assertTrue(g(out[sw / 2]) > g(edge[sw / 2]), "bright side gets brighter")
+        assertEquals(g(edge[0]), g(out[0]))
     }
 
     @Test fun zeroIntensityIsNearlyTheOriginal() {

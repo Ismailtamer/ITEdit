@@ -16,6 +16,11 @@ enum class EffectKind(val label: String) {
     MIRROR("Mirror"),
     BLACK_WHITE("B&W"),
     INVERT("Invert"),
+    SHARPEN("Sharpen"),
+    FADE("Fade"),
+    BORDER("Border"),
+    FLIP_H("Flip horizontal"),
+    FLIP_V("Flip vertical"),
 }
 
 /** One entry of a clip's effect stack (P2-14): applied top to bottom; the same kind may appear twice. */

@@ -56,7 +56,8 @@ internal object FxEffects {
                 val m = floatArrayOf(k, 0f, 0f, 0f, 0f, k, 0f, 0f, 0f, 0f, k, 0f, i, i, i, 1f)
                 RgbMatrix { _, _ -> m }
             }
-            EffectKind.GLITCH, EffectKind.RGB_SPLIT, EffectKind.GRAIN, EffectKind.PIXELATE, EffectKind.MIRROR -> FxShader(e.kind, i)
+            EffectKind.GLITCH, EffectKind.RGB_SPLIT, EffectKind.GRAIN, EffectKind.PIXELATE, EffectKind.MIRROR,
+            EffectKind.SHARPEN, EffectKind.FADE, EffectKind.BORDER, EffectKind.FLIP_H, EffectKind.FLIP_V -> FxShader(e.kind, i)
         }
     }
 }
@@ -159,6 +160,25 @@ void main() {
   vec2 uv = vec2(vUv.x < 0.5 ? vUv.x : 1.0 - vUv.x, vUv.y);
   gl_FragColor = mix(tex(vUv), tex(uv), step(0.01, uI));
 """
+            EffectKind.SHARPEN -> """
+  vec2 px = 1.0 / uRes;
+  vec4 c = tex(vUv);
+  vec3 b = (tex(vUv + vec2(px.x, 0.0)).rgb + tex(vUv - vec2(px.x, 0.0)).rgb
+          + tex(vUv + vec2(0.0, px.y)).rgb + tex(vUv - vec2(0.0, px.y)).rgb) * 0.25;
+  gl_FragColor = vec4(clamp(c.rgb + (c.rgb - b) * uI * 2.5, 0.0, 1.0), c.a);
+"""
+            EffectKind.FADE -> """
+  vec4 c = tex(vUv);
+  gl_FragColor = vec4(c.rgb * (1.0 - 0.3 * uI) + 0.3 * uI * 0.8, c.a);
+"""
+            EffectKind.BORDER -> """
+  vec4 c = tex(vUv);
+  float aspect = uRes.x / uRes.y;
+  float d = min(min(vUv.x * aspect, (1.0 - vUv.x) * aspect), min(vUv.y, 1.0 - vUv.y));
+  gl_FragColor = d < 0.01 + 0.05 * uI ? vec4(1.0, 1.0, 1.0, c.a) : c;
+"""
+            EffectKind.FLIP_H -> "  gl_FragColor = tex(vec2(1.0 - vUv.x, vUv.y));\n"
+            EffectKind.FLIP_V -> "  gl_FragColor = tex(vec2(vUv.x, 1.0 - vUv.y));\n"
             else -> "  gl_FragColor = tex(vUv);\n"
         }
     }

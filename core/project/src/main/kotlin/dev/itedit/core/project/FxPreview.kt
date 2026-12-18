@@ -85,6 +85,11 @@ object FxPreview {
             EffectKind.GRAIN -> src.grain(i)
             EffectKind.PIXELATE -> src.pixelate(mix(160f, 14f, i).coerceAtMost(w / 8f))
             EffectKind.MIRROR -> if (i < 0.01f) src else src.mirror()
+            EffectKind.SHARPEN -> src.sharpen(i)
+            EffectKind.FADE -> src.matrix(floatArrayOf(1f - 0.3f * i, 0f, 0f, 0f, 0f, 1f - 0.3f * i, 0f, 0f, 0f, 0f, 1f - 0.3f * i, 0f, 0.24f * i, 0.24f * i, 0.24f * i, 1f))
+            EffectKind.BORDER -> src.border(0.01f + 0.05f * i)
+            EffectKind.FLIP_H -> src.flip(horizontal = true)
+            EffectKind.FLIP_V -> src.flip(horizontal = false)
         }
         return dst.toArgb(argb)
     }
@@ -184,6 +189,31 @@ object FxPreview {
             tex(u + off, v, out, o, 0)
             tex(u, v, out, o, 1)
             tex(u - off, v, out, o, 2)
+        }
+
+        fun sharpen(i: Float) = map { x, y, out, o ->
+            val s = (y * w + x) * 3
+            for (k in 0..2) {
+                val l = px[(y * w + (x - 1).coerceAtLeast(0)) * 3 + k]
+                val r = px[(y * w + (x + 1).coerceAtMost(w - 1)) * 3 + k]
+                val u = px[((y - 1).coerceAtLeast(0) * w + x) * 3 + k]
+                val d = px[((y + 1).coerceAtMost(h - 1) * w + x) * 3 + k]
+                out[o + k] = (px[s + k] + (px[s + k] - (l + r + u + d) * 0.25f) * i * 2.5f).coerceIn(0f, 1f)
+            }
+        }
+
+        /** White frame [width] frame-heights wide, as the shader. */
+        fun border(width: Float) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            val aspect = w.toFloat() / h
+            val d = minOf(u * aspect, (1f - u) * aspect, v, 1f - v)
+            val s = (y * w + x) * 3
+            for (k in 0..2) out[o + k] = if (d < width) 1f else px[s + k]
+        }
+
+        fun flip(horizontal: Boolean) = map { x, y, out, o ->
+            val s = ((if (horizontal) y else h - 1 - y) * w + (if (horizontal) w - 1 - x else x)) * 3
+            for (k in 0..2) out[o + k] = px[s + k]
         }
 
         fun grain(i: Float) = map { x, y, out, o ->
