@@ -62,7 +62,15 @@ class CaptionRenderer {
         var r = 0f
         for (i in 0 until layout.lineCount) { l = minOf(l, layout.getLineLeft(i)); r = maxOf(r, layout.getLineRight(i)) }
         val pad = size * 0.3f
-        return RectF(left + l - pad, top - pad * 0.3f, left + r + pad, top + layout.height + pad * 0.3f)
+        val box = RectF(left + l - pad, top - pad * 0.3f, left + r + pad, top + layout.height + pad * 0.3f)
+        if (p == null || p.rotation == 0f) return box
+        // Rotated: the box that encloses the turned caption, so the handles stay around it.
+        val a = Math.toRadians(p.rotation.toDouble())
+        val cos = kotlin.math.abs(kotlin.math.cos(a)).toFloat()
+        val sin = kotlin.math.abs(kotlin.math.sin(a)).toFloat()
+        val hw = (box.width() * cos + box.height() * sin) / 2f
+        val hh = (box.width() * sin + box.height() * cos) / 2f
+        return RectF(box.centerX() - hw, box.centerY() - hh, box.centerX() + hw, box.centerY() + hh)
     }
 
     /** Changes whenever [draw] would draw something different; lets the export reuse its last bitmap. */

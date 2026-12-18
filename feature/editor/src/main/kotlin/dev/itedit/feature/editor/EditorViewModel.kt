@@ -1768,7 +1768,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun commit(next: ProjectDocument) {
-        val stamped = next.copy(modifiedAtMs = System.currentTimeMillis())
+        val stamped = Captions.inheritPlacements(currentDoc() ?: next, next).copy(modifiedAtMs = System.currentTimeMillis())
         _state.update { it.copy(history = it.history?.push(stamped)) }
         onDocumentChanged(stamped)
     }

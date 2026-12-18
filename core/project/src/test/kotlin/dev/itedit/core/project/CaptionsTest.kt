@@ -32,6 +32,15 @@ class CaptionsTest {
         assertEquals(listOf<CaptionPlacement?>(null, null), CaptionWords.cues(Captions.applyPlacementToTrack(Captions.setPlacement(all, clips[0].id, null), clips[0].id), "s1").map { it.placement })
     }
 
+    @Test fun splitHalfInheritsPlacement() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 2_000_000, "Hi")), ids)
+        val id = doc.timeline.tracks.single { it.id == "s1" }.clips.single().id
+        val p = CaptionPlacement(y = 0.2f)
+        val placed = Captions.setPlacement(doc, id, p)
+        val split = placed.copy(timeline = Edits.split(placed.timeline, id, 1_000_000, "half"))
+        assertEquals(listOf(p, p), CaptionWords.cues(Captions.inheritPlacements(placed, split), "s1").map { it.placement })
+    }
+
     @Test fun splitHalvesShareTextUntilEdited() {
         val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 2_000_000, "Hi")), ids)
         val id = doc.timeline.tracks.single { it.id == "s1" }.clips.single().id

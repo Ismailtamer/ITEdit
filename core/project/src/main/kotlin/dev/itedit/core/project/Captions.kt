@@ -230,6 +230,18 @@ object Captions {
     fun setPlacement(doc: ProjectDocument, clipId: String, placement: CaptionPlacement?): ProjectDocument =
         doc.copy(captionPlacements = if (placement == null) doc.captionPlacements - clipId else doc.captionPlacements + (clipId to placement))
 
+    /** After an edit, caption clips that are new (split halves, duplicates) inherit the placement of the clip sharing their text. */
+    fun inheritPlacements(before: ProjectDocument, after: ProjectDocument): ProjectDocument {
+        if (before.captionPlacements.isEmpty()) return after
+        val known = before.timeline.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.id } }
+        val byMedia = before.timeline.tracks.flatMap { it.clips }.filter { isCaption(it) && it.id in before.captionPlacements }
+            .associate { it.mediaId to before.captionPlacements.getValue(it.id) }
+        val fresh = after.timeline.tracks.flatMap { it.clips }
+            .filter { isCaption(it) && it.id !in known && it.id !in after.captionPlacements }
+            .mapNotNull { c -> byMedia[c.mediaId]?.let { c.id to it } }
+        return if (fresh.isEmpty()) after else after.copy(captionPlacements = after.captionPlacements + fresh)
+    }
+
     /** Copies [fromClipId]'s placement to every other caption on its track ("apply to all"). */
     fun applyPlacementToTrack(doc: ProjectDocument, fromClipId: String): ProjectDocument {
         val track = doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == fromClipId } } ?: return doc
