@@ -21,7 +21,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Background (blur, colour, gradient) | Have | Image fill missing |
 | Border | Partial | White frame in the effect stack (this PR); colour choice missing |
 | Opacity, blend modes | Partial | Normal/Screen/Multiply only; Overlay, Soft Light, Add, Difference need the backdrop colour; Media3 only does alpha-over, so they wait for a custom compositor (architecture change, ask Ismail) |
-| In / Out / Loop animation presets for clips | Missing (T1) | Keyframes and titles have them |
+| In / Out / Loop animation presets for clips | Have | Quick action "Animate": 8 in, 8 out, 4 loop, written as keyframes |
 | Masks (linear, mirror, circle, rect, heart, star, feather, stacked) | Have | |
 | Chroma key | Have | |
 | Cutout / auto background removal | Missing (T2) | N-09 |
@@ -29,7 +29,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Stabilize | Have | deshake |
 | Motion blur | Partial | Sideways and zoom blur effects; true per-motion blur missing |
 | Mosaic (whole clip) | Have | Pixelate effect |
-| Regional mosaic / blur, Magnifier | Missing (T1) | Reuse mask |
+| Regional mosaic / blur, Magnifier | Have | Quick action "Spot blur/zoom": masked copy on a new lane |
 | TTS | Have | N-04 |
 | Stories / multi-clip layouts, collage | Missing (T1) | N-11 |
 | Reverse, freeze | Have | |

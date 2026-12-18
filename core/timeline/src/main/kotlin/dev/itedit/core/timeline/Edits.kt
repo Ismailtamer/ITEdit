@@ -269,6 +269,13 @@ object Edits {
         return timeline.replaceClip(track, placed)
     }
 
+    /** Applies an In / Out / Loop motion preset to [clipId] as keyframes ([ClipAnimations]); null clears [phase]. */
+    fun setClipAnimation(timeline: Timeline, clipId: String, phase: AnimPhase, anim: ClipAnim?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        return timeline.replaceClip(track, if (anim == null) ClipAnimations.clear(clip, phase) else ClipAnimations.apply(clip, anim))
+    }
+
     /**
      * Sets [prop] at timeline time [atUs] (the playhead). With keyframes, updates or adds the one there;
      * without, changes the static value. Values are clamped to the property's range.
@@ -328,6 +335,30 @@ object Edits {
         return order.map { timeline.tracks[it] }.firstOrNull { t ->
             t.kind == track.kind && !t.locked && t.clips.none { it.startUs < clip.endUs && clip.startUs < it.endUs }
         }?.id
+    }
+
+    /**
+     * Spot effect: puts a muted copy of [clipId] on a new overlay lane above, cut to a soft circle in the middle and
+     * blurred, pixelated or magnified, so a region of the picture is blurred, mosaicked or magnified. Move and
+     * resize the circle with the mask tools.
+     */
+    fun addSpot(timeline: Timeline, clipId: String, kind: SpotKind, newClipId: String, newTrackId: String): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        if (track.kind != TrackKind.VIDEO && track.kind != TrackKind.OVERLAY) throw EditException("Spot effects work on picture clips")
+        val withLane = addTrack(timeline, TrackKind.OVERLAY, newTrackId)
+        val lane = withLane.track(newTrackId).copy(muted = true)
+        val spot = clip.copy(
+            id = newClipId, linkId = null, anchorId = null, transitionOut = null, transitionHead = null,
+            mask = Mask(MaskShape.CIRCLE, width = if (kind == SpotKind.MAGNIFIER) 0.25f else 0.4f, height = if (kind == SpotKind.MAGNIFIER) 0.25f else 0.4f, feather = 0.15f),
+            extraMasks = emptyList(),
+            effects = when (kind) {
+                SpotKind.BLUR -> clip.effects + ClipEffect(EffectKind.BLUR, 0.8f)
+                SpotKind.MOSAIC -> clip.effects + ClipEffect(EffectKind.PIXELATE, 0.8f)
+                SpotKind.MAGNIFIER -> clip.effects
+            },
+            props = if (kind == SpotKind.MAGNIFIER) clip.props.copy(scale = Animated(2f)) else clip.props,
+        )
+        return withLane.replaceTrack(lane.copy(clips = listOf(spot)))
     }
 
     /**
@@ -800,3 +831,6 @@ private fun Timeline.replaceTrack(track: Track): Timeline =
 
 private fun Timeline.replaceClip(track: Track, clip: Clip): Timeline =
     replaceTrack(track(track.id).let { t -> t.copy(clips = t.clips.map { if (it.id == clip.id) clip else it }) })
+
+/** What [Edits.addSpot] does inside its circle. */
+enum class SpotKind(val label: String) { BLUR("Blur"), MOSAIC("Mosaic"), MAGNIFIER("Magnifier") }
