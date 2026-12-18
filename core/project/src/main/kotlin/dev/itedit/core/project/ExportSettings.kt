@@ -61,7 +61,10 @@ data class ExportSettings(
         }
 
     fun estimatedBytes(durationUs: Long, audioBps: Int = 192_000): Long =
-        (bitrateBps.toLong() + audioBps) * durationUs / 8 / 1_000_000
+        (if (format.video) bitrateBps.toLong() + audioBps else audioOnlyBps(format)) * durationUs / 8 / 1_000_000
+
+    /** GIF has no usable estimate (palette and motion decide); everything else is bitrate times length. */
+    val hasSizeEstimate: Boolean get() = format != ExportFormat.GIF
 
     /** A cheaper fallback used once if an export stalls: next lower resolution, same everything else. */
     fun fallback(): ExportSettings? {
@@ -70,6 +73,9 @@ data class ExportSettings(
     }
 
     companion object {
+        /** Typical audio-only bit rate: AAC 192k, MP3 VBR q2 (~190k), WAV 16-bit stereo 48 kHz. */
+        fun audioOnlyBps(format: ExportFormat): Long = if (format == ExportFormat.WAV) 1_536_000L else 192_000L
+
         val SHORT_SIDES = listOf(720, 1080, 1440, 2160)
         val FRAME_RATES = listOf(24, 25, 30, 50, 60)
 

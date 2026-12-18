@@ -75,6 +75,8 @@ import dev.itedit.core.timeline.Mask
 import dev.itedit.core.timeline.Prop
 import dev.itedit.core.timeline.Speed
 import dev.itedit.core.timeline.Timeline
+import dev.itedit.core.project.ExportFormat
+import dev.itedit.core.project.LaneExport
 import dev.itedit.core.timeline.TrackKind
 import dev.itedit.core.timeline.Transition
 import dev.itedit.core.timeline.animated
@@ -928,14 +930,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Render the current document into [destination] (a SAF document the user just created). */
-    fun export(destination: Uri) {
-        val doc = currentDoc() ?: return
+    fun export(destination: Uri, laneId: String? = null) {
+        val whole = currentDoc() ?: return
+        // One lane on its own (separate export per lane); audio lanes can only make sound files.
+        val doc = laneId?.let { LaneExport.only(whole, it) } ?: whole
         flushSave()
         preview.pause()
         ExportManager.start(
             getApplication(),
             run {
-                val settings = _state.value.exportSettings
+                val settings = _state.value.exportSettings.let {
+                    if (laneId != null && it.format.video && doc.timeline.tracks.firstOrNull()?.kind == TrackKind.AUDIO) it.copy(format = ExportFormat.M4A) else it
+                }
                 val track = Captions.primaryTrack(doc).takeIf { settings.burnCaptions }
                 ExportManager.Request(
                     planFor(doc), settings, destination, doc.name,

@@ -26,6 +26,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -34,6 +39,8 @@ import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.VideoCodec
 import dev.itedit.core.project.ExportFormat
 import dev.itedit.core.project.FfmpegArgs
+import dev.itedit.core.project.LaneExport
+import dev.itedit.core.timeline.TrackKind
 import kotlin.math.roundToInt
 
 private data class Preset(val label: String, val settings: ExportSettings)
@@ -64,7 +71,11 @@ internal fun ExportSheet(
     onDismiss: () -> Unit,
     hasCover: Boolean = false,
     onCover: (() -> Unit)? = null,
+    lanes: List<LaneExport.Lane> = emptyList(),
+    laneId: String? = null,
+    onLane: (String?) -> Unit = {},
 ) {
+    val audioLane = lanes.firstOrNull { it.trackId == laneId }?.kind == TrackKind.AUDIO
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -72,6 +83,10 @@ internal fun ExportSheet(
                 if (onCover != null) {
                     FilterChip(selected = hasCover, onClick = onCover, label = { Text(if (hasCover) "🖼 Cover set" else "🖼 Set cover") })
                 }
+            }
+            if (lanes.size > 1) {
+                // Each lane can be exported on its own (an overlay lane becomes a full video, an audio lane a sound file).
+                ChipRow("Export", listOf<LaneExport.Lane?>(null) + lanes, { it?.trackId == laneId }, { it?.label ?: "Whole project" }) { onLane(it?.trackId) }
             }
             ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4, loudness = 0) }, { it.label }) {
                 onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness))
@@ -100,7 +115,7 @@ internal fun ExportSheet(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            ChipRow("Format", ExportFormat.entries, { it == settings.format }, { it.label }) { onChange(settings.copy(format = it)) }
+            ChipRow("Format", ExportFormat.entries.filter { !audioLane || !it.video }, { it == settings.format }, { it.label }) { onChange(settings.copy(format = it)) }
             if (settings.format != ExportFormat.GIF) {
                 // N-06: one loudness for the whole export, so clips from different sources play at the same level.
                 ChipRow("Loudness", listOf(0) + ExportSettings.LOUDNESS_TARGETS.map { it.first }, { it == settings.loudness }, { lufs ->
@@ -154,18 +169,18 @@ internal fun ExportSheet(
                 }
             }
             val (w, h) = settings.size
-            val mb = settings.estimatedBytes(durationUs) / 1_000_000.0
+            val size = if (settings.hasSizeEstimate) " · about ${formatBytes(settings.estimatedBytes(durationUs))}" else ""
             Text(
                 when (format) {
-                    ExportFormat.MP4 -> "$w × $h · ${formatTime(durationUs)} · about ${"%.0f".format(mb)} MB"
-                    ExportFormat.WEBM -> "$w × $h · ${formatTime(durationUs)} · VP9 + Opus, converted after rendering"
+                    ExportFormat.MP4 -> "$w × $h · ${formatTime(durationUs)}$size"
+                    ExportFormat.WEBM -> "$w × $h · ${formatTime(durationUs)}$size · VP9 + Opus, converted after rendering"
                     ExportFormat.GIF -> "Up to ${FfmpegArgs.GIF_MAX_SIDE} px, ${minOf(settings.fps, FfmpegArgs.GIF_MAX_FPS)} fps, no sound · ${formatTime(durationUs)}"
-                    else -> "Sound only · ${formatTime(durationUs)}"
+                    else -> "Sound only · ${formatTime(durationUs)}$size"
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(4.dp))
-            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Choose where to save") }
+            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export") }
         }
     }
 }
@@ -180,37 +195,68 @@ private fun <T> ChipRow(label: String, items: List<T>, selected: (T) -> Boolean,
     }
 }
 
-/** Progress, result and error dialogs for the running export. */
+/** Progress, result and error dialogs for the running export (VN-style: big percent, time left, cancel; share/open when done). */
 @Composable
 internal fun ExportStatusDialog(status: ExportManager.Status, onCancel: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     when (status) {
         ExportManager.Status.Idle -> Unit
-        is ExportManager.Status.Running -> AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Exporting… ${status.percent}%") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(progress = { status.percent / 100f }, modifier = Modifier.fillMaxWidth())
-                    Text("You can leave the app; the export keeps running.")
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
-        )
-        is ExportManager.Status.Done -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Export finished") },
-            text = {
-                val (w, h) = status.used.size
-                val note = if (status.used != status.requested) {
-                    "\nThe first attempt stalled, so it was saved at a lower resolution."
-                } else {
-                    ""
-                }
-                Text("Saved at $w × $h.$note")
-            },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
-        )
+        is ExportManager.Status.Running -> {
+            val started = remember { System.currentTimeMillis() }
+            val now by produceState(System.currentTimeMillis()) { while (true) { delay(1000); value = System.currentTimeMillis() } }
+            val elapsed = now - started
+            val left = if (status.percent >= 3) elapsed * (100 - status.percent) / status.percent / 1000 else -1L
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Exporting") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Text("${status.percent}%", style = MaterialTheme.typography.displayMedium)
+                        LinearProgressIndicator(progress = { status.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                        Text(
+                            if (left >= 0) "About ${if (left >= 60) "${left / 60} min " else ""}${left % 60} s left" else "Starting…",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text("You can leave the app; the export keeps running.", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = onCancel) { Text("Cancel export") } },
+            )
+        }
+        is ExportManager.Status.Done -> {
+            val (w, h) = status.used.size
+            val format = status.requested.format
+            val bytes = remember(status.destination) {
+                runCatching { context.contentResolver.openAssetFileDescriptor(status.destination, "r")?.use { it.length } }.getOrNull()
+                    ?.takeIf { it > 0 }
+            }
+            val note = if (status.used != status.requested) "\nThe first attempt stalled, so it was saved at a lower resolution." else ""
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("Export finished ✓") },
+                text = {
+                    val detail = (if (format.video) "$w × $h" else format.label) + (bytes?.let { " · ${formatBytes(it)}" } ?: "")
+                    Text("Saved: $detail.$note")
+                },
+                confirmButton = {
+                    Row {
+                        TextButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).setType(format.mimeType)
+                                .putExtra(Intent.EXTRA_STREAM, status.destination)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            runCatching { context.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }) { Text("Share") }
+                        TextButton(onClick = {
+                            val view = Intent(Intent.ACTION_VIEW).setDataAndType(status.destination, format.mimeType)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            runCatching { context.startActivity(view) }
+                        }) { Text("Open") }
+                    }
+                },
+                dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+            )
+        }
         is ExportManager.Status.Failed -> AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Export failed") },
@@ -218,6 +264,13 @@ internal fun ExportStatusDialog(status: ExportManager.Status, onCancel: () -> Un
             confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
         )
     }
+}
+
+/** "12.3 MB", "850 KB". */
+internal fun formatBytes(bytes: Long): String = when {
+    bytes >= 1_000_000_000 -> "%.2f GB".format(bytes / 1e9)
+    bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1e6)
+    else -> "%d KB".format(maxOf(1L, bytes / 1000))
 }
 
 private const val MIN_MBPS = 2f
