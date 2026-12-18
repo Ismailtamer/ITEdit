@@ -82,10 +82,10 @@ internal class CaptionAiController(
      */
     fun run(
         task: CaptionAi.Task, language: String, newTrack: Boolean = false, only: AiProvider? = null,
-        from: String = "", order: List<AiProvider>? = null,
+        from: String = "", order: List<AiProvider>? = null, ids: Set<String>? = null,
     ) {
         if (job?.isActive == true) return
-        val src = source() ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
+        val src = source(ids ?: selection()) ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
         job = scope.launch {
             // Added translation engines (P3-01f) go first for translation.
             val configs = withContext(Dispatchers.IO) {
@@ -119,9 +119,9 @@ internal class CaptionAiController(
     }
 
     /** Translates the captions with Google's on-device models (no key), then shows the same review. */
-    fun translateOnDevice(language: String, newTrack: Boolean) {
+    fun translateOnDevice(language: String, newTrack: Boolean, ids: Set<String>? = null) {
         if (job?.isActive == true) return
-        val src = source() ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
+        val src = source(ids ?: selection()) ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
         job = scope.launch {
             try {
                 val out = GoogleTranslate.translate(src.cues.map { it.text }, language) { i -> _state.value = State.Working(i, src.cues.size) }
@@ -207,7 +207,21 @@ internal class CaptionAiController(
     }
 
     /** Applies the chosen changes as one undo step, if the captions haven't changed since the request. */
+    /**
+     * More languages to translate after this one, each on its own new track from the same original captions.
+     * Each starts when the previous review is applied (so every AI text is still shown as a diff first).
+     */
+    private val queue = ArrayDeque<(Set<String>) -> Unit>()
+
+    fun queueMore(runs: List<(Set<String>) -> Unit>) { queue.clear(); queue.addAll(runs) }
+
     fun apply(indices: Set<Int>) {
+        val s = _state.value as? State.Review
+        applyNow(indices)
+        if (s != null) queue.removeFirstOrNull()?.invoke(s.source.clipIds.toSet())
+    }
+
+    private fun applyNow(indices: Set<Int>) {
         val s = _state.value as? State.Review ?: return
         _state.value = State.Idle
         if (source(s.source.clipIds.toSet()) != s.source) return toast("Captions changed while the AI was working; run it again")
@@ -229,6 +243,7 @@ internal class CaptionAiController(
     }
 
     fun dismiss() {
+        queue.clear()
         job?.cancel()
         _state.value = State.Idle
     }
@@ -314,6 +329,7 @@ internal class CaptionAiController(
     }
 
     private fun fail(message: String) {
+        queue.clear()
         _state.value = State.Idle
         toast(message)
     }
