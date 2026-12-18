@@ -84,6 +84,8 @@ import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Track
+import dev.itedit.core.project.ExportFormat
+import dev.itedit.core.project.LaneExport
 import dev.itedit.core.timeline.TrackKind
 
 /** App root: the projects home when nothing is open, otherwise the editor. */
@@ -161,16 +163,19 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
 
     var showExport by remember { mutableStateOf(false) }
+    var exportLane by remember { mutableStateOf<String?>(null) }
+    val exportLanes = remember(doc.timeline) { LaneExport.lanes(doc) }
+    val lane = exportLanes.firstOrNull { it.trackId == exportLane }
     val exportStatus by ExportManager.status.collectAsStateWithLifecycle()
     val saveArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) vm.exportArchive(uri)
     }
     val saveExport = rememberLauncherForActivityResult(CreateTypedDocument()) { uri ->
-        if (uri != null) vm.export(uri)
+        if (uri != null) vm.export(uri, lane?.trackId)
     }
     // The progress notification needs this on Android 13+; export runs either way.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        saveExport.launch(state.exportSettings.format.let { "${doc.name}.${it.extension}" to it.mimeType })
+        saveExport.launch(state.exportSettings.format.let { "${doc.name}${lane?.let { l -> " - ${l.label}" } ?: ""}.${it.extension}" to it.mimeType })
     }
     fun startExport() {
         showExport = false
@@ -179,7 +184,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            saveExport.launch(state.exportSettings.format.let { "${doc.name}.${it.extension}" to it.mimeType })
+            saveExport.launch(state.exportSettings.format.let { "${doc.name}${lane?.let { l -> " - ${l.label}" } ?: ""}.${it.extension}" to it.mimeType })
         }
     }
     var showCover by remember { mutableStateOf(false) }
@@ -187,7 +192,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showExport) {
         ExportSheet(
             settings = state.exportSettings,
-            durationUs = doc.timeline.durationUs,
+            durationUs = lane?.durationUs ?: doc.timeline.durationUs,
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
             hasHdr = doc.media.any { it.isHdr },
             onChange = vm::setExportSettings,
@@ -195,6 +200,13 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onDismiss = { showExport = false },
             hasCover = doc.cover != null,
             onCover = { showExport = false; showCover = true },
+            lanes = exportLanes,
+            laneId = lane?.trackId,
+            onLane = { id ->
+                exportLane = id
+                val kind = exportLanes.firstOrNull { it.trackId == id }?.kind
+                if (kind == TrackKind.AUDIO && state.exportSettings.format.video) vm.setExportSettings(state.exportSettings.copy(format = ExportFormat.M4A))
+            },
         )
     }
     var showFonts by remember { mutableStateOf(false) }
