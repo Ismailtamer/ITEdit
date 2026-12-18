@@ -57,7 +57,8 @@ internal object FxEffects {
                 RgbMatrix { _, _ -> m }
             }
             EffectKind.GLITCH, EffectKind.RGB_SPLIT, EffectKind.GRAIN, EffectKind.PIXELATE, EffectKind.MIRROR,
-            EffectKind.SHARPEN, EffectKind.FADE, EffectKind.BORDER, EffectKind.FLIP_H, EffectKind.FLIP_V -> FxShader(e.kind, i)
+            EffectKind.SHARPEN, EffectKind.FADE, EffectKind.BORDER, EffectKind.FLIP_H, EffectKind.FLIP_V,
+            EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR -> FxShader(e.kind, i)
         }
     }
 }
@@ -176,6 +177,18 @@ void main() {
   float aspect = uRes.x / uRes.y;
   float d = min(min(vUv.x * aspect, (1.0 - vUv.x) * aspect), min(vUv.y, 1.0 - vUv.y));
   gl_FragColor = d < 0.01 + 0.05 * uI ? vec4(1.0, 1.0, 1.0, c.a) : c;
+"""
+            EffectKind.MOTION_BLUR -> """
+  float reach = 0.06 * uI;
+  vec4 sum = vec4(0.0);
+  for (int k = -6; k <= 6; k++) sum += tex(vUv + vec2(float(k) / 6.0 * reach, 0.0));
+  gl_FragColor = sum / 13.0;
+"""
+            EffectKind.ZOOM_BLUR -> """
+  vec2 dir = (vec2(0.5) - vUv) * 0.12 * uI;
+  vec4 sum = vec4(0.0);
+  for (int k = 0; k < 12; k++) sum += tex(vUv + dir * (float(k) / 11.0));
+  gl_FragColor = sum / 12.0;
 """
             EffectKind.FLIP_H -> "  gl_FragColor = tex(vec2(1.0 - vUv.x, vUv.y));\n"
             EffectKind.FLIP_V -> "  gl_FragColor = tex(vec2(vUv.x, 1.0 - vUv.y));\n"

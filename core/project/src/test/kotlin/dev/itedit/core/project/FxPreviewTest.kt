@@ -22,7 +22,7 @@ class FxPreviewTest {
     }
 
     @Test fun everyEffectChangesTheSampleAndKeepsItsSize() {
-        for (kind in EffectKind.entries - EffectKind.SHARPEN) {
+        for (kind in EffectKind.entries - setOf(EffectKind.SHARPEN, EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR)) {
             val out = FxPreview.effect(sample, w, h, kind)
             assertEquals(sample.size, out.size, kind.name)
             assertTrue(out.indices.count { out[it] != sample[it] } > sample.size / 20, "${kind.name} shows no change")
@@ -36,6 +36,18 @@ class FxPreviewTest {
         assertTrue(g(out[sw / 2 - 1]) < g(edge[sw / 2 - 1]), "dark side of the edge gets darker")
         assertTrue(g(out[sw / 2]) > g(edge[sw / 2]), "bright side gets brighter")
         assertEquals(g(edge[0]), g(out[0]))
+    }
+
+    @Test fun motionBlurSmearsAnEdgeSidewaysAndZoomBlurTowardTheCentre() {
+        val sw = 16
+        val edge = IntArray(sw * sw) { if (it % sw < sw / 2) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
+        val m = FxPreview.effect(edge, sw, sw, EffectKind.MOTION_BLUR, 1f)
+        assertTrue(g(m[sw / 2 - 1]) > 0 && g(m[sw / 2]) < 255, "edge softens")
+        assertEquals(g(edge[0]), g(m[0]))
+        val zw = 64
+        val offCentre = IntArray(zw * zw) { if (it % zw < zw / 4) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
+        val z = FxPreview.effect(offCentre, zw, zw, EffectKind.ZOOM_BLUR, 1f)
+        assertTrue(g(z[(zw / 2) * zw + zw / 4 - 1]) > 0, "dark side of an off-centre edge is pulled toward the centre")
     }
 
     @Test fun zeroIntensityIsNearlyTheOriginal() {
