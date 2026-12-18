@@ -20,7 +20,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Fit / Fill | Have | |
 | Background (blur, colour, gradient) | Have | Image fill missing |
 | Border | Partial | White frame in the effect stack (this PR); colour choice missing |
-| Opacity, blend modes | Partial | Normal/Screen/Multiply only; Overlay, Soft Light, Add, Difference need the backdrop colour; Media3 only does alpha-over, so they wait for a custom compositor (architecture change, ask Ismail) |
+| Opacity, blend modes | Partial | Normal, Screen, Multiply plus approximate Add, Lighten, Darken, Overlay, Soft Light, Hard Light (alpha-over trick, exact over black/white/grey). True backdrop blending (Difference, Exclusion, exact Overlay) is impossible in export: Media3 hard-codes its compositor and Transformer has no hook |
 | In / Out / Loop animation presets for clips | Have | Quick action "Animate": 8 in, 8 out, 4 loop, written as keyframes |
 | Masks (linear, mirror, circle, rect, heart, star, feather, stacked) | Have | |
 | Chroma key | Have | |
