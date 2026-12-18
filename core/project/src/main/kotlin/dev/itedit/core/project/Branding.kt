@@ -178,7 +178,7 @@ object Branding {
         val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.locked } ?: return null
         val fr = doc.timeline.frameRate
         var tl = doc.timeline
-        val start = if (intro) 0L else fr.snap(main.clips.maxOfOrNull { it.endUs } ?: 0L)
+        val start = if (intro) 0L else fr.snap(doc.timeline.durationUs)
         if (intro) tl = Edits.insertGap(tl, 0, length, newId)
         val id = newId()
         val clip = Clip(id, ref.id, start, 0, length)

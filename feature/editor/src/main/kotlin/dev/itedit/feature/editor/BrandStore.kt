@@ -79,9 +79,14 @@ internal class BrandStore(private val context: Context) {
             if (c.moveToFirst()) c.getString(0) else null
         } ?: "Credit"
         val ext = name.substringAfterLast('.', "mp4").take(5)
-        dir.listFiles { f -> f.name.startsWith("credit.") }?.forEach { it.delete() }
         val file = File(dir, "credit.${UUID.randomUUID().toString().take(8)}.$ext")
-        resolver.openInputStream(uri)?.use { i -> file.outputStream().use { i.copyTo(it) } } ?: error("Couldn't read the file")
+        try {
+            resolver.openInputStream(uri)?.use { i -> file.outputStream().use { i.copyTo(it) } } ?: error("Couldn't read the file")
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
+        dir.listFiles { f -> f.name.startsWith("credit.") && f != file }?.forEach { it.delete() }
         return BrandCredit(file.name, name.substringBeforeLast('.'))
     }
 
