@@ -170,6 +170,27 @@ internal class AiSettingsStore(context: Context) {
         }
     }
 
+    // ---- Music library keys and added catalogs (GitHub links) ------------------------------------------------
+
+    private fun musicSecret(source: String) = stringPreferencesKey("music_${source}_key")
+    private val musicCatalogsKey = stringPreferencesKey("music_catalogs")
+
+    /** The stored key for a music source (e.g. "JAMENDO"), decrypted, or blank. Call off the main thread. */
+    suspend fun musicKey(source: String): String =
+        app.aiStore.data.first()[musicSecret(source)]?.let { decrypt("music:$source", it) }.orEmpty()
+
+    suspend fun saveMusicKey(source: String, key: String) {
+        val k = key.trim()
+        app.aiStore.edit { if (k.isEmpty()) it.remove(musicSecret(source)) else it[musicSecret(source)] = encrypt("music:$source", k) }
+    }
+
+    /** Added music catalog links, one per line. */
+    val musicCatalogs: Flow<List<String>> = app.aiStore.data.map { it[musicCatalogsKey].orEmpty().lines().filter(String::isNotBlank) }
+
+    suspend fun setMusicCatalogs(links: List<String>) {
+        app.aiStore.edit { if (links.isEmpty()) it.remove(musicCatalogsKey) else it[musicCatalogsKey] = links.joinToString("\n") }
+    }
+
     private fun readEngines(prefs: Preferences): List<AddedEngine> = AddedEngines.decode(prefs[enginesKey])
 
     // The provider name is bound as associated data, so a key can't be swapped onto another provider.

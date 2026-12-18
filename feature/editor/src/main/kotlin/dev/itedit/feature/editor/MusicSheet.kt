@@ -7,6 +7,9 @@ import android.media.AudioAttributes
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,17 +73,49 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<String?>(null) }
+    val store = remember { AiSettingsStore(context) }
+    var source by rememberSaveable { mutableStateOf(MusicLibrary.Source.OPENVERSE) }
+    var catalogLink by remember { mutableStateOf<String?>(null) } // a catalog added from GitHub, when chosen
+    val catalogs by store.musicCatalogs.collectAsState(emptyList())
+    var catalogTracks by remember { mutableStateOf<List<LibraryTrack>>(emptyList()) }
+    var keyInput by remember { mutableStateOf("") }
+    var hasKey by remember { mutableStateOf(true) }
+    var newLink by remember { mutableStateOf("") }
     val player = remember { MediaPlayer() }
     DisposableEffect(Unit) { onDispose { player.release() } }
 
     fun search() {
-        if (query.isBlank()) return
+        if (query.isBlank() && catalogLink == null) return
         busy = true
         error = null
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { MusicLibrary.search(query, kind) } }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (catalogLink != null) MusicLibrary.filterCatalog(catalogTracks, query)
+                    else MusicLibrary.search(query, kind, 1, source, if (source.keyPage != null) store.musicKey(source.name) else "")
+                }
+            }
                 .onSuccess { results = it; showingCache = false; if (it.isEmpty()) error = "Nothing found. Try other words." }
                 .onFailure { error = it.message ?: "Couldn't reach the music library. Check the connection." }
+            busy = false
+        }
+    }
+
+    fun pickSource(s: MusicLibrary.Source) {
+        source = s
+        catalogLink = null
+        error = null
+        scope.launch { hasKey = s.keyPage == null || store.musicKey(s.name).isNotBlank() }
+    }
+
+    fun openCatalog(link: String) {
+        busy = true
+        error = null
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { MusicLibrary.loadCatalog(link) ?: error("That isn't a GitHub repo link") } }
+                .onSuccess { (url, tracks) -> catalogLink = url; catalogTracks = tracks; results = tracks; showingCache = false; hasKey = true
+                    if (tracks.isEmpty()) error = "No usable tracks. The repo needs itedit-music.json (cc0, pdm, by or by-sa tracks)." }
+                .onFailure { error = "Couldn't load it: ${it.message ?: "no connection"}" }
             busy = false
         }
     }
@@ -128,6 +164,33 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> 
                 }
                 FilterChip(selected = showingCache, onClick = { results = MusicCache.list(context); showingCache = true }, label = { Text("Downloaded") })
             }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MusicLibrary.Source.entries.forEach { s ->
+                    FilterChip(selected = catalogLink == null && source == s, onClick = { pickSource(s) }, label = { Text(s.label) })
+                }
+                catalogs.forEach { link ->
+                    FilterChip(selected = catalogLink == link, onClick = { openCatalog(link) }, label = { Text(link.removePrefix("https://github.com/")) },
+                        trailingIcon = { Text("✕", Modifier.clickable { scope.launch { store.setMusicCatalogs(catalogs - link) }; if (catalogLink == link) pickSource(source) }) })
+                }
+            }
+            if (!hasKey && source.keyPage != null && catalogLink == null) {
+                Text("${source.label} needs your own free key (no cost). Get it at ${source.keyPage}, then paste it here. It stays on this phone.", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(keyInput, { keyInput = it }, singleLine = true, placeholder = { Text("Key") }, modifier = Modifier.weight(1f))
+                    Button(onClick = { scope.launch { store.saveMusicKey(source.name, keyInput); keyInput = ""; hasKey = true } }, enabled = keyInput.isNotBlank()) { Text("Save") }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(newLink, { newLink = it }, singleLine = true, placeholder = { Text("Add a source: GitHub repo link") }, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    val l = newLink.trim()
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { MusicLibrary.loadCatalog(l) ?: error("That isn't a GitHub repo link") } }
+                            .onSuccess { (url, _) -> store.setMusicCatalogs((catalogs + url).distinct()); newLink = ""; openCatalog(url) }
+                            .onFailure { error = "Couldn't add it: ${it.message ?: "no connection"}. The repo needs itedit-music.json." }
+                    }
+                }, enabled = newLink.isNotBlank() && !busy) { Text("Add") }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -140,7 +203,7 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> 
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (showingCache && results.isEmpty()) {
-                Text("Search above. Free tracks that allow use in monetised videos, from Openverse.", style = MaterialTheme.typography.bodySmall)
+                Text("Search above. Free tracks that allow use in monetised videos, from Openverse, Jamendo and Freesound, or a GitHub catalog you add. Every result shows its licence.", style = MaterialTheme.typography.bodySmall)
             }
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(results, key = { it.id }) { t ->
