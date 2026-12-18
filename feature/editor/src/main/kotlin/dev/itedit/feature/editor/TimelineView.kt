@@ -115,6 +115,8 @@ interface TimelineActions {
     fun more(clipId: String) {}
     /** Double-tap on a selected clip's edge: send it to the end (right edge) or the start (left edge) of the timeline. */
     fun moveToEdge(clipId: String, toEnd: Boolean) {}
+    /** Double-tap on a clip's body: open its editor. */
+    fun edit(clipId: String) {}
 }
 
 private val SELECT_AMBER = Color(0xFFE0A526)
@@ -242,6 +244,7 @@ fun TimelineView(
             }
         }
 
+        var lastBodyTap by remember { mutableStateOf<Pair<String, Long>?>(null) }
         var lastEdgeTap by remember { mutableStateOf<Triple<String, Zone, Long>?>(null) }
         Box(Modifier.fillMaxSize()) {
             Canvas(
@@ -317,7 +320,16 @@ fun TimelineView(
                                     actions.moveToEdge(edge.clip.id, toEnd = edge.zone == Zone.END)
                                 } else {
                                     lastEdgeTap = edge?.let { Triple(it.clip.id, it.zone, down.uptimeMillis) }
-                                    actions.select(hit?.clip?.id)
+                                    val body = lastBodyTap
+                                    if (hit != null && edge == null && body != null && body.first == hit.clip.id &&
+                                        down.uptimeMillis - body.second <= viewConfiguration.doubleTapTimeoutMillis
+                                    ) {
+                                        lastBodyTap = null
+                                        actions.edit(hit.clip.id)
+                                    } else {
+                                        lastBodyTap = hit?.takeIf { edge == null }?.let { it.clip.id to down.uptimeMillis }
+                                        actions.select(hit?.clip?.id)
+                                    }
                                 }
                             }
 

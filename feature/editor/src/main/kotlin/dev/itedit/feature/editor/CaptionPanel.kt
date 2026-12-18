@@ -253,7 +253,11 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .clickable { panel.edit(vm, clip.id) }
+                        .clickable {
+                            // Tap a caption to retype it right here; the list stays; Advanced opens the full editor.
+                            vm.preview.pause(); vm.select(clip.id); vm.seekTo(clip.startUs)
+                            inlineText = Captions.text(doc, clip); inlineAll = false; inlineId = clip.id
+                        }
                         .padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -270,6 +274,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                                 Checkbox(inlineAll, { inlineAll = it })
                                 Text("Apply to all with the same text", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { inlineId = null }) { Text("Cancel") }
+                                TextButton(onClick = { inlineId = null; panel.edit(vm, clip.id) }) { Text("Advanced") }
                                 TextButton(onClick = {
                                     val text = inlineText
                                     val all = inlineAll
@@ -287,7 +292,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                         }
                     }
                     if (inlineId != clip.id) {
-                        TextButton(onClick = { inlineText = Captions.text(doc, clip); inlineAll = false; inlineId = clip.id }) { Text("Edit") }
+                        TextButton(onClick = { panel.edit(vm, clip.id) }) { Text("Advanced") }
                     }
                 }
                 HorizontalDivider()
