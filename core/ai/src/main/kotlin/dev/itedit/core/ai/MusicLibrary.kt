@@ -25,6 +25,7 @@ data class LibraryTrack(
     val licenseVersion: String = "",
     val attribution: String = "",
     val pageUrl: String = "",
+    val source: String = "openverse",
 ) {
     /** CC0 and public-domain tracks need no credit; every other CC licence does. */
     val needsCredit: Boolean get() = license !in setOf("cc0", "pdm")
@@ -81,19 +82,129 @@ object MusicLibrary {
     /** Cached file name for [t]; the id is a UUID, so it is safe as a name. */
     fun fileName(t: LibraryTrack): String = "${t.id.filter { it.isLetterOrDigit() || it == '-' }}.${t.fileType.filter(Char::isLetterOrDigit).ifEmpty { "mp3" }}"
 
-    /** Blocking search; call off the main thread. */
-    fun search(query: String, kind: Kind, page: Int = 1): List<LibraryTrack> {
-        val conn = URL(searchUrl(query, kind, page)).openConnection() as HttpURLConnection
+    /** Where tracks come from. Keyed sources need the user's own free key (no cost, and no shared quota). */
+    enum class Source(val label: String, val keyPage: String?) {
+        OPENVERSE("Openverse", null),
+        JAMENDO("Jamendo", "https://devportal.jamendo.com/"),
+        FREESOUND("Freesound", "https://freesound.org/apiv2/apply/"),
+    }
+
+    /** Licences that let a track be used in a monetised video: no NonCommercial, no NoDerivatives. */
+    fun commercialOk(license: String) = license in setOf("cc0", "pdm", "by", "by-sa")
+
+    /** "by-sa", "4.0" from a creativecommons.org link; "cc0"/"pdm" for the public-domain tools; null otherwise. */
+    fun licenseFromUrl(url: String): Pair<String, String>? {
+        val m = Regex("""creativecommons\.org/(licenses|publicdomain)/([a-z-]+)/?([0-9.]*)""").find(url.lowercase()) ?: return null
+        val kind = m.groupValues[2]
+        return when {
+            m.groupValues[1] == "publicdomain" -> (if (kind == "mark") "pdm" else "cc0") to ""
+            else -> kind to m.groupValues[3]
+        }
+    }
+
+    private fun credit(title: String, creator: String, label: String, page: String) =
+        "\"$title\" by ${creator.ifEmpty { "Unknown" }} (${label})" + if (page.isNotEmpty()) " $page" else ""
+
+    private fun track(source: String, rawId: String, title: String, creator: String, ms: Long, url: String, license: String, version: String, page: String): LibraryTrack? {
+        if (!commercialOk(license) || !url.startsWith("https://") || rawId.isEmpty()) return null
+        val last = url.substringBefore('?').substringAfterLast('/')
+        val ext = last.substringAfterLast('.', "").lowercase().takeIf { it in setOf("mp3", "ogg", "wav", "flac", "m4a", "opus", "aac") } ?: "mp3"
+        val t = LibraryTrack("$source-$rawId", title.ifEmpty { "Untitled" }, creator, ms, url, ext, license, version, "", page, source)
+        return t.copy(attribution = credit(t.title, creator, t.licenseLabel, page))
+    }
+
+    fun jamendoUrl(query: String, key: String, page: Int = 1): String =
+        "https://api.jamendo.com/v3.0/tracks/?client_id=${URLEncoder.encode(key.trim(), "UTF-8")}&format=json&limit=$PAGE_SIZE" +
+            "&offset=${(page - 1) * PAGE_SIZE}&audiodownload_allowed=true&include=licenses&order=popularity_total" +
+            "&search=${URLEncoder.encode(query.trim(), "UTF-8")}"
+
+    fun parseJamendo(body: String): List<LibraryTrack> {
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root["headers"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull == "failed") error("Jamendo refused the key. Change it with Change key.")
+        val results = root["results"]?.jsonArray ?: return emptyList()
+        return results.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun str(k: String) = o[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
+            val (lic, ver) = licenseFromUrl(str("license_ccurl")) ?: return@mapNotNull null
+            track("jamendo", str("id"), str("name"), str("artist_name"), (o["duration"]?.let { runCatching { it.jsonPrimitive.longOrNull }.getOrNull() } ?: 0L) * 1000,
+                str("audiodownload").ifEmpty { str("audio") }, lic, ver, str("shareurl"))?.copy(fileType = "mp3")
+        }
+    }
+
+    fun freesoundUrl(query: String, key: String, page: Int = 1): String =
+        "https://freesound.org/apiv2/search/text/?query=${URLEncoder.encode(query.trim(), "UTF-8")}&token=${URLEncoder.encode(key.trim(), "UTF-8")}" +
+            "&page_size=$PAGE_SIZE&page=$page&fields=id,name,username,license,duration,previews,url" +
+            "&filter=" + URLEncoder.encode("license:(\"Creative Commons 0\" OR \"Attribution\")", "UTF-8")
+
+    fun parseFreesound(body: String): List<LibraryTrack> {
+        val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonArray ?: return emptyList()
+        return results.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun str(k: String) = o[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
+            val (lic, ver) = licenseFromUrl(str("license")) ?: return@mapNotNull null
+            val preview = runCatching { o["previews"]!!.jsonObject["preview-hq-mp3"]!!.jsonPrimitive.content }.getOrNull() ?: return@mapNotNull null
+            val seconds = o["duration"]?.let { runCatching { it.jsonPrimitive.content.toDouble() }.getOrNull() } ?: 0.0
+            track("freesound", str("id"), str("name"), str("username"), (seconds * 1000).toLong(), preview, lic, ver, str("url"))?.copy(fileType = "mp3")
+        }
+    }
+
+    /**
+     * A catalog added from a GitHub link: `itedit-music.json` in the repo, either an array of tracks or
+     * `{"name": "...", "tracks": [...]}`. Each track: id, title, creator, url (https), license (cc0, pdm, by, by-sa),
+     * and optionally licenseVersion, durationMs, pageUrl, tags. NC/ND tracks are dropped. ITEdit never runs repo code.
+     */
+    const val CATALOG_FILE = "itedit-music.json"
+
+    fun parseCatalog(body: String, catalogId: String): List<LibraryTrack> {
+        val root = json.parseToJsonElement(body)
+        val items = (root as? JsonObject)?.get("tracks")?.jsonArray ?: root.jsonArray
+        return items.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun str(k: String) = o[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
+            val id = str("id").filter { it.isLetterOrDigit() || it == '-' }
+            track(catalogId, id, str("title"), str("creator"), o["durationMs"]?.let { runCatching { it.jsonPrimitive.longOrNull }.getOrNull() } ?: 0L,
+                str("url"), str("license").lowercase().removePrefix("cc-").removePrefix("cc "), str("licenseVersion"), str("pageUrl"))
+                ?.let { it.copy(attribution = str("attribution").ifEmpty { it.attribution }) }
+        }.distinctBy { it.id }
+    }
+
+    /** Catalog tracks that match [query] in title or creator (blank matches all). */
+    fun filterCatalog(tracks: List<LibraryTrack>, query: String): List<LibraryTrack> {
+        val q = query.trim().lowercase()
+        return if (q.isEmpty()) tracks else tracks.filter { q in it.title.lowercase() || q in it.creator.lowercase() }
+    }
+
+    private fun get(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 20_000
         conn.setRequestProperty("User-Agent", "ITEdit (Android video editor)")
         try {
             val code = conn.responseCode
             if (code == 429) error("The music library is busy. Try again in a minute.")
+            if (code == 401 || code == 403) error("The library refused the key. Change it with Change key.")
             if (code !in 200..299) error("The music library answered $code")
-            return parse(conn.inputStream.bufferedReader().use { it.readText() })
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            if (text.length > 2_000_000) error("The answer is too large")
+            return text
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Blocking search; call off the main thread. [key] is the user's key for keyed sources. */
+    fun search(query: String, kind: Kind, page: Int = 1, source: Source = Source.OPENVERSE, key: String = ""): List<LibraryTrack> = when (source) {
+        Source.OPENVERSE -> parse(get(searchUrl(query, kind, page)))
+        Source.JAMENDO -> parseJamendo(get(jamendoUrl(query, key, page)))
+        Source.FREESOUND -> parseFreesound(get(freesoundUrl(query, key, page)))
+    }
+
+    /** Blocking: loads a catalog repo link; null link means it isn't a GitHub link. */
+    fun loadCatalog(link: String): Pair<String, List<LibraryTrack>>? {
+        val src = AddedEngines.parseLink(link)?.let { if (it.path == AddedEngines.MANIFEST) it.copy(path = CATALOG_FILE) else it } ?: return null
+        val id = "cat" + (src.owner + "/" + src.repo).hashCode().toUInt().toString(16)
+        val tracks = runCatching { parseCatalog(get(src.manifestUrl), id) }
+            .getOrElse { error("$CATALOG_FILE isn't a valid catalog (${it.message?.take(60)})") }
+        return src.link to tracks
     }
 }

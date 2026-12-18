@@ -45,3 +45,14 @@ network; `model` is required for `openai-api`; `whisper.cpp` takes exactly one h
 the download; `itedit` above 1 asks for a newer app. Keys are stored like provider keys (Tink + Keystore + DataStore).
 Self-hosted servers that speak this API: faster-whisper-server/speaches, LocalAI, vLLM,
 Ollama (`/v1`).
+
+# Music and SFX sources (N-08)
+
+Music sheet > source chips. Openverse needs no key. Jamendo and Freesound need your own free key (pasted once, stored
+with Tink + Keystore like AI keys). Only licences that allow monetised videos are shown: CC0, public domain, CC BY,
+CC BY-SA (NonCommercial and NoDerivatives are dropped). Each row shows its licence; adding a CC BY track copies its
+credit line to the clipboard.
+
+Add your own source with a GitHub repo link: ITEdit reads `itedit-music.json` from the repo (or a `/blob/...json` link),
+an array of tracks or `{"tracks": [...]}`. Per track: `id`, `title`, `creator`, `url` (https), `license` (`cc0`, `pdm`,
+`by`, `by-sa`), optional `licenseVersion`, `durationMs`, `pageUrl`, `attribution`. ITEdit never runs repo code.
