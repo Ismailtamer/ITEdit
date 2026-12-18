@@ -161,9 +161,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** BYOK AI caption tools (P3-02). */
     internal val captionAi by lazy { CaptionAiController(app, viewModelScope, ::currentDoc, ::editCaptions, ::toast) {
-        _state.value.multiSelect.orEmpty()
+        // A single selected video or audio clip scopes captions and translation to it (several clips: pick one).
+        _state.value.multiSelect.orEmpty().ifEmpty { singleMediaSelection() }
     } }
     private val locator = MediaLocator(app)
+
+    private fun singleMediaSelection(): Set<String> {
+        val id = _state.value.selectedClipId ?: return emptySet()
+        val clip = currentDoc()?.timeline?.tracks?.flatMap { it.clips }?.firstOrNull { it.id == id } ?: return emptySet()
+        val kind = currentDoc()?.mediaById(clip.mediaId)?.kind
+        return if (kind == MediaKind.VIDEO || kind == MediaKind.AUDIO) setOf(id) else emptySet()
+    }
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
