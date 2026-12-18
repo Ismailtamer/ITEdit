@@ -129,6 +129,14 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(erase = erase?.takeUnless { it.isEmpty }))
     }
 
+    /** AI background removal (N-09); null removes it. */
+    fun setCutout(timeline: Timeline, clipId: String, cutout: Cutout?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (cutout != null && track.kind != TrackKind.VIDEO && track.kind != TrackKind.OVERLAY) throw EditException("Cutout works on picture clips")
+        return timeline.replaceClip(track, clip.copy(cutout = cutout))
+    }
+
     /** Blend mode for a layer clip (P2-05d); main-track and audio clips have nothing under them to blend with. */
     fun setBlend(timeline: Timeline, clipId: String, mode: BlendMode): Timeline {
         val (track, clip) = timeline.findClip(clipId)

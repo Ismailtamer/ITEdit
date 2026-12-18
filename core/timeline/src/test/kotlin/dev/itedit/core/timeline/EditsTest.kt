@@ -207,4 +207,11 @@ class MotionEditsTest {
         assertFailsWith<IllegalArgumentException> { Edits.setMotion(t, "a", kb, Parallax()) }
         assertFailsWith<IllegalArgumentException> { ViewRect(zoom = 0.5f) }
     }
+
+    @Test fun cutoutIsSetClearedAndRefusedOnAudio() {
+        val withCutout = Edits.setCutout(sample(), "a", Cutout("m"))
+        assertEquals("m", withCutout.findClip("a").second.cutout?.matteId)
+        assertEquals(null, Edits.setCutout(withCutout, "a", null).findClip("a").second.cutout)
+        assertFailsWith<EditException> { Edits.setCutout(sample(), "music", Cutout("m")) }
+    }
 }

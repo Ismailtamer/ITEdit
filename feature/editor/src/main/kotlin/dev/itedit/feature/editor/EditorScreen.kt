@@ -257,6 +257,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showErase && colorClip != null && erasePlayable != null) {
         EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
     }
+    var showCutout by remember { mutableStateOf(false) }
+    if (showCutout && colorClip != null && erasePlayable != null) {
+        CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showCutout = false }
+    }
     var showAudio by remember { mutableStateOf(false) }
     var showVoiceFx by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
@@ -445,6 +449,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
+            add(QuickAction("✂", "Cutout") { showCutout = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
         if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })
