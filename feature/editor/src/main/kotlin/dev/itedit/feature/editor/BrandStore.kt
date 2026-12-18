@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.LruCache
 import com.caverock.androidsvg.SVG
 import dev.itedit.core.project.BrandCredit
 import dev.itedit.core.project.BrandKit
@@ -20,8 +21,9 @@ import java.util.UUID
  * Shared by every project. Logo files stay when a logo leaves the kit, so projects that use it keep drawing it.
  * Call off the main thread.
  */
-internal class BrandStore(private val context: Context) {
-    private val dir get() = File(context.filesDir, "brand").apply { mkdirs() }
+internal class BrandStore(context: Context) {
+    private val appContext = context.applicationContext
+    private val dir get() = File(appContext.filesDir, "brand").apply { mkdirs() }
     private val logoDir get() = File(dir, "logos").apply { mkdirs() }
     private val kitFile get() = File(dir, "kit.json")
 
@@ -35,7 +37,7 @@ internal class BrandStore(private val context: Context) {
 
     /** The logo picture for [key], or null when its file is gone. */
     fun logo(key: String): Bitmap? = synchronized(cache) {
-        cache[key] ?: File(logoDir, "$key.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }?.also { cache[key] = it }
+        cache.get(key) ?: File(logoDir, "$key.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }?.also { cache.put(key, it) }
     }
 
     /**
@@ -43,7 +45,7 @@ internal class BrandStore(private val context: Context) {
      * size). Returns the new logo and the main colors found in it. Throws with a plain reason.
      */
     fun importLogo(uri: Uri): Pair<BrandLogo, List<Int>> {
-        val resolver = context.contentResolver
+        val resolver = appContext.contentResolver
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: "Logo"
@@ -67,14 +69,14 @@ internal class BrandStore(private val context: Context) {
         }
         val key = UUID.randomUUID().toString()
         File(logoDir, "$key.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        synchronized(cache) { cache[key] = bitmap }
+        synchronized(cache) { cache.put(key, bitmap) }
         val logo = BrandLogo(key, name.substringBeforeLast('.'), Branding.defaultStyle(key, bitmap.width.toFloat() / bitmap.height))
         return logo to palette(bitmap)
     }
 
     /** Copies a picked video/image into the kit (picker access ends with the app), replacing the old credit. */
     fun importCredit(uri: Uri): BrandCredit {
-        val resolver = context.contentResolver
+        val resolver = appContext.contentResolver
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: "Credit"
@@ -95,13 +97,18 @@ internal class BrandStore(private val context: Context) {
     /** Main colors of [bitmap], read from a small copy. */
     private fun palette(bitmap: Bitmap): List<Int> {
         val small = Bitmap.createScaledBitmap(bitmap, 64, 64, true)
-        val px = IntArray(64 * 64)
-        small.getPixels(px, 0, 64, 0, 0, 64, 64)
-        return Branding.palette(px)
+        try {
+            val px = IntArray(64 * 64)
+            small.getPixels(px, 0, 64, 0, 0, 64, 64)
+            return Branding.palette(px)
+        } finally {
+            if (small !== bitmap) small.recycle()
+        }
     }
 
     private companion object {
         const val MAX_SIDE = 1024
-        val cache = HashMap<String, Bitmap>()
+        const val MAX_CACHED_LOGOS = 24
+        val cache = LruCache<String, Bitmap>(MAX_CACHED_LOGOS)
     }
 }

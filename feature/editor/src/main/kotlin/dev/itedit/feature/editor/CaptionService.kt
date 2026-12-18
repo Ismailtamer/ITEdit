@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 
 /**
  * Offline auto-captions job (P3-01), shared by [CaptionService] and the editor. Runs whisper.cpp on the device:
@@ -144,6 +146,9 @@ class CaptionService : Service() {
     private var doneUs = 0L
     private var currentWindowUs = 0L
     private var startedMs = 0L
+    private var lastNotifiedPercent = -1
+    private var lastNotifiedStage = ""
+    private var lastNotifiedMs = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -169,9 +174,23 @@ class CaptionService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Progress from Main, IO or JNI threads; dispatched onto Main, gated by [AutoCaptions.isRunning] and throttled. */
     private fun report(stage: String, percent: Int) {
-        AutoCaptions.update(AutoCaptions.Status.Running(stage, percent))
-        goForeground(stage, percent)
+        scope.launch {
+            if (!AutoCaptions.isRunning) return@launch
+            AutoCaptions.update(AutoCaptions.Status.Running(stage, percent))
+            val now = SystemClock.elapsedRealtime()
+            val stageChanged = stage != lastNotifiedStage
+            val percentDelta = abs(percent - lastNotifiedPercent) >= NOTIFY_PERCENT_STEP
+            val elapsed = now - lastNotifiedMs >= NOTIFY_MIN_INTERVAL_MS
+            if (stageChanged || percentDelta || elapsed) {
+                try {
+                    goForeground(stage, percent)
+                } catch (_: RuntimeException) {
+                    // Notification update failed; keep transcription running.
+                }
+            }
+        }
     }
 
     private suspend fun run(asked: AutoCaptions.Request) {
@@ -186,28 +205,35 @@ class CaptionService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ITEdit:captions")
             .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
         try {
-            while (ExportManager.isRunning) {
-                report("Waiting for export to finish", 0)
-                delay(2_000)
+            HeavyJobGate.activeKind.value?.let { active ->
+                report(if (active == "export") "Waiting for export to finish" else "Waiting for current job to finish", 0)
             }
-            diarizer = speakerDetector(request)
-            val results = when {
-                request.added?.onPhone == true -> local(request) {
-                    EngineFinder.ensureModel(this, request.added) { p -> report("Downloading ${request.added.name}", p.coerceAtLeast(0)) }
-                }
-                request.added == null && request.engine == SpeechEngine.GOOGLE_LOCAL ->
-                    windows(request, WINDOW_US) { label, pcm -> GoogleSpeech.transcribe(request.language, pcm) { s -> report("$label: $s", 0) } }
-                request.added != null || request.engine != SpeechEngine.WHISPER_LOCAL -> cloud(request)
-                else -> local(request) {
-                    if (request.model !in WhisperModels.installed(this)) {
-                        WhisperModels.download(this, request.model) { p -> report("Downloading speech model", p.coerceAtLeast(0)) }
+            val results = HeavyJobGate.withExclusive("captions") {
+                try {
+                    diarizer = speakerDetector(request)
+                    when {
+                        request.added?.onPhone == true -> local(request) {
+                            EngineFinder.ensureModel(this, request.added) { p -> report("Downloading ${request.added.name}", p.coerceAtLeast(0)) }
+                        }
+                        request.added == null && request.engine == SpeechEngine.GOOGLE_LOCAL ->
+                            windows(request, WINDOW_US) { label, pcm -> GoogleSpeech.transcribe(request.language, pcm) { s -> report("$label: $s", 0) } }
+                        request.added != null || request.engine != SpeechEngine.WHISPER_LOCAL -> cloud(request)
+                        else -> local(request) {
+                            if (request.model !in WhisperModels.installed(this)) {
+                                WhisperModels.download(this, request.model) { p -> report("Downloading speech model", p.coerceAtLeast(0)) }
+                            }
+                            WhisperModels.file(this, request.model)
+                        }
                     }
-                    WhisperModels.file(this, request.model)
+                } finally {
+                    diarizer?.close()
+                    diarizer = null
                 }
             }
             AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results, request.keepFillers))
         } catch (e: CancellationException) {
             AutoCaptions.update(AutoCaptions.Status.Idle)
+            throw e
         } catch (e: Throwable) {
             // Errors too (out of memory, a missing native library): show them instead of closing the app.
             AutoCaptions.update(AutoCaptions.Status.Failed(e.message ?: e.javaClass.simpleName))
@@ -234,20 +260,24 @@ class CaptionService : Service() {
         }
         engine = loaded
         return loaded.use { whisper ->
-            windows(request, WINDOW_US) { label, pcm ->
-                // Pauses, intros and gaps cost Whisper as much as speech: leave them out, then map times back.
-                val speech = withContext(Dispatchers.Default) { Transcripts.skipSilence(pcm) }
-                if (speech.pcm.size < Transcripts.WHISPER_RATE / 2) return@windows emptyList()
-                speech.restore(
-                    pieces(request, speech.pcm) { part, piece, index, count ->
-                        withContext(Dispatchers.Default) {
-                            whisper.transcribe(
-                                piece, request.language, request.translate,
-                                { p -> listening("$label: listening$part", (index + p / 100.0) / count) }, request.prompt,
-                            )
-                        } ?: throw CancellationException()
-                    },
-                )
+            try {
+                windows(request, WINDOW_US) { label, pcm ->
+                    // Pauses, intros and gaps cost Whisper as much as speech: leave them out, then map times back.
+                    val speech = withContext(Dispatchers.Default) { Transcripts.skipSilence(pcm) }
+                    if (speech.pcm.size < Transcripts.WHISPER_RATE / 2) return@windows emptyList()
+                    speech.restore(
+                        pieces(request, speech.pcm) { part, piece, index, count ->
+                            withContext(Dispatchers.Default) {
+                                whisper.transcribe(
+                                    piece, request.language, request.translate,
+                                    { p -> listening("$label: listening$part", (index + p / 100.0) / count) }, request.prompt,
+                                )
+                            } ?: throw CancellationException()
+                        },
+                    )
+                }
+            } finally {
+                engine = null
             }
         }
     }
@@ -382,6 +412,9 @@ class CaptionService : Service() {
         }
         // Not ServiceCompat: it masks the type to Android 14 types, so mediaProcessing (Android 15) became "none".
         startForeground(NOTIFICATION_ID, notification, type)
+        lastNotifiedStage = stage
+        lastNotifiedPercent = percent
+        lastNotifiedMs = SystemClock.elapsedRealtime()
     }
 
     override fun onDestroy() {
@@ -397,5 +430,7 @@ class CaptionService : Service() {
         private const val WINDOW_US = 3 * 60 * 1_000_000L
         private const val CLOUD_GAP_MS = 3_100L
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
+        private const val NOTIFY_PERCENT_STEP = 5
+        private const val NOTIFY_MIN_INTERVAL_MS = 500L
     }
 }

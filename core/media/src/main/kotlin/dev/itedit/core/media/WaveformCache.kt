@@ -6,6 +6,8 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.PeakAccumulator
 import dev.itedit.core.project.Waveform
@@ -16,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -33,8 +36,9 @@ class WaveformCache(
     private val resolveUri: (String) -> Uri = Uri::parse,
     private val onLoaded: () -> Unit,
 ) {
-    private val context = context.applicationContext
-    private val dir = File(this.context.cacheDir, "waveforms")
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val dir = File(appContext.cacheDir, "waveforms")
     private val memory = ConcurrentHashMap<String, Waveform>()
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
     private val failed = ConcurrentHashMap.newKeySet<String>()
@@ -56,13 +60,16 @@ class WaveformCache(
                 }
                 if (wf != null) memory[key] = wf else failed.add(key)
                 inFlight.remove(key)
-                if (wf != null) onLoaded()
+                if (wf != null && scope.isActive) mainHandler.post { if (scope.isActive) onLoaded() }
             }
         }
         return null
     }
 
-    fun release() = scope.cancel()
+    fun release() {
+        scope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
+    }
 
     private suspend fun loadOrDecode(key: String, media: MediaRef): Waveform? {
         val file = File(dir, "$key.wf")
@@ -79,7 +86,7 @@ class WaveformCache(
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(context, uri, null)
+            extractor.setDataSource(appContext, uri, null)
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: return null

@@ -82,7 +82,13 @@ class BackupService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val request = Backups.take()
-        goForeground(request?.backup != null, 0)
+        try {
+            goForeground(request?.backup != null, 0)
+        } catch (e: RuntimeException) {
+            Backups.update(Backups.Status.Failed(e.message ?: "Backup could not start"))
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (request == null) {
             stop()
             return START_NOT_STICKY
@@ -99,28 +105,36 @@ class BackupService : Service() {
             if (p != last) {
                 last = p
                 scope.launch {
+                    if (!Backups.isRunning) return@launch
                     Backups.update(Backups.Status.Running(restoring, p))
-                    goForeground(restoring, p)
+                    try {
+                        goForeground(restoring, p)
+                    } catch (_: RuntimeException) {
+                        // Notification update failed; keep backup running.
+                    }
                 }
             }
         }
         try {
-            val message = if (request.backup != null && request.projectsFolder != null) {
-                val r = store.restoreBackup(request.projectsFolder, request.backup, progress)
-                buildString {
-                    append("Restored ${r.restored} ${if (r.restored == 1) "project" else "projects"}")
-                    if (r.alreadyHere > 0) append(". ${r.alreadyHere} were already here")
-                    if (r.failed > 0) append(". ${r.failed} could not be restored")
+            val message = HeavyJobGate.withExclusive("backup", yieldProxy = false) {
+                if (request.backup != null && request.projectsFolder != null) {
+                    val r = store.restoreBackup(request.projectsFolder, request.backup, progress)
+                    buildString {
+                        append("Restored ${r.restored} ${if (r.restored == 1) "project" else "projects"}")
+                        if (r.alreadyHere > 0) append(". ${r.alreadyHere} were already here")
+                        if (r.failed > 0) append(". ${r.failed} could not be restored")
+                    }
+                } else {
+                    val w = store.backUp(progress)
+                    if (w.skippedProjects == 0) "Backed up ${w.projects} projects"
+                    else "Backed up ${w.projects} projects. ${w.skippedProjects} couldn't be read (folder moved or deleted)"
                 }
-            } else {
-                val w = store.backUp(progress)
-                if (w.skippedProjects == 0) "Backed up ${w.projects} projects"
-                else "Backed up ${w.projects} projects. ${w.skippedProjects} couldn't be read (folder moved or deleted)"
             }
             Backups.update(Backups.Status.Done(message))
         } catch (e: CancellationException) {
+            Backups.update(Backups.Status.Idle)
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Backups.update(Backups.Status.Failed(e.message ?: e.javaClass.simpleName))
         } finally {
             stop()

@@ -46,11 +46,28 @@ object CompositionFactory {
         proxies: Map<String, String> = emptyMap(),
         /** Keep HDR (N-41): 10-bit/HDR stays HDR; LUT-based grading is skipped (Media3 LUTs are SDR only). */
         hdr: Boolean = false,
+        /** Audio-only export: strip video tracks, GL effects, compositor overlays and HDR. */
+        removeVideo: Boolean = false,
     ): Composition? {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         val hasVideo = plan.video.any { it is Segment.Item }
         // Layers first (Media3 draws the first input on top), main track last; see LayerCompositorSettings.
         val layersTopFirst = if (hasLayers(plan)) plan.overlays.reversed() else emptyList()
+        if (removeVideo) {
+            layersTopFirst.filter(::hasAudioSource).forEach { lane ->
+                sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts, plan.duckRanges, proxies, removeVideo = true)
+            }
+            if (hasAudioSource(plan.video)) {
+                sequences += sequence(plan.video, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts, plan.duckRanges, proxies, removeVideo = true)
+            }
+            plan.audio.take(maxAudioLanes).filter(::hasAudioSource).forEach { lane ->
+                sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO), resolveUri, null, luts, plan.duckRanges, proxies, removeVideo = true)
+            }
+            if (sequences.isEmpty()) return null
+            return Composition.Builder(sequences)
+                .setEffects(Effects.EMPTY)
+                .build()
+        }
         layersTopFirst.forEach { lane ->
             sequences += sequence(lane, setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO), resolveUri, outputAspect, luts, plan.duckRanges, proxies, overlay = true, hdr = hdr)
         }
@@ -73,6 +90,9 @@ object CompositionFactory {
     /** True when [build] makes more than one video sequence, so the player needs a multi-input video graph. */
     fun hasLayers(plan: RenderPlan): Boolean = plan.overlays.isNotEmpty() && plan.video.any { it is Segment.Item }
 
+    private fun hasAudioSource(segments: List<Segment>): Boolean =
+        segments.any { it is Segment.Item && it.media.kind != MediaKind.IMAGE }
+
     /** [videoAspect] is null for audio-only lanes, which get no video effects. */
     private fun sequence(
         segments: List<Segment>,
@@ -84,12 +104,17 @@ object CompositionFactory {
         proxies: Map<String, String>,
         overlay: Boolean = false,
         hdr: Boolean = false,
+        removeVideo: Boolean = false,
     ): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is Segment.Gap -> builder.addGap(segment.durationUs)
-                is Segment.Item -> builder.addItem(item(segment, resolveUri, videoAspect, luts, duckRanges, proxies, overlay, hdr))
+                is Segment.Item -> if (removeVideo && segment.media.kind == MediaKind.IMAGE) {
+                    builder.addGap(segment.durationUs)
+                } else {
+                    builder.addItem(item(segment, resolveUri, videoAspect, luts, duckRanges, proxies, overlay, hdr, removeVideo))
+                }
             }
         }
         return builder.build()
@@ -104,6 +129,7 @@ object CompositionFactory {
         proxies: Map<String, String>,
         overlay: Boolean,
         hdr: Boolean,
+        removeVideo: Boolean,
     ): EditedMediaItem {
         val ref = segment.media
         // A proxy has the same timing as its source, so clipping and speed still use source time.
@@ -130,7 +156,10 @@ object CompositionFactory {
                 .build()
             val mediaItem = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
             // Media3 needs the full (unclipped) source duration for audio/video items.
-            val builder = EditedMediaItem.Builder(mediaItem).setDurationUs(ref.durationUs).setEffects(effects)
+            val builder = EditedMediaItem.Builder(mediaItem)
+                .setDurationUs(ref.durationUs)
+                .setEffects(effects)
+                .setRemoveVideo(removeVideo)
             if (!segment.speed.isNormal) builder.setSpeed(SpeedParameters(ClipSpeed(segment), segment.speed.keepPitch))
             builder.build()
         }

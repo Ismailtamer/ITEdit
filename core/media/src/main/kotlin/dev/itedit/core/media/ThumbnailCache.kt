@@ -5,12 +5,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.LruCache
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -18,10 +22,12 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Small timeline thumbnails, keyed by media and a 1-second bucket of source time. [get] never blocks:
- * it returns null and loads in the background, then calls [onLoaded] so the timeline redraws.
+ * it returns null and loads in the background, then calls [onLoaded] on the main thread so the timeline redraws.
  */
-class ThumbnailCache(private val context: Context, private val heightPx: Int, private val onLoaded: () -> Unit) {
+class ThumbnailCache(context: Context, private val heightPx: Int, private val onLoaded: () -> Unit) {
 
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -36,14 +42,31 @@ class ThumbnailCache(private val context: Context, private val heightPx: Int, pr
         cache.get(key)?.let { return it }
         if (key !in failed && inFlight.add(key)) {
             scope.launch {
-                val bitmap = permits.withPermit { runCatching { load(media, bucket * 1_000_000) }.getOrNull() }
-                if (bitmap != null) cache.put(key, bitmap) else failed.add(key)
-                inFlight.remove(key)
-                // Redraw only on success, otherwise a broken file would trigger an endless reload loop.
-                if (bitmap != null) onLoaded()
+                val bitmap = try {
+                    permits.withPermit { runCatching { load(media, bucket * 1_000_000) }.getOrNull() }
+                } finally {
+                    inFlight.remove(key)
+                }
+                if (bitmap != null) {
+                    if (scope.isActive) {
+                        cache.put(key, bitmap)
+                        mainHandler.post { if (scope.isActive) onLoaded() }
+                    } else {
+                        bitmap.recycle()
+                    }
+                } else if (scope.isActive) {
+                    // Redraw only on success, otherwise a broken file would trigger an endless reload loop.
+                    failed.add(key)
+                }
             }
         }
         return null
+    }
+
+    fun release() {
+        scope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
+        cache.evictAll()
     }
 
     /**
@@ -65,11 +88,11 @@ class ThumbnailCache(private val context: Context, private val heightPx: Int, pr
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = ((media.height.takeIf { it > 0 } ?: heightPx) / heightPx).coerceAtLeast(1)
             }
-            return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            return appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
         }
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, uri)
+            retriever.setDataSource(appContext, uri)
             // The frame keeps its own shape (rotation applied) inside a square box sized so its short side is
             // about [heightPx]; the timeline center-crops it into square tiles.
             val long = maxOf(media.width, media.height)

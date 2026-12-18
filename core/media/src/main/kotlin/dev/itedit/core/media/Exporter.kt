@@ -54,22 +54,25 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         titleLogos: Map<String, Bitmap> = emptyMap(),
         /** Pictures and animation frames for catalog sticker layers (P3-06e). */
         titleStickers: StickerFrames? = null,
+        /** Skip video tracks, GL effects, overlays and HDR for audio-only exports. */
+        removeVideo: Boolean = false,
         onProgress: (Int) -> Unit,
     ): ExportSettings = withContext(Dispatchers.Main) {
         try {
-            runOnce(plan, settings, output, captions, titleFonts, titleLogos, titleStickers, onProgress)
+            runOnce(plan, settings, output, captions, titleFonts, titleLogos, titleStickers, removeVideo, onProgress)
             settings
         } catch (e: ExportException) {
             // Keep HDR (N-41) needs a 10-bit HEVC encoder and HDR-capable effects; when the phone can't, export SDR.
-            if (!settings.hdr) throw e
+            if (removeVideo || !settings.hdr) throw e
             val sdr = settings.copy(hdr = false)
             onProgress(0)
-            runOnce(plan, sdr, output, captions, titleFonts, titleLogos, titleStickers, onProgress)
+            runOnce(plan, sdr, output, captions, titleFonts, titleLogos, titleStickers, false, onProgress)
             sdr
         } catch (e: StalledException) {
-            val lower = settings.fallback() ?: throw e
+            val lower = if (removeVideo) null else settings.fallback()
+            if (lower == null) throw e
             onProgress(0)
-            runOnce(plan, lower, output, captions, titleFonts, titleLogos, titleStickers, onProgress)
+            runOnce(plan, lower, output, captions, titleFonts, titleLogos, titleStickers, false, onProgress)
             lower
         }
     }
@@ -82,42 +85,41 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
         titleFonts: Map<String, Typeface>,
         titleLogos: Map<String, Bitmap>,
         titleStickers: StickerFrames?,
+        removeVideo: Boolean,
         onProgress: (Int) -> Unit,
     ) =
         coroutineScope {
             val (width, height) = settings.size
-            val effects = Effects(
-                /* audioProcessors = */ emptyList(),
-                /* videoEffects = */ listOfNotNull(
-                    FrameDropEffect.createDefaultFrameDropEffect(settings.fps.toFloat()),
-                    Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
-                    // After Presentation, so captions are drawn at output resolution in timeline time.
-                    plan.titles.takeIf { it.isNotEmpty() }?.let { TitleOverlay.effect(it, titleFonts, titleLogos, titleStickers, width, height) },
-                    captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
-                ),
-            )
-            val composition = CompositionFactory.build(plan, Int.MAX_VALUE, resolveUri, effects, width.toFloat() / height, LutLibrary(context)::load, hdr = settings.hdr)
-                ?: throw IllegalStateException("Nothing to export")
+            val effects = if (removeVideo) {
+                Effects.EMPTY
+            } else {
+                Effects(
+                    /* audioProcessors = */ emptyList(),
+                    /* videoEffects = */ listOfNotNull(
+                        FrameDropEffect.createDefaultFrameDropEffect(settings.fps.toFloat()),
+                        Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
+                        // After Presentation, so captions are drawn at output resolution in timeline time.
+                        plan.titles.takeIf { it.isNotEmpty() }?.let { TitleOverlay.effect(it, titleFonts, titleLogos, titleStickers, width, height) },
+                        captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
+                    ),
+                )
+            }
+            val composition = CompositionFactory.build(
+                plan = plan,
+                maxAudioLanes = Int.MAX_VALUE,
+                resolveUri = resolveUri,
+                effects = effects,
+                outputAspect = width.toFloat() / height,
+                luts = LutLibrary(context)::load,
+                hdr = !removeVideo && settings.hdr,
+                removeVideo = removeVideo,
+            ) ?: throw IllegalStateException("Nothing to export")
 
             output.parentFile?.mkdirs()
             output.delete()
             val done = CompletableDeferred<Unit>()
-            val transformer = Transformer.Builder(context)
-                .setVideoMimeType(if (settings.hdr) MimeTypes.VIDEO_H265 else settings.codec.mimeType)
+            val transformerBuilder = Transformer.Builder(context)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                .setEncoderFactory(
-                    DefaultEncoderFactory.Builder(context)
-                        .setRequestedVideoEncoderSettings(
-                            VideoEncoderSettings.Builder().setBitrate(settings.bitrateBps).apply {
-                                if (settings.social) {
-                                    // Clear Social Export: VBR spends bits where the picture needs them; High profile.
-                                    setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
-                                    setEncodingProfileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
-                                }
-                            }.build(),
-                        )
-                        .build(),
-                )
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         done.complete(Unit)
@@ -127,7 +129,24 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                         done.completeExceptionally(exportException)
                     }
                 })
-                .build()
+            if (!removeVideo) {
+                transformerBuilder
+                    .setVideoMimeType(if (settings.hdr) MimeTypes.VIDEO_H265 else settings.codec.mimeType)
+                    .setEncoderFactory(
+                        DefaultEncoderFactory.Builder(context)
+                            .setRequestedVideoEncoderSettings(
+                                VideoEncoderSettings.Builder().setBitrate(settings.bitrateBps).apply {
+                                    if (settings.social) {
+                                        // Clear Social Export: VBR spends bits where the picture needs them; High profile.
+                                        setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+                                        setEncodingProfileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
+                                    }
+                                }.build(),
+                            )
+                            .build(),
+                    )
+            }
+            val transformer = transformerBuilder.build()
             transformer.start(composition, output.absolutePath)
 
             val watchdog = launch {

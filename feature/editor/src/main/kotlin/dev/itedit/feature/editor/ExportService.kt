@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
@@ -49,7 +50,7 @@ object ExportManager {
     data class Request(
         val plan: RenderPlan,
         val settings: ExportSettings,
-        val destination: Uri,
+        val destination: Uri?,
         val title: String,
         /** Cues to burn in (empty for none) and their style. */
         val captions: List<CaptionWords.Cue> = emptyList(),
@@ -105,6 +106,23 @@ object ExportManager {
     }
 }
 
+/** Strips video-only rendering flags, captions, and titles for audio-only export formats. */
+internal fun ExportManager.Request.sanitizedForFormat(): ExportManager.Request =
+    if (settings.format.video) {
+        this
+    } else {
+        copy(
+            plan = plan.copy(titles = emptyList()),
+            captions = emptyList(),
+            settings = settings.copy(
+                burnCaptions = false,
+                hdr = false,
+                social = false,
+                socialDenoise = false,
+            ),
+        )
+    }
+
 /**
  * Foreground service that keeps an export alive when the app is backgrounded (docs/ARCHITECTURE.md: one heavy job
  * at a time). Renders to app cache, then copies into the user's SAF destination.
@@ -114,14 +132,19 @@ class ExportService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private var lastNotified = -1
-    private var converting: File? = null
 
     /** Progress from Media3 or FFmpeg threads; posted to main and dropped once the export has ended. */
     private fun report(percent: Int, settings: ExportSettings) {
         scope.launch {
             if (!ExportManager.isRunning) return@launch
             ExportManager.update(ExportManager.Status.Running(percent, settings))
-            if (percent / 5 != lastNotified / 5) goForeground(percent)
+            if (percent / 5 != lastNotified / 5) {
+                try {
+                    goForeground(percent)
+                } catch (_: RuntimeException) {
+                    // Notification update failed; keep the export running.
+                }
+            }
         }
     }
 
@@ -134,82 +157,101 @@ class ExportService : Service() {
             return START_NOT_STICKY
         }
         // Started with startForegroundService: must promote within a few seconds.
-        goForeground(0)
+        try {
+            goForeground(0)
+        } catch (e: RuntimeException) {
+            ExportManager.take()
+            ExportManager.update(ExportManager.Status.Failed(e.message ?: "Export could not start"))
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (job?.isActive == true) return START_NOT_STICKY
         val request = ExportManager.take() ?: run { stopSelf(); return START_NOT_STICKY }
         job = scope.launch { run(request) }
         return START_NOT_STICKY
     }
 
-    private suspend fun run(request: ExportManager.Request) {
+    private suspend fun run(rawRequest: ExportManager.Request) {
+        val request = rawRequest.sanitizedForFormat()
         val wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ITEdit:export")
             .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
-        val temp = File(cacheDir, "export/render.mp4")
+        val runDir = File(Ffmpeg.workDir(this), "run-${System.nanoTime()}").apply { mkdirs() }
+        val temp = File(runDir, "render.mp4")
         try {
-            val captions = request.captions.takeIf { it.isNotEmpty() }?.let { cues ->
-                val typeface = request.captionStyle.fontKey?.let { FontLibrary(this).typeface(it) }
-                BurnInCaptions(cues, request.captionStyle, typeface)
-            }
-            val library = FontLibrary(this)
-            val titleFonts = request.plan.titles.mapNotNull { it.style.fontKey }.distinct()
-                .mapNotNull { key -> library.typeface(key)?.let { key to it } }.toMap()
-            val brand = BrandStore(this)
-            val titleLogos = request.plan.titles.mapNotNull { it.style.logo }.distinct()
-                .mapNotNull { key -> brand.logo(key)?.let { key to it } }.toMap()
-            val titleStickers = request.plan.titles.takeIf { t -> t.any { it.style.sticker != null } }
-                ?.let { StickerFrames(java.io.File(filesDir, "stickers")) }
-            val format = request.settings.format
-            val converted = format != ExportFormat.MP4
-            // Audio-only formats don't need a sharp picture: render the cheapest video and keep the sound.
-            val render = if (format.video) request.settings else request.settings.copy(
-                shortSide = ExportSettings.SHORT_SIDES.first(),
-                bitrateBps = ExportSettings.recommendedBitrate(ExportSettings.SHORT_SIDES.first(), request.settings.fps, request.settings.codec),
-            )
-            val finish = FfmpegArgs.needsFinish(request.settings)
-            val share = if (converted) RENDER_SHARE else if (finish) SOCIAL_SHARE else 100
-            val used = Exporter(this).export(request.plan, render, temp, captions, titleFonts, titleLogos, titleStickers) { percent ->
-                report(percent * share / 100, request.settings)
-            }.let { if (converted) request.settings else it }
-            val result = if (converted) {
-                File(Ffmpeg.workDir(this), "export.${format.extension}").also { out ->
-                    converting = out
-                    Ffmpeg.convert(temp, out, format, request.settings, request.plan.durationUs) { f ->
-                        report(share + (f * (100 - share)).toInt(), request.settings)
-                    }
+            val destination = request.destination ?: error("No export destination")
+            val used = HeavyJobGate.withExclusive("export") {
+                val captions = request.captions.takeIf { it.isNotEmpty() }?.let { cues ->
+                    val typeface = request.captionStyle.fontKey?.let { FontLibrary(this).typeface(it) }
+                    BurnInCaptions(cues, request.captionStyle, typeface)
                 }
-            } else if (finish) {
-                // Clear Social Export (Rec. 709 tags, optional denoise) and/or loudness target, plus faststart.
-                File(Ffmpeg.workDir(this), "social.mp4").also { out ->
-                    converting = out
-                    out.delete()
-                    Ffmpeg.run(FfmpegArgs.socialFinish(temp.absolutePath, out.absolutePath, request.settings), request.plan.durationUs) { f ->
-                        report(SOCIAL_SHARE + (f * (100 - SOCIAL_SHARE)).toInt(), request.settings)
-                    }
-                    if (!out.isFile || out.length() == 0L) error("FFmpeg wrote no file")
+                val titles = request.plan.titles
+                val titleFonts = if (titles.isEmpty()) emptyMap() else {
+                    val library = FontLibrary(this)
+                    titles.mapNotNull { it.style.fontKey }.distinct()
+                        .mapNotNull { key -> library.typeface(key)?.let { key to it } }.toMap()
                 }
-            } else temp
-            val output = request.cover?.takeIf { format == ExportFormat.MP4 || format == ExportFormat.M4A }
-                ?.let { withCover(result, temp, it, request) } ?: result
-            withContext(Dispatchers.IO) {
-                val out = contentResolver.openOutputStream(request.destination, "wt")
-                    ?: error("Could not open the chosen file for writing")
-                out.use { o -> output.inputStream().use { it.copyTo(o) } }
+                val titleLogos = if (titles.isEmpty()) emptyMap() else {
+                    val brand = BrandStore(this)
+                    titles.mapNotNull { it.style.logo }.distinct()
+                        .mapNotNull { key -> brand.logo(key)?.let { key to it } }.toMap()
+                }
+                val titleStickers = titles.takeIf { t -> t.any { it.style.sticker != null } }
+                    ?.let { StickerFrames(File(filesDir, "stickers")) }
+                val format = request.settings.format
+                val converted = format != ExportFormat.MP4
+                val removeVideo = !format.video
+                // Audio-only formats skip video rendering entirely; video formats render at requested settings.
+                val render = request.settings
+                val finish = !removeVideo && FfmpegArgs.needsFinish(request.settings)
+                val share = if (converted) RENDER_SHARE else if (finish) SOCIAL_SHARE else 100
+                val exportedSettings = Exporter(this).export(
+                    plan = request.plan,
+                    settings = render,
+                    output = temp,
+                    captions = captions,
+                    titleFonts = titleFonts,
+                    titleLogos = titleLogos,
+                    titleStickers = titleStickers,
+                    removeVideo = removeVideo,
+                ) { percent ->
+                    report(percent * share / 100, request.settings)
+                }.let { if (converted) request.settings else it }
+                val result = if (converted) {
+                    File(runDir, "export.${format.extension}").also { out ->
+                        Ffmpeg.convert(temp, out, format, request.settings, request.plan.durationUs) { f ->
+                            report(share + (f * (100 - share)).toInt(), request.settings)
+                        }
+                    }
+                } else if (finish) {
+                    // Clear Social Export (Rec. 709 tags, optional denoise) and/or loudness target, plus faststart.
+                    File(runDir, "social.mp4").also { out ->
+                        out.delete()
+                        Ffmpeg.run(FfmpegArgs.socialFinish(temp.absolutePath, out.absolutePath, request.settings), request.plan.durationUs) { f ->
+                            report(SOCIAL_SHARE + (f * (100 - SOCIAL_SHARE)).toInt(), request.settings)
+                        }
+                        if (!out.isFile || out.length() == 0L) error("FFmpeg wrote no file")
+                    }
+                } else temp
+                val output = request.cover?.takeIf { format == ExportFormat.MP4 || format == ExportFormat.M4A }
+                    ?.let { withCover(result, temp, it, request, runDir) } ?: result
+                withContext(Dispatchers.IO) {
+                    val out = contentResolver.openOutputStream(destination, "wt")
+                        ?: error("Could not open the chosen file for writing")
+                    out.use { o -> output.inputStream().use { it.copyTo(o) } }
+                }
+                exportedSettings
             }
-            ExportManager.update(ExportManager.Status.Done(request.destination, used, request.settings))
+            ExportManager.update(ExportManager.Status.Done(destination, used, request.settings))
         } catch (e: CancellationException) {
-            deleteDestination(request.destination)
+            request.destination?.let(::deleteDestination)
             ExportManager.update(ExportManager.Status.Idle)
-        } catch (e: Exception) {
-            deleteDestination(request.destination)
+            throw e
+        } catch (e: Throwable) {
+            request.destination?.let(::deleteDestination)
             ExportManager.update(ExportManager.Status.Failed(e.message ?: e.javaClass.simpleName))
         } finally {
-            temp.delete()
-            converting?.delete()
-            converting = null
-            File(Ffmpeg.workDir(this), COVER_JPG).delete()
-            File(Ffmpeg.workDir(this), "covered.mp4").delete()
-            File(Ffmpeg.workDir(this), "covered.m4a").delete()
+            runDir.deleteRecursively()
             if (wakeLock.isHeld) wakeLock.release()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -221,29 +263,47 @@ class ExportService : Service() {
      * photo cropped to the frame, with the cover text. Also refreshes the home-screen cover. A failure keeps the
      * export without cover art rather than failing it.
      */
-    private suspend fun withCover(result: File, render: File, job: ExportManager.Cover, request: ExportManager.Request): File? = try {
-        val dir = Ffmpeg.workDir(this)
-        val jpg = File(dir, COVER_JPG)
-        val painted = withContext(Dispatchers.IO) {
-            val (w, h) = request.settings.size
-            val picture = if (job.image != null) {
-                BitmapFactory.decodeFile(job.image.path)?.let { CoverPainter.frame(it, w, h, crop = true) }
-            } else MediaMetadataRetriever().run {
-                try {
-                    setDataSource(render.path)
-                    getFrameAtTime(job.atUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                } finally {
-                    release()
+    private suspend fun withCover(
+        result: File,
+        render: File,
+        job: ExportManager.Cover,
+        request: ExportManager.Request,
+        runDir: File,
+    ): File? = try {
+        val jpg = File(runDir, COVER_JPG)
+        val saved = withContext(Dispatchers.IO) {
+            var picture: Bitmap? = null
+            var painted: Bitmap? = null
+            try {
+                val (w, h) = request.settings.size
+                picture = if (job.image != null) {
+                    val decoded = BitmapFactory.decodeFile(job.image.path)
+                    try {
+                        decoded?.let { CoverPainter.frame(it, w, h, crop = true) }
+                    } finally {
+                        decoded?.recycle()
+                    }
+                } else MediaMetadataRetriever().run {
+                    try {
+                        setDataSource(render.path)
+                        getFrameAtTime(job.atUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    } finally {
+                        release()
+                    }
                 }
+                val pic = picture ?: return@withContext false
+                val paintedBitmap = CoverPainter.paint(pic, job.cover)
+                painted = paintedBitmap
+                CoverPainter.save(paintedBitmap, jpg, COVER_MAX_SIDE)
+                CoverPainter.save(paintedBitmap, job.homeFile, HOME_COVER_PX, quality = 85)
+                true
+            } finally {
+                if (painted != null && painted !== picture) painted.recycle()
+                picture?.recycle()
             }
-            picture?.let { CoverPainter.paint(it, job.cover) }
         }
-        if (painted == null) null else {
-            withContext(Dispatchers.IO) {
-                CoverPainter.save(painted, jpg, COVER_MAX_SIDE)
-                CoverPainter.save(painted, job.homeFile, HOME_COVER_PX, quality = 85)
-            }
-            val out = File(dir, "covered.${request.settings.format.extension}").apply { delete() }
+        if (!saved) null else {
+            val out = File(runDir, "covered.${request.settings.format.extension}").apply { delete() }
             Ffmpeg.run(FfmpegArgs.attachCover(result.absolutePath, jpg.absolutePath, out.absolutePath, request.settings.format.video), request.plan.durationUs)
             out.takeIf { it.isFile && it.length() > 0 }
         }

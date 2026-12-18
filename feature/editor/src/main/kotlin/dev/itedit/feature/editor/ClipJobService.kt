@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -26,7 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlin.math.abs
 
 /** Reverse, stabilize and smooth slow-mo renders (P2-18). One at a time, after any export or captions job. */
 object ClipJobs {
@@ -96,6 +97,9 @@ class ClipJobService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
+    private var lastNotifiedPercent = -1
+    private var lastNotifiedStage = ""
+    private var lastNotifiedMs = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -105,7 +109,14 @@ class ClipJobService : Service() {
             if (running != null) running.cancel() else stopSelf()
             return START_NOT_STICKY
         }
-        goForeground("Preparing", 0)
+        try {
+            goForeground("Preparing", 0)
+        } catch (e: RuntimeException) {
+            ClipJobs.take()
+            ClipJobs.update(ClipJobs.Status.Failed(e.message ?: "Could not start"))
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (job?.isActive == true) return START_NOT_STICKY
         val request = ClipJobs.take() ?: run { stopSelf(); return START_NOT_STICKY }
         job = scope.launch { run(request) }
@@ -113,10 +124,25 @@ class ClipJobService : Service() {
     }
 
     private fun report(request: ClipJobs.Request, percent: Int) {
+        val stage = request.process.label
         scope.launch {
             if (!ClipJobs.isRunning) return@launch
             ClipJobs.update(ClipJobs.Status.Running(request.process, percent))
-            goForeground(request.process.label, percent)
+            updateNotification(stage, percent)
+        }
+    }
+
+    private fun updateNotification(stage: String, percent: Int) {
+        val now = SystemClock.elapsedRealtime()
+        val stageChanged = stage != lastNotifiedStage
+        val percentDelta = abs(percent - lastNotifiedPercent) >= NOTIFY_PERCENT_STEP
+        val elapsed = now - lastNotifiedMs >= NOTIFY_MIN_INTERVAL_MS
+        if (stageChanged || percentDelta || elapsed) {
+            try {
+                goForeground(stage, percent)
+            } catch (_: RuntimeException) {
+                // Notification update failed; keep the clip job running.
+            }
         }
     }
 
@@ -129,55 +155,57 @@ class ClipJobService : Service() {
         val hasVideo = request.media.kind == MediaKind.VIDEO
         val out = File(File(filesDir, "processed").apply { mkdirs() }, if (hasVideo) "$id.mp4" else "$id.m4a")
         try {
-            while (ExportManager.isRunning || AutoCaptions.isRunning) {
-                goForeground("Waiting for the current job", 0)
-                delay(2_000)
+            if (HeavyJobGate.activeKind.value != null) {
+                updateNotification("Waiting for the current job", 0)
             }
-            // A SAF handle serves one FFmpeg run, so every run asks for a fresh one.
-            suspend fun input() = withContext(Dispatchers.IO) { Ffmpeg.input(this@ClipJobService, Uri.parse(request.uri)) }
-            val bitrate = 10_000_000
-            val from = request.sourceStartUs
-            val to = request.sourceEndUs
-            val length = to - from
-            when (request.process) {
-                ClipProcess.REVERSE -> {
-                    val chunks = ClipProcessing.reverseChunks(from, to)
-                    val files = chunks.mapIndexed { i, (a, b) ->
-                        File(work, "c$i.mp4").also { f ->
-                            Ffmpeg.run(ClipProcessing.reverseChunkArgs(input(), f.absolutePath, a, b, bitrate), b - a) { p ->
-                                report(request, ((i + p) * 90 / chunks.size).toInt())
+            val media = HeavyJobGate.withExclusive("clip") {
+                // A SAF handle serves one FFmpeg run, so every run asks for a fresh one.
+                suspend fun input() = withContext(Dispatchers.IO) { Ffmpeg.input(this@ClipJobService, Uri.parse(request.uri)) }
+                val bitrate = 10_000_000
+                val from = request.sourceStartUs
+                val to = request.sourceEndUs
+                val length = to - from
+                when (request.process) {
+                    ClipProcess.REVERSE -> {
+                        val chunks = ClipProcessing.reverseChunks(from, to)
+                        val files = chunks.mapIndexed { i, (a, b) ->
+                            File(work, "c$i.mp4").also { f ->
+                                Ffmpeg.run(ClipProcessing.reverseChunkArgs(input(), f.absolutePath, a, b, bitrate), b - a) { p ->
+                                    report(request, ((i + p) * 90 / chunks.size).toInt())
+                                }
                             }
                         }
+                        val list = File(work, "list.txt").apply { writeText(ClipProcessing.concatList(files.map { it.absolutePath })) }
+                        Ffmpeg.run(ClipProcessing.concatArgs(list.absolutePath, out.absolutePath), length)
                     }
-                    val list = File(work, "list.txt").apply { writeText(ClipProcessing.concatList(files.map { it.absolutePath })) }
-                    Ffmpeg.run(ClipProcessing.concatArgs(list.absolutePath, out.absolutePath), length)
-                }
-                ClipProcess.STABILIZE -> Ffmpeg.run(ClipProcessing.stabilizeArgs(input(), out.absolutePath, from, to, bitrate), length) { p ->
-                    report(request, (p * 100).toInt())
-                }
-                ClipProcess.CLEAN_AUDIO, ClipProcess.ISOLATE_VOICE, ClipProcess.NOISE_CANCEL, ClipProcess.REMOVE_WIND, ClipProcess.VOICE_ROBOT, ClipProcess.VOICE_CHIPMUNK,
-                ClipProcess.VOICE_DEEP, ClipProcess.VOICE_ECHO, ClipProcess.VOICE_RADIO ->
-                    Ffmpeg.run(ClipProcessing.audioArgs(input(), out.absolutePath, request.process, hasVideo), request.media.durationUs.takeIf { it > 0 } ?: length) { p ->
+                    ClipProcess.STABILIZE -> Ffmpeg.run(ClipProcessing.stabilizeArgs(input(), out.absolutePath, from, to, bitrate), length) { p ->
                         report(request, (p * 100).toInt())
                     }
-                ClipProcess.SMOOTH_SLOWMO -> {
-                    val fps = (request.media.frameRateMilli / 1000f).takeIf { it > 0 } ?: 30f
-                    Ffmpeg.run(ClipProcessing.smoothArgs(input(), out.absolutePath, from, to, request.speed, fps, bitrate * 2), length) { p ->
-                        report(request, (p * 100).toInt())
+                    ClipProcess.CLEAN_AUDIO, ClipProcess.ISOLATE_VOICE, ClipProcess.NOISE_CANCEL, ClipProcess.REMOVE_WIND, ClipProcess.VOICE_ROBOT, ClipProcess.VOICE_CHIPMUNK,
+                    ClipProcess.VOICE_DEEP, ClipProcess.VOICE_ECHO, ClipProcess.VOICE_RADIO ->
+                        Ffmpeg.run(ClipProcessing.audioArgs(input(), out.absolutePath, request.process, hasVideo), request.media.durationUs.takeIf { it > 0 } ?: length) { p ->
+                            report(request, (p * 100).toInt())
+                        }
+                    ClipProcess.SMOOTH_SLOWMO -> {
+                        val fps = (request.media.frameRateMilli / 1000f).takeIf { it > 0 } ?: 30f
+                        Ffmpeg.run(ClipProcessing.smoothArgs(input(), out.absolutePath, from, to, request.speed, fps, bitrate * 2), length) { p ->
+                            report(request, (p * 100).toInt())
+                        }
                     }
                 }
-            }
-            if (!out.isFile || out.length() == 0L) error("FFmpeg wrote no file")
-            val media = withContext(Dispatchers.IO) {
-                MediaProber(this@ClipJobService).probe(
-                    Uri.fromFile(out), id, request.media.kind, "${request.process.label} · ${request.media.displayName}", out.length(),
-                )
+                if (!out.isFile || out.length() == 0L) error("FFmpeg wrote no file")
+                withContext(Dispatchers.IO) {
+                    MediaProber(this@ClipJobService).probe(
+                        Uri.fromFile(out), id, request.media.kind, "${request.process.label} · ${request.media.displayName}", out.length(),
+                    )
+                }
             }
             ClipJobs.update(ClipJobs.Status.Done(request, media))
         } catch (e: CancellationException) {
             out.delete()
             ClipJobs.update(ClipJobs.Status.Idle)
-        } catch (e: Exception) {
+            throw e
+        } catch (e: Throwable) {
             out.delete()
             ClipJobs.update(ClipJobs.Status.Failed(e.message ?: e.javaClass.simpleName))
         } finally {
@@ -210,6 +238,9 @@ class ClipJobService : Service() {
         }
         // Not ServiceCompat: it masks the type to Android 14 types, so mediaProcessing (Android 15) became "none".
         startForeground(NOTIFICATION_ID, notification, type)
+        lastNotifiedStage = stage
+        lastNotifiedPercent = percent
+        lastNotifiedMs = SystemClock.elapsedRealtime()
     }
 
     override fun onDestroy() {
@@ -222,5 +253,7 @@ class ClipJobService : Service() {
         private const val CHANNEL_ID = "clipjobs"
         private const val NOTIFICATION_ID = 12
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
+        private const val NOTIFY_PERCENT_STEP = 5
+        private const val NOTIFY_MIN_INTERVAL_MS = 500L
     }
 }

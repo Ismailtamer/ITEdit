@@ -95,6 +95,8 @@ object ProxyManager {
         currentJob?.cancel()
     }
 
+    internal fun clearPending() = synchronized(this) { queue.clear() }
+
     internal fun left(): Int = synchronized(this) { queue.size + if (current != null) 1 else 0 }
 
     internal fun next(): Work? = synchronized(this) { queue.removeFirstOrNull().also { current = it } }
@@ -131,7 +133,13 @@ class ProxyService : Service() {
             if (job?.isActive != true) stopSelf()
             return START_NOT_STICKY
         }
-        goForeground(0)
+        try {
+            goForeground(0)
+        } catch (e: RuntimeException) {
+            ProxyManager.clearPending()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (job?.isActive == true) return START_NOT_STICKY
         job = scope.launch { runQueue() }
         return START_NOT_STICKY
@@ -144,28 +152,47 @@ class ProxyService : Service() {
         try {
             val dir = ProxyManager.dir(this)
             while (true) {
-                while (ExportManager.isRunning || AutoCaptions.isRunning) delay(EXPORT_WAIT_MS)
-                val work = ProxyManager.next() ?: break
-                val output = File(dir, work.fileName)
-                var ok = false
-                var interrupted = false
-                var lastShown = -1
-                val item = scope.launch {
-                    try {
-                        ProxyGenerator(this@ProxyService).generate(Uri.parse(work.source), output, work.highFrameRate) { p ->
-                            if (p / 10 != lastShown / 10) { lastShown = p; goForeground(p) }
+                while (ExportManager.isRunning || AutoCaptions.isRunning || ClipJobs.isRunning) delay(EXPORT_WAIT_MS)
+                var hasWork = false
+                HeavyJobGate.withExclusive("proxy", yieldProxy = false) {
+                    if (ExportManager.isRunning || AutoCaptions.isRunning || ClipJobs.isRunning) {
+                        hasWork = true
+                        return@withExclusive
+                    }
+                    val work = ProxyManager.next() ?: return@withExclusive
+                    hasWork = true
+                    val output = File(dir, work.fileName)
+                    var ok = false
+                    var interrupted = false
+                    var lastShown = -1
+                    val item = scope.launch {
+                        try {
+                            ProxyGenerator(this@ProxyService).generate(Uri.parse(work.source), output, work.highFrameRate) { p ->
+                                if (p / 10 != lastShown / 10) {
+                                    lastShown = p
+                                    try {
+                                        goForeground(p)
+                                    } catch (_: RuntimeException) {
+                                        // Notification update failed; keep generating the proxy.
+                                    }
+                                }
+                            }
+                            ok = true
+                        } catch (e: CancellationException) {
+                            interrupted = true
+                            throw e
+                        } catch (e: Throwable) {
+                            // A source the encoder can't take just plays from the original.
                         }
-                        ok = true
-                    } catch (e: CancellationException) {
-                        interrupted = true
-                        throw e
-                    } catch (e: Exception) {
-                        // A source the encoder can't take just plays from the original.
+                    }
+                    ProxyManager.started(item)
+                    try {
+                        item.join()
+                    } finally {
+                        ProxyManager.finished(work, output.takeIf { ok }, interrupted)
                     }
                 }
-                ProxyManager.started(item)
-                item.join()
-                ProxyManager.finished(work, output.takeIf { ok }, interrupted)
+                if (!hasWork) break
             }
         } finally {
             if (wakeLock.isHeld) wakeLock.release()
