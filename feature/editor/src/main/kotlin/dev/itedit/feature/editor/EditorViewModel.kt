@@ -126,7 +126,7 @@ data class EditorUiState(
     val busyPercent: Int = -1,
     val message: String? = null,
     /** Last-used export settings for this session. */
-    val exportSettings: ExportSettings = ExportSettings(),
+    val exportSettings: ExportSettings = ExportSettings(aspect = AspectRatio.ORIGINAL),
     /** Font chosen in the font picker (document URI); subtitle styling (P1-08) uses it. */
     val fontKey: String? = null,
     val fontsRefreshing: Boolean = false,
@@ -269,7 +269,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun openLoaded(uri: Uri, doc: ProjectDocument, note: String?) {
         _state.value = EditorUiState(history = History(present = doc), bundleUri = uri, message = note)
         // New state starts at the default frame shape; keep the preview in step with it.
-        _state.value.exportSettings.aspect.let { preview.outputAspect = it.w.toFloat() / it.h }
+        syncOriginalFrame(doc)
         preview.setPlan(planFor(doc))
         preview.seekTo(0)
         locateMedia(offerRelink = true)
@@ -944,7 +944,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setExportSettings(settings: ExportSettings) {
         _state.update { it.copy(exportSettings = settings) }
         // The preview frame follows the chosen shape (9:16, 1:1, 16:9...) so it matches the export.
-        preview.outputAspect = settings.aspect.w.toFloat() / settings.aspect.h
+        preview.outputAspect = settings.frameAspect
     }
 
     /** Render the current document into [destination] (a SAF document the user just created). */
@@ -1127,7 +1127,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _logoColors = MutableStateFlow<List<Int>>(emptyList())
     val logoColors: StateFlow<List<Int>> = _logoColors.asStateFlow()
 
-    private fun frameAspect(): Float = _state.value.exportSettings.aspect.let { it.w.toFloat() / it.h }
+    private fun frameAspect(): Float = _state.value.exportSettings.frameAspect
 
     fun loadBrandKit() {
         viewModelScope.launch {
@@ -1751,7 +1751,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         onDocumentChanged(h.present)
     }
 
+    /**
+     * "Original" frame: the first main-track picture or video decides the project's shape and resolution, so a new
+     * or reopened project keeps the source's dimensions until another shape is picked.
+     */
+    private fun syncOriginalFrame(doc: ProjectDocument) {
+        val s = _state.value.exportSettings
+        if (s.aspect == AspectRatio.ORIGINAL) {
+            val m = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull()
+                ?.let { doc.mediaById(it.mediaId) }?.takeIf { it.width > 0 && it.height > 0 }
+            val turned = m != null && m.rotationDegrees % 180 != 0
+            val w = if (m == null) 0 else if (turned) m.height else m.width
+            val h = if (m == null) 0 else if (turned) m.width else m.height
+            if (w != s.originalW || h != s.originalH) {
+                val short = ExportSettings.SHORT_SIDES.filter { it <= minOf(w, h) }.maxOrNull() ?: ExportSettings.SHORT_SIDES.first()
+                val next = if (w > 0) s.copy(originalW = w, originalH = h, shortSide = short, bitrateBps = ExportSettings.recommendedBitrate(short, s.fps, s.codec))
+                else s.copy(originalW = 0, originalH = 0)
+                _state.update { it.copy(exportSettings = next) }
+            }
+        }
+        preview.outputAspect = _state.value.exportSettings.frameAspect
+    }
+
     private fun onDocumentChanged(doc: ProjectDocument) {
+        syncOriginalFrame(doc)
         preview.setPlan(planFor(doc))
         requestProxies()
         // Crash safety: journal first (one small DB row), then the debounced bundle save.

@@ -538,7 +538,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var useExternal by rememberSaveable { mutableStateOf(true) }
     val onExternal = externalDisplay != null && useExternal
     if (onExternal && externalDisplay != null) ExternalPreview(
-        externalDisplay, player, state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h,
+        externalDisplay, player, state.exportSettings.frameAspect,
         onFailed = { useExternal = false },
     )
     EditorFrame(landscape, left = {
@@ -557,7 +557,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
 
         // Preview: tap to play/pause; drag, pinch and rotate the selected clip or layer.
-        val frameAspect = state.exportSettings.aspect.w.toFloat() / state.exportSettings.aspect.h
+        val frameAspect = state.exportSettings.frameAspect
         Box(if (landscape) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
@@ -570,9 +570,18 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             } else {
                 PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             }
-            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.aspect.let { it.w.toFloat() / it.h }), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
+            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override)
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
+            if (motionPhoto != null) {
+                // Photo selected: make Ken Burns and 3D parallax impossible to miss.
+                val moving = colorClip?.let { it.kenBurns != null || it.parallax != null } == true
+                Button(
+                    onClick = { showMotion = true },
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                ) { Text(if (moving) "🎞 Motion on" else "🎞 Ken Burns & 3D", fontSize = 12.sp) }
+            }
             if (rotationGuide) {
                 // Dotted horizontal + vertical guides while a rotation is locked to 0/90/180/270 degrees.
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -611,7 +620,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            for (a in AspectRatio.entries) {
+            for (a in AspectRatio.entries.filter { it != AspectRatio.ORIGINAL || state.exportSettings.originalW > 0 }) {
                 ToolPill(a.label, { vm.setExportSettings(state.exportSettings.copy(aspect = a)) }, selected = state.exportSettings.aspect == a)
             }
         }
@@ -662,7 +671,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             )
             if (anyClip != null) {
                 QuickBubble(
-                    editActions.take(1) + listOf(
+                    editActions.take(1) + listOfNotNull(
+                        if (motionPhoto != null) QuickAction("🎞", "Motion") { showMotion = true } else null,
                         QuickAction("◆", "Keyframe", vm::quickKeyframe),
                         QuickAction("✂", "Split", vm::splitAtPlayhead),
                         QuickAction("⧉", "Duplicate", vm::duplicateSelected),

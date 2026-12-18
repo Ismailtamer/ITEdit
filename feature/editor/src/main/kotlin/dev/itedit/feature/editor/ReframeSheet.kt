@@ -33,7 +33,7 @@ import dev.itedit.core.project.Reframe
 @Composable
 internal fun ReframeSheet(vm: EditorViewModel, current: AspectRatio, selectedVideoClipId: String?, onDismiss: () -> Unit) {
     val progress by vm.reframeProgress.collectAsStateWithLifecycle()
-    var target by rememberSaveable { mutableStateOf(if (current == AspectRatio.LANDSCAPE_16_9) AspectRatio.PORTRAIT_9_16 else current) }
+    var target by rememberSaveable { mutableStateOf(if (current == AspectRatio.LANDSCAPE_16_9 || current == AspectRatio.ORIGINAL) AspectRatio.PORTRAIT_9_16 else current) }
     var smoothing by rememberSaveable { mutableStateOf(Reframe.Smoothing.STEADY) }
     var onlySelected by rememberSaveable { mutableStateOf(selectedVideoClipId != null) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -51,7 +51,7 @@ internal fun ReframeSheet(vm: EditorViewModel, current: AspectRatio, selectedVid
             }
             Text("New shape", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AspectRatio.entries.forEach { a -> FilterChip(selected = target == a, onClick = { target = a }, label = { Text(a.label) }) }
+                AspectRatio.entries.filter { it != AspectRatio.ORIGINAL }.forEach { a -> FilterChip(selected = target == a, onClick = { target = a }, label = { Text(a.label) }) }
             }
             Text("Camera", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
