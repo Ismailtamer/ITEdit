@@ -146,4 +146,17 @@ class CaptionBatchTest {
         assertFailsWith<EditException> { CaptionBatch.delete(d, listOf(d.idAt(0))) }
         assertFailsWith<EditException> { CaptionBatch.mergeUp(d, listOf(d.idAt(1))) }
     }
+
+    @Test
+    fun setTextApplyToAllChangesEveryCaptionWithTheSameText() {
+        val d = Captions.import(doc(), listOf(SubtitleCue(5_000_000, 6_000_000, "One")), ids).first
+        val one = d.timeline.tracks.flatMap { it.clips }.filter { Captions.isCaption(it) && Captions.text(d, it) == "One" }
+        assertEquals(2, one.size)
+        val only = CaptionBatch.setText(d, one[0].id, "Uno", applyToAll = false, newId = ids)
+        assertEquals(listOf("Uno", "One"), one.map { c -> Captions.text(only, only.timeline.tracks.flatMap { it.clips }.first { it.id == c.id }) })
+        val all = CaptionBatch.setText(d, one[0].id, "Uno", applyToAll = true, newId = ids)
+        val texts = all.timeline.tracks.flatMap { it.clips }.filter { Captions.isCaption(it) }.map { Captions.text(all, it) }
+        assertEquals(2, texts.count { it == "Uno" })
+        assertEquals(0, texts.count { it == "One" })
+    }
 }

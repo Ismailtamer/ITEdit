@@ -1326,6 +1326,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         added: AddedEngine? = null,
         /** Multi-select: caption just these clips (any lane with sound) instead of the main track. */
         clipIds: Set<String> = emptySet(),
+        formalArabic: Boolean = false,
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -1343,7 +1344,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())

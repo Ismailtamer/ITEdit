@@ -54,4 +54,15 @@ class InstructionsTest {
         assertEquals("Always use Gulf Arabic.\nNo emojis.", notes.text)
         assertTrue(Instructions.import("   ", "Imported", id).isEmpty())
     }
+
+    @Test
+    fun formalArabicPicksTheMatchingSavedPromptElseTheActiveOne() {
+        val other = InstructionPreset("1", "Gulf dialect", "Use Gulf Arabic.")
+        val formal = InstructionPreset("2", "Formal Arabic (فصحى)", "Keep it news-like.")
+        assertEquals(formal, Instructions.formalArabicPreset(listOf(other, formal), other))
+        assertEquals(other, Instructions.formalArabicPreset(listOf(other), other))
+        assertEquals(null, Instructions.formalArabicPreset(emptyList(), null))
+        assertEquals(Instructions.FORMAL_ARABIC_NOTE, Instructions.forFormalArabic(null))
+        assertTrue(Instructions.forFormalArabic(formal).endsWith("The user's notes: Keep it news-like."))
+    }
 }

@@ -84,6 +84,21 @@ object CaptionBatch {
         return doc.copy(timeline = doc.timeline.copy(tracks = tracks))
     }
 
+    /**
+     * Sets [clipId]'s text to [text]; with [applyToAll] every other caption on an unlocked track that says exactly
+     * what this one said before gets the same new text (timings never change).
+     */
+    fun setText(doc: ProjectDocument, clipId: String, text: String, applyToAll: Boolean, newId: () -> String): ProjectDocument {
+        val old = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == clipId && Captions.isCaption(it) }
+            ?.let { Captions.text(doc, it) }
+        var out = Captions.setText(doc, clipId, text, newId)
+        if (!applyToAll || old == null) return out
+        val same = doc.timeline.tracks.filterNot { it.locked }.flatMap { it.clips }
+            .filter { it.id != clipId && Captions.isCaption(it) && Captions.text(doc, it) == old }
+        same.forEach { out = Captions.setText(out, it.id, text, newId) }
+        return out
+    }
+
     /** Deletes the selected captions without rippling anything. */
     fun delete(doc: ProjectDocument, clipIds: Collection<String>): ProjectDocument {
         val ids = clipIds.toSet()

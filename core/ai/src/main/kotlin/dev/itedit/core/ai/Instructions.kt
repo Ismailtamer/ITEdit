@@ -37,6 +37,19 @@ object Instructions {
         }
         .filter { it.first.isNotEmpty() }
 
+    /** Standing note for "Formal Arabic": captions are written in Modern Standard Arabic, whatever dialect is spoken. */
+    const val FORMAL_ARABIC_NOTE =
+        "Write every caption in formal Modern Standard Arabic (Fusha), not in dialect: turn colloquial speech into correct formal Arabic and keep names and numbers."
+
+    private val formalArabicName = Regex("formal|fusha|\\bmsa\\b|فصحى|فصيح", RegexOption.IGNORE_CASE)
+
+    /** The saved prompt meant for formal Arabic (by its name), else the [active] one, else null. */
+    fun formalArabicPreset(presets: List<InstructionPreset>, active: InstructionPreset?): InstructionPreset? =
+        presets.firstOrNull { formalArabicName.containsMatchIn(it.name) && !it.blank } ?: active
+
+    /** Speech-engine notes for formal Arabic: the standing note plus the saved prompt's own notes. */
+    fun forFormalArabic(p: InstructionPreset?): String = listOfNotNull(FORMAL_ARABIC_NOTE, forSpeechAi(p)).joinToString(" ")
+
     /** Text appended to a text AI's system prompt (translation, caption fixes), or "" when there is nothing. */
     fun forTextAi(p: InstructionPreset?): String {
         if (p == null || p.blank) return ""
