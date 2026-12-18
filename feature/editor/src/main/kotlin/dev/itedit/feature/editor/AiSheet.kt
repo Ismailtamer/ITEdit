@@ -198,6 +198,7 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            InstructionsPicker(ai.settings)
             val costly = if (choice == "arabic" || choice == "auto") engines.mapNotNull { it.cost } else listOfNotNull(only?.cost)
             costly.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Row(verticalAlignment = Alignment.CenterVertically) {
