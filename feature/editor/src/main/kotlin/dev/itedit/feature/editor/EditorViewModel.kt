@@ -67,6 +67,8 @@ import dev.itedit.core.timeline.Crop
 import dev.itedit.core.timeline.Easing
 import dev.itedit.core.timeline.EditException
 import dev.itedit.core.timeline.EditMode
+import dev.itedit.core.timeline.AnimPhase
+import dev.itedit.core.timeline.ClipAnim
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.EffectKind
 import dev.itedit.core.timeline.Erase
@@ -764,6 +766,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setClipAudioFx(clipId: String, fx: AudioFx) = edit { Edits.setAudioFx(it, clipId, fx) }
 
     fun setClipBlend(clipId: String, mode: dev.itedit.core.timeline.BlendMode) = edit { Edits.setBlend(it, clipId, mode) }
+
+    fun setClipAnimation(clipId: String, phase: AnimPhase, anim: ClipAnim?) = edit { Edits.setClipAnimation(it, clipId, phase, anim) }
 
     fun setClipTransition(clipId: String, transition: Transition?) = edit { Edits.setTransition(it, clipId, transition) }
 

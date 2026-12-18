@@ -335,6 +335,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         CanvasSheet(vm, canvasClip, onDismiss = { showCanvas = false })
     }
     var showTransition by remember { mutableStateOf(false) }
+    var showAnim by remember { mutableStateOf(false) }
+    if (showAnim && colorClip != null) AnimationSheet(vm, colorClip) { showAnim = false }
     // Any main-track clip: a cut into the next clip, or a head/tail transition at a gap or the ends (N-34).
     val transitionClip = colorClip?.takeIf { c ->
         doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == c.id } } || Edits.nextAdjacent(doc.timeline, c.id) != null
@@ -435,6 +437,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (colorClip != null) {
             add(QuickAction("🎨", "Filters") { showColor = true })
             add(QuickAction("✨", "Effects") { showEffects = true })
+            add(QuickAction("🎬", "Animate") { showAnim = true })
             if (canvasClip != null) add(QuickAction("▦", "Canvas") { showCanvas = true })
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
