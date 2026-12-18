@@ -924,7 +924,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             getApplication(),
             run {
                 val settings = _state.value.exportSettings.let {
-                    if (laneId != null && it.format.video && doc.timeline.tracks.single().kind == TrackKind.AUDIO) it.copy(format = ExportFormat.M4A) else it
+                    if (laneId != null && it.format.video && doc.timeline.tracks.firstOrNull()?.kind == TrackKind.AUDIO) it.copy(format = ExportFormat.M4A) else it
                 }
                 val track = Captions.primaryTrack(doc).takeIf { settings.burnCaptions }
                 ExportManager.Request(

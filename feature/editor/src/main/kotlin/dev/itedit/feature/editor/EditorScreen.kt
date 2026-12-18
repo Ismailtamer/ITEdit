@@ -205,7 +205,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onLane = { id ->
                 exportLane = id
                 val kind = exportLanes.firstOrNull { it.trackId == id }?.kind
-                if (kind == TrackKind.AUDIO && state.exportSettings.format.video) vm.setExportSettings(state.exportSettings.copy(format = ExportFormat.M4A))
+                val format = state.exportSettings.format
+                if (kind == TrackKind.AUDIO && format.video) vm.setExportSettings(state.exportSettings.copy(format = ExportFormat.M4A))
+                else if (kind != TrackKind.AUDIO && lane?.kind == TrackKind.AUDIO && !format.video) vm.setExportSettings(state.exportSettings.copy(format = ExportFormat.MP4))
             },
         )
     }

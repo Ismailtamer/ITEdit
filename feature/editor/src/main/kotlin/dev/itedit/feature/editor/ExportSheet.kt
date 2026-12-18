@@ -26,7 +26,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -200,7 +203,8 @@ internal fun ExportStatusDialog(status: ExportManager.Status, onCancel: () -> Un
         ExportManager.Status.Idle -> Unit
         is ExportManager.Status.Running -> {
             val started = remember { System.currentTimeMillis() }
-            val elapsed = System.currentTimeMillis() - started
+            val now by produceState(System.currentTimeMillis()) { while (true) { delay(1000); value = System.currentTimeMillis() } }
+            val elapsed = now - started
             val left = if (status.percent >= 3) elapsed * (100 - status.percent) / status.percent / 1000 else -1L
             AlertDialog(
                 onDismissRequest = {},
