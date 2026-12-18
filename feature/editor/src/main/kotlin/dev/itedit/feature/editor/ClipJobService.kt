@@ -217,7 +217,7 @@ class ClipJobService : Service() {
     /** Downloads the super-resolution model (about 8 MB) the first time AI upscaling runs. */
     private suspend fun ensureUpscaleModel(request: ClipJobs.Request) {
         if (Upscaler.installed(this)) return
-        WhisperModels.downloadTo(Upscaler.URL, Upscaler.modelFile(this), minBytes = 5_000_000L) { p -> report(request, p / 10) }
+        WhisperModels.downloadTo(Upscaler.URL, Upscaler.modelFile(this), 5_000_000L) { p -> report(request, p / 10) }
     }
 
     private suspend fun upscalePhotoAi(request: ClipJobs.Request, out: File) {
