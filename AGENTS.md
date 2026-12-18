@@ -41,8 +41,9 @@ Details live in `docs/`; read only the doc your task needs.
 - Edits are pure functions returning a new immutable `Timeline` (`core:timeline` `Edits`). UI never mutates clips.
 - Timeline invariants: cuts snap to frames; locked tracks never change; no overlaps on a track; ripple shifts
   every unlocked track equally.
-- Any subtitle text coming from AI or clipboard must pass `SubtitleValidator.validateTextOnlyEdit` and be shown
-  as a diff before it is applied.
+- Any subtitle text coming from AI or clipboard must pass `SubtitleValidator.validateTextOnlyEdit`. Overwriting an
+  existing subtitle track shows a diff before applying; brand-new translated tracks created by the one-tap wizard
+  still pass `SubtitleValidator.validateTextOnlyEdit` and commit as one undoable edit.
 - Pure logic goes in JVM modules (`core:timeline`, `core:subtitle`, `core:project`) with unit tests. Android modules stay thin.
 - Long work (export, proxy generation, transcription) runs in a foreground service, one heavy job at a time.
 

@@ -40,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.SpeechEngine
+import dev.itedit.core.project.BilingualMode
+import dev.itedit.core.project.CaptionPresets
 import dev.itedit.core.whisper.SpeakerModels
 import dev.itedit.core.whisper.WhisperModels
 import kotlinx.coroutines.launch
@@ -70,6 +72,9 @@ internal fun AutoCaptionSheet(
     var mixed by rememberSaveable { mutableStateOf(false) }
     var speakers by rememberSaveable { mutableStateOf(false) }
     var speakerCount by rememberSaveable { mutableStateOf(0) }
+    var translateTargets by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var bilingualMode by rememberSaveable { mutableStateOf(BilingualMode.STACKED_BOTTOM) }
+    var stylePresetId by rememberSaveable { mutableStateOf<String?>(null) }
     val store = remember { AiSettingsStore(context) }
     val addedEngines by store.engines.collectAsStateWithLifecycle(initialValue = emptyList())
     val savedKeys by store.saved.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -80,7 +85,10 @@ internal fun AutoCaptionSheet(
     val added = speechEngines.firstOrNull { it.id == addedId }
     val gemini = added == null && engine == SpeechEngine.GEMINI
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
             Text(
                 if (clipIds.isEmpty()) "All video and audio clips. To caption only some, tap Select on the timeline first."
@@ -180,11 +188,66 @@ internal fun AutoCaptionSheet(
             CaptionSection("Extras")
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
+            CaptionSection("Translate & style (optional)")
+            val effectiveSpoken = if (formalArabic) "ar" else language
+            val availableTargets = WIZARD_TARGETS.filter { effectiveSpoken == "auto" || it.baseCode != effectiveSpoken }
+            val activeTargets = translateTargets.filter { picked -> availableTargets.any { it.target == picked } }
+            Text("Also translate to", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                availableTargets.forEach { t ->
+                    val selected = t.target in activeTargets
+                    FilterChip(
+                        selected = selected,
+                        onClick = { translateTargets = if (selected) translateTargets - t.target else translateTargets + t.target },
+                        label = { Text(t.label) },
+                    )
+                }
+            }
+            if (activeTargets.isNotEmpty()) {
+                Text(
+                    "Translates right after captions finish using your AI engine, or Google on this phone offline.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text("Display", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = bilingualMode == BilingualMode.SINGLE,
+                        onClick = { bilingualMode = BilingualMode.SINGLE },
+                        label = { Text("1 Language") },
+                    )
+                    FilterChip(
+                        selected = bilingualMode == BilingualMode.STACKED_BOTTOM,
+                        onClick = { bilingualMode = BilingualMode.STACKED_BOTTOM },
+                        label = { Text("2 Stacked") },
+                    )
+                }
+            }
+            Text("Style preset", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = stylePresetId == null,
+                    onClick = { stylePresetId = null },
+                    label = { Text("Default") },
+                )
+                WIZARD_PRESETS.forEach { preset ->
+                    FilterChip(
+                        selected = stylePresetId == preset.id,
+                        onClick = { stylePresetId = preset.id },
+                        label = { Text(preset.name) },
+                    )
+                }
+            }
             Button(
                 onClick = {
+                    val plan = EditorViewModel.AutoCaptionWizardPlan(
+                        targetLanguages = activeTargets,
+                        bilingualMode = bilingualMode,
+                        stylePresetId = stylePresetId,
+                    ).takeUnless { it.isEmpty }
                     vm.startAutoCaptions(
-                        engine, model, if (formalArabic) "ar" else language, false, keepFillers && fillersPossible,
+                        engine, model, effectiveSpoken, false, keepFillers && fillersPossible,
                         mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds, formalArabic = formalArabic,
+                        wizardPlan = plan,
                     )
                     onDismiss()
                 },
@@ -192,11 +255,35 @@ internal fun AutoCaptionSheet(
             ) {
                 val needsDownload = if (added != null) added.onPhone && !EngineFinder.modelFile(context, added).exists()
                 else engine == SpeechEngine.WHISPER_LOCAL && model !in installed
-                Text(if (needsDownload) "Download model and make captions" else "Make captions")
+                Text(
+                    when {
+                        activeTargets.isNotEmpty() && needsDownload -> "Download model, caption & translate"
+                        activeTargets.isNotEmpty() -> "Make captions & translate (${activeTargets.size})"
+                        needsDownload -> "Download model and make captions"
+                        else -> "Make captions"
+                    },
+                )
             }
         }
     }
 }
+
+private data class WizardTarget(val label: String, val target: String, val baseCode: String)
+
+private val WIZARD_TARGETS = listOf(
+    WizardTarget("Arabic (MSA)", "Arabic (Modern Standard)", "ar"),
+    WizardTarget("Arabic (Egyptian)", "Egyptian Arabic", "ar"),
+    WizardTarget("English", "English", "en"),
+    WizardTarget("French", "French", "fr"),
+    WizardTarget("Spanish", "Spanish", "es"),
+)
+
+private val WIZARD_PRESET_IDS = listOf(
+    "classic", "karaoke", "punch", "cloud", "box-word", "news", "minimal", "neon", "kashida", "kashida-gold",
+)
+
+private val WIZARD_PRESETS: List<CaptionPresets.Preset> =
+    WIZARD_PRESET_IDS.mapNotNull { id -> CaptionPresets.ALL.firstOrNull { it.id == id } }
 
 /** A heading that splits the auto-caption options into clear groups (engine, language, speakers, extras). */
 @Composable

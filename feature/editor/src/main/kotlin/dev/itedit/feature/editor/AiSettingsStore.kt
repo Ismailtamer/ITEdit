@@ -1,5 +1,6 @@
 package dev.itedit.feature.editor
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Base64
 import androidx.datastore.preferences.core.Preferences
@@ -18,9 +19,13 @@ import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.InstructionPreset
 import dev.itedit.core.ai.Instructions
 import dev.itedit.core.ai.ProviderConfig
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 private val Context.aiStore by preferencesDataStore("ai_settings")
 
@@ -31,17 +36,6 @@ private val Context.aiStore by preferencesDataStore("ai_settings")
 internal class AiSettingsStore(context: Context) {
 
     private val app = context.applicationContext
-
-    private val aead: Aead by lazy {
-        AeadConfig.register()
-        AndroidKeysetManager.Builder()
-            .withSharedPref(app, "ai_keyset", "itedit_ai_keyset")
-            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-            .withMasterKeyUri("android-keystore://itedit_ai_master")
-            .build()
-            .keysetHandle
-            .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
-    }
 
     private fun enabledKey(p: AiProvider) = booleanPreferencesKey("${p.name}_enabled")
     private fun modelKey(p: AiProvider) = stringPreferencesKey("${p.name}_model")
@@ -58,12 +52,14 @@ internal class AiSettingsStore(context: Context) {
         PROVIDERS.map { p -> Saved(read(prefs, p), prefs[secretKey(p)] != null) }
     }
 
-    /** Full configs with decrypted keys, in router order. Call off the main thread. */
+    /** Full configs with decrypted keys, in router order. Tink decryption runs on [Dispatchers.IO]. */
     suspend fun configs(): List<ProviderConfig> {
         val prefs = app.aiStore.data.first()
-        return PROVIDERS.map { p ->
-            val key = prefs[secretKey(p)]?.let { decrypt(p, it) }.orEmpty()
-            read(prefs, p).copy(apiKey = key)
+        return withContext(Dispatchers.IO) {
+            PROVIDERS.map { p ->
+                val key = prefs[secretKey(p)]?.let { decrypt(p, it) }.orEmpty()
+                read(prefs, p).copy(apiKey = key)
+            }
         }
     }
 
@@ -102,16 +98,21 @@ internal class AiSettingsStore(context: Context) {
         readEngines(prefs).map { SavedEngine(it, prefs[engineSecret(it.id)] != null) }
     }
 
-    /** The stored engine's key, decrypted, or blank. Call off the main thread. */
+    /** The stored engine's key, decrypted on [Dispatchers.IO], or blank. */
     suspend fun engineKey(id: String): String =
         app.aiStore.data.first()[engineSecret(id)]?.let { decrypt("engine:$id", it) }.orEmpty()
 
-    /** Enabled translation engines as router configs, with keys. Call off the main thread. */
-    suspend fun translationConfigs(): List<ProviderConfig> = readEngines(app.aiStore.data.first())
-        .filter { it.enabled && it.kind == AddedEngine.Kind.TRANSLATION }
-        .map { it to engineKey(it.id) }
-        .filter { (e, key) -> !e.needsKey || key.isNotBlank() }
-        .map { (e, key) -> e.config(key) }
+    /** Enabled translation engines as router configs, with keys decrypted on [Dispatchers.IO]. */
+    suspend fun translationConfigs(): List<ProviderConfig> {
+        val prefs = app.aiStore.data.first()
+        return withContext(Dispatchers.IO) {
+            readEngines(prefs)
+                .filter { it.enabled && it.kind == AddedEngine.Kind.TRANSLATION }
+                .map { e -> e to (prefs[engineSecret(e.id)]?.let { decrypt("engine:${e.id}", it) }.orEmpty()) }
+                .filter { (e, key) -> !e.needsKey || key.isNotBlank() }
+                .map { (e, key) -> e.config(key) }
+        }
+    }
 
     /** Adds or replaces [engine] (same id). [newKey] null keeps the stored key, blank removes it. */
     suspend fun saveEngine(engine: AddedEngine, newKey: String? = null) {
@@ -175,13 +176,14 @@ internal class AiSettingsStore(context: Context) {
     private fun musicSecret(source: String) = stringPreferencesKey("music_${source}_key")
     private val musicCatalogsKey = stringPreferencesKey("music_catalogs")
 
-    /** The stored key for a music source (e.g. "JAMENDO"), decrypted, or blank. Call off the main thread. */
+    /** The stored key for a music source (e.g. "JAMENDO"), decrypted on [Dispatchers.IO], or blank. */
     suspend fun musicKey(source: String): String =
         app.aiStore.data.first()[musicSecret(source)]?.let { decrypt("music:$source", it) }.orEmpty()
 
     suspend fun saveMusicKey(source: String, key: String) {
         val k = key.trim()
-        app.aiStore.edit { if (k.isEmpty()) it.remove(musicSecret(source)) else it[musicSecret(source)] = encrypt("music:$source", k) }
+        val sealed = if (k.isEmpty()) null else encrypt("music:$source", k)
+        app.aiStore.edit { if (sealed == null) it.remove(musicSecret(source)) else it[musicSecret(source)] = sealed }
     }
 
     /** Added music catalog links, one per line. */
@@ -194,18 +196,76 @@ internal class AiSettingsStore(context: Context) {
     private fun readEngines(prefs: Preferences): List<AddedEngine> = AddedEngines.decode(prefs[enginesKey])
 
     // The provider name is bound as associated data, so a key can't be swapped onto another provider.
-    private fun encrypt(p: AiProvider, key: String): String = encrypt(p.name, key)
+    private suspend fun encrypt(p: AiProvider, key: String): String = encrypt(p.name, key)
 
-    private fun decrypt(p: AiProvider, sealed: String): String? = decrypt(p.name, sealed)
+    private suspend fun decrypt(p: AiProvider, sealed: String): String? = decrypt(p.name, sealed)
 
-    private fun encrypt(slot: String, key: String): String =
-        Base64.encodeToString(aead.encrypt(key.toByteArray(), slot.toByteArray()), Base64.NO_WRAP)
+    private suspend fun encrypt(slot: String, key: String): String = withContext(Dispatchers.IO) {
+        val plain = key.toByteArray()
+        val aad = slot.toByteArray()
+        val cipher = try {
+            aead(app).encrypt(plain, aad)
+        } catch (_: GeneralSecurityException) {
+            synchronized(aeadLock) {
+                cachedAead = null
+                resetKeyset(app)
+            }
+            aead(app).encrypt(plain, aad)
+        }
+        Base64.encodeToString(cipher, Base64.NO_WRAP)
+    }
 
-    private fun decrypt(slot: String, sealed: String): String? = runCatching {
-        String(aead.decrypt(Base64.decode(sealed, Base64.NO_WRAP), slot.toByteArray()))
-    }.getOrNull()
+    private suspend fun decrypt(slot: String, sealed: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            String(aead(app).decrypt(Base64.decode(sealed, Base64.NO_WRAP), slot.toByteArray()))
+        }.getOrNull()
+    }
 
     private companion object {
+        private const val KEYSET_NAME = "ai_keyset"
+        private const val KEYSET_PREF_FILE = "itedit_ai_keyset"
+        private const val MASTER_KEY_ALIAS = "itedit_ai_master"
+        private const val MASTER_KEY_URI = "android-keystore://$MASTER_KEY_ALIAS"
+
+        private val aeadLock = Any()
+        @Volatile private var cachedAead: Aead? = null
+
+        private fun aead(app: Context): Aead {
+            cachedAead?.let { return it }
+            synchronized(aeadLock) {
+                cachedAead?.let { return it }
+                val created = try {
+                    buildAead(app)
+                } catch (_: GeneralSecurityException) {
+                    resetKeyset(app)
+                    buildAead(app)
+                }
+                cachedAead = created
+                return created
+            }
+        }
+
+        private fun buildAead(app: Context): Aead {
+            AeadConfig.register()
+            return AndroidKeysetManager.Builder()
+                .withSharedPref(app, KEYSET_NAME, KEYSET_PREF_FILE)
+                .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+                .withMasterKeyUri(MASTER_KEY_URI)
+                .build()
+                .keysetHandle
+                .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+        }
+
+        @SuppressLint("ApplySharedPref")
+        private fun resetKeyset(app: Context) {
+            // Synchronous commit so AndroidKeysetManager reads a clean file on immediate rebuild.
+            app.getSharedPreferences(KEYSET_PREF_FILE, Context.MODE_PRIVATE).edit().clear().commit()
+            runCatching {
+                val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                if (ks.containsAlias(MASTER_KEY_ALIAS)) ks.deleteEntry(MASTER_KEY_ALIAS)
+            }
+        }
+
         /** Providers shown in settings; added engines are managed in their own list. */
         val PROVIDERS = AiProvider.entries - AiProvider.ADDED
     }

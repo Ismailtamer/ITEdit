@@ -7,11 +7,15 @@ import dev.itedit.core.ai.AiRequest
 import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.CaptionAi
+import dev.itedit.core.ai.CloudThrottle
 import dev.itedit.core.ai.Instructions
+import dev.itedit.core.ai.Languages
 import dev.itedit.core.ai.ProviderConfig
 import dev.itedit.core.ai.RoughCutAi
 import dev.itedit.core.ai.TitleAi
 import dev.itedit.core.ai.UrlConnectionTransport
+import dev.itedit.core.project.BilingualMode
+import dev.itedit.core.project.CaptionPresets
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.RoughCut
@@ -23,8 +27,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +56,34 @@ internal class CaptionAiController(
 
     /** Captions being worked on: their track, clip ids and cues, same order. */
     data class Source(val trackId: String, val clipIds: List<String>, val cues: List<SubtitleCue>)
+
+    private class RateLimitedException(val result: AiResult.Failed) : RuntimeException(result.message)
+
+    private data class OneTapOutcome(
+        val language: String,
+        val cues: List<SubtitleCue>? = null,
+        val via: String = "",
+        val error: String? = null,
+    )
+
+    /** Runs [router.complete] through [throttle] so HTTP 429 / free-limit replies back off and retry. */
+    private suspend fun completeWithThrottle(
+        throttle: CloudThrottle,
+        configs: List<ProviderConfig>,
+        req: AiRequest,
+        only: AiProvider? = null,
+        order: List<AiProvider>? = null,
+    ): AiResult = try {
+        throttle.run {
+            val result = withContext(Dispatchers.IO) { router.complete(configs, req, only, order) }
+            if (result is AiResult.Failed && CloudThrottle.isHttp429(IllegalStateException(result.message))) {
+                throw RateLimitedException(result)
+            }
+            result
+        }
+    } catch (e: RateLimitedException) {
+        e.result
+    }
 
     sealed interface State {
         data object Idle : State
@@ -93,44 +123,50 @@ internal class CaptionAiController(
         if (job?.isActive == true) return
         val src = source(ids ?: selection()) ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
         job = scope.launch {
-            // Added translation engines (P3-01f) go first for translation.
-            val configs = withContext(Dispatchers.IO) {
-                if (task == CaptionAi.Task.TRANSLATE) settings.translationConfigs() + settings.configs() else settings.configs()
-            }
-            val notes = Instructions.forTextAi(withContext(Dispatchers.IO) { settings.activeInstructions() })
-            val chunks = src.cues.chunked(CaptionAi.CHUNK)
-            val edited = ArrayList<SubtitleCue>(src.cues.size)
-            var via = ""
-            // Up to 3 requests at once (a long video has several chunks); results are read back in order.
-            val gate = Semaphore(3)
-            val finished = AtomicInteger()
-            _state.value = State.Working(0, chunks.size)
-            val results = coroutineScope {
-                chunks.map { chunk ->
-                    async(Dispatchers.IO) {
-                        gate.withPermit { router.complete(configs, CaptionAi.request(task, chunk, language, from, notes), only, order) }
-                            .also { _state.value = State.Working(finished.incrementAndGet(), chunks.size) }
-                    }
-                }.awaitAll()
-            }
-            for ((chunk, result) in chunks.zip(results)) {
-                when (result) {
-                    is AiResult.Clipboard -> {
-                        // One prompt with every caption, so a single paste covers it.
-                        val all = CaptionAi.request(task, src.cues, language, from, notes)
-                        _state.value = State.Paste(src, "${all.system}\n\n${all.prompt}", newTrack)
-                        return@launch
-                    }
-                    is AiResult.Failed -> return@launch fail(result.message)
-                    is AiResult.Ok -> {
-                        val parsed = CaptionAi.parse(chunk, result.text)
-                        if (!parsed.ok) return@launch fail("${result.via} replied in the wrong shape; nothing changed. Try again.")
-                        edited += parsed.edited
-                        via = result.via
+            try {
+                // Added translation engines (P3-01f) go first for translation.
+                val configs = withContext(Dispatchers.IO) {
+                    if (task == CaptionAi.Task.TRANSLATE) settings.translationConfigs() + settings.configs() else settings.configs()
+                }
+                val notes = Instructions.forTextAi(withContext(Dispatchers.IO) { settings.activeInstructions() })
+                val chunks = src.cues.chunked(CaptionAi.CHUNK)
+                val edited = ArrayList<SubtitleCue>(src.cues.size)
+                var via = ""
+                // Up to 3 requests at once (preserving PR #148 parallel chunks) with adaptive HTTP 429 retry/backoff.
+                val throttle = CloudThrottle(maxConcurrent = 3)
+                val finished = AtomicInteger()
+                _state.value = State.Working(0, chunks.size)
+                val results = coroutineScope {
+                    chunks.map { chunk ->
+                        async(Dispatchers.IO) {
+                            completeWithThrottle(throttle, configs, CaptionAi.request(task, chunk, language, from, notes), only, order)
+                                .also { _state.value = State.Working(finished.incrementAndGet(), chunks.size) }
+                        }
+                    }.awaitAll()
+                }
+                for ((chunk, result) in chunks.zip(results)) {
+                    when (result) {
+                        is AiResult.Clipboard -> {
+                            // One prompt with every caption, so a single paste covers it.
+                            val all = CaptionAi.request(task, src.cues, language, from, notes)
+                            _state.value = State.Paste(src, "${all.system}\n\n${all.prompt}", newTrack)
+                            return@launch
+                        }
+                        is AiResult.Failed -> return@launch fail(result.message)
+                        is AiResult.Ok -> {
+                            val parsed = CaptionAi.parse(chunk, result.text)
+                            if (!parsed.ok) return@launch fail("${result.via} replied in the wrong shape; nothing changed. Try again.")
+                            edited += parsed.edited
+                            via = result.via
+                        }
                     }
                 }
+                review(src, CaptionAi.compare(src.cues, edited), via, newTrack)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e.message ?: "AI request failed")
             }
-            review(src, CaptionAi.compare(src.cues, edited), via, newTrack)
         }
     }
 
@@ -143,10 +179,186 @@ internal class CaptionAiController(
                 val out = GoogleTranslate.translate(src.cues.map { it.text }, language) { i -> _state.value = State.Working(i, src.cues.size) }
                 val edited = src.cues.mapIndexed { i, c -> c.copy(text = out[i]) }
                 review(src, CaptionAi.compare(src.cues, edited), "Google on this phone", newTrack)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 fail(e.message ?: "Google translation failed")
+            }
+        }
+    }
+
+    /**
+     * One-tap wizard translation: translates into every language in [languages] concurrently (bounded by
+     * [CloudThrottle] with 3 permits), falling back automatically to on-device [GoogleTranslate] when no cloud/local
+     * chat provider is configured. Every language must pass [CaptionAi.compare] (`SubtitleValidator.validateTextOnlyEdit`)
+     * before all valid new tracks, [bilingualMode] and optional [stylePresetId] commit in one atomic undoable edit.
+     */
+    fun translateBatchOneTap(
+        languages: List<String>,
+        bilingualMode: BilingualMode,
+        stylePresetId: String?,
+        ids: Set<String>? = null,
+    ) {
+        val targets = languages.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (targets.isEmpty() || job?.isActive == true) return
+        val targetIds = ids ?: selection()
+        val src = source(targetIds) ?: return toast(
+            if (targetIds.isEmpty()) "Add captions first"
+            else "The selection has no captions; make auto captions for it first",
+        )
+        job = scope.launch {
+            try {
+                val configs = withContext(Dispatchers.IO) { settings.translationConfigs() + settings.configs() }
+                val cloudConfigs = configs.filter {
+                    it.provider != AiProvider.CLIPBOARD && it.provider.chat && it.enabled &&
+                        (!it.provider.needsKey || it.apiKey.isNotBlank())
+                }
+                val useCloud = cloudConfigs.isNotEmpty()
+                val notes = if (useCloud) {
+                    Instructions.forTextAi(withContext(Dispatchers.IO) { settings.activeInstructions() })
+                } else ""
+                val throttle = CloudThrottle(maxConcurrent = 3)
+                val chunks = src.cues.chunked(CaptionAi.CHUNK)
+                val totalSteps = if (useCloud) targets.size * chunks.size else targets.size
+                val finished = AtomicInteger()
+                _state.value = State.Working(0, totalSteps)
+
+                val outcomes = coroutineScope {
+                    targets.map { lang ->
+                        async(Dispatchers.IO) {
+                            if (useCloud) {
+                                try {
+                                    val order = if (Languages.isArabic(lang)) AiRouter.BEST_FOR_ARABIC else null
+                                    val chunkResults = coroutineScope {
+                                        chunks.map { chunk ->
+                                            async(Dispatchers.IO) {
+                                                completeWithThrottle(
+                                                    throttle,
+                                                    cloudConfigs,
+                                                    CaptionAi.request(CaptionAi.Task.TRANSLATE, chunk, lang, from = "", instructions = notes),
+                                                    order = order,
+                                                ).also {
+                                                    _state.value = State.Working(finished.incrementAndGet(), totalSteps)
+                                                }
+                                            }
+                                        }.awaitAll()
+                                    }
+                                    val edited = ArrayList<SubtitleCue>(src.cues.size)
+                                    var via = ""
+                                    var err: String? = null
+                                    for ((chunk, result) in chunks.zip(chunkResults)) {
+                                        when (result) {
+                                            is AiResult.Ok -> {
+                                                val parsedChunk = CaptionAi.parse(chunk, result.text)
+                                                if (!parsedChunk.ok) {
+                                                    err = "${result.via} replied in the wrong shape"
+                                                    break
+                                                }
+                                                edited += parsedChunk.edited
+                                                via = result.via
+                                            }
+                                            is AiResult.Failed -> {
+                                                err = result.message
+                                                break
+                                            }
+                                            is AiResult.Clipboard -> {
+                                                err = "No cloud AI configured"
+                                                break
+                                            }
+                                        }
+                                    }
+                                    if (err != null) {
+                                        OneTapOutcome(lang, error = err)
+                                    } else {
+                                        val validated = CaptionAi.compare(src.cues, edited)
+                                        if (!validated.ok) OneTapOutcome(lang, error = "validation failed")
+                                        else OneTapOutcome(lang, cues = validated.edited, via = via)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    OneTapOutcome(lang, error = e.message ?: "translation failed")
+                                }
+                            } else {
+                                try {
+                                    val out = throttle.run {
+                                        GoogleTranslate.translate(src.cues.map { it.text }, lang) { _ -> }
+                                    }
+                                    _state.value = State.Working(finished.incrementAndGet(), totalSteps)
+                                    if (out.size != src.cues.size) {
+                                        OneTapOutcome(lang, error = "line count mismatch")
+                                    } else {
+                                        val edited = src.cues.mapIndexed { i, c -> c.copy(text = out[i]) }
+                                        val validated = CaptionAi.compare(src.cues, edited)
+                                        if (!validated.ok) OneTapOutcome(lang, error = "validation failed")
+                                        else OneTapOutcome(lang, cues = validated.edited, via = "Google on this phone")
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    _state.value = State.Working(finished.incrementAndGet(), totalSteps)
+                                    OneTapOutcome(lang, error = e.message ?: "Google translation failed")
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+
+                _state.value = State.Idle
+                if (source(src.clipIds.toSet()) != src) {
+                    toast("Captions changed while translating; run it again")
+                    return@launch
+                }
+
+                val succeeded = outcomes.filter { it.cues != null }
+                val failed = outcomes.filter { it.cues == null }
+                if (succeeded.isEmpty()) {
+                    val reason = failed.firstOrNull()?.error ?: "Translation failed"
+                    toast("Couldn't translate captions: $reason")
+                    return@launch
+                }
+
+                val preset = stylePresetId?.let { id -> CaptionPresets.ALL.firstOrNull { it.id == id } }
+                edit { d, newId ->
+                    val trackClips = d.timeline.track(src.trackId).sortedClips
+                        .filter { Captions.isCaption(it) && Captions.text(d, it).isNotBlank() }
+                    var updated = if (preset != null) {
+                        Captions.setStyle(d, src.trackId, CaptionPresets.apply(Captions.style(d, src.trackId), preset))
+                    } else d
+                    val newTracks = succeeded.map { outcome ->
+                        val translated = outcome.cues!!
+                        val byClipId = src.clipIds.indices.associate { i -> src.clipIds[i] to translated[i].text }
+                        val cues = trackClips.map { c ->
+                            SubtitleCue(c.startUs, c.endUs, byClipId[c.id] ?: Captions.text(d, c), Captions.speaker(d, c))
+                        }
+                        ("s-" + newId().take(8)) to cues
+                    }
+                    updated = Captions.addTranslatedTracks(updated, src.trackId, newTracks, newId)
+                        .copy(bilingualMode = bilingualMode)
+                    if (preset != null) {
+                        Captions.visibleTracks(updated).forEach { track ->
+                            val currentStyle = Captions.style(updated, track.id)
+                            if (currentStyle.presetId != preset.id) {
+                                updated = Captions.setStyle(updated, track.id, CaptionPresets.apply(currentStyle, preset))
+                            }
+                        }
+                    }
+                    updated
+                }
+
+                val addedNames = succeeded.joinToString { it.language }
+                val via = succeeded.first().via
+                val summary = "Added $addedNames captions ($via). Tap a caption to edit lines, or Undo."
+                if (failed.isEmpty()) {
+                    toast(summary)
+                } else {
+                    val skipped = failed.joinToString { "${it.language} (${it.error ?: "failed"})" }
+                    toast("$summary Skipped: $skipped")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e.message ?: "Translation failed")
             }
         }
     }
@@ -157,12 +369,18 @@ internal class CaptionAiController(
         val src = source() ?: return toast("Make captions first, then ask for titles")
         val request = TitleAi.request(src.cues)
         job = scope.launch {
-            _state.value = State.Working(0, 1)
-            val configs = withContext(Dispatchers.IO) { settings.configs() }
-            when (val result = withContext(Dispatchers.IO) { router.complete(configs, request) }) {
-                is AiResult.Clipboard -> _state.value = State.TitlePaste("${request.system}\n\n${request.prompt}")
-                is AiResult.Failed -> fail(result.message)
-                is AiResult.Ok -> titleIdeas(result.text, result.provider.label)
+            try {
+                _state.value = State.Working(0, 1)
+                val configs = withContext(Dispatchers.IO) { settings.configs() }
+                when (val result = withContext(Dispatchers.IO) { router.complete(configs, request) }) {
+                    is AiResult.Clipboard -> _state.value = State.TitlePaste("${request.system}\n\n${request.prompt}")
+                    is AiResult.Failed -> fail(result.message)
+                    is AiResult.Ok -> titleIdeas(result.text, result.provider.label)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e.message ?: "Couldn't suggest titles")
             }
         }
     }
@@ -184,12 +402,18 @@ internal class CaptionAiController(
         val request = RoughCutAi.request(beats, phrases, names)
         scriptJob = beats to phrases
         job = scope.launch {
-            _state.value = State.Working(0, 1)
-            val configs = withContext(Dispatchers.IO) { settings.configs() }
-            when (val result = withContext(Dispatchers.IO) { router.complete(configs, request) }) {
-                is AiResult.Clipboard -> _state.value = State.ScriptPaste("${request.system}\n\n${request.prompt}")
-                is AiResult.Failed -> fail(result.message)
-                is AiResult.Ok -> scriptPicks(result.text, result.provider.label)
+            try {
+                _state.value = State.Working(0, 1)
+                val configs = withContext(Dispatchers.IO) { settings.configs() }
+                when (val result = withContext(Dispatchers.IO) { router.complete(configs, request) }) {
+                    is AiResult.Clipboard -> _state.value = State.ScriptPaste("${request.system}\n\n${request.prompt}")
+                    is AiResult.Failed -> fail(result.message)
+                    is AiResult.Ok -> scriptPicks(result.text, result.provider.label)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e.message ?: "Couldn't match script")
             }
         }
     }
@@ -214,9 +438,20 @@ internal class CaptionAiController(
     }
 
     private fun review(src: Source, parsed: CaptionAi.Parsed, via: String, newTrack: Boolean) {
+        if (!parsed.ok) {
+            fail("$via replied in the wrong shape; nothing changed. Try again.")
+            return
+        }
         if (parsed.changes.isEmpty()) {
             _state.value = State.Idle
-            toast("No changes suggested")
+            val next = queue.removeFirstOrNull()
+            if (next != null) {
+                // Allow the queued job to start immediately before the current coroutine unwinds.
+                job = null
+                next.invoke(src.clipIds.toSet())
+            } else {
+                toast("No changes suggested")
+            }
         } else {
             _state.value = State.Review(src, parsed, via, newTrack)
         }
@@ -267,16 +502,22 @@ internal class CaptionAiController(
     /** Sends a one-line test through the router and reports which provider answered. */
     fun test() {
         scope.launch {
-            val r = withContext(Dispatchers.IO) {
-                router.complete(settings.configs().filter { it.provider != AiProvider.CLIPBOARD }, AiRequest("Reply with the single word OK.", "Test"))
+            try {
+                val r = withContext(Dispatchers.IO) {
+                    router.complete(settings.configs().filter { it.provider != AiProvider.CLIPBOARD }, AiRequest("Reply with the single word OK.", "Test"))
+                }
+                toast(
+                    when (r) {
+                        is AiResult.Ok -> "${r.via} works"
+                        is AiResult.Failed -> r.message
+                        is AiResult.Clipboard -> ""
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(e.message ?: "AI test failed")
             }
-            toast(
-                when (r) {
-                    is AiResult.Ok -> "${r.via} works"
-                    is AiResult.Failed -> r.message
-                    is AiResult.Clipboard -> ""
-                },
-            )
         }
     }
 
@@ -345,8 +586,14 @@ internal class CaptionAiController(
     }
 
     private fun fail(message: String) {
+        val skipped = queue.size
         queue.clear()
         _state.value = State.Idle
-        toast(message)
+        val suffix = when (skipped) {
+            0 -> ""
+            1 -> " (1 queued language skipped)"
+            else -> " ($skipped queued languages skipped)"
+        }
+        toast(message + suffix)
     }
 }

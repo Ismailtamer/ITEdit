@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
 import dev.itedit.core.project.Waveform
 import dev.itedit.core.project.Beats
 import dev.itedit.core.project.BilingualMode
+import dev.itedit.core.project.CaptionPresets
 import dev.itedit.core.project.Captions
 import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.project.ClipPreset
@@ -209,7 +210,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             AutoCaptions.status.collect { s ->
                 when (s) {
                     is AutoCaptions.Status.Done -> applyAutoCaptions(s)
-                    is AutoCaptions.Status.Failed -> { toast("Auto captions: ${s.reason}"); AutoCaptions.clear() }
+                    is AutoCaptions.Status.Failed -> {
+                        currentDoc()?.id?.let(pendingWizardPlans::remove)
+                        toast("Auto captions: ${s.reason}")
+                        AutoCaptions.clear()
+                    }
                     else -> Unit
                 }
             }
@@ -1393,6 +1398,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Copy all sources into the project folder so it survives files being moved or deleted. */
     // ---- Offline auto captions (P3-01) ------------------------------------------------------------------------
 
+    /** Optional post-transcription actions from the one-tap auto-caption wizard. */
+    data class AutoCaptionWizardPlan(
+        val targetLanguages: List<String> = emptyList(),
+        val bilingualMode: BilingualMode = BilingualMode.STACKED_BOTTOM,
+        val stylePresetId: String? = null,
+    ) {
+        val isEmpty: Boolean get() = targetLanguages.isEmpty() && stylePresetId == null
+    }
+
+    private val pendingWizardPlans = mutableMapOf<String, AutoCaptionWizardPlan>()
+
     /**
      * Transcribes every video and audio clip on unmuted lanes (main, video layers, audio), or only the
      * multi-selected [clipIds] when there are any. The model downloads first if it isn't installed yet.
@@ -1410,7 +1426,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Multi-select: caption just these clips (any lane with sound) instead of the main track. */
         clipIds: Set<String> = emptySet(),
         formalArabic: Boolean = false,
+        wizardPlan: AutoCaptionWizardPlan? = null,
     ) {
+        if (AutoCaptions.isRunning) return
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         // Nothing selected = every clip with sound on unmuted lanes; a selection is taken as asked, muted or not.
@@ -1426,11 +1444,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             toast(if (clipIds.isEmpty()) "Add a video or voice clip first" else "Pick a video or voice clip to caption")
             return
         }
+        if (wizardPlan != null && !wizardPlan.isEmpty) {
+            pendingWizardPlans[doc.id] = wizardPlan
+        } else {
+            pendingWizardPlans.remove(doc.id)
+        }
         flushSave()
         AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic))
     }
 
-    fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())
+    fun cancelAutoCaptions() {
+        currentDoc()?.id?.let(pendingWizardPlans::remove)
+        AutoCaptions.cancel(getApplication())
+    }
 
     // ---- Auto-reframe (P3-03) ---------------------------------------------------------------------------------
 
@@ -1491,6 +1517,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc()
         if (doc == null || doc.id != done.docId) return // another project is open: keep the result for it
         AutoCaptions.clear()
+        val plan = pendingWizardPlans.remove(done.docId)
         var withWords: ProjectDocument = doc
         val cues = done.segments.flatMap { (clipId, segments) ->
             val clip = doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == clipId } } ?: return@flatMap emptyList()
@@ -1503,12 +1530,44 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         try {
-            val (next, added) = Captions.import(withWords, cues, ::newId)
+            val beforeClipIds = withWords.timeline.tracks
+                .filter { it.kind == TrackKind.SUBTITLE }
+                .flatMapTo(HashSet()) { t -> t.clips.map { it.id } }
+            val (imported, added) = Captions.import(withWords, cues, ::newId)
+            val importedClipIds = imported.timeline.tracks
+                .filter { it.kind == TrackKind.SUBTITLE }
+                .flatMap { t -> t.clips.map { it.id } }
+                .filterTo(HashSet()) { it !in beforeClipIds }
+            var next = imported
+            if (plan != null) {
+                val preset = plan.stylePresetId?.let { id -> CaptionPresets.ALL.firstOrNull { it.id == id } }
+                if (preset != null) {
+                    val targetTrack = imported.timeline.tracks.firstOrNull { t ->
+                        t.kind == TrackKind.SUBTITLE && t.clips.any { it.id in importedClipIds }
+                    } ?: Captions.primaryTrack(imported)
+                    if (targetTrack != null) {
+                        next = Captions.setStyle(next, targetTrack.id, CaptionPresets.apply(Captions.style(next, targetTrack.id), preset))
+                    }
+                }
+                if (plan.targetLanguages.isNotEmpty()) {
+                    next = next.copy(bilingualMode = plan.bilingualMode)
+                }
+            }
             commit(next)
             val heard = done.segments.values.flatten().mapNotNull { it.language }.distinct()
                 .map { code -> AutoCaptions.LANGUAGES.firstOrNull { it.first == code }?.second ?: code.replaceFirstChar(Char::uppercase) }
             val languages = if (heard.isEmpty()) "" else " (${heard.joinToString()})"
-            toast("Added $added captions$languages. Tap one to fix a word.")
+            if (plan != null && plan.targetLanguages.isNotEmpty() && added > 0) {
+                toast("Added $added captions$languages. Translating to ${plan.targetLanguages.joinToString()}…")
+                captionAi.translateBatchOneTap(
+                    languages = plan.targetLanguages,
+                    bilingualMode = plan.bilingualMode,
+                    stylePresetId = plan.stylePresetId,
+                    ids = importedClipIds.takeIf { it.isNotEmpty() },
+                )
+            } else {
+                toast("Added $added captions$languages. Tap one to fix a word.")
+            }
         } catch (e: EditException) {
             toast(e.message ?: "Captions could not be added")
         }

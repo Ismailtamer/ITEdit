@@ -56,15 +56,20 @@ object CaptionAi {
     fun parse(original: List<SubtitleCue>, reply: String): Parsed {
         val texts = HashMap<Int, String>()
         var extra = 0
-        reply.lineSequence().mapNotNull { LINE.find(it) }.forEach { m ->
-            val n = m.groupValues[1].toInt() - 1
+        for (m in reply.lineSequence().mapNotNull { LINE.find(it) }) {
+            val raw = m.groupValues[1].toIntOrNull()
+            if (raw == null) {
+                extra++
+                continue
+            }
+            val n = raw - 1
             if (n in original.indices && n !in texts) texts[n] = m.groupValues[2].trim() else extra++
         }
         val edited = original.indices.mapNotNull { i ->
             texts[i]?.let { original[i].copy(text = it.split(BREAK.trim()).joinToString("\n") { s -> s.trim() }) }
         }
         if (edited.size != original.size || extra > 0) {
-            return Parsed(edited, emptyList(), listOf(SubtitleValidator.Problem.CountMismatch(edited.size, original.size, edited.size + extra)))
+            return Parsed(emptyList(), emptyList(), listOf(SubtitleValidator.Problem.CountMismatch(edited.size, original.size, edited.size + extra)))
         }
         return compare(original, edited)
     }
@@ -72,9 +77,10 @@ object CaptionAi {
     /** Checks a full text-only edit of [original] and lists the lines that differ. */
     fun compare(original: List<SubtitleCue>, edited: List<SubtitleCue>): Parsed {
         val problems = SubtitleValidator.validateTextOnlyEdit(original, edited)
-        val changes = if (edited.size == original.size) {
-            original.indices.filter { original[it].text != edited[it].text }.map { Change(it, original[it].text, edited[it].text) }
-        } else emptyList()
+        if (problems.isNotEmpty()) return Parsed(emptyList(), emptyList(), problems)
+        val changes = original.indices
+            .filter { original[it].text != edited[it].text }
+            .map { Change(it, original[it].text, edited[it].text) }
         return Parsed(edited, changes, problems)
     }
 }
