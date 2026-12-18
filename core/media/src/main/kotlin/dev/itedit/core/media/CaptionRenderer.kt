@@ -72,6 +72,7 @@ class CaptionRenderer {
         val secondary = layers[1]
         val primaryBoxTop = primary.cue?.let { cue ->
             drawInternal(canvas, width, height, cue, primary.style, timeUs, primary.typeface, overrideLayoutTop = null)
+                ?: boundsInternal(width, height, cue, primary.style, timeUs, primary.typeface, overrideLayoutTop = null)?.top
         }
         val secCue = secondary.cue ?: return
         // Respect per-cue manual placement if the user dragged this specific caption.
@@ -211,7 +212,6 @@ class CaptionRenderer {
         if (groups.isEmpty()) return null
         val group = groups[WordAnimation.activeGroup(groups, cue.words, timeUs)]
         val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
-        if (frames.none { it.visible }) return null
         val (groupText, _) = buildGroupText(text, cue, group, frames)
         val p = cue.placement
         val size = style.sizeFraction * (p?.scale ?: 1f) * h
