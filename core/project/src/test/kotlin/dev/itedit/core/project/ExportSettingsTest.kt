@@ -13,6 +13,13 @@ class ExportSettingsTest {
         assertEquals(3840 to 2160, ExportSettings(shortSide = 2160).size)
     }
 
+    @Test fun originalKeepsTheSourceShape() {
+        val portrait = ExportSettings(aspect = AspectRatio.ORIGINAL, originalW = 1080, originalH = 1920)
+        assertEquals(1080 to 1920, portrait.size)
+        assertEquals(1080f / 1920, portrait.frameAspect)
+        assertEquals(16f / 9, ExportSettings(aspect = AspectRatio.ORIGINAL).frameAspect)
+    }
+
     @Test fun fallbackStepsDownAndStopsAt720() {
         assertEquals(720, ExportSettings(shortSide = 1080).fallback()?.shortSide)
         assertNull(ExportSettings(shortSide = 720).fallback())

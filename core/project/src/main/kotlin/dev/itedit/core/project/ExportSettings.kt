@@ -23,6 +23,8 @@ enum class AspectRatio(val w: Int, val h: Int, val label: String) {
     SQUARE_1_1(1, 1, "1:1"),
     PORTRAIT_4_5(4, 5, "4:5"),
     CINEMA_235(235, 100, "2.35:1"),
+    /** The first clip's own shape: w and h come from [ExportSettings.originalW] and [ExportSettings.originalH]. */
+    ORIGINAL(16, 9, "Original"),
 }
 
 @Serializable
@@ -33,6 +35,9 @@ data class ExportSettings(
     val fps: Int = 30,
     val bitrateBps: Int = recommendedBitrate(1080, 30, VideoCodec.H264),
     val aspect: AspectRatio = AspectRatio.LANDSCAPE_16_9,
+    /** Shape of the first main-track clip as shown (rotation applied); used by [AspectRatio.ORIGINAL]. 0 = unknown. */
+    val originalW: Int = 0,
+    val originalH: Int = 0,
     /** Draw the primary subtitle track's captions into the video. */
     val burnCaptions: Boolean = true,
     val format: ExportFormat = ExportFormat.MP4,
@@ -51,11 +56,17 @@ data class ExportSettings(
     /** Loudness target in LUFS (N-06): -14 web/social, -16 podcasts, -23 broadcast; 0 = leave the mix as is. */
     val loudness: Int = 0,
 ) {
+    private val shapeW: Int get() = if (aspect == AspectRatio.ORIGINAL && originalW > 0 && originalH > 0) originalW else aspect.w
+    private val shapeH: Int get() = if (aspect == AspectRatio.ORIGINAL && originalW > 0 && originalH > 0) originalH else aspect.h
+
+    /** Frame width / height. */
+    val frameAspect: Float get() = shapeW.toFloat() / shapeH
+
     /** Even width and height, as encoders require. */
     val size: Pair<Int, Int>
         get() {
-            val landscape = aspect.w >= aspect.h
-            val long = (shortSide.toLong() * maxOf(aspect.w, aspect.h) / minOf(aspect.w, aspect.h)).toInt()
+            val landscape = shapeW >= shapeH
+            val long = (shortSide.toLong() * maxOf(shapeW, shapeH) / minOf(shapeW, shapeH)).toInt()
             val (w, h) = if (landscape) long to shortSide else shortSide to long
             return (w / 2 * 2) to (h / 2 * 2)
         }
@@ -86,9 +97,9 @@ data class ExportSettings(
         val SOCIAL_ASPECTS = listOf(AspectRatio.PORTRAIT_9_16, AspectRatio.PORTRAIT_4_5, AspectRatio.SQUARE_1_1, AspectRatio.LANDSCAPE_16_9)
 
         /** 1080p, fixed 30 fps, H.264, quality-targeted bitrate for [aspect]. */
-        fun clearSocial(aspect: AspectRatio, denoise: Boolean = false): ExportSettings {
-            val a = aspect.takeIf { it in SOCIAL_ASPECTS } ?: AspectRatio.LANDSCAPE_16_9
-            val base = ExportSettings(VideoCodec.H264, 1080, 30, 0, a, social = true, socialDenoise = denoise)
+        fun clearSocial(aspect: AspectRatio, denoise: Boolean = false, originalW: Int = 0, originalH: Int = 0): ExportSettings {
+            val a = aspect.takeIf { it in SOCIAL_ASPECTS || (it == AspectRatio.ORIGINAL && originalW > 0) } ?: AspectRatio.LANDSCAPE_16_9
+            val base = ExportSettings(VideoCodec.H264, 1080, 30, 0, a, originalW, originalH, social = true, socialDenoise = denoise)
             return base.copy(bitrateBps = socialBitrate(base.size))
         }
 

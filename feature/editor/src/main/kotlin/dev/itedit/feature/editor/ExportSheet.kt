@@ -109,7 +109,7 @@ internal fun ExportSheet(
                     onClick = {
                         onChange(
                             if (settings.social) settings.copy(social = false, socialDenoise = false)
-                            else ExportSettings.clearSocial(settings.aspect).copy(burnCaptions = settings.burnCaptions, loudness = settings.loudness),
+                            else ExportSettings.clearSocial(settings.aspect, originalW = settings.originalW, originalH = settings.originalH).copy(burnCaptions = settings.burnCaptions, loudness = settings.loudness),
                         )
                     },
                     label = { Text("✦ Clear Social Export") },
@@ -136,8 +136,8 @@ internal fun ExportSheet(
             }
             val format = settings.format
             if (!audioOnly) {
-            ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) {
-                onChange(if (settings.social) ExportSettings.clearSocial(it, settings.socialDenoise).copy(burnCaptions = settings.burnCaptions, loudness = settings.loudness) else settings.copy(aspect = it))
+            ChipRow("Aspect", AspectRatio.entries.filter { it != AspectRatio.ORIGINAL || settings.originalW > 0 }, { it == settings.aspect }, { it.label }) {
+                onChange(if (settings.social) ExportSettings.clearSocial(it, settings.socialDenoise, settings.originalW, settings.originalH).copy(burnCaptions = settings.burnCaptions, loudness = settings.loudness) else settings.copy(aspect = it))
             }
             ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
                 onChange(settings.copy(shortSide = it, social = false).withRecommendedBitrate())
