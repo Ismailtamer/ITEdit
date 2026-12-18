@@ -12,12 +12,21 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import dev.itedit.core.project.ArabicText
+import dev.itedit.core.project.BilingualLayout
+import dev.itedit.core.project.BilingualMode
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.WordAnimation
 import dev.itedit.core.project.WordFrame
 import dev.itedit.core.project.WordTiming
 import kotlin.math.max
+
+/** One visible subtitle layer at a timestamp: [cue] is null when that track is silent at this moment. */
+data class CaptionRenderLayer(
+    val cue: CaptionWords.Cue?,
+    val style: SubtitleStyle,
+    val typeface: Typeface?,
+)
 
 /**
  * Draws a styled caption at one moment onto a frame-sized canvas: the editor preview, the style thumbnails and the
@@ -35,19 +44,135 @@ class CaptionRenderer {
     private val path = Path()
     private val rect = RectF()
 
-    /** Draws [cue] as it looks at [timeUs] (timeline time) with [style]; [typeface] null = system bold. */
+    /** Draws [cue] as it looks at [timeUs] (timeline time) with [trackStyle]; [typeface] null = system bold. */
     fun draw(canvas: Canvas, width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle, timeUs: Long, typeface: Typeface?) {
-        val style = cue.look?.applyTo(trackStyle) ?: trackStyle
-        val text = displayed(cue.text, style)
-        val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
-        if (groups.isEmpty()) return
-        val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
-        if (style.wordFx.hasOutro && g > 0) drawGroup(canvas, width, height, cue, text, groups[g - 1], style, timeUs, typeface)
-        drawGroup(canvas, width, height, cue, text, groups[g], style, timeUs, typeface)
+        drawInternal(canvas, width, height, cue, trackStyle, timeUs, typeface, overrideLayoutTop = null)
+    }
+
+    /**
+     * Draws up to 2 simultaneous caption layers (Layer 0 = primary/bottom, Layer 1 = secondary/stacked or split top)
+     * according to [mode]. Used identically by preview and export burn-in so they match pixel-for-pixel.
+     */
+    fun drawLayers(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        layers: List<CaptionRenderLayer>,
+        mode: BilingualMode,
+        timeUs: Long,
+    ) {
+        if (layers.isEmpty()) return
+        if (mode == BilingualMode.SINGLE || layers.size == 1) {
+            val layer = layers.firstOrNull { it.cue != null } ?: return
+            val cue = layer.cue ?: return
+            drawInternal(canvas, width, height, cue, layer.style, timeUs, layer.typeface, overrideLayoutTop = null)
+            return
+        }
+        val primary = layers[0]
+        val secondary = layers[1]
+        val primaryBoxTop = primary.cue?.let { cue ->
+            drawInternal(canvas, width, height, cue, primary.style, timeUs, primary.typeface, overrideLayoutTop = null)
+        }
+        val secCue = secondary.cue ?: return
+        // Respect per-cue manual placement if the user dragged this specific caption.
+        if (secCue.placement != null) {
+            drawInternal(canvas, width, height, secCue, secondary.style, timeUs, secondary.typeface, overrideLayoutTop = null)
+            return
+        }
+        val overrideLayoutTop = if (primaryBoxTop != null || mode == BilingualMode.SPLIT_TOP_BOTTOM) {
+            val (secBoxHeight, secVPad) = measureGroupBox(width, height, secCue, secondary.style, timeUs, secondary.typeface) ?: return
+            val effectiveSecStyle = secCue.look?.applyTo(secondary.style) ?: secondary.style
+            val secBoxTop = BilingualLayout.resolveTopY(
+                primaryBoxTopPx = primaryBoxTop ?: height.toFloat(),
+                secondaryHeightPx = secBoxHeight,
+                frameHeightPx = height,
+                mode = mode,
+                secondaryDefaultY = effectiveSecStyle.positionY,
+                gapPx = height * BilingualLayout.DEFAULT_GAP_FRACTION,
+            )
+            secBoxTop + secVPad
+        } else {
+            null
+        }
+        drawInternal(canvas, width, height, secCue, secondary.style, timeUs, secondary.typeface, overrideLayoutTop = overrideLayoutTop)
     }
 
     /** Pixel box of the caption block (unrotated) that [draw] paints at [timeUs], for the preview's handles; null when nothing shows. */
-    fun bounds(width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle, timeUs: Long, typeface: Typeface?): RectF? {
+    fun bounds(width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle, timeUs: Long, typeface: Typeface?): RectF? =
+        boundsInternal(width, height, cue, trackStyle, timeUs, typeface, overrideLayoutTop = null)
+
+    /** Pixel box of [layers][layerIndex] as positioned by [drawLayers] in [mode]; null when nothing shows. */
+    fun boundsLayers(
+        width: Int,
+        height: Int,
+        layers: List<CaptionRenderLayer>,
+        layerIndex: Int,
+        mode: BilingualMode,
+        timeUs: Long,
+    ): RectF? {
+        val target = layers.getOrNull(layerIndex) ?: return null
+        val targetCue = target.cue ?: return null
+        if (layerIndex == 0 || layers.size == 1 || mode == BilingualMode.SINGLE || targetCue.placement != null) {
+            return boundsInternal(width, height, targetCue, target.style, timeUs, target.typeface, overrideLayoutTop = null)
+        }
+        val primaryBoxTop = layers[0].cue?.let {
+            boundsInternal(width, height, it, layers[0].style, timeUs, layers[0].typeface, overrideLayoutTop = null)?.top
+        }
+        val overrideLayoutTop = if (primaryBoxTop != null || mode == BilingualMode.SPLIT_TOP_BOTTOM) {
+            val (secBoxHeight, secVPad) = measureGroupBox(width, height, targetCue, target.style, timeUs, target.typeface) ?: return null
+            val effectiveSecStyle = targetCue.look?.applyTo(target.style) ?: target.style
+            val secBoxTop = BilingualLayout.resolveTopY(
+                primaryBoxTopPx = primaryBoxTop ?: height.toFloat(),
+                secondaryHeightPx = secBoxHeight,
+                frameHeightPx = height,
+                mode = mode,
+                secondaryDefaultY = effectiveSecStyle.positionY,
+                gapPx = height * BilingualLayout.DEFAULT_GAP_FRACTION,
+            )
+            secBoxTop + secVPad
+        } else {
+            null
+        }
+        return boundsInternal(width, height, targetCue, target.style, timeUs, target.typeface, overrideLayoutTop = overrideLayoutTop)
+    }
+
+    /** Changes whenever [draw] would draw something different; lets the export reuse its last bitmap. */
+    fun signature(cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long): Any {
+        val eff = cue.look?.applyTo(style) ?: style
+        val groups = WordAnimation.groups(cue.text, cue.words, eff.wordsOnScreen)
+        val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
+        return listOf(cue, g) + cue.words.indices.map { WordAnimation.frame(eff.wordFx, cue.words, it, timeUs, cue.endUs) }
+    }
+
+    /** Changes whenever [drawLayers] would draw something different; lets the export reuse its last bitmap. */
+    fun signatureLayers(layers: List<CaptionRenderLayer>, mode: BilingualMode, timeUs: Long): Any =
+        listOf(mode) + layers.map { layer -> layer.cue?.let { signature(it, layer.style, timeUs) } }
+
+    private fun drawInternal(
+        canvas: Canvas, width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle,
+        timeUs: Long, typeface: Typeface?, overrideLayoutTop: Float?,
+    ): Float? {
+        val style = cue.look?.applyTo(trackStyle) ?: trackStyle
+        val text = displayed(cue.text, style)
+        val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
+        if (groups.isEmpty()) return null
+        val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
+        var topBox: Float? = null
+        if (style.wordFx.hasOutro && g > 0) {
+            drawGroup(canvas, width, height, cue, text, groups[g - 1], style, timeUs, typeface, overrideLayoutTop)?.let {
+                topBox = it
+            }
+        }
+        drawGroup(canvas, width, height, cue, text, groups[g], style, timeUs, typeface, overrideLayoutTop)?.let {
+            topBox = if (topBox == null) it else minOf(topBox!!, it)
+        }
+        return topBox
+    }
+
+    private fun boundsInternal(
+        width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle,
+        timeUs: Long, typeface: Typeface?, overrideLayoutTop: Float?,
+    ): RectF? {
         val style = cue.look?.applyTo(trackStyle) ?: trackStyle
         val text = displayed(cue.text, style)
         val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
@@ -58,7 +183,8 @@ class CaptionRenderer {
         val size = style.sizeFraction * (p?.scale ?: 1f) * height
         val maxWidth = (width * 0.9f).toInt().coerceAtLeast(1)
         val layout = layout(shown, size, maxWidth, typeface)
-        val top = (((p?.y ?: style.positionY) * height) - layout.height / 2f).coerceIn(0f, (height - layout.height).toFloat().coerceAtLeast(0f))
+        val top = overrideLayoutTop
+            ?: (((p?.y ?: style.positionY) * height) - layout.height / 2f).coerceIn(0f, (height - layout.height).toFloat().coerceAtLeast(0f))
         val left = (width - maxWidth) / 2f + ((p?.x ?: 0.5f) - 0.5f) * width
         var l = Float.MAX_VALUE
         var r = 0f
@@ -75,24 +201,36 @@ class CaptionRenderer {
         return RectF(box.centerX() - hw, box.centerY() - hh, box.centerX() + hw, box.centerY() + hh)
     }
 
-    /** Changes whenever [draw] would draw something different; lets the export reuse its last bitmap. */
-    fun signature(cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long): Any {
-        val groups = WordAnimation.groups(cue.text, cue.words, style.wordsOnScreen)
-        val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
-        return listOf(cue, g) + cue.words.indices.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
+    /** Measures the visual height (including vertical box padding) and top padding of [cue]'s active group. */
+    private fun measureGroupBox(
+        w: Int, h: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle, timeUs: Long, typeface: Typeface?,
+    ): Pair<Float, Float>? {
+        val style = cue.look?.applyTo(trackStyle) ?: trackStyle
+        val text = displayed(cue.text, style)
+        val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
+        if (groups.isEmpty()) return null
+        val group = groups[WordAnimation.activeGroup(groups, cue.words, timeUs)]
+        val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
+        if (frames.none { it.visible }) return null
+        val (groupText, _) = buildGroupText(text, cue, group, frames)
+        val p = cue.placement
+        val size = style.sizeFraction * (p?.scale ?: 1f) * h
+        val maxWidth = (w * 0.9f).toInt().coerceAtLeast(1)
+        val layout = layout(groupText, size, maxWidth, typeface)
+        val vPad = size * 0.09f
+        return (layout.height + 2f * vPad) to vPad
     }
 
     /** Upper-cases Latin text only when that keeps every char offset (so word ranges still line up). */
     private fun displayed(text: String, style: SubtitleStyle): String =
         if (!style.uppercase) text else text.uppercase().takeIf { it.length == text.length } ?: text
 
-    private fun drawGroup(
-        canvas: Canvas, w: Int, h: Int, cue: CaptionWords.Cue, fullText: String, group: IntRange,
-        style: SubtitleStyle, timeUs: Long, typeface: Typeface?,
-    ) {
-        val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
-        if (frames.none { it.visible }) return
-        // Group text, with kashida inserted into stretched words; word ranges re-based onto it.
+    private fun buildGroupText(
+        fullText: String,
+        cue: CaptionWords.Cue,
+        group: IntRange,
+        frames: List<WordFrame>,
+    ): Pair<String, List<IntRange>> {
         val sb = StringBuilder()
         val ranges = ArrayList<IntRange>(group.count())
         var prevEnd = -1
@@ -106,12 +244,23 @@ class CaptionRenderer {
             ranges += s until sb.length
             prevEnd = word.end
         }
-        val text = sb.toString()
+        return sb.toString() to ranges
+    }
+
+    private fun drawGroup(
+        canvas: Canvas, w: Int, h: Int, cue: CaptionWords.Cue, fullText: String, group: IntRange,
+        style: SubtitleStyle, timeUs: Long, typeface: Typeface?, overrideLayoutTop: Float?,
+    ): Float? {
+        val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
+        if (frames.none { it.visible }) return null
+        // Group text, with kashida inserted into stretched words; word ranges re-based onto it.
+        val (text, ranges) = buildGroupText(fullText, cue, group, frames)
         val p = cue.placement
         val size = style.sizeFraction * (p?.scale ?: 1f) * h
         val maxWidth = (w * 0.9f).toInt().coerceAtLeast(1)
         val layout = layout(text, size, maxWidth, typeface)
-        val top = (((p?.y ?: style.positionY) * h) - layout.height / 2f).coerceIn(0f, (h - layout.height).toFloat().coerceAtLeast(0f))
+        val top = overrideLayoutTop
+            ?: (((p?.y ?: style.positionY) * h) - layout.height / 2f).coerceIn(0f, (h - layout.height).toFloat().coerceAtLeast(0f))
         val shiftX = ((p?.x ?: 0.5f) - 0.5f) * w
         val save = canvas.save()
         canvas.translate((w - maxWidth) / 2f + shiftX, top)
@@ -128,6 +277,26 @@ class CaptionRenderer {
         }
         ranges.forEachIndexed { k, r -> if (frames[k].visible) drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k) }
         canvas.restoreToCount(save)
+
+        val vPad = size * 0.09f
+        return if (p == null || p.rotation == 0f) {
+            top - vPad
+        } else {
+            var l = Float.MAX_VALUE
+            var r = 0f
+            for (i in 0 until layout.lineCount) {
+                l = minOf(l, layout.getLineLeft(i))
+                r = maxOf(r, layout.getLineRight(i))
+            }
+            val pad = size * 0.3f
+            val boxW = (r - l) + 2f * pad
+            val boxH = layout.height + 2f * vPad
+            val a = Math.toRadians(p.rotation.toDouble())
+            val cos = kotlin.math.abs(kotlin.math.cos(a)).toFloat()
+            val sin = kotlin.math.abs(kotlin.math.sin(a)).toFloat()
+            val hh = (boxW * sin + boxH * cos) / 2f
+            (top + layout.height / 2f) - hh
+        }
     }
 
     private fun layout(text: String, size: Float, width: Int, typeface: Typeface?): StaticLayout {

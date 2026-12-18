@@ -18,11 +18,13 @@ import android.provider.DocumentsContract
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import dev.itedit.core.media.BurnInCaptionLayer
 import dev.itedit.core.media.BurnInCaptions
 import dev.itedit.core.media.CoverPainter
 import dev.itedit.core.media.Exporter
 import dev.itedit.core.media.StickerFrames
 import dev.itedit.core.ffmpeg.Ffmpeg
+import dev.itedit.core.project.BilingualMode
 import dev.itedit.core.project.ExportFormat
 import dev.itedit.core.project.FfmpegArgs
 import dev.itedit.core.project.ExportSettings
@@ -47,14 +49,24 @@ import java.io.File
 /** Process-wide export state, shared by [ExportService] and the editor UI. One export at a time. */
 object ExportManager {
 
+    /** One subtitle track's cues and style to burn into a video export. */
+    data class CaptionLayer(
+        val cues: List<CaptionWords.Cue>,
+        val style: SubtitleStyle = SubtitleStyle(),
+    )
+
     data class Request(
         val plan: RenderPlan,
         val settings: ExportSettings,
         val destination: Uri?,
         val title: String,
-        /** Cues to burn in (empty for none) and their style. */
+        /** Cues to burn in (empty for none) and their style (legacy single-track fields; see [captionLayers]). */
         val captions: List<CaptionWords.Cue> = emptyList(),
         val captionStyle: SubtitleStyle = SubtitleStyle(),
+        /** Simultaneous caption layers to burn in (Layer 0 = primary/bottom, Layer 1 = stacked/top). */
+        val captionLayers: List<CaptionLayer> = emptyList(),
+        /** Layout mode for [captionLayers]. */
+        val bilingualMode: BilingualMode = BilingualMode.STACKED_BOTTOM,
         /** Cover art to embed (MP4 and M4A only). */
         val cover: Cover? = null,
     )
@@ -114,6 +126,7 @@ internal fun ExportManager.Request.sanitizedForFormat(): ExportManager.Request =
         copy(
             plan = plan.copy(titles = emptyList()),
             captions = emptyList(),
+            captionLayers = emptyList(),
             settings = settings.copy(
                 burnCaptions = false,
                 hdr = false,
@@ -181,9 +194,18 @@ class ExportService : Service() {
         try {
             val destination = request.destination ?: error("No export destination")
             val used = HeavyJobGate.withExclusive("export") {
-                val captions = request.captions.takeIf { it.isNotEmpty() }?.let { cues ->
-                    val typeface = request.captionStyle.fontKey?.let { FontLibrary(this).typeface(it) }
-                    BurnInCaptions(cues, request.captionStyle, typeface)
+                val effectiveCaptionLayers = when {
+                    request.captionLayers.isNotEmpty() -> request.captionLayers
+                    request.captions.isNotEmpty() -> listOf(ExportManager.CaptionLayer(request.captions, request.captionStyle))
+                    else -> emptyList()
+                }
+                val captions = effectiveCaptionLayers.takeIf { layers -> layers.any { it.cues.isNotEmpty() } }?.let { layers ->
+                    val library = FontLibrary(this)
+                    val burnLayers = layers.map { layer ->
+                        val typeface = layer.style.fontKey?.let { library.typeface(it) }
+                        BurnInCaptionLayer(layer.cues, layer.style, typeface)
+                    }
+                    BurnInCaptions(burnLayers, request.bilingualMode)
                 }
                 val titles = request.plan.titles
                 val titleFonts = if (titles.isEmpty()) emptyMap() else {

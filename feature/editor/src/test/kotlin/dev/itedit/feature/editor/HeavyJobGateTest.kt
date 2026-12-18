@@ -106,6 +106,7 @@ class HeavyJobGateTest {
             titles = listOf(title),
         )
         val cues = listOf(CaptionWords.sample("Hello world", 2_000_000L))
+        val layers = listOf(ExportManager.CaptionLayer(cues))
 
         for (audioFormat in listOf(ExportFormat.M4A, ExportFormat.MP3, ExportFormat.WAV)) {
             val request = ExportManager.Request(
@@ -120,9 +121,11 @@ class HeavyJobGateTest {
                 destination = null,
                 title = "Audio export",
                 captions = cues,
+                captionLayers = layers,
             )
             val sanitized = request.sanitizedForFormat()
             assertTrue("captions must be cleared for $audioFormat", sanitized.captions.isEmpty())
+            assertTrue("captionLayers must be cleared for $audioFormat", sanitized.captionLayers.isEmpty())
             assertTrue("titles must be cleared for $audioFormat", sanitized.plan.titles.isEmpty())
             assertFalse("hdr must be false for $audioFormat", sanitized.settings.hdr)
             assertFalse("social must be false for $audioFormat", sanitized.settings.social)
@@ -144,10 +147,12 @@ class HeavyJobGateTest {
                 destination = null,
                 title = "Video export",
                 captions = cues,
+                captionLayers = layers,
             )
             val sanitized = request.sanitizedForFormat()
             assertEquals("request must be preserved for $videoFormat", request, sanitized)
             assertEquals(cues, sanitized.captions)
+            assertEquals(layers, sanitized.captionLayers)
             assertEquals(listOf(title), sanitized.plan.titles)
             assertTrue(sanitized.settings.hdr)
             assertTrue(sanitized.settings.social)

@@ -19,39 +19,98 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.itedit.core.media.CaptionRenderLayer
 import dev.itedit.core.media.CaptionRenderer
+import dev.itedit.core.project.BilingualMode
 import dev.itedit.core.project.CaptionPlacement
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.storage.FontLibrary
+import dev.itedit.core.timeline.Track
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A live drag of one caption's placement; shown on the preview and saved on release as one undo step. */
 internal data class CaptionDrag(val clipId: String, val placement: CaptionPlacement)
 
 /** The caption under the playhead, ready to draw or hit-test. */
-internal class ActiveCaption(val clipId: String, val style: SubtitleStyle, val cue: CaptionWords.Cue, val typeface: Typeface?) {
+internal class ActiveCaption(
+    val clipId: String,
+    val style: SubtitleStyle,
+    val cue: CaptionWords.Cue,
+    val typeface: Typeface?,
+    val layers: List<CaptionRenderLayer>,
+    val layerIndex: Int,
+    val bilingualMode: BilingualMode,
+) {
     val placement: CaptionPlacement get() = cue.placement ?: CaptionPlacement(y = style.positionY)
+}
+
+/**
+ * Resolves the visible caption layers (up to 2 tracks: index 0 = primary/bottom, index 1 = stacked/top) at
+ * [playheadUs], applying any live edit [override] or [drag] and preserving per-speaker [dev.itedit.core.project.SpeakerLook].
+ */
+@Composable
+internal fun rememberVisibleCaptionLayers(
+    doc: ProjectDocument,
+    playheadUs: Long,
+    fonts: FontLibrary,
+    override: CaptionOverride?,
+    drag: CaptionDrag?,
+): List<CaptionRenderLayer> {
+    val tracks = Captions.visibleTracks(doc)
+    val l0 = rememberCaptionLayerForTrack(doc, tracks.getOrNull(0), playheadUs, fonts, override, drag)
+    val l1 = rememberCaptionLayerForTrack(doc, tracks.getOrNull(1), playheadUs, fonts, override, drag)
+    return listOfNotNull(l0, l1)
+}
+
+@Composable
+private fun rememberCaptionLayerForTrack(
+    doc: ProjectDocument,
+    track: Track?,
+    playheadUs: Long,
+    fonts: FontLibrary,
+    override: CaptionOverride?,
+    drag: CaptionDrag?,
+): CaptionRenderLayer? {
+    val clip = track?.clips?.firstOrNull { Captions.isCaption(it) && playheadUs in it }
+    val edited = clip?.let { c -> override?.takeIf { it.clipId == c.id } }
+    val style = track?.let { Captions.style(doc, it.id) }
+        ?.let { s -> edited?.positionY?.let { s.copy(positionY = it) } ?: s }
+        ?: SubtitleStyle()
+    val typeface = rememberTypeface(fonts, style.fontKey)
+    if (track == null) return null
+    val text = clip?.let { Captions.displayText(doc, track.id, it, edited?.text ?: Captions.text(doc, it)) }
+        ?.takeIf { it.isNotBlank() }
+    val placed = clip?.let { c -> drag?.takeIf { it.clipId == c.id }?.placement ?: Captions.placement(doc, c.id) }
+    val cue = remember(doc, track.id, clip, text, placed) {
+        if (clip == null || text == null) null
+        else CaptionWords.Cue(
+            clip.startUs,
+            clip.endUs,
+            text,
+            CaptionWords.timings(doc, track.id, clip, text),
+            placed,
+            Captions.lookOf(doc, clip),
+        )
+    }
+    return CaptionRenderLayer(cue, style, typeface)
 }
 
 @Composable
 internal fun rememberActiveCaption(
     doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, override: CaptionOverride?, drag: CaptionDrag?,
 ): ActiveCaption? {
-    val track = Captions.primaryTrack(doc)
-    val clip = track?.clips?.firstOrNull { Captions.isCaption(it) && playheadUs in it }
-    val edited = clip?.let { c -> override?.takeIf { it.clipId == c.id } }
-    val style = track?.let { Captions.style(doc, it.id) }?.let { s -> edited?.positionY?.let { s.copy(positionY = it) } ?: s } ?: SubtitleStyle()
-    val typeface = rememberTypeface(fonts, style.fontKey)
-    if (track == null || clip == null) return null
-    val text = Captions.displayText(doc, track.id, clip, edited?.text ?: Captions.text(doc, clip)).ifBlank { return null }
-    val placed = drag?.takeIf { it.clipId == clip.id }?.placement ?: Captions.placement(doc, clip.id)
-    val cue = remember(doc, clip, text, placed) {
-        CaptionWords.Cue(clip.startUs, clip.endUs, text, CaptionWords.timings(doc, track.id, clip, text), placed, Captions.lookOf(doc, clip))
-    }
-    return ActiveCaption(clip.id, style, cue, typeface)
+    val tracks = Captions.visibleTracks(doc)
+    val layers = rememberVisibleCaptionLayers(doc, playheadUs, fonts, override, drag)
+    val primary = Captions.primaryTrack(doc)?.takeIf { !it.muted } ?: return null
+    val layerIndex = tracks.indexOfFirst { it.id == primary.id }
+    val layer = layers.getOrNull(layerIndex)
+    val clip = primary.clips.firstOrNull { Captions.isCaption(it) && playheadUs in it }
+    val cue = layer?.cue ?: return null
+    if (clip == null) return null
+    return ActiveCaption(clip.id, layer.style, cue, layer.typeface, layers, layerIndex, doc.bilingualMode)
 }
 
 private enum class Handle { EDIT, MORE, MOVE, SCALE }
@@ -62,7 +121,7 @@ private fun RectF.toRect() = Rect(left, top, right, bottom)
 
 /** Pixel box of the caption (with room for the corner handles) for a preview of [size]. */
 private fun boxOf(renderer: CaptionRenderer, c: ActiveCaption, size: IntSize, timeUs: Long): Rect? =
-    renderer.bounds(size.width, size.height, c.cue, c.style, timeUs, c.typeface)?.toRect()
+    renderer.boundsLayers(size.width, size.height, c.layers, c.layerIndex, c.bilingualMode, timeUs)?.toRect()
 
 private fun handleCenter(r: Rect, h: Handle) = when (h) {
     Handle.EDIT -> r.topLeft
@@ -145,7 +204,10 @@ internal fun Modifier.captionGestures(
                 return@awaitEachGesture
             }
         }
-        var p = c.placement
+        var p = c.cue.placement ?: CaptionPlacement(
+            x = if (size.width > 0) (box.center.x / size.width).coerceIn(0f, 1f) else 0.5f,
+            y = if (size.height > 0) (box.center.y / size.height).coerceIn(0f, 1f) else c.style.positionY,
+        )
         var moved = false
         val center = box.center
         do {

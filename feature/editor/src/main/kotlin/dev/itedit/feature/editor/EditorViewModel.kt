@@ -23,6 +23,7 @@ import dev.itedit.core.project.CaptionWords
 import kotlin.math.roundToInt
 import dev.itedit.core.project.Waveform
 import dev.itedit.core.project.Beats
+import dev.itedit.core.project.BilingualMode
 import dev.itedit.core.project.Captions
 import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.project.ClipPreset
@@ -994,11 +995,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val settings = _state.value.exportSettings.let {
                     if (laneId != null && it.format.video && doc.timeline.tracks.firstOrNull()?.kind == TrackKind.AUDIO) it.copy(format = ExportFormat.M4A) else it
                 }
-                val track = Captions.primaryTrack(doc).takeIf { settings.burnCaptions }
+                val visibleTracks = if (settings.burnCaptions) Captions.visibleTracks(doc) else emptyList()
+                val captionLayers = visibleTracks.map { t ->
+                    ExportManager.CaptionLayer(CaptionWords.cues(doc, t.id), Captions.style(doc, t.id))
+                }
                 ExportManager.Request(
-                    planFor(doc), settings, destination, doc.name,
-                    captions = track?.let { CaptionWords.cues(doc, it.id) }.orEmpty(),
-                    captionStyle = track?.let { Captions.style(doc, it.id) } ?: SubtitleStyle(),
+                    plan = planFor(doc),
+                    settings = settings,
+                    destination = destination,
+                    title = doc.name,
+                    captions = captionLayers.firstOrNull()?.cues.orEmpty(),
+                    captionStyle = captionLayers.firstOrNull()?.style ?: SubtitleStyle(),
+                    captionLayers = captionLayers,
+                    bilingualMode = doc.bilingualMode,
                     cover = exportCover(doc),
                 )
             },
@@ -1283,6 +1292,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setSubtitleStyle(style: SubtitleStyle) = docEdit { doc ->
         val track = Captions.primaryTrack(doc) ?: throw EditException("No subtitle track")
         Captions.setStyle(doc, track.id, style)
+    }
+
+    fun setBilingualMode(mode: BilingualMode) {
+        if (currentDoc()?.bilingualMode == mode) return
+        docEdit { it.copy(bilingualMode = mode) }
     }
 
     /** Writes the primary subtitle track as `.srt`, `.vtt`, `.sbv`, `.ass` or `.txt` into a document the user created. */

@@ -151,10 +151,34 @@ object Captions {
         return track to clips
     }
 
-    /** The first subtitle track that has captions, else the first subtitle track. */
+    /**
+     * The active primary subtitle track: first unmuted subtitle track with captions, else first unmuted subtitle
+     * track, else fallback to first subtitle track with captions or first subtitle track (so muting a top
+     * translated track immediately reveals the track below it).
+     */
     fun primaryTrack(doc: ProjectDocument): Track? {
         val subs = doc.timeline.tracks.filter { it.kind == TrackKind.SUBTITLE }
-        return subs.firstOrNull { t -> t.clips.any(::isCaption) } ?: subs.firstOrNull()
+        val unmuted = subs.filterNot { it.muted }
+        return unmuted.firstOrNull { t -> t.clips.any(::isCaption) }
+            ?: unmuted.firstOrNull()
+            ?: subs.firstOrNull { t -> t.clips.any(::isCaption) }
+            ?: subs.firstOrNull()
+    }
+
+    /**
+     * Unmuted subtitle tracks with captions in display order: index 0 is the primary/bottom layer and index 1 (when
+     * bilingual mode is active) is the secondary layer stacked above it (or split to top).
+     *
+     * Because [addTrackAbove] inserts translated tracks at a lower index in [Timeline.tracks] (above the source track
+     * in the timeline stack), reversing the top 2 active tracks keeps the lower/source track at index 0 (bottom) and
+     * places the upper/translated track at index 1 (stacked right above it).
+     */
+    fun visibleTracks(doc: ProjectDocument): List<Track> {
+        if (doc.bilingualMode == BilingualMode.SINGLE) {
+            return listOfNotNull(primaryTrack(doc)?.takeIf { !it.muted && it.clips.any(::isCaption) })
+        }
+        val active = doc.timeline.tracks.filter { it.kind == TrackKind.SUBTITLE && !it.muted && it.clips.any(::isCaption) }
+        return active.take(2).reversed()
     }
 
     /**
@@ -202,6 +226,39 @@ object Captions {
             subtitleStyles = doc.subtitleStyles + (newTrackId to style(doc, sourceTrackId)),
         )
         return import(withTrack, cues, newId, newTrackId).first
+    }
+
+    /**
+     * Adds each translated track in [tracks] above [sourceTrackId]. Keeps [sourceTrackId] and the first translated
+     * track unmuted (so two languages display stacked immediately) and sets `muted = true` on the 2nd+ translated
+     * tracks (tracks 3+ total) so the screen never clutters.
+     */
+    fun addTranslatedTracks(
+        doc: ProjectDocument,
+        sourceTrackId: String,
+        tracks: List<Pair<String, List<SubtitleCue>>>,
+        newId: () -> String,
+    ): ProjectDocument {
+        if (doc.timeline.tracks.none { it.id == sourceTrackId && it.kind == TrackKind.SUBTITLE }) {
+            throw EditException("No subtitle track $sourceTrackId")
+        }
+        if (tracks.isEmpty()) return doc
+        var cur = doc.copy(
+            timeline = doc.timeline.copy(
+                tracks = doc.timeline.tracks.map { if (it.id == sourceTrackId) it.copy(muted = false) else it },
+            ),
+        )
+        tracks.forEachIndexed { index, (newTrackId, cues) ->
+            cur = addTrackAbove(cur, sourceTrackId, newTrackId, cues, newId)
+            if (index >= 1) {
+                cur = cur.copy(
+                    timeline = cur.timeline.copy(
+                        tracks = cur.timeline.tracks.map { if (it.id == newTrackId) it.copy(muted = true) else it },
+                    ),
+                )
+            }
+        }
+        return cur
     }
 
     /** Adds one empty-text caption of [durationUs] at [atUs] on the first unlocked subtitle track, or [trackId]. */

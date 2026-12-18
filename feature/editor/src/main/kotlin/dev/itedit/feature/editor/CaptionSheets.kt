@@ -27,7 +27,7 @@ import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.storage.FontLibrary
 
-/** Draws the caption under the playhead over the preview with the export's renderer, word animations included. */
+/** Draws visible caption layer(s) under the playhead over the preview with the export's renderer, word animations included. */
 @Composable
 internal fun CaptionOverlay(
     doc: ProjectDocument,
@@ -37,10 +37,11 @@ internal fun CaptionOverlay(
     override: CaptionOverride? = null,
     drag: CaptionDrag? = null,
 ) {
-    val c = rememberActiveCaption(doc, playheadUs, fonts, override, drag) ?: return
+    val layers = rememberVisibleCaptionLayers(doc, playheadUs, fonts, override, drag)
+    if (layers.none { it.cue != null }) return
     val renderer = remember { CaptionRenderer() }
     Canvas(modifier) {
-        renderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), c.cue, c.style, playheadUs, c.typeface)
+        renderer.drawLayers(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, doc.bilingualMode, playheadUs)
     }
 }
 

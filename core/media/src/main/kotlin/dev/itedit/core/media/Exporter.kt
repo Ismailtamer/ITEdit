@@ -100,7 +100,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                         Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
                         // After Presentation, so captions are drawn at output resolution in timeline time.
                         plan.titles.takeIf { it.isNotEmpty() }?.let { TitleOverlay.effect(it, titleFonts, titleLogos, titleStickers, width, height) },
-                        captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
+                        captions?.takeIf { it.hasAnyCues }?.let { CaptionOverlay.effect(it, width, height) },
                     ),
                 )
             }

@@ -33,6 +33,8 @@ data class ProjectDocument(
     val words: Map<String, List<SpokenWord>> = emptyMap(),
     /** Cover chosen in the editor ([VideoCover]); null uses the automatic cover. Additive: no schema bump. */
     val cover: VideoCover? = null,
+    /** How simultaneous subtitle tracks are positioned on screen ([BilingualMode]). Additive: no schema bump. */
+    val bilingualMode: BilingualMode = BilingualMode.STACKED_BOTTOM,
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 

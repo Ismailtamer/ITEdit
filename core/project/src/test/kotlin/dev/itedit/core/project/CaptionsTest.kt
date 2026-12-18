@@ -127,4 +127,62 @@ class CaptionsTest {
         assertEquals(listOf("Three"), texts(setOf(caps[2].id, "v")), "selected captions win over clips")
         assertEquals(listOf("One", "Two"), texts(setOf("v")), "captions under a selected clip")
     }
+
+    @Test fun primaryTrackSkipsMutedTopTrackAndReturnsUnmutedTrackBelow() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 1_000_000, "مرحبا")), ids)
+        val withTr = Captions.addTrackAbove(doc, "s1", "s-tr", listOf(SubtitleCue(0, 1_000_000, "Hello")), ids)
+        assertEquals("s-tr", Captions.primaryTrack(withTr)?.id)
+        val mutedTop = withTr.copy(
+            timeline = withTr.timeline.copy(
+                tracks = withTr.timeline.tracks.map { if (it.id == "s-tr") it.copy(muted = true) else it },
+            ),
+        )
+        assertEquals("s1", Captions.primaryTrack(mutedTop)?.id)
+    }
+
+    @Test fun visibleTracksRespectsSingleVsBilingualModeAndExcludesMuted() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 1_000_000, "مرحبا")), ids)
+        val bilingual = Captions.addTrackAbove(doc, "s1", "s-tr", listOf(SubtitleCue(0, 1_000_000, "Hello")), ids)
+        // Default STACKED_BOTTOM: source track at bottom (index 0), translated track stacked above (index 1).
+        assertEquals(listOf("s1", "s-tr"), Captions.visibleTracks(bilingual).map { it.id })
+        // SPLIT_TOP_BOTTOM: same order (index 0 = bottom, index 1 = top).
+        assertEquals(listOf("s1", "s-tr"), Captions.visibleTracks(bilingual.copy(bilingualMode = BilingualMode.SPLIT_TOP_BOTTOM)).map { it.id })
+        // SINGLE: only the primary unmuted track.
+        assertEquals(listOf("s-tr"), Captions.visibleTracks(bilingual.copy(bilingualMode = BilingualMode.SINGLE)).map { it.id })
+        // Muting top track reveals only source track in both modes.
+        val mutedTop = bilingual.copy(
+            timeline = bilingual.timeline.copy(
+                tracks = bilingual.timeline.tracks.map { if (it.id == "s-tr") it.copy(muted = true) else it },
+            ),
+        )
+        assertEquals(listOf("s1"), Captions.visibleTracks(mutedTop).map { it.id })
+        assertEquals(listOf("s1"), Captions.visibleTracks(mutedTop.copy(bilingualMode = BilingualMode.SINGLE)).map { it.id })
+        // Muting all tracks hides all visible tracks.
+        val allMuted = mutedTop.copy(
+            timeline = mutedTop.timeline.copy(
+                tracks = mutedTop.timeline.tracks.map { if (it.id == "s1") it.copy(muted = true) else it },
+            ),
+        )
+        assertEquals(emptyList(), Captions.visibleTracks(allMuted))
+    }
+
+    @Test fun addTranslatedTracksKeepsSourceAndFirstTranslationUnmutedAndMutesTrack3Plus() {
+        val (doc, _) = Captions.import(empty(), listOf(SubtitleCue(0, 1_000_000, "مرحبا")), ids)
+        val out = Captions.addTranslatedTracks(
+            doc = doc,
+            sourceTrackId = "s1",
+            tracks = listOf(
+                "s-en" to listOf(SubtitleCue(0, 1_000_000, "Hello")),
+                "s-fr" to listOf(SubtitleCue(0, 1_000_000, "Bonjour")),
+                "s-es" to listOf(SubtitleCue(0, 1_000_000, "Hola")),
+            ),
+            newId = ids,
+        )
+        val byId = out.timeline.tracks.associateBy { it.id }
+        assertEquals(false, byId.getValue("s1").muted)
+        assertEquals(false, byId.getValue("s-en").muted)
+        assertEquals(true, byId.getValue("s-fr").muted)
+        assertEquals(true, byId.getValue("s-es").muted)
+        assertEquals(listOf("s1", "s-en"), Captions.visibleTracks(out).map { it.id })
+    }
 }
