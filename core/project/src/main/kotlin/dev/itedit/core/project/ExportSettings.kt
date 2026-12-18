@@ -46,7 +46,7 @@ data class ExportSettings(
      * remux, so Facebook/Instagram/TikTok start playback fast and re-compress less. Set by [clearSocial].
      */
     val social: Boolean = false,
-    /** With [social]: light temporal denoise (hqdn3d) before the final encode, so grain doesn't eat bitrate. */
+    /** With [social]: light temporal denoise (atadenoise) before the final encode, so grain doesn't eat bitrate. */
     val socialDenoise: Boolean = false,
     /**
      * Keep HDR / 10-bit (N-41): HDR sources stay HDR through Media3's 16-bit float pipeline and are written as

@@ -30,13 +30,13 @@ object FfmpegArgs {
 
     /**
      * Final step of "Clear Social Export": tags Rec. 709 and moves the `moov` atom to the front (`+faststart`).
-     * Without denoise the streams are copied (no quality loss); with it, a light `hqdn3d` pass and an openh264
-     * High-profile encode at the same VBR target, capped at 1.5x for peaks.
+     * Without denoise the streams are copied (no quality loss); with it, a light LGPL `atadenoise` pass and an
+     * openh264 High-profile encode at the same VBR target, capped at 1.5x for peaks.
      */
     fun socialFinish(input: String, output: String, settings: ExportSettings): List<String> {
         val tags = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"
         val video = if (!settings.social) listOf("-c:v", "copy") else if (settings.socialDenoise) listOf(
-            "-vf", "hqdn3d=1.5:1.5:6:6", "-c:v", "libopenh264", "-profile:v", "high",
+            "-vf", "atadenoise=0a=0.02:0b=0.04:1a=0.02:1b=0.04:2a=0.02:2b=0.04", "-c:v", "libopenh264", "-profile:v", "high",
             "-b:v", "${settings.bitrateBps}", "-maxrate", "${settings.bitrateBps * 3 / 2}", "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
         ) else listOf("-c:v", "copy", "-bsf:v", tags)

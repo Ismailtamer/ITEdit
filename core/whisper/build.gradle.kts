@@ -90,4 +90,5 @@ android {
 dependencies {
     api(project(":core:project"))
     implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.junit)
 }

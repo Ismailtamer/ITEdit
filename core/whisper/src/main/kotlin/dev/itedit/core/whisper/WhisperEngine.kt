@@ -3,12 +3,69 @@ package dev.itedit.core.whisper
 import dev.itedit.core.project.Transcripts
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.locks.ReentrantReadWriteLock
+
+/**
+ * Serializes access to a native C++ pointer across concurrent [withHandle]/[abort] readers and an exclusive [close]
+ * writer. Both [withHandle] and [abort] take the shared read lock so [abort] can interrupt a running transcription
+ * without deadlocking, while [close] takes the exclusive write lock and zeroes the handle before freeing so neither
+ * operation can ever observe a freed pointer.
+ */
+internal class NativeHandleGate(
+    initialHandle: Long,
+    private val onAbort: (Long) -> Unit,
+    private val onFree: (Long) -> Unit,
+) {
+    private val lock = ReentrantReadWriteLock()
+    private var handle: Long = initialHandle
+
+    fun <T> withHandle(block: (Long) -> T): T {
+        val rl = lock.readLock()
+        rl.lock()
+        try {
+            val h = handle
+            check(h != 0L) { "Model is closed" }
+            return block(h)
+        } finally {
+            rl.unlock()
+        }
+    }
+
+    fun abort() {
+        val rl = lock.readLock()
+        rl.lock()
+        try {
+            val h = handle
+            if (h != 0L) onAbort(h)
+        } finally {
+            rl.unlock()
+        }
+    }
+
+    fun close() {
+        val wl = lock.writeLock()
+        wl.lock()
+        try {
+            val h = handle
+            handle = 0L
+            if (h != 0L) onFree(h)
+        } finally {
+            wl.unlock()
+        }
+    }
+}
 
 /**
  * One loaded whisper.cpp model (P3-01). Not thread-safe: one transcription at a time per engine. Everything runs
  * on the device; nothing is sent anywhere.
  */
-class WhisperEngine private constructor(private var handle: Long) : Closeable {
+class WhisperEngine private constructor(handle: Long) : Closeable {
+
+    private val gate = NativeHandleGate(
+        initialHandle = handle,
+        onAbort = { nativeAbort(it) },
+        onFree = { nativeFree(it) },
+    )
 
     fun interface ProgressListener {
         fun onProgress(percent: Int)
@@ -26,20 +83,19 @@ class WhisperEngine private constructor(private var handle: Long) : Closeable {
         listener: ProgressListener? = null,
         prompt: String? = null,
     ): List<Transcripts.Segment>? {
-        check(handle != 0L) { "Model is closed" }
-        val threads = CpuInfo.fastCores
-        val bytes = nativeTranscribe(handle, samples, language, threads, translate, prompt, listener) ?: return null
+        val bytes = gate.withHandle { h ->
+            nativeTranscribe(h, samples, language, CpuInfo.fastCores, translate, prompt, listener)
+        } ?: return null
         return Transcripts.parse(String(bytes, Charsets.UTF_8))
     }
 
     /** Stops a running [transcribe] from another thread; it then returns null. */
     fun abort() {
-        if (handle != 0L) nativeAbort(handle)
+        gate.abort()
     }
 
     override fun close() {
-        if (handle != 0L) nativeFree(handle)
-        handle = 0
+        gate.close()
     }
 
     companion object {

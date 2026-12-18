@@ -2,6 +2,7 @@ package dev.itedit.core.project
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SocialExportTest {
@@ -21,6 +22,13 @@ class SocialExportTest {
         assertTrue(copy.windowed(2).any { it == listOf("-c:v", "copy") } && copy.windowed(2).any { it == listOf("-movflags", "+faststart") })
         assertTrue(copy.any { "colour_primaries=1" in it })
         val dn = FfmpegArgs.socialFinish("in.mp4", "out.mp4", ExportSettings.clearSocial(AspectRatio.SQUARE_1_1, denoise = true))
-        assertTrue(dn.any { it.startsWith("hqdn3d") } && "libopenh264" in dn && "+faststart" in dn)
+        assertTrue(dn.any { it.startsWith("atadenoise=") } && "libopenh264" in dn && "+faststart" in dn)
+        assertFalse(dn.any { "hqdn3d" in it })
+    }
+
+    @Test fun socialDenoiseUsesLgplAtadenoiseNeverGplHqdn3d() {
+        val args = FfmpegArgs.socialFinish("in.mp4", "out.mp4", ExportSettings(social = true, socialDenoise = true))
+        assertTrue(args.any { "atadenoise=" in it })
+        assertFalse(args.any { "hqdn3d" in it })
     }
 }
