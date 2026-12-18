@@ -49,7 +49,7 @@ internal fun rememberActiveCaption(
     val text = Captions.displayText(doc, track.id, clip, edited?.text ?: Captions.text(doc, clip)).ifBlank { return null }
     val placed = drag?.takeIf { it.clipId == clip.id }?.placement ?: Captions.placement(doc, clip.id)
     val cue = remember(doc, clip, text, placed) {
-        CaptionWords.Cue(clip.startUs, clip.endUs, text, CaptionWords.timings(doc, track.id, clip, text), placed)
+        CaptionWords.Cue(clip.startUs, clip.endUs, text, CaptionWords.timings(doc, track.id, clip, text), placed, Captions.lookOf(doc, clip))
     }
     return ActiveCaption(clip.id, style, cue, typeface)
 }

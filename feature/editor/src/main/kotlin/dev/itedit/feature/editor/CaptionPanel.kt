@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.CaptionBatch
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.SpeakerLook
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Track
@@ -468,13 +469,31 @@ private fun SpeakersDialog(vm: EditorViewModel, doc: ProjectDocument, onDismiss:
     val names = remember(speakers) { speakers.map { mutableStateOf(it) } }
     val style = Captions.primaryTrack(doc)?.let { Captions.style(doc, it.id) } ?: SubtitleStyle()
     var show by rememberSaveable { mutableStateOf(style.showSpeakers) }
+    val looks = remember(speakers) { speakers.map { mutableStateOf(doc.speakerLooks[it] ?: SpeakerLook()) } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Speakers") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 speakers.forEachIndexed { i, who ->
                     OutlinedTextField(names[i].value, { names[i].value = it }, label = { Text(who) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val look = looks[i].value
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(selected = look.color == null, onClick = { looks[i].value = look.copy(color = null) }, label = { Text("Track colour") })
+                        SubtitleStyle.COLORS.forEach { c ->
+                            Box(
+                                Modifier.size(28.dp).background(Color(c), CircleShape)
+                                    .border(if (look.color == c) 3.dp else 1.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                    .clickable { looks[i].value = look.copy(color = c) },
+                            )
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("S" to 0.8f, "M" to 1f, "L" to 1.25f).forEach { (n, k) ->
+                            FilterChip(selected = look.sizeScale == k, onClick = { looks[i].value = look.copy(sizeScale = k) }, label = { Text(n) })
+                        }
+                        FilterChip(selected = look.uppercase == true, onClick = { looks[i].value = look.copy(uppercase = if (look.uppercase == true) null else true) }, label = { Text("AA") })
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Show names on the video and in files", Modifier.weight(1f))
@@ -486,11 +505,16 @@ private fun SpeakersDialog(vm: EditorViewModel, doc: ProjectDocument, onDismiss:
         confirmButton = {
             TextButton(onClick = {
                 val renames = speakers.indices.filter { names[it].value.trim() != speakers[it] }
-                if (renames.isNotEmpty()) {
+                val looksChanged = speakers.indices.any { looks[it].value != (doc.speakerLooks[speakers[it]] ?: SpeakerLook()) }
+                if (renames.isNotEmpty() || looksChanged) {
                     // Two steps through placeholders, so swapping two names works.
                     vm.editCaptions { d, _ ->
                         val parked = renames.fold(d) { acc, i -> Captions.renameSpeaker(acc, speakers[i], "\u0000$i") }
-                        renames.fold(parked) { acc, i -> Captions.renameSpeaker(acc, "\u0000$i", names[i].value) }
+                        val renamed = renames.fold(parked) { acc, i -> Captions.renameSpeaker(acc, "\u0000$i", names[i].value) }
+                        speakers.indices.fold(renamed) { acc, i ->
+                            val who = names[i].value.trim()
+                            if (who.isEmpty()) acc else Captions.setSpeakerLook(acc, who, looks[i].value)
+                        }
                     }
                 }
                 if (show != style.showSpeakers) vm.setSubtitleStyle(style.copy(showSpeakers = show))

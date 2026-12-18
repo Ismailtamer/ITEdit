@@ -20,6 +20,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,9 +101,19 @@ internal class CaptionAiController(
             val chunks = src.cues.chunked(CaptionAi.CHUNK)
             val edited = ArrayList<SubtitleCue>(src.cues.size)
             var via = ""
-            for ((i, chunk) in chunks.withIndex()) {
-                _state.value = State.Working(i, chunks.size)
-                val result = withContext(Dispatchers.IO) { router.complete(configs, CaptionAi.request(task, chunk, language, from, notes), only, order) }
+            // Up to 3 requests at once (a long video has several chunks); results are read back in order.
+            val gate = Semaphore(3)
+            val finished = AtomicInteger()
+            _state.value = State.Working(0, chunks.size)
+            val results = coroutineScope {
+                chunks.map { chunk ->
+                    async(Dispatchers.IO) {
+                        gate.withPermit { router.complete(configs, CaptionAi.request(task, chunk, language, from, notes), only, order) }
+                            .also { _state.value = State.Working(finished.incrementAndGet(), chunks.size) }
+                    }
+                }.awaitAll()
+            }
+            for ((chunk, result) in chunks.zip(results)) {
                 when (result) {
                     is AiResult.Clipboard -> {
                         // One prompt with every caption, so a single paste covers it.

@@ -34,16 +34,20 @@ internal object GoogleTranslate {
         val id = LanguageIdentification.getClient()
         val translators = HashMap<String, Translator>()
         try {
-            return texts.mapIndexed { i, text ->
+            // Each distinct line once: repeated captions ("Yes.", "Thank you.") are translated a single time.
+            val unique = texts.distinct()
+            val done = HashMap<String, String>()
+            unique.forEachIndexed { i, text ->
                 progress(i)
                 val from = id.identifyLanguage(text).await().takeIf { it != "und" }?.let(TranslateLanguage::fromLanguageTag)
-                if (from == null || from == to) return@mapIndexed text
+                if (from == null || from == to) { done[text] = text; return@forEachIndexed }
                 val t = translators.getOrPut(from) {
                     Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build())
                         .also { it.downloadModelIfNeeded().await() }
                 }
-                t.translate(text).await()
+                done[text] = t.translate(text).await()
             }
+            return texts.map { done.getValue(it) }
         } finally {
             translators.values.forEach { it.close() }
             id.close()
