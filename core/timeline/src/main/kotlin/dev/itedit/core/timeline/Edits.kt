@@ -278,8 +278,8 @@ object Edits {
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
         if (frames == 0) return timeline
-        val perFrame = timeline.frameRate.timeOfFrame(1) * clip.sourceDurationUs.toDouble() / clip.durationUs.coerceAtLeast(1)
-        val wanted = (perFrame * frames).toLong()
+        val span = timeline.frameRate.timeOfFrame(kotlin.math.abs(frames).toLong()) * clip.sourceDurationUs.toDouble() / clip.durationUs.coerceAtLeast(1)
+        val wanted = Math.round(span) * if (frames < 0) -1 else 1
         val d = wanted.coerceIn(-clip.sourceStartUs, (availableUs(clip.mediaId) - clip.sourceEndUs).coerceAtLeast(0))
         if (d == 0L) throw EditException(if (frames > 0) "No more footage after this clip to slip into" else "No more footage before this clip to slip into")
         return timeline.replaceClip(track, clip.copy(sourceStartUs = clip.sourceStartUs + d, sourceEndUs = clip.sourceEndUs + d))
