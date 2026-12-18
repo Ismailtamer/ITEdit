@@ -842,6 +842,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         presetIo("Saved title style \"${preset.name}\"") { presetStore.save(preset) }
     }
 
+    fun saveCaptionPreset(style: SubtitleStyle, name: String) {
+        val preset = Presets.captureCaption(name, style)
+        presetIo("Saved caption style \"${preset.name}\"") { presetStore.save(preset) }
+    }
+
     /** Puts a saved title look on [clipId], keeping its words (P2-20). */
     fun applyTitlePreset(clipId: String, preset: ClipPreset) {
         val doc = currentDoc() ?: return

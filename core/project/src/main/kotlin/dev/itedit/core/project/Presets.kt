@@ -30,13 +30,15 @@ data class ClipPreset(
     val transition: Transition? = null,
     /** Title look (P2-20): everything but the words; applied to title clips only. */
     val title: TitleStyle? = null,
+    /** Caption look (track style), applied to the caption track being edited. */
+    val subtitle: SubtitleStyle? = null,
     val version: Int = 1,
 ) {
     /** Short list of what the preset carries, for the list row. */
     val summary: String
         get() = listOfNotNull(
             color?.let { "color" }, effects?.let { "${it.size} effects" }, mask?.let { "mask" },
-            chromaKey?.let { "green screen" }, audio?.let { "audio" }, speed?.let { "speed" }, transition?.let { "transition" }, title?.let { "title style" },
+            chromaKey?.let { "green screen" }, audio?.let { "audio" }, speed?.let { "speed" }, transition?.let { "transition" }, title?.let { "title style" }, subtitle?.let { "caption style" },
         ).joinToString(", ").ifEmpty { "empty" }
 }
 
@@ -91,6 +93,9 @@ object Presets {
     /** A title-style preset: [style] without its words. */
     fun captureTitle(name: String, style: TitleStyle): ClipPreset =
         ClipPreset(name = name.trim().ifEmpty { "Title style" }, title = style.copy(text = ""))
+
+    fun captureCaption(name: String, style: SubtitleStyle): ClipPreset =
+        ClipPreset(name = name.trim().ifEmpty { "Caption style" }, subtitle = style.copy(presetId = null))
 
     /** [preset]'s title look on [current], keeping the words. */
     fun titleStyle(current: TitleStyle, preset: ClipPreset): TitleStyle = preset.title?.copy(text = current.text) ?: current
