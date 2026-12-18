@@ -1138,7 +1138,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val id = withContext(Dispatchers.Default) {
-                    CutoutMattes.build(app, media, Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs) { _cutoutBusy.value = it }
+                    CutoutMattes.build(getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs) { _cutoutBusy.value = it }
                 }
                 setCutout(clip.id, (clip.cutout ?: dev.itedit.core.timeline.Cutout(id)).copy(matteId = id))
             } catch (e: CancellationException) {
