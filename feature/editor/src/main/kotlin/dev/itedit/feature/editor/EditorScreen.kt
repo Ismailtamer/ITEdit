@@ -355,7 +355,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showAutoCaptions by remember { mutableStateOf(false) }
     if (showAutoCaptions) {
-        AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty())
+        AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() })
     }
     if (showSubtitles) {
         SubtitlesMenu(
@@ -434,6 +434,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     val videoActions = buildList {
         if (speedClip != null) add(QuickAction("⏩", "Speed") { showSpeed = true })
+        if (selectedMediaClip != null && selectedMedia?.kind != MediaKind.IMAGE) {
+            add(QuickAction("CC", "Captions") { showAutoCaptions = true })
+            add(QuickAction("文A", "Translate") { showAi = true })
+        }
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })

@@ -12,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -115,6 +116,7 @@ internal fun AutoCaptionSheet(
             }
             val options = SpeechEngine.entries.map { "e:${it.name}" to "${it.label} (${status(it)})" } +
                 speechEngines.map { "a:${it.id}" to "${it.name} (added, ${if (it.onPhone) "on this phone" else if (!it.needsKey || savedEngineKeys[it.id] == true) "online" else "needs key"})" }
+            CaptionSection("Engine")
             ChoiceDropdown("Engine", options, if (added != null) "a:${added.id}" else "e:${engine.name}") { id ->
                 if (id.startsWith("a:")) addedId = id.removePrefix("a:") else { engine = SpeechEngine.valueOf(id.removePrefix("e:")); addedId = null }
             }
@@ -140,6 +142,7 @@ internal fun AutoCaptionSheet(
                     }
                 }
             }
+            CaptionSection("Language and detection")
             Text("Language", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AutoCaptions.LANGUAGES.forEach { (code, name) ->
@@ -152,6 +155,7 @@ internal fun AutoCaptionSheet(
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
             val mixedPossible = language == "auto" && !translating && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
+            CaptionSection("Speakers")
             SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
             if (speakers && !gemini) {
                 val ready = remember { SpeakerModels.installed(context) }
@@ -169,6 +173,7 @@ internal fun AutoCaptionSheet(
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !translating && language == "en"
+            CaptionSection("Extras")
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
             Button(
@@ -187,6 +192,13 @@ internal fun AutoCaptionSheet(
             }
         }
     }
+}
+
+/** A heading that splits the auto-caption options into clear groups (engine, language, speakers, extras). */
+@Composable
+private fun CaptionSection(title: String) {
+    HorizontalDivider(Modifier.padding(top = 8.dp))
+    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
