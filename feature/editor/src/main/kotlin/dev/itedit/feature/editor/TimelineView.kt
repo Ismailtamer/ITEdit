@@ -109,6 +109,8 @@ interface TimelineActions {
     fun removeTrack(track: Track)
     /** Long-press on a clip (P3-06b): open its quick actions. */
     fun more(clipId: String) {}
+    /** Double-tap on a selected clip's edge: send it to the end (right edge) or the start (left edge) of the timeline. */
+    fun moveToEdge(clipId: String, toEnd: Boolean) {}
 }
 
 private val SELECT_AMBER = Color(0xFFE0A526)
@@ -236,6 +238,7 @@ fun TimelineView(
             }
         }
 
+        var lastEdgeTap by remember { mutableStateOf<Triple<String, Zone, Long>?>(null) }
         Box(Modifier.fillMaxSize()) {
             Canvas(
                 Modifier.fillMaxSize().onSizeChanged { onWidth(it.width.toFloat()) }.pointerInput(Unit) {
@@ -292,7 +295,27 @@ fun TimelineView(
                         } ?: Phase.LONG_PRESS
 
                         when (phase) {
-                            Phase.TAP -> if (!flinging) actions.select(hit?.clip?.id)
+                            Phase.TAP -> if (!flinging) {
+                                // Edge = within the handle width of a clip's start/end, selected or not.
+                                val edgeZone = hit?.let {
+                                    when {
+                                        abs(down.position.x - usToX(it.clip.endUs)) <= handlePx -> Zone.END
+                                        abs(down.position.x - usToX(it.clip.startUs)) <= handlePx -> Zone.START
+                                        else -> null
+                                    }
+                                }
+                                val edge = hit?.takeIf { edgeZone != null && !it.track.locked }?.copy(zone = edgeZone!!)
+                                val last = lastEdgeTap
+                                if (edge != null && last != null && last.first == edge.clip.id && last.second == edge.zone &&
+                                    down.uptimeMillis - last.third <= viewConfiguration.doubleTapTimeoutMillis
+                                ) {
+                                    lastEdgeTap = null
+                                    actions.moveToEdge(edge.clip.id, toEnd = edge.zone == Zone.END)
+                                } else {
+                                    lastEdgeTap = edge?.let { Triple(it.clip.id, it.zone, down.uptimeMillis) }
+                                    actions.select(hit?.clip?.id)
+                                }
+                            }
 
                             Phase.ZOOM -> {
                                 view.us = playhead0
