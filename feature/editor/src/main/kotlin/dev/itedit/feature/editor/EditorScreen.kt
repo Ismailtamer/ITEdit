@@ -494,6 +494,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             override fun setZoom(pxPerSecond: Float) = vm.setZoom(pxPerSecond)
             override fun addTrack(kind: TrackKind) = vm.addTrack(kind)
             override fun removeTrack(track: Track) = vm.removeTrack(track.id)
+            override fun selectClips(track: Track?) = vm.selectClips(track?.id)
+            override fun deletePicked() = vm.deletePicked()
             override fun addTo(track: Track) {
                 when (track.kind) {
                     TrackKind.VIDEO -> addMedia()

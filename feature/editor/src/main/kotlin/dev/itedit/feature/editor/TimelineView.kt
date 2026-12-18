@@ -107,6 +107,10 @@ interface TimelineActions {
     fun addTo(track: Track)
     fun addTrack(kind: TrackKind)
     fun removeTrack(track: Track)
+    /** Lane menu: pick every clip on [track], or on all lanes when null. */
+    fun selectClips(track: Track?) {}
+    /** Lane menu: delete the picked clips. */
+    fun deletePicked() {}
     /** Long-press on a clip (P3-06b): open its quick actions. */
     fun more(clipId: String) {}
     /** Double-tap on a selected clip's edge: send it to the end (right edge) or the start (left edge) of the timeline. */
@@ -692,6 +696,9 @@ private fun TrackHeader(track: Track, isMain: Boolean, actions: TimelineActions)
                 text = { Text(if (track.muted) "Show lane" else "Hide lane") },
                 onClick = { menu = false; actions.toggleMute(track) },
             )
+            DropdownMenuItem(text = { Text("Select all in this lane") }, onClick = { menu = false; actions.selectClips(track) })
+            DropdownMenuItem(text = { Text("Select all clips") }, onClick = { menu = false; actions.selectClips(null) })
+            DropdownMenuItem(text = { Text("Delete selected") }, onClick = { menu = false; actions.deletePicked() })
             val newKind = if (track.kind == TrackKind.VIDEO) TrackKind.OVERLAY else track.kind
             DropdownMenuItem(
                 text = { Text("New ${TrackIcons.label(newKind, false).lowercase()} lane") },

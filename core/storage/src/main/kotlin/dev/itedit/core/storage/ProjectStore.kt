@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import dev.itedit.core.project.BundleLayout
+import dev.itedit.core.project.HistoryCodec
 import dev.itedit.core.project.ProjectBundle
 import dev.itedit.core.project.ProjectCodec
 import dev.itedit.core.project.ProjectDocument
@@ -97,6 +98,15 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         val doc = journal ?: loaded.document
         touchRecent(folder.uri, doc, changed = false)
         Opened(doc, recoveredFromJournal = journal != null, recoveredFromBackup = loaded.recoveredFromBackup)
+    }
+
+    /** Undo/redo stacks saved beside project.json; null when absent or unreadable. */
+    suspend fun loadHistory(bundleUri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching { SafBundleFiles(context, folderOf(bundleUri)).readText(HistoryCodec.FILE) }.getOrNull()
+    }
+
+    suspend fun saveHistory(bundleUri: Uri, text: String) = withContext(Dispatchers.IO) {
+        runCatching { SafBundleFiles(context, folderOf(bundleUri)).writeText(HistoryCodec.FILE, text) }
     }
 
     suspend fun save(bundleUri: Uri, doc: ProjectDocument) = withContext(Dispatchers.IO) {

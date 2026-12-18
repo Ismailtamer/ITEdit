@@ -31,6 +31,7 @@ import dev.itedit.core.project.Erasing
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.History
+import dev.itedit.core.project.HistoryCodec
 import dev.itedit.core.project.ImportPlanner
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
@@ -254,7 +255,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             opened.recoveredFromBackup -> "project.json was damaged; opened the last good save"
             else -> null
         }
-        openLoaded(bundleUri, opened.document, note)
+        openLoaded(bundleUri, opened.document, note, HistoryCodec.decode(store.loadHistory(bundleUri), opened.document))
     }
 
     fun close() {
@@ -266,8 +267,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = EditorUiState()
     }
 
-    private fun openLoaded(uri: Uri, doc: ProjectDocument, note: String?) {
-        _state.value = EditorUiState(history = History(present = doc), bundleUri = uri, message = note)
+    private fun openLoaded(uri: Uri, doc: ProjectDocument, note: String?, history: History<ProjectDocument> = History(present = doc)) {
+        _state.value = EditorUiState(history = history, bundleUri = uri, message = note)
         // New state starts at the default frame shape; keep the preview in step with it.
         syncOriginalFrame(doc)
         preview.setPlan(planFor(doc))
@@ -601,6 +602,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (lane == null) { toast("Tap a clip first, then All picks its lane"); return }
         val all = lane.clips.mapTo(LinkedHashSet()) { it.id }
         _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }
+    }
+
+    /** Lane menu: picks every clip on [trackId] (or on all lanes when null) and shows the multi-select bar. */
+    fun selectClips(trackId: String?) {
+        val ids = currentDoc()?.timeline?.tracks.orEmpty().filter { trackId == null || it.id == trackId }
+            .flatMap { it.clips }.mapTo(LinkedHashSet()) { it.id }
+        if (ids.isEmpty()) { toast("No clips to select"); return }
+        _state.update { it.copy(multiSelect = ids, selectedClipId = null) }
+    }
+
+    /** Lane menu: deletes the multi-selection, or the single selected clip. */
+    fun deletePicked() {
+        val s = _state.value
+        when {
+            !s.multiSelect.isNullOrEmpty() -> deleteMulti()
+            s.selectedClipId != null -> deleteSelected()
+            else -> toast("Select clips first")
+        }
     }
 
     fun deleteMulti() {
@@ -1812,21 +1831,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val s = _state.value
             val doc = s.document ?: return
             val uri = s.bundleUri ?: return
-            viewModelScope.launch { save(uri, doc) }
+            val history = s.history
+            viewModelScope.launch { save(uri, doc, history) }
         }
     }
 
     private suspend fun save() {
         val s = _state.value
-        save(s.bundleUri ?: return, s.document ?: return)
+        save(s.bundleUri ?: return, s.document ?: return, s.history)
     }
 
     /** One write at a time, so a quick follow-up save never races the one still writing. */
     private val saveLock = Mutex()
 
-    private suspend fun save(uri: Uri, doc: ProjectDocument) = saveLock.withLock {
+    private suspend fun save(uri: Uri, doc: ProjectDocument, history: History<ProjectDocument>?) = saveLock.withLock {
         try {
             store.save(uri, doc)
+            history?.let { h ->
+                // Encoding up to 60 snapshots is heavy: keep it off the main thread.
+                withContext(Dispatchers.Default) { runCatching { HistoryCodec.encode(h) }.getOrNull() }
+                    ?.let { store.saveHistory(uri, it) }
+            }
             backUpIfDue(AUTO_BACKUP_DELAY_MS)
         } catch (e: CancellationException) {
             throw e
