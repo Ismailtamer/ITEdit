@@ -90,6 +90,8 @@ object FxPreview {
             EffectKind.BORDER -> src.border(0.01f + 0.05f * i)
             EffectKind.FLIP_H -> src.flip(horizontal = true)
             EffectKind.FLIP_V -> src.flip(horizontal = false)
+            EffectKind.MOTION_BLUR -> src.streak(0.06f * i, zoom = false)
+            EffectKind.ZOOM_BLUR -> src.streak(0.12f * i, zoom = true)
         }
         return dst.toArgb(argb)
     }
@@ -209,6 +211,19 @@ object FxPreview {
             val d = minOf(u * aspect, (1f - u) * aspect, v, 1f - v)
             val s = (y * w + x) * 3
             for (k in 0..2) out[o + k] = if (d < width) 1f else px[s + k]
+        }
+
+        /** Averages 13 (sideways) or 12 (toward the centre, when [zoom]) taps over [reach] of the frame, as the shader. */
+        fun streak(reach: Float, zoom: Boolean) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            val taps = if (zoom) 12 else 13
+            val acc = FloatArray(3)
+            for (k in 0 until taps) {
+                if (zoom) tex(u + (0.5f - u) * reach * k / 11f, v + (0.5f - v) * reach * k / 11f, out, o)
+                else tex(u + (k - 6) / 6f * reach, v, out, o)
+                for (c in 0..2) acc[c] += out[o + c]
+            }
+            for (c in 0..2) out[o + c] = acc[c] / taps
         }
 
         fun flip(horizontal: Boolean) = map { x, y, out, o ->

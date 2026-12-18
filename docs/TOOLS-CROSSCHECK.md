@@ -27,7 +27,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Cutout / auto background removal | Missing (T2) | N-09 |
 | Camera / object tracking | Missing (T2) | N-10 |
 | Stabilize | Have | deshake |
-| Motion blur | Missing (T1) | |
+| Motion blur | Partial | Sideways and zoom blur effects; true per-motion blur missing |
 | Mosaic (whole clip) | Have | Pixelate effect |
 | Regional mosaic / blur, Magnifier | Missing (T1) | Reuse mask |
 | TTS | Have | N-04 |

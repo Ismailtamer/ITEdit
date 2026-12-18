@@ -21,6 +21,8 @@ enum class EffectKind(val label: String) {
     BORDER("Border"),
     FLIP_H("Flip horizontal"),
     FLIP_V("Flip vertical"),
+    MOTION_BLUR("Motion blur"),
+    ZOOM_BLUR("Zoom blur"),
 }
 
 /** One entry of a clip's effect stack (P2-14): applied top to bottom; the same kind may appear twice. */
