@@ -1124,6 +1124,40 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (frames.isEmpty() || w < 8 || h < 8) emptyList() else Erasing.detectStatic(frames, w, h)
     }
 
+    // ---- Face retouch (N-44) ---------------------------------------------------------------------------------
+
+    private val _retouchBusy = MutableStateFlow(false)
+    val retouchBusy: StateFlow<Boolean> = _retouchBusy.asStateFlow()
+
+    fun setRetouch(clipId: String, retouch: dev.itedit.core.timeline.Retouch?) = edit { Edits.setRetouch(it, clipId, retouch) }
+
+    /** Finds the face on the still at [sourceUs] on the device, then starts a retouch there (a redo keeps the sliders). */
+    fun findFace(clip: Clip, media: MediaRef, sourceUs: Long) {
+        if (_retouchBusy.value) return
+        _retouchBusy.value = true
+        viewModelScope.launch {
+            try {
+                val marks = withContext(Dispatchers.Default) {
+                    val still = dev.itedit.core.media.FrameGrabber.still(getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), sourceUs, 720)
+                        ?: throw IllegalStateException("Could not read the picture")
+                    try {
+                        dev.itedit.core.media.FaceFinder.open(getApplication()).use { it.find(still) }
+                    } finally {
+                        still.recycle()
+                    }
+                }
+                if (marks == null) toast("No face found on this frame. Move the playhead to a clear, upright face.")
+                else setRetouch(clip.id, clip.retouch?.copy(face = marks) ?: dev.itedit.core.timeline.Retouch(marks, slim = 0.3f, eyes = 0.2f, teeth = 0.3f))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Face search failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _retouchBusy.value = false
+            }
+        }
+    }
+
     // ---- AI cutout (N-09) ------------------------------------------------------------------------------------
 
     /** Percent done while the subject is being found, or null. */

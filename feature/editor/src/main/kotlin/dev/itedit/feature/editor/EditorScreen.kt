@@ -257,6 +257,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showErase && colorClip != null && erasePlayable != null) {
         EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
     }
+    var showRetouch by remember { mutableStateOf(false) }
+    if (showRetouch && colorClip != null && erasePlayable != null) {
+        RetouchSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showRetouch = false }
+    }
     var showCutout by remember { mutableStateOf(false) }
     if (showCutout && colorClip != null && erasePlayable != null) {
         CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showCutout = false }
@@ -466,6 +470,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
             add(QuickAction("✂", "Cutout") { showCutout = true })
+            add(QuickAction("☺", "Retouch face") { showRetouch = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
         if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })
