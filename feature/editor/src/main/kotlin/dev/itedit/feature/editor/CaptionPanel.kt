@@ -34,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -341,7 +342,7 @@ private fun CaptionEdit(
             maxLines = 3,
         )
         val tabs = CaptionTab.entries
-        var chosen by rememberSaveable { mutableStateOf(CaptionTab.EDIT) }
+        var chosen by rememberSaveable { mutableStateOf(CaptionTab.STYLES) }
         // Same tab row as the text editor (Styles, Font, Size, Color, Format, Animation); Edit holds this caption's own tools.
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for (t in tabs) {
@@ -417,6 +418,8 @@ private fun CaptionEdit(
                     valueRange = 0.08f..0.95f,
                 )
             }
+            CaptionTab.LAYERS -> CaptionLayersTab(vm, panel)
+            CaptionTab.SAVED -> CaptionSavedTab(vm, style, set)
             CaptionTab.ANIMATION -> CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showStyles = false, onChange = set)
         }
         Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
@@ -424,8 +427,39 @@ private fun CaptionEdit(
     }
 }
 
+/** Extra text, emoji and shapes over the video: added as title layers at the playhead, then edited in the text editor. */
+@Composable
+private fun CaptionLayersTab(vm: EditorViewModel, panel: CaptionPanelState) {
+    fun add(style: TitleStyle) { panel.close(vm); vm.addTitle(style) }
+    Text("Layers", style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = false, onClick = { add(TitleStyle(text = "Text")) }, label = { Text("+ Text") })
+        FilterChip(selected = false, onClick = { add(TitleStyle(text = "★")) }, label = { Text("+ Emoji/icon") })
+    }
+    Text("A new layer opens in the text editor; captions stay as they are.", style = MaterialTheme.typography.bodySmall)
+}
+
+/** Save the caption look and reuse it later (all captions on the track). */
+@Composable
+private fun CaptionSavedTab(vm: EditorViewModel, style: SubtitleStyle, set: (SubtitleStyle) -> Unit) {
+    LaunchedEffect(Unit) { vm.loadPresets() }
+    val presets by vm.presets.collectAsState()
+    var name by rememberSaveable { mutableStateOf("") }
+    Text("My caption styles", style = MaterialTheme.typography.titleSmall)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Style name") }, singleLine = true, modifier = Modifier.weight(1f))
+        TextButton(onClick = { vm.saveCaptionPreset(style, name); name = "" }) { Text("Save") }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (p in presets.filter { it.subtitle != null }) {
+            FilterChip(selected = false, onClick = { p.subtitle?.let(set) }, label = { Text(p.name) })
+        }
+    }
+}
+
 private enum class CaptionTab(val glyph: String, val label: String) {
-    EDIT("✎", "Edit"), STYLES("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"), ANIMATION("✦", "Animation"),
+    STYLES("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"),
+    ANIMATION("✦", "Animation"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"), EDIT("✎", "Edit"),
 }
 
 @Composable
