@@ -1,0 +1,52 @@
+# Editor tools cross-check (2026-12-18)
+
+Ismail's list of CapCut/VN-style tools checked against `main` (code, not docs). **Have** / **Partial** / **Missing**.
+Priority for building: T1 = small, offline, pure shader or model work; T2 = needs an on-device model; T3 = cloud or out of scope.
+
+| Tool | Status | Notes |
+|---|---|---|
+| Filters, LUTs, exposure, contrast, saturation, temperature, vignette, HSL, curves, highlights/shadows | Have | N-28 |
+| Sharpen | Have | Effect stack (this PR) |
+| Fade (lifted blacks) | Have | Effect stack (this PR) |
+| Grain | Have | Film grain effect |
+| Speed constant 0.1-10x, ramps (Montage, Hero...) | Partial | Max 10x (list says 100x); custom curve editor missing (T1, N-17) |
+| Split, trim, delete, duplicate, replace, delete left/right | Have | |
+| Slip trim | Missing (T1) | N-12 |
+| Effects: blur, shake, zoom, glitch, RGB split, pixelate, flash... | Have | |
+| Volume, fades, extract audio, EQ, pan, compressor, duck | Have | |
+| Noise reduction, voice isolation, voice effects, beats, loudness | Have | N-02/03/05/06 |
+| Crop and aspect ratios, rotate (any angle) | Have | |
+| Flip horizontal / vertical | Have | Effect stack (this PR); rotate any angle via keyframes |
+| Fit / Fill | Have | |
+| Background (blur, colour, gradient) | Have | Image fill missing |
+| Border | Partial | White frame in the effect stack (this PR); colour choice missing |
+| Opacity, blend modes | Partial | Normal/Screen/Multiply only; Overlay, Soft Light, Add, Difference, Darken, Lighten missing (T1, N-29) |
+| In / Out / Loop animation presets for clips | Missing (T1) | Keyframes and titles have them |
+| Masks (linear, mirror, circle, rect, heart, star, feather, stacked) | Have | |
+| Chroma key | Have | |
+| Cutout / auto background removal | Missing (T2) | N-09 |
+| Camera / object tracking | Missing (T2) | N-10 |
+| Stabilize | Have | deshake |
+| Motion blur | Missing (T1) | |
+| Mosaic (whole clip) | Have | Pixelate effect |
+| Regional mosaic / blur, Magnifier | Missing (T1) | Reuse mask |
+| TTS | Have | N-04 |
+| Stories / multi-clip layouts, collage | Missing (T1) | N-11 |
+| Reverse, freeze | Have | |
+| PiP lane up/down | Have | Lane up/down quick actions |
+| Keyframes (position, scale, rotation, opacity, volume, colour, mask) | Have | |
+| Export resolution, fps, bitrate, HDR | Have | AI upscaling missing (T2) |
+| Stickers, elements, GIF/animated | Partial | Catalog and Lottie frames; GIF search missing |
+| Generate media with AI | Missing (T3) | Only via BYOK, out of scope |
+| Retouch, relight | Missing (T2/T3) | |
+| Transcript editing, video translator | Partial | Script-to-cut done; delete-words and dubbing missing (T2) |
+| Text: style, stroke, background, shadow, glow, animation, bubbles, curve | Mostly have | Curve text, bubbles missing |
+| Batch / multi-select | Have | N-43 |
+
+## Build order (one PR per group)
+1. Clip look: sharpen, fade, border, flip (done).
+2. Blend modes (N-29) and motion blur.
+3. In/Out/Loop clip animations.
+4. Regional blur/mosaic and magnifier (mask-driven).
+5. Slip trim and speed to 100x.
+6. T2 items (cutout, tracking) as separate threads.
