@@ -115,6 +115,8 @@ internal fun SubtitleToolsSheet(vm: EditorViewModel, doc: ProjectDocument, playh
                 apply("Replaced $count") { CueTools.replaceAll(it, find, repl, !matchCase, !matchMarks).first }
             }) { Text(if (find.isEmpty()) "Replace all" else "Replace all ($count found)") }
 
+            CaptionLayoutSection(cues) { done, f -> apply(done, f) }
+
             Text("Line wrap", style = MaterialTheme.typography.titleSmall)
             var cpl by rememberSaveable { mutableStateOf("42") }
             var maxLines by rememberSaveable { mutableStateOf(2) }
