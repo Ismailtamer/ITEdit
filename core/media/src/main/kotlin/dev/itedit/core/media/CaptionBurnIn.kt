@@ -13,7 +13,7 @@ import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
 
 /** Captions to burn into an export: cues with word timings in timeline time, their track style and the loaded font. */
-data class BurnInCaptions(val cues: List<CaptionWords.Cue>, val style: SubtitleStyle, val typeface: Typeface?)
+data class BurnInCaptions(val cues: List<CaptionWords.Cue>, val style: SubtitleStyle, val typeface: Typeface?, val speakerFaces: Map<String, Typeface> = emptyMap())
 
 /**
  * Draws the active caption into a transparent frame-sized bitmap with [CaptionRenderer], the same code as the editor
@@ -38,7 +38,7 @@ internal class CaptionOverlay(
         if (sig != last) {
             val canvas = Canvas(bitmap)
             canvas.drawColor(0, PorterDuff.Mode.CLEAR)
-            renderer.draw(canvas, width, height, cue, captions.style, presentationTimeUs, captions.typeface)
+            renderer.draw(canvas, width, height, cue, captions.style, presentationTimeUs, cue.look?.fontKey?.let { captions.speakerFaces[it] } ?: captions.typeface)
             last = sig
         }
         return bitmap

@@ -469,6 +469,7 @@ private fun SpeakersDialog(vm: EditorViewModel, doc: ProjectDocument, onDismiss:
     val names = remember(speakers) { speakers.map { mutableStateOf(it) } }
     val style = Captions.primaryTrack(doc)?.let { Captions.style(doc, it.id) } ?: SubtitleStyle()
     var show by rememberSaveable { mutableStateOf(style.showSpeakers) }
+    val fonts by vm.fonts.fonts.collectAsState()
     val looks = remember(speakers) { speakers.map { mutableStateOf(doc.speakerLooks[it] ?: SpeakerLook()) } }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -493,6 +494,12 @@ private fun SpeakersDialog(vm: EditorViewModel, doc: ProjectDocument, onDismiss:
                             FilterChip(selected = look.sizeScale == k, onClick = { looks[i].value = look.copy(sizeScale = k) }, label = { Text(n) })
                         }
                         FilterChip(selected = look.uppercase == true, onClick = { looks[i].value = look.copy(uppercase = if (look.uppercase == true) null else true) }, label = { Text("AA") })
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = look.fontKey == null, onClick = { looks[i].value = look.copy(fontKey = null) }, label = { Text("Track font") })
+                        fonts.forEach { f ->
+                            FilterChip(selected = look.fontKey == f.key, onClick = { looks[i].value = look.copy(fontKey = f.key) }, label = { Text(f.family) })
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

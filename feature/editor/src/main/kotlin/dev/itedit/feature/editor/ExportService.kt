@@ -149,7 +149,9 @@ class ExportService : Service() {
         try {
             val captions = request.captions.takeIf { it.isNotEmpty() }?.let { cues ->
                 val typeface = request.captionStyle.fontKey?.let { FontLibrary(this).typeface(it) }
-                BurnInCaptions(cues, request.captionStyle, typeface)
+                val faces = cues.mapNotNull { it.look?.fontKey }.distinct()
+                    .mapNotNull { key -> FontLibrary(this).typeface(key)?.let { key to it } }.toMap()
+                BurnInCaptions(cues, request.captionStyle, typeface, faces)
             }
             val library = FontLibrary(this)
             val titleFonts = request.plan.titles.mapNotNull { it.style.fontKey }.distinct()
