@@ -168,6 +168,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // A single selected video or audio clip scopes captions and translation to it (several clips: pick one).
         _state.value.multiSelect.orEmpty().ifEmpty { singleMediaSelection() }
     } }
+    internal val imageGen by lazy { ImageGenController(app, viewModelScope, captionAi.settings, { addTitle(it) }, ::toast) }
     private val locator = MediaLocator(app)
 
     private fun singleMediaSelection(): Set<String> {

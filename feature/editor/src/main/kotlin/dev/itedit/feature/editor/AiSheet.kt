@@ -72,6 +72,7 @@ internal fun AiSheet(
     onFillers: () -> Unit,
     onReframe: () -> Unit,
     onScript: () -> Unit,
+    onImageGen: () -> Unit,
     onDismiss: () -> Unit,
     startTab: Int = 0,
 ) {
@@ -136,6 +137,7 @@ internal fun AiSheet(
                     }
                     SectionTitle("Editing")
                     OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
+                    OutlinedButton(onClick = onImageGen, modifier = Modifier.fillMaxWidth()) { Text("Generate image or sticker") }
                     OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
                     OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
                     OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
