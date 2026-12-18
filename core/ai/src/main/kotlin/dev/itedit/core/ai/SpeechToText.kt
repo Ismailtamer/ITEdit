@@ -36,6 +36,22 @@ enum class SpeechEngine(val label: String, val provider: AiProvider?, val canTra
 
 object SpeechToText {
 
+    /** Encoded audio upload payload (e.g. compressed AAC/M4A or fallback 16-bit mono WAV). */
+    data class AudioPayload(val bytes: ByteArray, val mimeType: String, val filename: String) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is AudioPayload) return false
+            return bytes.contentEquals(other.bytes) && mimeType == other.mimeType && filename == other.filename
+        }
+
+        override fun hashCode(): Int {
+            var result = bytes.contentHashCode()
+            result = 31 * result + mimeType.hashCode()
+            result = 31 * result + filename.hashCode()
+            return result
+        }
+    }
+
     /** Seconds of audio per cloud request: 16 kHz mono WAV stays under the services' upload limits. */
     const val CLOUD_WINDOW_S = 240
 
@@ -43,6 +59,10 @@ object SpeechToText {
 
     /** Turbo can't translate; the full model can. */
     const val GROQ_TRANSLATE_MODEL = "whisper-large-v3"
+
+    /** True when [pcm] holds at least half a second of audio; skips silent/empty windows before encoding or upload. */
+    fun hasEnoughSpeech(pcm: FloatArray, sampleRate: Int = Transcripts.WHISPER_RATE): Boolean =
+        sampleRate > 0 && pcm.size >= sampleRate / 2
 
     /** 16-bit PCM WAV of mono [pcm] samples in -1..1. */
     fun wav(pcm: FloatArray, sampleRate: Int = Transcripts.WHISPER_RATE): ByteArray {
@@ -62,7 +82,10 @@ object SpeechToText {
      * OpenAI-style transcription upload: Groq Whisper, or Cohere Transcribe when [config] is Cohere's (its model
      * comes from the settings, defaulting to Transcribe 2.0 Nano, and it takes "auto" as a language).
      */
-    fun groqCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, prompt: String? = null): HttpCall {
+    fun groqCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, prompt: String? = null): HttpCall =
+        groqCall(config, AudioPayload(wav, "audio/wav", "audio.wav"), language, translate, prompt)
+
+    fun groqCall(config: ProviderConfig, payload: AudioPayload, language: String, translate: Boolean, prompt: String? = null): HttpCall {
         val cohere = config.provider == AiProvider.COHERE
         val fields = buildList {
             add("model" to if (cohere) config.model.trim() else if (translate) GROQ_TRANSLATE_MODEL else GROQ_MODEL)
@@ -76,20 +99,30 @@ object SpeechToText {
             if (!prompt.isNullOrBlank() && !cohere) add("prompt" to prompt)
         }
         val path = if (translate) "audio/translations" else "audio/transcriptions"
-        return upload("${config.baseUrl.trim().trimEnd('/')}/$path", ProviderCalls.bearer(config.apiKey), fields, wav)
+        return upload("${config.baseUrl.trim().trimEnd('/')}/$path", ProviderCalls.bearer(config.apiKey), fields, payload)
     }
 
-    /** One multipart POST of [fields] plus [wav] as "file": the OpenAI-style transcription upload. */
-    fun upload(url: String, headers: Map<String, String>, fields: List<Pair<String, String>>, wav: ByteArray): HttpCall {
+    /** One multipart POST of [fields] plus audio bytes as "file": the OpenAI-style transcription upload. */
+    fun upload(
+        url: String,
+        headers: Map<String, String>,
+        fields: List<Pair<String, String>>,
+        wav: ByteArray,
+        filename: String = "audio.wav",
+        mimeType: String = "audio/wav",
+    ): HttpCall {
         val boundary = "itedit-${System.nanoTime()}"
         val out = ByteArrayOutputStream()
         fun w(s: String) = out.write(s.toByteArray())
         for ((k, v) in fields) w("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n")
-        w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+        w("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\nContent-Type: $mimeType\r\n\r\n")
         out.write(wav)
         w("\r\n--$boundary--\r\n")
         return HttpCall(url, headers + ("Content-Type" to "multipart/form-data; boundary=$boundary"), "", out.toByteArray())
     }
+
+    fun upload(url: String, headers: Map<String, String>, fields: List<Pair<String, String>>, payload: AudioPayload): HttpCall =
+        upload(url, headers, fields, payload.bytes, payload.filename, payload.mimeType)
 
     /** verbose_json: segments with start/end seconds; top-level words, attached to the segment they fall in. */
     fun parseGroq(body: String): List<Transcripts.Segment>? = runCatching {
@@ -116,7 +149,10 @@ object SpeechToText {
 
     // ---- Gemini (audio understanding, JSON reply) ----------------------------------------------------------
 
-    fun geminiCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, speakers: Boolean = false, instructions: String? = null): HttpCall {
+    fun geminiCall(config: ProviderConfig, wav: ByteArray, language: String, translate: Boolean, speakers: Boolean = false, instructions: String? = null): HttpCall =
+        geminiCall(config, AudioPayload(wav, "audio/wav", "audio.wav"), language, translate, speakers, instructions)
+
+    fun geminiCall(config: ProviderConfig, payload: AudioPayload, language: String, translate: Boolean, speakers: Boolean = false, instructions: String? = null): HttpCall {
         val lang = when {
             translate -> "Translate the speech into English."
             language == "auto" || language.isBlank() ->
@@ -136,8 +172,8 @@ object SpeechToText {
                     putJsonArray("parts") {
                         addJsonObject {
                             putJsonObject("inline_data") {
-                                put("mime_type", "audio/wav")
-                                put("data", Base64.getEncoder().encodeToString(wav))
+                                put("mime_type", payload.mimeType)
+                                put("data", Base64.getEncoder().encodeToString(payload.bytes))
                             }
                         }
                         addJsonObject { put("text", prompt) }
@@ -188,13 +224,15 @@ object SpeechToText {
         speakers: Boolean = false,
         /** The user's saved notes for engines that follow instructions (Gemini); see [Instructions.forSpeechAi]. */
         instructions: String? = null,
+        /** Optional pre-encoded audio (e.g. AAC/M4A); defaults to 16-bit mono WAV of [pcm] when null. */
+        payload: AudioPayload? = null,
     ): List<Transcripts.Segment> {
         if (config.apiKey.isBlank()) throw IllegalStateException("Add a ${config.provider.label} key in AI tools first")
-        val wav = wav(pcm)
+        val audio = payload ?: AudioPayload(wav(pcm), "audio/wav", "audio.wav")
         val windowMs = pcm.size * 1000L / Transcripts.WHISPER_RATE
         val call = when (engine) {
-            SpeechEngine.GROQ, SpeechEngine.COHERE -> groqCall(config, wav, language, translate && engine.canTranslate, prompt)
-            SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate, speakers, instructions)
+            SpeechEngine.GROQ, SpeechEngine.COHERE -> groqCall(config, audio, language, translate && engine.canTranslate, prompt)
+            SpeechEngine.GEMINI -> geminiCall(config, audio, language, translate, speakers, instructions)
             SpeechEngine.WHISPER_LOCAL, SpeechEngine.GOOGLE_LOCAL -> error("${engine.label} runs on the phone")
         }
         val reply = http.post(call)

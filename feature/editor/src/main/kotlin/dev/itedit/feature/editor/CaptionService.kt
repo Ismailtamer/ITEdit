@@ -17,10 +17,12 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.AddedEngines
+import dev.itedit.core.ai.CloudThrottle
 import dev.itedit.core.ai.Instructions
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.ai.SpeechToText
 import dev.itedit.core.ai.UrlConnectionTransport
+import dev.itedit.core.media.AudioPayloadEncoder
 import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.whisper.AudioDecoder
@@ -30,11 +32,14 @@ import dev.itedit.core.whisper.WhisperEngine
 import dev.itedit.core.whisper.WhisperModels
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -290,7 +295,7 @@ class CaptionService : Service() {
         return withContext(Dispatchers.IO) { Diarizer.load(this@CaptionService, request.speakerCount) }
     }
 
-    /** Free-tier cloud engines (P3-01c): short WAV windows, sent only because the user picked the engine. */
+    /** Free-tier cloud engines (P3-01c): compressed AAC/M4A windows with silence skip and adaptive 429 throttle. */
     private suspend fun cloud(request: AutoCaptions.Request): Map<String, List<Transcripts.Segment>> {
         val store = AiSettingsStore(this)
         val added = request.added
@@ -301,24 +306,55 @@ class CaptionService : Service() {
         // Gemini follows language switches inside one request; Groq and Cohere pick one language per request, so
         // they get pieces.
         val split = added != null || request.engine != SpeechEngine.GEMINI
-        var lastSent = 0L
-        return windows(request, windowUs) { label, pcm ->
-            pieces(request.takeIf { split } ?: request.copy(mixedLanguages = false), pcm) { part, piece, _, _ ->
-                // Many short requests: stay under the free tier's 20 a minute.
-                delay(lastSent + CLOUD_GAP_MS - System.currentTimeMillis())
-                lastSent = System.currentTimeMillis()
-                report("$label: sending to ${request.engineLabel}$part", 0)
+        val throttle = CloudThrottle(maxConcurrent = 2)
+
+        suspend fun sendPiece(label: String, part: String, slice: () -> FloatArray): List<Transcripts.Segment> {
+            var cachedPayload: SpeechToText.AudioPayload? = null
+            var encodedOnce = false
+            return throttle.run {
+                listening("$label: sending to ${request.engineLabel}$part", 0.0)
                 withContext(Dispatchers.IO) {
+                    val piece = slice()
                     if (added != null) {
                         AddedEngines.transcribe(http, added, addedKey, piece, request.language, request.translate, request.prompt)
                     } else {
+                        if (!encodedOnce) {
+                            cachedPayload = AudioPayloadEncoder.encodeM4a(this@CaptionService, piece)
+                                ?.let { SpeechToText.AudioPayload(it, "audio/mp4", "audio.m4a") }
+                            encodedOnce = true
+                        }
                         SpeechToText.transcribe(
                             http, request.engine, config!!, piece, request.language, request.translate, request.prompt, request.speakers,
                             instructions = request.instructions,
+                            payload = cachedPayload,
                         )
                     }
                 }
             }
+        }
+
+        return windows(request, windowUs) { label, pcm ->
+            // Skip silent stretches before encoding/uploading, then remap timestamps back to the window.
+            val speech = withContext(Dispatchers.Default) { Transcripts.skipSilence(pcm) }
+            if (!SpeechToText.hasEnoughSpeech(speech.pcm)) return@windows emptyList()
+            val effective = request.takeIf { split } ?: request.copy(mixedLanguages = false)
+            val raw = if (!effective.mixedLanguages || effective.language != "auto") {
+                sendPiece(label, "") { speech.pcm }
+            } else {
+                val ranges = withContext(Dispatchers.Default) { Transcripts.chunks(speech.pcm) }
+                coroutineScope {
+                    ranges.mapIndexed { i, r ->
+                        async {
+                            if (r.count() < Transcripts.WHISPER_RATE / 2) return@async emptyList()
+                            val found = sendPiece(label, " (part ${i + 1} of ${ranges.size})") {
+                                speech.pcm.copyOfRange(r.first, r.last + 1)
+                            }
+                            shift(found, r.first * 1_000L / Transcripts.WHISPER_RATE)
+                        }
+                    }.awaitAll().flatten()
+                }
+            }
+            speech.restore(raw)
         }
     }
 
@@ -347,38 +383,74 @@ class CaptionService : Service() {
         )
     }
 
-    /** Decodes each clip in windows of [windowUs], runs [recognize] and shifts times to the clip's source start. */
+    private data class AudioWindow(
+        val clipId: String,
+        val label: String,
+        val uri: String,
+        val clipStartUs: Long,
+        val fromUs: Long,
+        val toUs: Long,
+    )
+
+    /**
+     * Decodes each clip in windows of [windowUs], prefetching at most one next window ahead on [Dispatchers.IO]
+     * while the current window runs [recognize] (and optional diarization), and shifts times to the clip's start.
+     */
     private suspend fun windows(
         request: AutoCaptions.Request,
         windowUs: Long,
         recognize: suspend (label: String, pcm: FloatArray) -> List<Transcripts.Segment>,
     ): Map<String, List<Transcripts.Segment>> {
-        val results = HashMap<String, List<Transcripts.Segment>>()
+        val results = HashMap<String, MutableList<Transcripts.Segment>>(request.items.size)
+        val planned = buildList {
+            request.items.forEachIndexed { index, item ->
+                results.getOrPut(item.clipId) { mutableListOf() }
+                val label = "Clip ${index + 1} of ${request.items.size}"
+                var from = item.sourceStartUs
+                while (from < item.sourceEndUs) {
+                    val to = minOf(item.sourceEndUs, from + windowUs)
+                    add(AudioWindow(item.clipId, label, item.uri, item.sourceStartUs, from, to))
+                    from = to
+                }
+            }
+        }
         totalUs = request.items.sumOf { it.sourceEndUs - it.sourceStartUs }.coerceAtLeast(1)
         doneUs = 0
         startedMs = System.currentTimeMillis()
-        request.items.forEachIndexed { index, item ->
-            val label = "Clip ${index + 1} of ${request.items.size}"
-            val segments = mutableListOf<Transcripts.Segment>()
-            var from = item.sourceStartUs
-            while (from < item.sourceEndUs) {
-                val to = minOf(item.sourceEndUs, from + windowUs)
-                currentWindowUs = to - from
-                listening("$label: reading sound", 0.0)
-                val pcm = AudioDecoder.mono16k(this, Uri.parse(item.uri), from, to)
-                if (pcm.size >= Transcripts.WHISPER_RATE / 2) {
-                    val heard = recognize(label, pcm)
-                    val found = diarizer?.let { d ->
-                        listening("$label: telling speakers apart", 1.0)
-                        Transcripts.assignSpeakers(heard, withContext(Dispatchers.Default) { d.turns(pcm) })
-                    } ?: heard
-                    // Window times are relative to the window: shift them to the clip's source start.
-                    segments += shift(found, (from - item.sourceStartUs) / 1_000)
-                }
-                doneUs += to - from
-                from = to
+        if (planned.isEmpty()) return results
+        coroutineScope {
+            var nextDecode: Deferred<FloatArray>? = async(Dispatchers.IO) {
+                val first = planned[0]
+                AudioDecoder.mono16k(this@CaptionService, Uri.parse(first.uri), first.fromUs, first.toUs)
             }
-            results[item.clipId] = segments
+            try {
+                for (i in planned.indices) {
+                    val w = planned[i]
+                    currentWindowUs = w.toUs - w.fromUs
+                    listening("${w.label}: reading sound", 0.0)
+                    val pcm = nextDecode!!.await()
+                    nextDecode = if (i + 1 < planned.size) {
+                        val next = planned[i + 1]
+                        async(Dispatchers.IO) {
+                            AudioDecoder.mono16k(this@CaptionService, Uri.parse(next.uri), next.fromUs, next.toUs)
+                        }
+                    } else {
+                        null
+                    }
+                    if (SpeechToText.hasEnoughSpeech(pcm)) {
+                        val heard = recognize(w.label, pcm)
+                        val found = diarizer?.let { d ->
+                            listening("${w.label}: telling speakers apart", 1.0)
+                            Transcripts.assignSpeakers(heard, withContext(Dispatchers.Default) { d.turns(pcm) })
+                        } ?: heard
+                        // Window times are relative to the window: shift them to the clip's source start.
+                        results.getValue(w.clipId) += shift(found, (w.fromUs - w.clipStartUs) / 1_000)
+                    }
+                    doneUs += w.toUs - w.fromUs
+                }
+            } finally {
+                nextDecode?.cancel()
+            }
         }
         return results
     }
@@ -428,7 +500,6 @@ class CaptionService : Service() {
         private const val CHANNEL_ID = "captions"
         private const val NOTIFICATION_ID = 11
         private const val WINDOW_US = 3 * 60 * 1_000_000L
-        private const val CLOUD_GAP_MS = 3_100L
         private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
         private const val NOTIFY_PERCENT_STEP = 5
         private const val NOTIFY_MIN_INTERVAL_MS = 500L

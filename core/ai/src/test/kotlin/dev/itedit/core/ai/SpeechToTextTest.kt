@@ -95,4 +95,70 @@ class SpeechToTextTest {
             SpeechToText.transcribe(http, SpeechEngine.GEMINI, gemini.copy(apiKey = ""), FloatArray(16), "en", false)
         }
     }
+
+    @Test
+    fun geminiCallUsesProvidedAudioPayloadMimeType() {
+        val payload = SpeechToText.AudioPayload(byteArrayOf(1, 2, 3), "audio/mp4", "audio.m4a")
+        val call = SpeechToText.geminiCall(gemini, payload, "auto", translate = false)
+        assertTrue("\"mime_type\":\"audio/mp4\"" in call.body)
+        assertFalse("\"mime_type\":\"audio/wav\"" in call.body)
+
+        var seenBody: String? = null
+        val http = HttpTransport { c ->
+            seenBody = c.body
+            HttpResponse(200, """{"candidates":[{"content":{"parts":[{"text":"[]"}]}}]}""")
+        }
+        SpeechToText.transcribe(http, SpeechEngine.GEMINI, gemini, FloatArray(16), "auto", false, payload = payload)
+        assertTrue("\"mime_type\":\"audio/mp4\"" in seenBody!!)
+        assertFalse("\"mime_type\":\"audio/wav\"" in seenBody!!)
+    }
+
+    @Test
+    fun groqCallUsesProvidedAudioPayloadFilenameAndMimeType() {
+        val payload = SpeechToText.AudioPayload(byteArrayOf(4, 5, 6), "audio/mp4", "audio.m4a")
+        val call = SpeechToText.groqCall(groq, payload, "en", translate = false)
+        val text = String(call.bytes!!)
+        assertTrue("filename=\"audio.m4a\"" in text)
+        assertTrue("Content-Type: audio/mp4" in text)
+        assertFalse("filename=\"audio.wav\"" in text)
+        assertFalse("Content-Type: audio/wav" in text)
+
+        var seenMultipart: String? = null
+        val http = HttpTransport { c ->
+            seenMultipart = String(c.bytes!!)
+            HttpResponse(200, """{"segments":[]}""")
+        }
+        SpeechToText.transcribe(http, SpeechEngine.GROQ, groq, FloatArray(16), "en", false, payload = payload)
+        assertTrue("filename=\"audio.m4a\"" in seenMultipart!!)
+        assertTrue("Content-Type: audio/mp4" in seenMultipart!!)
+    }
+
+    @Test
+    fun defaultPayloadPreservesWavForBackwardsCompatibility() {
+        var groqBody: String? = null
+        val groqHttp = HttpTransport { c ->
+            groqBody = String(c.bytes!!)
+            HttpResponse(200, """{"segments":[]}""")
+        }
+        SpeechToText.transcribe(groqHttp, SpeechEngine.GROQ, groq, FloatArray(16), "en", false, payload = null)
+        assertTrue("filename=\"audio.wav\"" in groqBody!!)
+        assertTrue("Content-Type: audio/wav" in groqBody!!)
+
+        var geminiBody: String? = null
+        val geminiHttp = HttpTransport { c ->
+            geminiBody = c.body
+            HttpResponse(200, """{"candidates":[{"content":{"parts":[{"text":"[]"}]}}]}""")
+        }
+        SpeechToText.transcribe(geminiHttp, SpeechEngine.GEMINI, gemini, FloatArray(16), "auto", false, payload = null)
+        assertTrue("\"mime_type\":\"audio/wav\"" in geminiBody!!)
+    }
+
+    @Test
+    fun hasEnoughSpeechRejectsSubHalfSecondWindows() {
+        assertFalse(SpeechToText.hasEnoughSpeech(FloatArray(0)))
+        assertFalse(SpeechToText.hasEnoughSpeech(FloatArray(16_000 / 4)))
+        assertFalse(SpeechToText.hasEnoughSpeech(FloatArray(16_000 / 2 - 1)))
+        assertTrue(SpeechToText.hasEnoughSpeech(FloatArray(16_000 / 2)))
+        assertTrue(SpeechToText.hasEnoughSpeech(FloatArray(16_000)))
+    }
 }

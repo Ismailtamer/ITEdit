@@ -21,6 +21,8 @@ dependencies {
     api(project(":core:subtitle"))
     api(project(":core:project"))
     api(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
