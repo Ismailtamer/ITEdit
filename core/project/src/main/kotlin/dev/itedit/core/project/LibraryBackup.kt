@@ -20,6 +20,8 @@ object LibraryBackup {
     const val FILE_NAME = "ITEdit backup.zip"
     private const val INDEX = "library.json"
     private const val PROJECTS = "projects/"
+    private const val PREFS = "prefs/"
+    private const val MAX_EXTRA_BYTES = 8L * 1024 * 1024
     private const val MAX_INDEX_BYTES = 8L * 1024 * 1024
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -48,6 +50,7 @@ object LibraryBackup {
         load: (Entry) -> ProjectDocument?,
         open: (Entry, MediaRef) -> InputStream?,
         onProgress: (Int) -> Unit = {},
+        extras: Map<String, ByteArray> = emptyMap(),
     ): Written {
         var written = 0
         var media = 0
@@ -55,6 +58,13 @@ object LibraryBackup {
             zip.putNextEntry(ZipEntry(INDEX))
             zip.write(json.encodeToString(Index.serializer(), index).toByteArray())
             zip.closeEntry()
+            // Preferences such as the brand kit (small files, `/`-separated names), stored as prefs/<name>.
+            for ((name, bytes) in extras) {
+                if (!isSafeExtra(name) || bytes.size > MAX_EXTRA_BYTES) continue
+                zip.putNextEntry(ZipEntry(PREFS + name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
             index.projects.forEachIndexed { i, entry ->
                 onProgress(i * 100 / index.projects.size.coerceAtLeast(1))
                 val doc = runCatching { load(entry) }.getOrNull()
@@ -81,6 +91,7 @@ object LibraryBackup {
         input: InputStream,
         restore: (Entry, unpack: ((String) -> Pair<OutputStream, String>) -> ProjectDocument) -> Unit,
         onProgress: (Int) -> Unit = {},
+        onExtra: (name: String, bytes: ByteArray) -> Unit = { _, _ -> },
     ): Index {
         var index: Index? = null
         var done = 0
@@ -91,6 +102,10 @@ object LibraryBackup {
                 when {
                     entry.isDirectory -> Unit
                     name == INDEX && index == null -> index = decodeIndex(zip)
+                    name.startsWith(PREFS) && isSafeExtra(name.removePrefix(PREFS)) -> {
+                        val bytes = zip.readNBytes((MAX_EXTRA_BYTES + 1).toInt())
+                        if (bytes.size <= MAX_EXTRA_BYTES) onExtra(name.removePrefix(PREFS), bytes)
+                    }
                     name.startsWith(PROJECTS) && name.endsWith(ProjectArchive.EXTENSION) -> {
                         val known = index ?: throw IllegalArgumentException("This backup is damaged (no project list)")
                         val id = name.removePrefix(PROJECTS).removeSuffix(ProjectArchive.EXTENSION)
@@ -106,6 +121,8 @@ object LibraryBackup {
         }
         return index ?: throw IllegalArgumentException("This file isn't an ITEdit backup")
     }
+
+    private fun isSafeExtra(name: String): Boolean = name.split('/').let { parts -> parts.size <= 4 && parts.all(ProjectArchive::isSafe) }
 
     private fun decodeIndex(input: InputStream): Index {
         val bytes = input.readNBytes((MAX_INDEX_BYTES + 1).toInt())

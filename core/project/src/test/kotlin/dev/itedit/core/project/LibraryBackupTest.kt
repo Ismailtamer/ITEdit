@@ -75,4 +75,16 @@ class LibraryBackupTest {
         LibraryBackup.read(ByteArrayInputStream(out.toByteArray()), { e, _ -> seen += e.id })
         assertEquals(emptyList(), seen)
     }
+
+    @Test fun preferencesRoundTripAndUnsafeNamesAreDropped() {
+        val out = ByteArrayOutputStream()
+        LibraryBackup.write(
+            LibraryBackup.Index(createdAtMs = 1, projects = emptyList()), out, { null }, { _, _ -> null },
+            extras = mapOf("brand/kit.json" to "{}".toByteArray(), "../evil" to byteArrayOf(1), "brand/logos/x.png" to byteArrayOf(2)),
+        )
+        val got = mutableMapOf<String, ByteArray>()
+        LibraryBackup.read(ByteArrayInputStream(out.toByteArray()), { _, _ -> }, onExtra = got::put)
+        assertEquals(setOf("brand/kit.json", "brand/logos/x.png"), got.keys)
+    }
+
 }
