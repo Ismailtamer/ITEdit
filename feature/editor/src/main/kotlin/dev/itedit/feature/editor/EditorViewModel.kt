@@ -1765,8 +1765,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val h = if (m == null) 0 else if (turned) m.width else m.height
             if (w != s.originalW || h != s.originalH) {
                 val short = ExportSettings.SHORT_SIDES.filter { it <= minOf(w, h) }.maxOrNull() ?: ExportSettings.SHORT_SIDES.first()
-                val next = if (w > 0) s.copy(originalW = w, originalH = h, shortSide = short, bitrateBps = ExportSettings.recommendedBitrate(short, s.fps, s.codec))
-                else s.copy(originalW = 0, originalH = 0)
+                // Resolution and bitrate follow the source only the first time it is known; later edits keep the user's choice.
+                val next = if (w > 0 && s.originalW == 0) s.copy(originalW = w, originalH = h, shortSide = short, bitrateBps = ExportSettings.recommendedBitrate(short, s.fps, s.codec))
+                else s.copy(originalW = w, originalH = h)
                 _state.update { it.copy(exportSettings = next) }
             }
         }

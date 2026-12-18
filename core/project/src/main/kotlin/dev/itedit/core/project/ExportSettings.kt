@@ -98,7 +98,7 @@ data class ExportSettings(
 
         /** 1080p, fixed 30 fps, H.264, quality-targeted bitrate for [aspect]. */
         fun clearSocial(aspect: AspectRatio, denoise: Boolean = false, originalW: Int = 0, originalH: Int = 0): ExportSettings {
-            val a = aspect.takeIf { it in SOCIAL_ASPECTS } ?: AspectRatio.LANDSCAPE_16_9
+            val a = aspect.takeIf { it in SOCIAL_ASPECTS || (it == AspectRatio.ORIGINAL && originalW > 0) } ?: AspectRatio.LANDSCAPE_16_9
             val base = ExportSettings(VideoCodec.H264, 1080, 30, 0, a, originalW, originalH, social = true, socialDenoise = denoise)
             return base.copy(bitrateBps = socialBitrate(base.size))
         }
