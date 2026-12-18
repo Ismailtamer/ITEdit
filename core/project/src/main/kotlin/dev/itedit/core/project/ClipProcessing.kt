@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
  * [audioOnly] treatments filter the sound of the whole source file and copy the picture untouched, so the file
  * keeps the source's timing and the clip keeps its source range (other clips on the same media are unaffected).
  */
-enum class ClipProcess(val label: String, val audioOnly: Boolean = false) {
+enum class ClipProcess(val label: String, val audioOnly: Boolean = false, val imageOk: Boolean = false) {
     REVERSE("Reverse"),
     STABILIZE("Stabilize"),
     SMOOTH_SLOWMO("Smooth slow-mo"),
@@ -22,6 +22,9 @@ enum class ClipProcess(val label: String, val audioOnly: Boolean = false) {
     VOICE_DEEP("Deep", audioOnly = true),
     VOICE_ECHO("Echo", audioOnly = true),
     VOICE_RADIO("Radio", audioOnly = true),
+    // Upscaling (N-27): fast = Lanczos + sharpen, AI = 4x super-resolution network; photos and video.
+    UPSCALE_FAST("Upscale", imageOk = true),
+    UPSCALE_AI("AI upscale", imageOk = true),
     ;
 
     companion object {
@@ -113,6 +116,24 @@ object ClipProcessing {
         return listOf("-y", "-hide_banner", "-i", input) + streams +
             listOf("-af", audioFilter(process), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output)
     }
+
+    /** Fast upscale of a video range or a whole photo ([image]) with FFmpeg; photos keep their format-free PNG output. */
+    fun upscaleFastArgs(
+        input: String, output: String, fromUs: Long, toUs: Long, w: Int, h: Int, target: UpscaleTarget, bitrateBps: Int, image: Boolean,
+    ): List<String> {
+        val filter = Upscaling.fastFilter(w, h, target)
+        return if (image) listOf("-y", "-hide_banner", "-i", input, "-vf", filter, "-frames:v", "1", output)
+        else range(input, fromUs, toUs) + listOf("-vf", filter) + encode(bitrateBps) + output
+    }
+
+    /** Pulls a video range as numbered PNG frames ([fps] per second, scaled to [w] x [h]) for the AI upscaler. */
+    fun framesOutArgs(input: String, pattern: String, fromUs: Long, toUs: Long, fps: Int, w: Int, h: Int): List<String> =
+        range(input, fromUs, toUs) + listOf("-an", "-vf", "fps=$fps,scale=$w:$h:flags=lanczos", pattern)
+
+    /** Joins upscaled PNG frames back into a video, with the sound of the same range of [source]. */
+    fun framesInArgs(pattern: String, source: String, output: String, fromUs: Long, toUs: Long, fps: Int, w: Int, h: Int, bitrateBps: Int): List<String> =
+        listOf("-y", "-hide_banner", "-framerate", "$fps", "-i", pattern, "-ss", seconds(fromUs), "-to", seconds(toUs), "-i", source,
+            "-map", "0:v:0", "-map", "1:a:0?", "-vf", "scale=$w:$h:flags=lanczos,format=yuv420p", "-shortest") + encode(bitrateBps) + output
 
     fun smoothFps(speed: Double, fps: Float): Int = (fps.coerceAtLeast(1f) / speed).roundToInt().coerceIn(1, MAX_SMOOTH_FPS)
 
