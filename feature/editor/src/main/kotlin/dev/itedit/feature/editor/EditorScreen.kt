@@ -189,6 +189,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showCover by remember { mutableStateOf(false) }
     if (showCover) CoverSheet(vm, doc, state.playheadUs, onDismiss = { showCover = false })
+    val saveCaptions = rememberCaptionSaver(vm)
     if (showExport) {
         ExportSheet(
             settings = state.exportSettings,
@@ -202,6 +203,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onCover = { showExport = false; showCover = true },
             lanes = exportLanes,
             laneId = lane?.trackId,
+            onExportCaptions = { saveCaptions(it, doc.name) },
             onLane = { id ->
                 exportLane = id
                 val kind = exportLanes.firstOrNull { it.trackId == id }?.kind
@@ -217,6 +219,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         .firstOrNull { it.id == state.selectedClipId && !Captions.isCaption(it) }
     val gestureClip by rememberUpdatedState(selectedMediaClip)
     val gesturePlayhead by rememberUpdatedState(state.playheadUs)
+    val titleLayersNow by rememberUpdatedState(remember(doc) { Titles.layers(doc) })
     if (showAdjust && selectedMediaClip != null) {
         AdjustSheet(vm, doc, selectedMediaClip, state.playheadUs, onDismiss = { showAdjust = false })
     }
@@ -347,12 +350,6 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showSubtitleTools) SubtitleToolsSheet(vm, doc, state.playheadUs, onDismiss = { showSubtitleTools = false })
     val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
-    val saveSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
-        if (uri != null) vm.exportSubtitles(uri, vtt = false)
-    }
-    val saveVtt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/vtt")) { uri ->
-        if (uri != null) vm.exportSubtitles(uri, vtt = true)
-    }
     var showAutoCaptions by remember { mutableStateOf(false) }
     if (showAutoCaptions) {
         AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() })
@@ -370,8 +367,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 vm.addCaptionAtPlayhead()
                 vm.state.value.selectedClipId?.takeIf { it != before }?.let { captionPanel.edit(vm, it) }
             },
-            onExportSrt = { showSubtitles = false; saveSrt.launch("${doc.name}.srt") },
-            onExportVtt = { showSubtitles = false; saveVtt.launch("${doc.name}.vtt") },
+            onExportSrt = { showSubtitles = false; saveCaptions("srt", doc.name) },
+            onExportVtt = { showSubtitles = false; saveCaptions("vtt", doc.name) },
             onTools = { showSubtitles = false; showSubtitleTools = true },
             onDismiss = { showSubtitles = false },
         )
@@ -398,7 +395,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val anyTrack = anyClip?.let { c -> doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == c.id } } }
     val editActions = buildList {
         when {
-            selectedCaption != null -> add(QuickAction("✎", "Edit") { captionPanel.edit(vm, selectedCaption.id) })
+            selectedCaption != null -> {
+                add(QuickAction("✎", "Edit") { captionPanel.edit(vm, selectedCaption.id) })
+                add(QuickAction("☰", "List") { captionPanel.showList(vm) })
+            }
             titleClip != null -> add(QuickAction("✎", "Edit") { textPanel.open(titleClip.id) })
             selectedMediaClip != null -> add(QuickAction("◐", "Adjust") { showAdjust = true })
         }
@@ -572,7 +572,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         Box(
             (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
-                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = vm::togglePlay, onGuide = { rotationGuide = it })
+                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = { if (System.currentTimeMillis() - TitleTap.at > 80) vm.togglePlay() }, onGuide = { rotationGuide = it })
+                .titleGestures(
+                    layers = { titleLayersNow }, playhead = { gesturePlayhead }, selectedId = { gestureClip?.id },
+                    onSelect = vm::select, onEdit = { textPanel.open(it) },
+                )
                 .captionGestures(
                     caption = { activeCaptionNow }, playhead = { gesturePlayhead }, selected = { selectedCaptionNow },
                     onSelect = vm::select, onEdit = { captionPanel.edit(vm, it) }, onMore = { showMore = true },
@@ -687,7 +691,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             )
             if (anyClip != null) {
                 QuickBubble(
-                    editActions.take(1) + listOfNotNull(
+                    editActions.take(if (selectedCaption != null) 2 else 1) + listOfNotNull(
                         if (motionPhoto != null) QuickAction("🎞", "Motion") { showMotion = true } else null,
                         QuickAction("◆", "Keyframe", vm::quickKeyframe),
                         QuickAction("✂", "Split", vm::splitAtPlayhead),

@@ -1,5 +1,6 @@
 package dev.itedit.feature.editor
 
+import dev.itedit.core.subtitle.SubtitleFormats
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,4 +80,15 @@ internal fun SubtitlesMenu(
             }
         }
     }
+}
+
+/** Returns a function that asks where to save the captions in one of [SubtitleFormats.EXPORTS] and writes them there. */
+@Composable
+internal fun rememberCaptionSaver(vm: EditorViewModel): (extension: String, name: String) -> Unit {
+    val launchers = SubtitleFormats.EXPORTS.associate { (ext, mime) ->
+        ext to androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument(mime)) { uri ->
+            if (uri != null) vm.exportSubtitles(uri, ext)
+        }
+    }
+    return { ext, name -> launchers[ext]?.launch("$name.$ext") }
 }

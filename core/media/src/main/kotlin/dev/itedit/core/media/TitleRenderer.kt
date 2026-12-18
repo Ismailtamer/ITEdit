@@ -98,6 +98,36 @@ object TitleRenderer {
         )
     }
 
+    /** Whether the point ([px], [py]) of a [w] x [h] frame lies on [layer] at [timeUs] (text box, or a square for pictures). */
+    fun hits(w: Int, h: Int, layer: TitleLayer, timeUs: Long, typeface: Typeface?, px: Float, py: Float): Boolean {
+        val style = layer.style
+        val src = layer.sourceAt(timeUs)
+        val props = layer.props
+        val s = props.scale.at(src).coerceAtLeast(0.01f)
+        val dx = px - (w / 2f + props.x.at(src) * w / 2f)
+        val dy = py - (h / 2f + props.y.at(src) * h / 2f)
+        val rad = Math.toRadians(-props.rotation.at(src).toDouble())
+        val rx = (dx * Math.cos(rad) - dy * Math.sin(rad)).toFloat() / s
+        val ry = (dx * Math.sin(rad) + dy * Math.cos(rad)).toFloat() / s
+        val size = style.sizeFraction * h
+        var halfW = h * 0.12f
+        var halfH = h * 0.12f
+        if (style.shownText.isNotBlank()) {
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = typeface ?: Typeface.DEFAULT_BOLD
+                textSize = size
+                letterSpacing = style.letterSpacing
+            }
+            val t = style.shownText
+            val layout = StaticLayout.Builder.obtain(t, 0, t.length, paint, (w * 0.9f).toInt().coerceAtLeast(1)).build()
+            halfW = (0 until layout.lineCount).maxOf { layout.getLineWidth(it) } / 2f + style.boxPadX * size
+            halfH = layout.height / 2f + style.boxPadY * size
+        }
+        // A little slack so a thumb can land on small text.
+        val slack = h * 0.02f
+        return kotlin.math.abs(rx) <= halfW + slack && kotlin.math.abs(ry) <= halfH + slack
+    }
+
     private fun drawOne(canvas: Canvas, w: Int, h: Int, layer: TitleLayer, timeUs: Long, typeface: Typeface?) {
         val style = layer.style
         val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)

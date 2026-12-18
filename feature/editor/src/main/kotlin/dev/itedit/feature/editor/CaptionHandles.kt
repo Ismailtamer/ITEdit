@@ -106,6 +106,7 @@ internal fun Modifier.captionGestures(
     onCommit: (CaptionDrag) -> Unit,
 ): Modifier = pointerInput(Unit) {
     val renderer = CaptionRenderer()
+    var lastTapAt = 0L
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = true)
         val c = caption() ?: return@awaitEachGesture
@@ -137,7 +138,10 @@ internal fun Modifier.captionGestures(
                 return@awaitEachGesture
             }
             if (out == 1 || !isSelected) {
-                if (!isSelected) onSelect(c.clipId)
+                val now = System.currentTimeMillis()
+                // A second tap on the selected caption opens its editor.
+                if (!isSelected) onSelect(c.clipId) else if (now - lastTapAt < 350) onEdit(c.clipId)
+                lastTapAt = now
                 return@awaitEachGesture
             }
         }

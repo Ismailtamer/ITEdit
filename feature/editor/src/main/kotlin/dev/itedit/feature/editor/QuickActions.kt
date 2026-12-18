@@ -23,6 +23,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,12 +66,21 @@ internal fun ToolGlyph(glyph: String, label: String, size: Dp, tint: Color = Loc
  */
 @Composable
 internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifier) {
+    // A small arrow folds the bubble down to itself; the toolbar below keeps the full list of tools.
+    var collapsed by rememberSaveable { mutableStateOf(false) }
     Row(
-        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary).horizontalScroll(rememberScrollState())
+        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary)
+            .then(if (collapsed) Modifier else Modifier.horizontalScroll(rememberScrollState()))
             .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (a in actions) {
+        Text(
+            if (collapsed) "▴" else "▾", color = BubbleInk, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { collapsed = !collapsed }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+        if (!collapsed) for (a in actions) {
             Column(
                 Modifier.width(62.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = a.run).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

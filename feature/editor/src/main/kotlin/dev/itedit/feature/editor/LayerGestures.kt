@@ -1,5 +1,7 @@
 package dev.itedit.feature.editor
 
+import dev.itedit.core.media.TitleRenderer
+import dev.itedit.core.project.TitleLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -63,3 +65,40 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
 
 /** How close (degrees) a rotation must be to a multiple of 90 to lock onto it. */
 private const val SNAP_DEGREES = 4f
+
+/** Epoch millis of the last tap that landed on a title, so the preview's tap-to-play ignores it. */
+internal object TitleTap { @Volatile var at = 0L }
+
+/**
+ * Tap a title on the preview to select it, tap the selected one twice to open its text panel. Drags are left to
+ * [layerGestures], which moves the selected clip; this only watches and never consumes.
+ */
+internal fun Modifier.titleGestures(
+    layers: () -> List<TitleLayer>,
+    playhead: () -> Long,
+    selectedId: () -> String?,
+    onSelect: (String) -> Unit,
+    onEdit: (String) -> Unit,
+): Modifier = pointerInput(Unit) {
+    var lastId: String? = null
+    var lastAt = 0L
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val t = playhead()
+        // The topmost (last drawn) title under the finger.
+        val hit = layers().lastOrNull { it.clipId.isNotEmpty() && it.isActive(t) && TitleRenderer.hits(size.width, size.height, it, t, null, down.position.x, down.position.y) }
+            ?: return@awaitEachGesture
+        var moved = false
+        do {
+            val e = awaitPointerEvent()
+            if (e.changes.size > 1 || (e.changes[0].position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+        } while (e.changes.any { it.pressed })
+        if (moved) return@awaitEachGesture
+        val now = System.currentTimeMillis()
+        TitleTap.at = now
+        if (selectedId() == hit.clipId && lastId == hit.clipId && now - lastAt < 350) onEdit(hit.clipId)
+        else if (selectedId() != hit.clipId) onSelect(hit.clipId)
+        lastId = hit.clipId
+        lastAt = now
+    }
+}

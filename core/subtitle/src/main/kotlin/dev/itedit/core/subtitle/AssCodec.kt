@@ -43,6 +43,22 @@ object AssCodec {
         return cues.sortedBy { it.startUs }
     }
 
+    /** A plain ASS file: one default style, one Dialogue line per cue ('\n' becomes `\N`). */
+    fun serialize(cues: List<SubtitleCue>): String = buildString {
+        append("[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\n\n")
+        append("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
+        append("Style: Default,Arial,60,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3,1,2,30,30,50,1\n\n")
+        append("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+        cues.forEach { c ->
+            append("Dialogue: 0,${clock(c.startUs)},${clock(c.endUs)},Default,,0,0,0,,${c.text.replace("\n", "\\N")}\n")
+        }
+    }
+
+    private fun clock(us: Long): String {
+        val cs = us / 10_000
+        return "%d:%02d:%02d.%02d".format(cs / 360_000, cs / 6_000 % 60, cs / 100 % 60, cs % 100)
+    }
+
     internal fun cleanText(text: String): String =
         text.replace(overrideTag, "")
             .replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")

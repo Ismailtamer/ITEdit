@@ -22,6 +22,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +41,7 @@ import dev.itedit.core.project.VideoCodec
 import dev.itedit.core.project.ExportFormat
 import dev.itedit.core.project.FfmpegArgs
 import dev.itedit.core.project.LaneExport
+import dev.itedit.core.subtitle.SubtitleFormats
 import dev.itedit.core.timeline.TrackKind
 import kotlin.math.roundToInt
 
@@ -74,6 +76,7 @@ internal fun ExportSheet(
     lanes: List<LaneExport.Lane> = emptyList(),
     laneId: String? = null,
     onLane: (String?) -> Unit = {},
+    onExportCaptions: ((String) -> Unit)? = null,
 ) {
     val audioLane = lanes.firstOrNull { it.trackId == laneId }?.kind == TrackKind.AUDIO
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -180,6 +183,15 @@ internal fun ExportSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Burn in captions", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                     Switch(checked = settings.burnCaptions, onCheckedChange = { onChange(settings.copy(burnCaptions = it)) })
+                }
+                if (onExportCaptions != null) {
+                    // Captions as a separate text file: pick a format, then where to save it.
+                    Text("Save captions as a file", style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((ext, _) in SubtitleFormats.EXPORTS) {
+                            OutlinedButton(onClick = { onExportCaptions(ext) }) { Text(".$ext") }
+                        }
+                    }
                 }
             }
             val (w, h) = settings.size
