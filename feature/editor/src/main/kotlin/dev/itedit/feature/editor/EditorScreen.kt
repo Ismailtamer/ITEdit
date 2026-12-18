@@ -487,6 +487,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             }
             if (selectedMediaClip != null) add(QuickAction("⚓", if (selectedMediaClip.anchorId != null) "Unlink" else "Link") { vm.toggleAnchor(selectedMediaClip.id) })
         }
+        if (selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE) {
+            add(QuickAction("⇠", "Slip back") { vm.slipSelected(-5) })
+            add(QuickAction("⇢", "Slip forward") { vm.slipSelected(5) })
+        }
         add(QuickAction("◀", "Nudge left") { vm.nudgeSelected(-1) })
         add(QuickAction("▶", "Nudge right") { vm.nudgeSelected(1) })
         if (selectedCaption != null) {

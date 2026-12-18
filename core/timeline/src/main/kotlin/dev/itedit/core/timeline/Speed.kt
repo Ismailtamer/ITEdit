@@ -120,7 +120,7 @@ data class Speed(
     companion object {
         const val STEPS = 64
         const val MIN = 0.1f
-        const val MAX = 10f
-        val PRESETS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f)
+        const val MAX = 100f
+        val PRESETS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f, 10f, 100f)
     }
 }
