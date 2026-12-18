@@ -349,6 +349,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
                         }
                     },
                     onProgress = onProgress,
+                    extras = brandExtras(),
                 )
             }
             val out = resolver.openOutputStream(target, "wt")
@@ -394,7 +395,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
                     } catch (e: Exception) {
                         folder.delete()
                     }
-                }, onProgress)
+                }, onProgress, onExtra = ::restoreBrandExtra)
             }
             for ((entry, uri, doc) in done) {
                 touchRecent(uri, doc, folder = entry.folder, isTemplate = entry.isTemplate)
@@ -402,6 +403,22 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
             }
             Restored(done.size, here, failed = index.projects.size - done.size - here)
         }
+
+    /** The brand kit (kit.json and logo PNGs in files/brand) travels with the backup; the credit video is too big. */
+    private fun brandExtras(): Map<String, ByteArray> {
+        val dir = File(context.filesDir, "brand")
+        val files = listOf(File(dir, "kit.json")) + (File(dir, "logos").listFiles { f -> f.extension == "png" }?.toList() ?: emptyList())
+        return files.filter { it.isFile }.associate { "brand/" + it.relativeTo(dir).path to it.readBytes() }
+    }
+
+    /** Restores a brand file only when this phone doesn't have it, so a restore never overwrites newer local choices. */
+    private fun restoreBrandExtra(name: String, bytes: ByteArray) {
+        if (name != "brand/kit.json" && !(name.startsWith("brand/logos/") && name.endsWith(".png"))) return
+        val target = File(context.filesDir, name)
+        if (target.exists()) return
+        target.parentFile?.mkdirs()
+        target.writeBytes(bytes)
+    }
 
     private fun fileIn(root: DocumentFile, path: String): DocumentFile? {
         var dir = root
