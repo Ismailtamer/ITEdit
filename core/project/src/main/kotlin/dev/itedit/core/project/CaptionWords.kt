@@ -17,7 +17,7 @@ data class WordTiming(val start: Int, val end: Int, val startUs: Long, val endUs
 object CaptionWords {
 
     /** A caption ready to draw: displayed text and its word timings, in timeline time. */
-    data class Cue(val startUs: Long, val endUs: Long, val text: String, val words: List<WordTiming>, val placement: CaptionPlacement? = null)
+    data class Cue(val startUs: Long, val endUs: Long, val text: String, val words: List<WordTiming>, val placement: CaptionPlacement? = null, val look: SpeakerLook? = null)
 
     /** Non-blank captions of [trackId] in time order, with word timings, for the preview and burn-in. */
     fun cues(doc: ProjectDocument, trackId: String): List<Cue> =
@@ -25,7 +25,7 @@ object CaptionWords {
             .filter(Captions::isCaption)
             .mapNotNull { c ->
                 val text = Captions.displayText(doc, trackId, c).takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                Cue(c.startUs, c.endUs, text, timings(doc, trackId, c, text), doc.captionPlacements[c.id])
+                Cue(c.startUs, c.endUs, text, timings(doc, trackId, c, text), doc.captionPlacements[c.id], Captions.lookOf(doc, c))
             }
 
     /** A sample caption for style thumbnails, words evenly spread over [durationUs]. */

@@ -36,7 +36,8 @@ class CaptionRenderer {
     private val rect = RectF()
 
     /** Draws [cue] as it looks at [timeUs] (timeline time) with [style]; [typeface] null = system bold. */
-    fun draw(canvas: Canvas, width: Int, height: Int, cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long, typeface: Typeface?) {
+    fun draw(canvas: Canvas, width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle, timeUs: Long, typeface: Typeface?) {
+        val style = cue.look?.applyTo(trackStyle) ?: trackStyle
         val text = displayed(cue.text, style)
         val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
         if (groups.isEmpty()) return
@@ -46,7 +47,8 @@ class CaptionRenderer {
     }
 
     /** Pixel box of the caption block (unrotated) that [draw] paints at [timeUs], for the preview's handles; null when nothing shows. */
-    fun bounds(width: Int, height: Int, cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long, typeface: Typeface?): RectF? {
+    fun bounds(width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle, timeUs: Long, typeface: Typeface?): RectF? {
+        val style = cue.look?.applyTo(trackStyle) ?: trackStyle
         val text = displayed(cue.text, style)
         val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
         if (groups.isEmpty()) return null

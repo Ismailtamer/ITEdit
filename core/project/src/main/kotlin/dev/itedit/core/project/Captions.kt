@@ -114,11 +114,22 @@ object Captions {
             owned.copy(captionSpeakers = if (label == null) owned.captionSpeakers - mediaId else owned.captionSpeakers + (mediaId to label))
         }
 
+    /** The look of [clip]'s speaker, or null when it has none or the speaker has no own look. */
+    fun lookOf(doc: ProjectDocument, clip: Clip): SpeakerLook? =
+        speaker(doc, clip)?.let { doc.speakerLooks[it] }?.takeUnless { it.isDefault }
+
+    /** Sets the look of speaker [who]; a default look removes the entry. */
+    fun setSpeakerLook(doc: ProjectDocument, who: String, look: SpeakerLook): ProjectDocument =
+        doc.copy(speakerLooks = if (look.isDefault) doc.speakerLooks - who else doc.speakerLooks + (who to look))
+
     /** Renames speaker [from] to [to] on every caption; a blank [to] removes the label. */
     fun renameSpeaker(doc: ProjectDocument, from: String, to: String): ProjectDocument {
         val label = to.trim()
         val next = doc.captionSpeakers.mapNotNull { (k, v) -> if (v != from) k to v else if (label.isEmpty()) null else k to label }.toMap()
-        return doc.copy(captionSpeakers = next)
+        val looks = doc.speakerLooks[from]?.let { l ->
+            doc.speakerLooks - from + if (label.isEmpty() || label in doc.speakerLooks) emptyMap() else mapOf(label to l)
+        } ?: doc.speakerLooks
+        return doc.copy(captionSpeakers = next, speakerLooks = looks)
     }
 
     /**
