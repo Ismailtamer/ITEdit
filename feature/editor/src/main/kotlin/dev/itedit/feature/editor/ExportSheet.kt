@@ -204,7 +204,7 @@ internal fun ExportSheet(
             val (w, h) = settings.size
             val size = if (settings.hasSizeEstimate) " · about ${formatBytes(settings.estimatedBytes(durationUs))}" else ""
             Text(
-                when (format) {
+                when (settings.format) {
                     ExportFormat.MP4 -> "$w × $h · ${formatTime(durationUs)}$size"
                     ExportFormat.WEBM -> "$w × $h · ${formatTime(durationUs)}$size · VP9 + Opus, converted after rendering"
                     ExportFormat.GIF -> "Up to ${FfmpegArgs.GIF_MAX_SIDE} px, ${minOf(settings.fps, FfmpegArgs.GIF_MAX_FPS)} fps, no sound · ${formatTime(durationUs)}"
