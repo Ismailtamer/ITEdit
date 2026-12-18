@@ -437,6 +437,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
+        if (audioClip != null) add(QuickAction("🔇", "Noise cancel") { vm.processClip(audioClip.id, ClipProcess.NOISE_CANCEL) })
+        if (audioClip != null) add(QuickAction("🌬", "Reduce wind") { vm.processClip(audioClip.id, ClipProcess.REMOVE_WIND) })
         if (audioClip != null) add(QuickAction("🤖", "Voice effects") { showVoiceFx = true })
         if (speedClip != null && colorClip != null) add(QuickAction("❄", "Freeze", vm::freezeFrame))
         val video = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
@@ -866,6 +868,8 @@ private fun ToolRail(
                 if (audioAvailable) RailItem("♪", "Beats", onBeats)
                 if (audioAvailable) RailItem("✧", "Clean audio", { onProcess(ClipProcess.CLEAN_AUDIO) })
                 if (audioAvailable) RailItem("🗣", "Isolate voice", { onProcess(ClipProcess.ISOLATE_VOICE) })
+                if (audioAvailable) RailItem("🔇", "Noise cancel", { onProcess(ClipProcess.NOISE_CANCEL) })
+                if (audioAvailable) RailItem("🌬", "Reduce wind", { onProcess(ClipProcess.REMOVE_WIND) })
                 if (audioAvailable) RailItem("🤖", "Voice effects", onVoiceFx)
                 if (splitAvailable) RailItem("⇣♪", "Split audio", onSplitAudio)
                 if (pro) {

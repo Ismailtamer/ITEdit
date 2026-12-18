@@ -1125,6 +1125,34 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { brand.save(kit) }
     }
 
+    /** Keeps a picked video/image as the kit's credit (branding) clip. */
+    fun importCredit(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val credit = withContext(Dispatchers.IO) { brand.importCredit(uri) }
+                setBrandKit(_brandKit.value.copy(credit = credit))
+            } catch (e: Exception) {
+                toast("Couldn't add the credit video: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Adds the kit's credit video or image as an intro (start) or outro (end) on the main track. */
+    fun addCredit(intro: Boolean) = launchBusy {
+        val credit = _brandKit.value.credit ?: return@launchBusy
+        val file = brand.creditFile(credit) ?: return@launchBusy toast("The credit file is gone; import it again")
+        val batch = importer.import(listOf(Uri.fromFile(file))) { }
+        val ref = batch.media.firstOrNull() ?: return@launchBusy toast(batch.errors.firstOrNull() ?: "Couldn't read the credit file")
+        val doc = currentDoc() ?: return@launchBusy
+        val result = try {
+            Branding.addCredit(doc, ref, intro, ::newId)
+        } catch (e: EditException) {
+            return@launchBusy toast("Couldn't add the credit: ${e.message}")
+        } ?: return@launchBusy toast("The credit has no length or the main track is locked")
+        commit(result.first)
+        select(result.second)
+    }
+
     fun importLogo(uri: Uri) {
         viewModelScope.launch {
             try {

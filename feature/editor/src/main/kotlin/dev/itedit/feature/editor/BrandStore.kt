@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.caverock.androidsvg.SVG
+import dev.itedit.core.project.BrandCredit
 import dev.itedit.core.project.BrandKit
 import dev.itedit.core.project.BrandLogo
 import dev.itedit.core.project.Branding
@@ -70,6 +71,21 @@ internal class BrandStore(private val context: Context) {
         val logo = BrandLogo(key, name.substringBeforeLast('.'), Branding.defaultStyle(key, bitmap.width.toFloat() / bitmap.height))
         return logo to palette(bitmap)
     }
+
+    /** Copies a picked video/image into the kit (picker access ends with the app), replacing the old credit. */
+    fun importCredit(uri: Uri): BrandCredit {
+        val resolver = context.contentResolver
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: "Credit"
+        val ext = name.substringAfterLast('.', "mp4").take(5)
+        dir.listFiles { f -> f.name.startsWith("credit.") }?.forEach { it.delete() }
+        val file = File(dir, "credit.${UUID.randomUUID().toString().take(8)}.$ext")
+        resolver.openInputStream(uri)?.use { i -> file.outputStream().use { i.copyTo(it) } } ?: error("Couldn't read the file")
+        return BrandCredit(file.name, name.substringBeforeLast('.'))
+    }
+
+    fun creditFile(credit: BrandCredit): File? = File(dir, credit.file).takeIf { it.isFile }
 
     /** Main colors of [bitmap], read from a small copy. */
     private fun palette(bitmap: Bitmap): List<Int> {

@@ -14,6 +14,8 @@ enum class ClipProcess(val label: String, val audioOnly: Boolean = false) {
     SMOOTH_SLOWMO("Smooth slow-mo"),
     CLEAN_AUDIO("Clean audio", audioOnly = true),
     ISOLATE_VOICE("Isolate voice", audioOnly = true),
+    NOISE_CANCEL("Noise cancel", audioOnly = true),
+    REMOVE_WIND("Reduce wind", audioOnly = true),
     // Voice effects (N-05); same length as the source, so the clip keeps its place.
     VOICE_ROBOT("Robot", audioOnly = true),
     VOICE_CHIPMUNK("Chipmunk", audioOnly = true),
@@ -91,6 +93,10 @@ object ClipProcessing {
         ClipProcess.CLEAN_AUDIO -> "highpass=f=70,afftdn=nr=18:nf=-38:tn=1"
         ClipProcess.ISOLATE_VOICE ->
             "highpass=f=100,lowpass=f=8000,afftdn=nr=30:nf=-32:tn=1,agate=threshold=0.015:ratio=3:attack=5:release=250"
+        // Strong cancel for steady noise (fans, hum, hiss, traffic): hum notches, two FFT passes, then non-local-means.
+        ClipProcess.NOISE_CANCEL ->
+            "highpass=f=80,bandreject=f=50:w=2:t=q,bandreject=f=60:w=2:t=q,afftdn=nr=35:nf=-40:tn=1,afftdn=nr=20:nf=-45:tn=1,anlmdn=s=0.0003:p=0.002:r=0.006"
+        ClipProcess.REMOVE_WIND -> "highpass=f=180:poles=2,afftdn=nr=14:nf=-35:tn=1"
         // Pitch shifts keep the duration: play faster/slower via the sample rate, then atempo undoes the speed.
         ClipProcess.VOICE_CHIPMUNK -> "aresample=48000,asetrate=72000,aresample=48000,atempo=0.6667"
         ClipProcess.VOICE_DEEP -> "aresample=48000,asetrate=36000,aresample=48000,atempo=1.3333"

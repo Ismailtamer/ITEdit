@@ -88,6 +88,17 @@ internal fun ExportSheet(
                 // Each lane can be exported on its own (an overlay lane becomes a full video, an audio lane a sound file).
                 ChipRow("Export", listOf<LaneExport.Lane?>(null) + lanes, { it?.trackId == laneId }, { it?.label ?: "Whole project" }) { onLane(it?.trackId) }
             }
+            val audioOnly = !settings.format.video
+            if (!audioLane) {
+                // Sound-only export in one switch: picks M4A; off returns to MP4. Picture options hide while it is on.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Export audio only", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = audioOnly, onCheckedChange = { on ->
+                        onChange(settings.copy(format = if (on) ExportFormat.M4A else ExportFormat.MP4, social = if (on) false else settings.social))
+                    })
+                }
+            }
+            if (!audioOnly) {
             ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4, loudness = 0) }, { it.label }) {
                 onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness))
             }
@@ -115,7 +126,8 @@ internal fun ExportSheet(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            ChipRow("Format", ExportFormat.entries.filter { !audioLane || !it.video }, { it == settings.format }, { it.label }) { onChange(settings.copy(format = it)) }
+            }
+            ChipRow("Format", ExportFormat.entries.filter { (if (audioLane || audioOnly) !it.video else true) }, { it == settings.format }, { it.label }) { onChange(settings.copy(format = it)) }
             if (settings.format != ExportFormat.GIF) {
                 // N-06: one loudness for the whole export, so clips from different sources play at the same level.
                 ChipRow("Loudness", listOf(0) + ExportSettings.LOUDNESS_TARGETS.map { it.first }, { it == settings.loudness }, { lufs ->
@@ -123,6 +135,7 @@ internal fun ExportSheet(
                 }) { onChange(settings.copy(loudness = it)) }
             }
             val format = settings.format
+            if (!audioOnly) {
             ChipRow("Aspect", AspectRatio.entries, { it == settings.aspect }, { it.label }) {
                 onChange(if (settings.social) ExportSettings.clearSocial(it, settings.socialDenoise).copy(burnCaptions = settings.burnCaptions, loudness = settings.loudness) else settings.copy(aspect = it))
             }
@@ -131,6 +144,7 @@ internal fun ExportSheet(
             }
             ChipRow("Frame rate", ExportSettings.FRAME_RATES, { it == settings.fps }, { "$it fps" }) {
                 onChange(settings.copy(fps = it, social = false).withRecommendedBitrate())
+            }
             }
             if (format == ExportFormat.MP4) {
                 ChipRow("Codec", VideoCodec.entries, { it == settings.codec }, { if (it == VideoCodec.H264) "H.264" else "HEVC" }) {

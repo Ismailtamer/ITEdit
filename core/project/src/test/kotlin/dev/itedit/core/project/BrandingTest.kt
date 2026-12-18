@@ -15,6 +15,23 @@ import kotlin.test.assertTrue
 class BrandingTest {
     private fun ids(): () -> String { var n = 0; return { "id${n++}" } }
 
+    @Test fun creditGoesFirstOrLastOnMainTrack() {
+        val doc = ProjectDocument(
+            id = "d", name = "p", createdAtMs = 0, modifiedAtMs = 0,
+            timeline = Timeline(listOf(Track("v1", TrackKind.VIDEO, listOf(Clip("c", "m", 0, 0, 2_000_000))))),
+            media = listOf(MediaRef("m", MediaKind.VIDEO, "v", "content://v", durationUs = 2_000_000)),
+        )
+        val credit = MediaRef("cr", MediaKind.VIDEO, "credit", "file:///c.mp4", durationUs = 1_000_000)
+        val (intro, introId) = Branding.addCredit(doc, credit, intro = true, newId = ids())!!
+        val clips = intro.timeline.tracks.first { it.id == "v1" }.clips.sortedBy { it.startUs }
+        assertEquals(introId, clips.first().id)
+        assertEquals(0L, clips.first().startUs)
+        assertEquals(1_000_000L, clips.last().startUs)
+        val (outro, outroId) = Branding.addCredit(doc, credit, intro = false, newId = ids())!!
+        assertEquals(2_000_000L, outro.timeline.tracks.first().clips.first { it.id == outroId }.startUs)
+        assertNull(Branding.addCredit(doc, credit.copy(durationUs = 0), true, ids()))
+    }
+
     @Test fun parsesHexAndRgb() {
         assertEquals(0xFFFF8800.toInt(), Branding.parseColor("#FF8800"))
         assertEquals(0xFFFF8800.toInt(), Branding.parseColor(" ff8800 "))
