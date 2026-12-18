@@ -50,3 +50,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 4. Regional blur/mosaic and magnifier (mask-driven).
 5. Slip trim and speed to 100x (done).
 6. T2 items (cutout, tracking) as separate threads.
+
+## Retouch and relight (2026-12-18, approved by Ismail)
+- Done (effect stack, live preview in player and tiles): Smooth skin (edge-preserving, skin-tone mask only), Soft glow, Light from left / right / above, Fill light (lifts shadows).
+- Open: face landmarks (MediaPipe Face Landmarker) for reshape (slim face, enlarge eyes), makeup (lips, blush), teeth whitening, face-aware relight.
