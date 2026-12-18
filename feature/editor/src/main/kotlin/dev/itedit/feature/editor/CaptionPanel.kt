@@ -319,10 +319,8 @@ private fun CaptionEdit(
         vm.setCaptionSpan(clip.id, startUs, endUs)
         vm.seekTo(startUs)
     }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Header and text box stay pinned; only the options below scroll, so typing never hides the box.
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { panel.showList(vm) }) { Text("‹ All captions") }
             Text("${index + 1} of ${cues.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
@@ -334,8 +332,9 @@ private fun CaptionEdit(
             onValueChange = { panel.draft = it },
             label = { Text("Caption") },
             modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
+            maxLines = 3,
         )
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(panel.applyToAll, { panel.applyToAll = it })
             Text("Apply to all captions with the same text", style = MaterialTheme.typography.bodySmall)
@@ -417,6 +416,7 @@ private fun CaptionEdit(
             valueRange = 0.08f..0.95f,
         )
         Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+        }
     }
 }
 

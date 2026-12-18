@@ -583,7 +583,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         val activeCaption = rememberActiveCaption(doc, state.playheadUs, vm.fonts, captionPanel.override, captionDrag)
         val activeCaptionNow by rememberUpdatedState(activeCaption)
         val selectedCaptionNow by rememberUpdatedState(selectedCaption != null && selectedCaption.id == activeCaption?.clipId)
-        Box(if (landscape) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // While a text or caption panel is open (keyboard up) the preview shrinks to its share, keeping its ratio,
+        // so the panel and its text box always stay visible.
+        val panelOpen = captionPanel.open || textClip != null
+        Box(
+            if (landscape) Modifier.weight(1f).fillMaxWidth()
+            else if (panelOpen) Modifier.weight(1f, fill = false).fillMaxWidth()
+            else Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
         Box(
             (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
@@ -696,11 +704,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             CaptionPanel(
                 vm, doc, state.playheadUs, captionPanel,
                 onPickFont = { showFonts = true },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(if (landscape) 1f else 1.5f).fillMaxWidth(),
             )
         } else if (textClip != null) {
             // Text styling replaces the timeline too, so the video stays in view (VN/CapCut pattern).
-            TextPanel(vm, doc, textClip, textPanel, onPickFont = { showFonts = true }, modifier = Modifier.weight(1f).fillMaxWidth())
+            TextPanel(vm, doc, textClip, textPanel, onPickFont = { showFonts = true }, modifier = Modifier.weight(if (landscape) 1f else 1.5f).fillMaxWidth())
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             TimelineView(
