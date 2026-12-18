@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,16 +44,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.itedit.core.project.CaptionBatch
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.SpeakerLook
 import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Track
 import kotlin.math.roundToInt
@@ -335,7 +340,27 @@ private fun CaptionEdit(
             modifier = Modifier.fillMaxWidth(),
             maxLines = 3,
         )
+        val tabs = CaptionTab.entries
+        var chosen by rememberSaveable { mutableStateOf(CaptionTab.EDIT) }
+        // Same tab row as the text editor (Styles, Font, Size, Color, Format, Animation); Edit holds this caption's own tools.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (t in tabs) {
+                val on = chosen == t
+                val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    Modifier.width(58.dp).clip(RoundedCornerShape(8.dp)).clickable { chosen = t }.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (t == CaptionTab.COLOR) ColorWheel(Modifier.size(20.dp)) else Text(t.glyph, color = tint, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(t.label, color = tint, style = MaterialTheme.typography.labelSmall)
+                    Box(Modifier.padding(top = 2.dp).size(16.dp, 2.dp).background(if (on) tint else Color.Transparent))
+                }
+            }
+        }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val set = { s: SubtitleStyle -> vm.setSubtitleStyle(s) }
+        when (chosen) {
+            CaptionTab.EDIT -> {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(panel.applyToAll, { panel.applyToAll = it })
             Text("Apply to all captions with the same text", style = MaterialTheme.typography.bodySmall)
@@ -361,63 +386,110 @@ private fun CaptionEdit(
             DeleteButton { panel.deleteEditing(vm, clip) }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Style (all captions)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = onPickFont) { Text("Font…") }
-        }
-        CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey)) { vm.setSubtitleStyle(it) }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SubtitleStyle.SIZES.forEachIndexed { i, size ->
-                FilterChip(
-                    selected = style.sizeFraction == size,
-                    onClick = { vm.setSubtitleStyle(style.copy(sizeFraction = size)) },
-                    label = { Text(listOf("S", "M", "L", "XL")[i]) },
+            }
+            CaptionTab.STYLES -> CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showEffects = false, onChange = set)
+            CaptionTab.FONT -> CaptionFontTab(vm, style, panel.draft.text, onPickFont, set)
+            CaptionTab.SIZE -> {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SubtitleStyle.SIZES.forEachIndexed { i, size ->
+                        FilterChip(selected = style.sizeFraction == size, onClick = { set(style.copy(sizeFraction = size)) }, label = { Text(listOf("S", "M", "L", "XL")[i]) })
+                    }
+                }
+                // Exact size for every caption (P2-20): text height in pixels on a 1080p frame.
+                var sizeDrag by remember(style.sizeFraction) { mutableFloatStateOf(style.sizeFraction) }
+                ValueSlider("Size", sizeDrag, 0.02f..0.15f, { "${(it * 1080).roundToInt()}" }, { sizeDrag = (it * 1080).roundToInt() / 1080f }, { set(style.copy(sizeFraction = sizeDrag)) }, scale = 1080f)
+            }
+            CaptionTab.COLOR -> CaptionColorTab(style, set)
+            CaptionTab.FORMAT -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = style.uppercase, onClick = { set(style.copy(uppercase = !style.uppercase)) }, label = { Text("AA  Caps") })
+                    FilterChip(selected = style.showSpeakers, onClick = { set(style.copy(showSpeakers = !style.showSpeakers)) }, label = { Text("Speaker names") })
+                }
+                Text("Position", style = MaterialTheme.typography.labelLarge)
+                // The preview follows the drag live; the style is saved on release, so one drag is one undo step.
+                Slider(
+                    value = panel.dragPositionY ?: style.positionY,
+                    onValueChange = { panel.dragPositionY = it },
+                    onValueChangeFinished = {
+                        panel.dragPositionY?.let { set(style.copy(positionY = it)) }
+                        panel.dragPositionY = null
+                    },
+                    valueRange = 0.08f..0.95f,
                 )
             }
+            CaptionTab.ANIMATION -> CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showStyles = false, onChange = set)
         }
-        // Exact size for every caption (P2-20): text height in pixels on a 1080p frame.
-        var sizeDrag by remember(style.sizeFraction) { mutableFloatStateOf(style.sizeFraction) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Size ${(sizeDrag * 1080).roundToInt()} px", Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium)
-            Slider(
-                value = sizeDrag,
-                onValueChange = { sizeDrag = (it * 1080).roundToInt() / 1080f },
-                onValueChangeFinished = { vm.setSubtitleStyle(style.copy(sizeFraction = sizeDrag)) },
-                valueRange = 0.02f..0.15f,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        val brandColors by BrandColors.colors.collectAsState()
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            (brandColors.map { it or 0xFF000000.toInt() } + SubtitleStyle.COLORS).distinct().forEach { c ->
-                Box(
-                    Modifier.size(32.dp).background(Color(c), CircleShape)
-                        .border(if (style.color == c) 3.dp else 1.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                        .clickable { vm.setSubtitleStyle(style.copy(color = c)) },
-                )
-            }
-            Text("Outline", Modifier.padding(start = 8.dp))
-            Switch(
-                checked = style.outlineFraction > 0f,
-                onCheckedChange = { on ->
-                    vm.setSubtitleStyle(style.copy(outlineFraction = if (on) SubtitleStyle().outlineFraction else 0f))
-                },
-            )
-        }
-        CaptionAdvancedStyle(style, brandColors) { vm.setSubtitleStyle(it) }
-        Text("Position", style = MaterialTheme.typography.labelLarge)
-        // The preview follows the drag live; the style is saved on release, so one drag is one undo step.
-        Slider(
-            value = panel.dragPositionY ?: style.positionY,
-            onValueChange = { panel.dragPositionY = it },
-            onValueChangeFinished = {
-                panel.dragPositionY?.let { vm.setSubtitleStyle(style.copy(positionY = it)) }
-                panel.dragPositionY = null
-            },
-            valueRange = 0.08f..0.95f,
-        )
         Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
         }
+    }
+}
+
+private enum class CaptionTab(val glyph: String, val label: String) {
+    EDIT("✎", "Edit"), STYLES("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"), ANIMATION("✦", "Animation"),
+}
+
+@Composable
+private fun CaptionFontTab(vm: EditorViewModel, style: SubtitleStyle, sample: String, onMore: () -> Unit, set: (SubtitleStyle) -> Unit) {
+    val fonts by vm.fonts.fonts.collectAsState()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Font", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = onMore) { Text("+ More fonts") }
+    }
+    FontRow("Default", null, style.fontKey == null, sample, vm) { set(style.copy(fontKey = null, presetId = null)) }
+    for (f in fonts) FontRow(f.family, f.key, style.fontKey == f.key, sample, vm) { set(style.copy(fontKey = f.key, presetId = null)) }
+}
+
+private enum class CaptionColorTarget(val label: String) { TEXT("Text"), STROKE("Stroke"), SHADOW("Shadow"), BACKGROUND("Background"), GLOW("Glow"), GRADIENT("Gradient") }
+
+/** Swatches, custom color picker and opacity for text, stroke, shadow, background, glow and gradient (as in the text editor). */
+@Composable
+private fun CaptionColorTab(style: SubtitleStyle, set: (SubtitleStyle) -> Unit) {
+    var target by rememberSaveable { mutableStateOf(CaptionColorTarget.TEXT) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (t in CaptionColorTarget.entries) {
+            Text(
+                t.label,
+                color = if (t == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clickable { target = t }.padding(vertical = 4.dp),
+            )
+        }
+    }
+    val current: Int? = when (target) {
+        CaptionColorTarget.TEXT -> style.color
+        CaptionColorTarget.STROKE -> style.outlineColor.takeIf { style.outlineFraction > 0f }
+        CaptionColorTarget.SHADOW -> if (style.shadow) style.outlineColor else null
+        CaptionColorTarget.BACKGROUND -> style.boxColor
+        CaptionColorTarget.GLOW -> style.glowColor
+        CaptionColorTarget.GRADIENT -> style.gradientColor
+    }
+    fun withColor(s: SubtitleStyle, c: Int?): SubtitleStyle = when (target) {
+        CaptionColorTarget.TEXT -> s.copy(color = c ?: s.color)
+        CaptionColorTarget.STROKE -> if (c == null) s.copy(outlineFraction = 0f) else s.copy(outlineColor = c, outlineFraction = s.outlineFraction.takeIf { it > 0f } ?: SubtitleStyle().outlineFraction)
+        CaptionColorTarget.SHADOW -> s.copy(shadow = c != null)
+        CaptionColorTarget.BACKGROUND -> s.copy(boxColor = c)
+        CaptionColorTarget.GLOW -> s.copy(glowColor = c)
+        CaptionColorTarget.GRADIENT -> s.copy(gradientColor = c)
+    }
+    val keepOpacity = current?.let(TitleStyle::opacity) ?: if (target == CaptionColorTarget.BACKGROUND) 0.8f else 1f
+    if (target == CaptionColorTarget.SHADOW) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Shadow")
+            Switch(checked = style.shadow, onCheckedChange = { set(style.copy(shadow = it, presetId = null)) })
+        }
+        return
+    }
+    Swatches(SubtitleStyle.COLORS + TitleStyle.PALETTE, current, allowNone = target != CaptionColorTarget.TEXT) { c ->
+        set(withColor(style, c?.let { TitleStyle.withOpacity(it, keepOpacity) }).copy(presetId = null))
+    }
+    CustomColor(current) { c, final -> if (final) set(withColor(style, TitleStyle.withOpacity(c, keepOpacity)).copy(presetId = null)) }
+    if (current != null && target == CaptionColorTarget.BACKGROUND) {
+        var o by remember(current) { mutableFloatStateOf(TitleStyle.opacity(current)) }
+        ValueSlider("Opacity", o, 0f..1f, ::percent, { o = it }, { set(withColor(style, TitleStyle.withOpacity(current, o)).copy(presetId = null)) })
+    }
+    if (target == CaptionColorTarget.STROKE && style.outlineFraction > 0f) {
+        var w by remember(style.outlineFraction) { mutableFloatStateOf(style.outlineFraction) }
+        ValueSlider("Width", w, 0.001f..0.02f, { "${(it * 1000).roundToInt()}" }, { w = it }, { set(style.copy(outlineFraction = w, presetId = null)) }, scale = 1000f)
     }
 }
 
@@ -543,39 +615,3 @@ private fun TimeRow(label: String, timeUs: Long, frameUs: Long, onChange: (Long)
 }
 
 private const val SHIFT_SECONDS = 0.5
-
-/** Outline, background box, shadow, glow, highlight and case: the look options that sit beside Font and Color. */
-@Composable
-private fun CaptionAdvancedStyle(style: SubtitleStyle, brandColors: List<Int>, onChange: (SubtitleStyle) -> Unit) {
-    val swatches = (brandColors.map { it or 0xFF000000.toInt() } + SubtitleStyle.COLORS).distinct()
-    @Composable
-    fun colorRow(label: String, current: Int?, nullable: Boolean, pick: (Int?) -> Unit) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.labelMedium)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (nullable) {
-                    FilterChip(selected = current == null, onClick = { pick(null) }, label = { Text("Off") })
-                }
-                swatches.forEach { c ->
-                    Box(
-                        Modifier.size(28.dp).background(Color(c), CircleShape)
-                            .border(if (current == c) 3.dp else 1.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                            .clickable { pick(c) },
-                    )
-                }
-            }
-        }
-    }
-    Text("More style", style = MaterialTheme.typography.titleSmall)
-    colorRow("Outline", style.outlineColor, false) { c -> onChange(style.copy(outlineColor = c ?: style.outlineColor, outlineFraction = style.outlineFraction.takeIf { it > 0f } ?: SubtitleStyle().outlineFraction)) }
-    colorRow("Background", style.boxColor, true) { onChange(style.copy(boxColor = it)) }
-    colorRow("Glow", style.glowColor, true) { onChange(style.copy(glowColor = it)) }
-    colorRow("Gradient", style.gradientColor, true) { onChange(style.copy(gradientColor = it)) }
-    colorRow("Highlight", style.highlightColor, false) { onChange(style.copy(highlightColor = it ?: style.highlightColor)) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Shadow")
-        Switch(checked = style.shadow, onCheckedChange = { onChange(style.copy(shadow = it)) })
-        Text("CAPS", Modifier.padding(start = 12.dp))
-        Switch(checked = style.uppercase, onCheckedChange = { onChange(style.copy(uppercase = it)) })
-    }
-}
