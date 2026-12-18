@@ -31,6 +31,29 @@ class BlendTest {
         assertEquals(0f, BlendMath.layerPixel(BlendMode.MULTIPLY, 1f, 1f, 1f, 1f)[3], "white disappears")
     }
 
+    @Test fun hardLightIsExactForGreyLayers() {
+        val bg = floatArrayOf(0.2f, 0.5f, 0.9f)
+        val dark = BlendMath.layerPixel(BlendMode.HARD_LIGHT, 0.25f, 0.25f, 0.25f, 1f)
+        assertRgb(FloatArray(3) { bg[it] * 0.5f }, BlendMath.over(dark, bg))
+        val light = BlendMath.layerPixel(BlendMode.HARD_LIGHT, 0.75f, 0.75f, 0.75f, 1f)
+        assertRgb(FloatArray(3) { 1 - (1 - bg[it]) * 0.5f }, BlendMath.over(light, bg))
+        assertEquals(0f, BlendMath.layerPixel(BlendMode.HARD_LIGHT, 0.5f, 0.5f, 0.5f, 1f)[3], "mid grey is neutral")
+    }
+
+    @Test fun softerContrastModesStayCloserToNeutral() {
+        val hard = BlendMath.layerPixel(BlendMode.HARD_LIGHT, 0.1f, 0.1f, 0.1f, 1f)[3]
+        val overlay = BlendMath.layerPixel(BlendMode.OVERLAY, 0.1f, 0.1f, 0.1f, 1f)[3]
+        val soft = BlendMath.layerPixel(BlendMode.SOFT_LIGHT, 0.1f, 0.1f, 0.1f, 1f)[3]
+        assert(hard > overlay && overlay > soft && soft > 0f)
+    }
+
+    @Test fun aliasModesShareTheirBase() {
+        for (m in listOf(BlendMode.ADD, BlendMode.LIGHTEN)) {
+            assertEquals(BlendMath.layerPixel(BlendMode.SCREEN, 0.9f, 0.4f, 0.1f, 1f).toList(), BlendMath.layerPixel(m, 0.9f, 0.4f, 0.1f, 1f).toList())
+        }
+        assertEquals(BlendMath.layerPixel(BlendMode.MULTIPLY, 0.9f, 0.4f, 0.1f, 1f).toList(), BlendMath.layerPixel(BlendMode.DARKEN, 0.9f, 0.4f, 0.1f, 1f).toList())
+    }
+
     @Test fun normalAndLayerAlphaPassThrough() {
         assertEquals(listOf(0.1f, 0.2f, 0.3f, 0.4f), BlendMath.layerPixel(BlendMode.NORMAL, 0.1f, 0.2f, 0.3f, 0.4f).toList())
         assertEquals(0.5f, BlendMath.layerPixel(BlendMode.SCREEN, 1f, 1f, 1f, 0.5f)[3], 1e-6f)
