@@ -189,6 +189,9 @@ class CaptionService : Service() {
             val percentDelta = abs(percent - lastNotifiedPercent) >= NOTIFY_PERCENT_STEP
             val elapsed = now - lastNotifiedMs >= NOTIFY_MIN_INTERVAL_MS
             if (stageChanged || percentDelta || elapsed) {
+                lastNotifiedStage = stage
+                lastNotifiedPercent = percent
+                lastNotifiedMs = now
                 try {
                     goForeground(stage, percent)
                 } catch (_: RuntimeException) {
@@ -345,7 +348,7 @@ class CaptionService : Service() {
                 coroutineScope {
                     ranges.mapIndexed { i, r ->
                         async {
-                            if (r.count() < Transcripts.WHISPER_RATE / 2) return@async emptyList()
+                            if ((r.last - r.first + 1) < Transcripts.WHISPER_RATE / 2) return@async emptyList()
                             val found = sendPiece(label, " (part ${i + 1} of ${ranges.size})") {
                                 speech.pcm.copyOfRange(r.first, r.last + 1)
                             }
@@ -370,7 +373,7 @@ class CaptionService : Service() {
         if (!request.mixedLanguages || request.language != "auto") return recognize("", pcm, 0, 1)
         val ranges = Transcripts.chunks(pcm)
         return ranges.flatMapIndexed { i, r ->
-            if (r.count() < Transcripts.WHISPER_RATE / 2) return@flatMapIndexed emptyList()
+            if ((r.last - r.first + 1) < Transcripts.WHISPER_RATE / 2) return@flatMapIndexed emptyList()
             val found = recognize(" (part ${i + 1} of ${ranges.size})", pcm.copyOfRange(r.first, r.last + 1), i, ranges.size)
             shift(found, r.first * 1_000L / Transcripts.WHISPER_RATE)
         }
@@ -439,10 +442,14 @@ class CaptionService : Service() {
                     }
                     if (SpeechToText.hasEnoughSpeech(pcm)) {
                         val heard = recognize(w.label, pcm)
-                        val found = diarizer?.let { d ->
-                            listening("${w.label}: telling speakers apart", 1.0)
-                            Transcripts.assignSpeakers(heard, withContext(Dispatchers.Default) { d.turns(pcm) })
-                        } ?: heard
+                        val found = if (heard.isEmpty()) {
+                            heard
+                        } else {
+                            diarizer?.let { d ->
+                                listening("${w.label}: telling speakers apart", 1.0)
+                                Transcripts.assignSpeakers(heard, withContext(Dispatchers.Default) { d.turns(pcm) })
+                            } ?: heard
+                        }
                         // Window times are relative to the window: shift them to the clip's source start.
                         results.getValue(w.clipId) += shift(found, (w.fromUs - w.clipStartUs) / 1_000)
                     }
@@ -482,11 +489,11 @@ class CaptionService : Service() {
         } else {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         }
-        // Not ServiceCompat: it masks the type to Android 14 types, so mediaProcessing (Android 15) became "none".
-        startForeground(NOTIFICATION_ID, notification, type)
         lastNotifiedStage = stage
         lastNotifiedPercent = percent
         lastNotifiedMs = SystemClock.elapsedRealtime()
+        // Not ServiceCompat: it masks the type to Android 14 types, so mediaProcessing (Android 15) became "none".
+        startForeground(NOTIFICATION_ID, notification, type)
     }
 
     override fun onDestroy() {

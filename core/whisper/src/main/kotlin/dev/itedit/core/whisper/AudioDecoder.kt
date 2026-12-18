@@ -75,6 +75,7 @@ object AudioDecoder {
                             if (info.size > 0 && channels > 0 && rate > 0) {
                                 val buf = dec.getOutputBuffer(o)?.order(ByteOrder.nativeOrder())
                                 if (buf != null) {
+                                    buf.clear()
                                     buf.position(info.offset)
                                     buf.limit(info.offset + info.size)
                                     // Keep only samples inside [startUs, endUs), streaming straight to 16 kHz mono.

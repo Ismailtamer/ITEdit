@@ -19,6 +19,7 @@ import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.InstructionPreset
 import dev.itedit.core.ai.Instructions
 import dev.itedit.core.ai.ProviderConfig
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import kotlinx.coroutines.Dispatchers
@@ -203,12 +204,15 @@ internal class AiSettingsStore(context: Context) {
     private suspend fun encrypt(slot: String, key: String): String = withContext(Dispatchers.IO) {
         val plain = key.toByteArray()
         val aad = slot.toByteArray()
+        val current = aead(app)
         val cipher = try {
-            aead(app).encrypt(plain, aad)
+            current.encrypt(plain, aad)
         } catch (_: GeneralSecurityException) {
             synchronized(aeadLock) {
-                cachedAead = null
-                resetKeyset(app)
+                if (cachedAead === current) {
+                    cachedAead = null
+                    resetKeyset(app)
+                }
             }
             aead(app).encrypt(plain, aad)
         }
@@ -237,6 +241,9 @@ internal class AiSettingsStore(context: Context) {
                 val created = try {
                     buildAead(app)
                 } catch (_: GeneralSecurityException) {
+                    resetKeyset(app)
+                    buildAead(app)
+                } catch (_: IOException) {
                     resetKeyset(app)
                     buildAead(app)
                 }

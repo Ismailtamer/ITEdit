@@ -74,11 +74,11 @@ jobs:
           retention-days: 7
 
       - name: Signing secrets missing
-        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_release) || startsWith(github.ref, 'refs/tags/v')) && env.HAS_KEYSTORE != 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && env.HAS_KEYSTORE != 'true'
         run: echo "::warning::ITEDIT_KEYSTORE_BASE64 is not set, so no release was published. See docs/RELEASES.md."
 
       - name: Restore keystore
-        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_release) || startsWith(github.ref, 'refs/tags/v')) && env.HAS_KEYSTORE == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && env.HAS_KEYSTORE == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ITEDIT_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ITEDIT_KEYSTORE_PASSWORD }}
@@ -99,7 +99,7 @@ jobs:
           echo "ITEDIT_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
-        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_release) || startsWith(github.ref, 'refs/tags/v')) && env.HAS_KEYSTORE == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && env.HAS_KEYSTORE == 'true'
         env:
           ITEDIT_KEYSTORE_PASSWORD: ${{ secrets.ITEDIT_KEYSTORE_PASSWORD }}
           ITEDIT_KEY_ALIAS: ${{ secrets.ITEDIT_KEY_ALIAS }}
@@ -107,7 +107,7 @@ jobs:
         run: ./gradlew :app:assembleRelease --console=plain
 
       - name: Verify signature and rename
-        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_release) || startsWith(github.ref, 'refs/tags/v')) && env.HAS_KEYSTORE == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && env.HAS_KEYSTORE == 'true'
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           SRC="$(ls app/build/outputs/apk/release/*.apk | head -1)"
@@ -121,7 +121,7 @@ jobs:
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Publish GitHub Release
-        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_release) || startsWith(github.ref, 'refs/tags/v')) && env.HAS_KEYSTORE == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && env.HAS_KEYSTORE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_NOTES: ${{ inputs.release_notes }}

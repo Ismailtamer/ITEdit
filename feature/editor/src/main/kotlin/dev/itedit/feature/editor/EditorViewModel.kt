@@ -1558,13 +1558,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 .map { code -> AutoCaptions.LANGUAGES.firstOrNull { it.first == code }?.second ?: code.replaceFirstChar(Char::uppercase) }
             val languages = if (heard.isEmpty()) "" else " (${heard.joinToString()})"
             if (plan != null && plan.targetLanguages.isNotEmpty() && added > 0) {
-                toast("Added $added captions$languages. Translating to ${plan.targetLanguages.joinToString()}…")
-                captionAi.translateBatchOneTap(
+                val started = captionAi.translateBatchOneTap(
                     languages = plan.targetLanguages,
                     bilingualMode = plan.bilingualMode,
                     stylePresetId = plan.stylePresetId,
                     ids = importedClipIds.takeIf { it.isNotEmpty() },
                 )
+                if (started) {
+                    toast("Added $added captions$languages. Translating to ${plan.targetLanguages.joinToString()}…")
+                }
             } else {
                 toast("Added $added captions$languages. Tap one to fix a word.")
             }

@@ -51,7 +51,7 @@ object AudioPayloadEncoder {
             var outputDone = false
             var trackIndex = -1
             var wroteSample = false
-            var lastPtsUs = -1L
+            var lastPtsUs = 0L
             var drainIdleLoops = 0
 
             while (!outputDone) {
@@ -63,7 +63,8 @@ object AudioPayloadEncoder {
                         fedInput = true
                         drainIdleLoops = 0
                         val inBuf = encoder.getInputBuffer(inIndex)
-                        if (inBuf == null || sampleOffset >= pcm.size) {
+                        if (inBuf == null) return null
+                        if (sampleOffset >= pcm.size) {
                             val ptsUs = sampleOffset * 1_000_000L / sampleRate
                             encoder.queueInputBuffer(inIndex, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
@@ -113,6 +114,7 @@ object AudioPayloadEncoder {
                                     }
                                     val outBuf = encoder.getOutputBuffer(outIndex)
                                     if (outBuf != null) {
+                                        outBuf.clear()
                                         outBuf.position(info.offset)
                                         outBuf.limit(info.offset + info.size)
                                         if (info.presentationTimeUs < lastPtsUs) {

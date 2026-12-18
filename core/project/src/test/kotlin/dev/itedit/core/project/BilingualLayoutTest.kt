@@ -1,8 +1,12 @@
 package dev.itedit.core.project
 
 import dev.itedit.core.timeline.Timeline
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BilingualLayoutTest {
@@ -72,5 +76,22 @@ class BilingualLayoutTest {
         )
         val decoded = ProjectCodec.decode(ProjectCodec.encode(doc))
         assertEquals(BilingualMode.SPLIT_TOP_BOTTOM, decoded.bilingualMode)
+    }
+
+    @Test
+    fun legacyJsonWithoutBilingualModeDefaultsToStackedBottom() {
+        val doc = ProjectDocument(
+            id = "p",
+            name = "P",
+            createdAtMs = 0,
+            modifiedAtMs = 0,
+            timeline = Timeline.empty(),
+            bilingualMode = BilingualMode.SPLIT_TOP_BOTTOM,
+        )
+        val encoded = Json.parseToJsonElement(ProjectCodec.encode(doc)).jsonObject
+        val legacyJson = JsonObject(encoded - "bilingualMode").toString()
+        assertFalse(legacyJson.contains("bilingualMode"))
+        val decoded = ProjectCodec.decode(legacyJson)
+        assertEquals(BilingualMode.STACKED_BOTTOM, decoded.bilingualMode)
     }
 }

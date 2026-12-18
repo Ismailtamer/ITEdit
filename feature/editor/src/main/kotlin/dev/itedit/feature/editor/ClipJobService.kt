@@ -138,6 +138,9 @@ class ClipJobService : Service() {
         val percentDelta = abs(percent - lastNotifiedPercent) >= NOTIFY_PERCENT_STEP
         val elapsed = now - lastNotifiedMs >= NOTIFY_MIN_INTERVAL_MS
         if (stageChanged || percentDelta || elapsed) {
+            lastNotifiedStage = stage
+            lastNotifiedPercent = percent
+            lastNotifiedMs = now
             try {
                 goForeground(stage, percent)
             } catch (_: RuntimeException) {
@@ -236,11 +239,11 @@ class ClipJobService : Service() {
         } else {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         }
-        // Not ServiceCompat: it masks the type to Android 14 types, so mediaProcessing (Android 15) became "none".
-        startForeground(NOTIFICATION_ID, notification, type)
         lastNotifiedStage = stage
         lastNotifiedPercent = percent
         lastNotifiedMs = SystemClock.elapsedRealtime()
+        // Not ServiceCompat: it masks the type to Android 14 types, so mediaProcessing (Android 15) became "none".
+        startForeground(NOTIFICATION_ID, notification, type)
     }
 
     override fun onDestroy() {

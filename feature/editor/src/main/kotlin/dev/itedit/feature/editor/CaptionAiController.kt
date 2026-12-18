@@ -198,14 +198,21 @@ internal class CaptionAiController(
         bilingualMode: BilingualMode,
         stylePresetId: String?,
         ids: Set<String>? = null,
-    ) {
+    ): Boolean {
         val targets = languages.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        if (targets.isEmpty() || job?.isActive == true) return
+        if (targets.isEmpty()) return false
+        if (job?.isActive == true) {
+            toast("AI is already working; wait a moment and try again")
+            return false
+        }
         val targetIds = ids ?: selection()
-        val src = source(targetIds) ?: return toast(
-            if (targetIds.isEmpty()) "Add captions first"
-            else "The selection has no captions; make auto captions for it first",
-        )
+        val src = source(targetIds) ?: run {
+            toast(
+                if (targetIds.isEmpty()) "Add captions first"
+                else "The selection has no captions; make auto captions for it first",
+            )
+            return false
+        }
         job = scope.launch {
             try {
                 val configs = withContext(Dispatchers.IO) { settings.translationConfigs() + settings.configs() }
@@ -361,6 +368,7 @@ internal class CaptionAiController(
                 fail(e.message ?: "Translation failed")
             }
         }
+        return true
     }
 
     /** Asks for title ideas from the captions; a new run replaces the old list. */
