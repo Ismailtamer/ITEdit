@@ -88,7 +88,7 @@ internal fun CutoutSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, sourc
                 Text("Shrink  ◂  ▸  Grow", style = MaterialTheme.typography.labelMedium)
                 Slider(grow, { grow = it }, onValueChangeFinished = { commit() }, valueRange = -1f..1f)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(invert, { invert = !invert; commit() }, label = { Text("Keep background instead") })
+                    FilterChip(invert, { invert = !invert; vm.setCutout(clip.id, Cutout(cutout.matteId, softness, grow, invert)) }, label = { Text("Keep background instead") })
                 }
                 val progress = busy
                 if (progress != null) Text("Finding the subject… $progress%")

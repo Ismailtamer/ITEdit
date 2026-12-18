@@ -63,7 +63,7 @@ object CutoutMattes {
         try {
             open().use { seg ->
                 for (i in 0 until count) {
-                    val us = fromUs + i * step
+                    val us = minOf(fromUs + i * step, maxOf(fromUs, toUs - 1))
                     val frame: Bitmap = (if (image) FrameGrabber.still(context, media, uri, 0, SIZE)
                     else retriever!!.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, SIZE, SIZE))
                         ?: throw IllegalStateException("Could not read the picture")
