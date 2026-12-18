@@ -60,6 +60,8 @@ data class RenderPlan(
             val canvas: dev.itedit.core.timeline.Canvas? = null,
             /** Text/watermark removal (P3-08b). */
             val erase: dev.itedit.core.timeline.Erase? = null,
+            /** AI background removal (N-09). */
+            val cutout: dev.itedit.core.timeline.Cutout? = null,
         ) : Segment {
             /** Timeline length, after speed. */
             override val durationUs: Long get() = speed.timeOf(sourceEndUs) - speed.timeOf(sourceStartUs)
@@ -149,6 +151,7 @@ data class RenderPlan(
                     mask = clip.mask,
                     extraMasks = if (clip.mask != null) clip.extraMasks else emptyList(),
                     erase = clip.erase,
+                    cutout = clip.cutout,
                     laneGain = laneGain,
                     blend = clip.blend,
                     kenBurns = clip.kenBurns,

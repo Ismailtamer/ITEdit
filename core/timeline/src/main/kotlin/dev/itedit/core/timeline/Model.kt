@@ -51,6 +51,8 @@ data class Clip(
     val canvas: Canvas? = null,
     /** Text/watermark removal areas (P3-08b); null = none. */
     val erase: Erase? = null,
+    /** AI background removal (N-09); null = none. */
+    val cutout: Cutout? = null,
     /** More masks combined with [mask] by their [Mask.op] (N-30); not keyframed. Needs [mask] set. */
     val extraMasks: List<Mask> = emptyList(),
     /** Clips sharing a link id are split and deleted together (see [Links]); null = not linked. */

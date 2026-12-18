@@ -257,6 +257,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showErase && colorClip != null && erasePlayable != null) {
         EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
     }
+    var showCutout by remember { mutableStateOf(false) }
+    if (showCutout && colorClip != null && erasePlayable != null) {
+        CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showCutout = false }
+    }
     var showTrack by remember { mutableStateOf(false) }
     val trackBase = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { state.playheadUs in it }
     val trackMedia = trackBase?.let { state.playable?.mediaById(it.mediaId) }?.takeIf { it.kind == MediaKind.VIDEO }
@@ -458,6 +462,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
+            add(QuickAction("✂", "Cutout") { showCutout = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
         if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })

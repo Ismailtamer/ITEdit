@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.media.CoverPainter
+import dev.itedit.core.media.CutoutMattes
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
@@ -1120,6 +1121,34 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun detectEraseAreas(clip: Clip, media: MediaRef): List<EraseArea> = withContext(Dispatchers.Default) {
         val (frames, w, h) = withContext(Dispatchers.IO) { eraseSamples(getApplication(), clip, media) }
         if (frames.isEmpty() || w < 8 || h < 8) emptyList() else Erasing.detectStatic(frames, w, h)
+    }
+
+    // ---- AI cutout (N-09) ------------------------------------------------------------------------------------
+
+    /** Percent done while the subject is being found, or null. */
+    private val _cutoutBusy = MutableStateFlow<Int?>(null)
+    val cutoutBusy: StateFlow<Int?> = _cutoutBusy.asStateFlow()
+
+    fun setCutout(clipId: String, cutout: dev.itedit.core.timeline.Cutout?) = edit { Edits.setCutout(it, clipId, cutout) }
+
+    /** Segments the clip's source range on the device, then sets the cutout (keeping the old edge settings on a redo). */
+    fun buildCutout(clip: Clip, media: MediaRef) {
+        if (_cutoutBusy.value != null) return
+        _cutoutBusy.value = 0
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.Default) {
+                    CutoutMattes.build(getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs) { _cutoutBusy.value = it }
+                }
+                setCutout(clip.id, (clip.cutout ?: dev.itedit.core.timeline.Cutout(id)).copy(matteId = id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Cutout failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _cutoutBusy.value = null
+            }
+        }
     }
 
     fun say(text: String) = toast(text)

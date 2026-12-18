@@ -129,6 +129,14 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(erase = erase?.takeUnless { it.isEmpty }))
     }
 
+    /** AI background removal (N-09); null removes it. */
+    fun setCutout(timeline: Timeline, clipId: String, cutout: Cutout?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (cutout != null && track.kind != TrackKind.VIDEO && track.kind != TrackKind.OVERLAY) throw EditException("Cutout works on picture clips")
+        return timeline.replaceClip(track, clip.copy(cutout = cutout))
+    }
+
     /**
      * Pins a layer to a tracked subject (N-10): replaces its X and Y keyframes so it follows [samples]. The layer
      * keeps its offset from the subject at the first sample. [yDown] is true for text and sticker layers.

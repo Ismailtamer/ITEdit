@@ -123,8 +123,9 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 **M2 Visual essentials**
 - [x] N-07 Background canvas for aspect mismatch: blur, colour, gradient, image.
 - [x] N-08 Free music/SFX library (network on user action, offline cache).
-- [ ] N-09 Background removal (MediaPipe selfie/image segmentation, on device) as an editable matte; cutout to sticker
-      library.
+- [x] N-09 Background removal (MediaPipe selfie segmenter, bundled 250 KB, LiteRT, on device) as an editable matte
+      (`Clip.cutout`: softness/grow/invert; mattes in files/cutout, 8/s for video). People only; cutout to sticker
+      library is still open (N-24).
 - [x] N-10 Object tracking pinning text/sticker/blur/mask (keyframes written, editable).
 - [ ] N-11 Collage / split-screen layouts.
 
