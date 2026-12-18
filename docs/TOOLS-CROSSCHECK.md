@@ -20,7 +20,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Fit / Fill | Have | |
 | Background (blur, colour, gradient) | Have | Image fill missing |
 | Border | Partial | White frame in the effect stack (this PR); colour choice missing |
-| Opacity, blend modes | Partial | Normal/Screen/Multiply only; Overlay, Soft Light, Add, Difference, Darken, Lighten missing (T1, N-29) |
+| Opacity, blend modes | Partial | Normal/Screen/Multiply only; Overlay, Soft Light, Add, Difference need the backdrop colour; Media3 only does alpha-over, so they wait for a custom compositor (architecture change, ask Ismail) |
 | In / Out / Loop animation presets for clips | Missing (T1) | Keyframes and titles have them |
 | Masks (linear, mirror, circle, rect, heart, star, feather, stacked) | Have | |
 | Chroma key | Have | |
