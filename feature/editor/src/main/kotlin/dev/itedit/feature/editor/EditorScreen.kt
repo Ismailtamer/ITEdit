@@ -285,6 +285,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showFillers by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
     var showScript by remember { mutableStateOf(false) }
+    var showImageGen by remember { mutableStateOf(false) }
     if (showAi) {
         AiSheet(
             vm.captionAi,
@@ -292,9 +293,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onFillers = { showAi = false; showFillers = true },
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
+            onImageGen = { showAi = false; showImageGen = true },
             onDismiss = { showAi = false },
         )
     }
+    if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
     if (showScript) ScriptSheet(vm, doc, onDismiss = { showScript = false })
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
     if (showReframe) {
