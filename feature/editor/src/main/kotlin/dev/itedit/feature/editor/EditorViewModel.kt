@@ -1220,6 +1220,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCaptionText(clipId: String, text: String) = docEdit { Captions.setText(it, clipId, text, ::newId) }
 
+    /** One caption's own position/size/rotation (one undo step); null puts it back on the track style. */
+    fun setCaptionPlacement(clipId: String, placement: dev.itedit.core.project.CaptionPlacement?) =
+        docEdit { Captions.setPlacement(it, clipId, placement) }
+
+    /** Gives every caption on this caption's track the same placement ("apply to all"). */
+    fun applyCaptionPlacementToAll(clipId: String) = docEdit { Captions.applyPlacementToTrack(it, clipId) }
+
     fun setCaptionSpan(clipId: String, startUs: Long, endUs: Long) =
         docEdit { it.copy(timeline = Edits.setSpan(it.timeline, clipId, startUs, endUs)) }
 
@@ -1761,7 +1768,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun commit(next: ProjectDocument) {
-        val stamped = next.copy(modifiedAtMs = System.currentTimeMillis())
+        val stamped = Captions.inheritPlacements(currentDoc() ?: next, next).copy(modifiedAtMs = System.currentTimeMillis())
         _state.update { it.copy(history = it.history?.push(stamped)) }
         onDocumentChanged(stamped)
     }

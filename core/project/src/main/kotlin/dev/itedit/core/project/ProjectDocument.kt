@@ -21,6 +21,8 @@ data class ProjectDocument(
     val captions: Map<String, String> = emptyMap(),
     /** Speaker label by caption media id, e.g. "Speaker 1" or a name the user typed. Additive: no schema bump. */
     val captionSpeakers: Map<String, String> = emptyMap(),
+    /** Per-caption position/size/rotation by caption clip id ([Captions.setPlacement]). Additive: no schema bump. */
+    val captionPlacements: Map<String, CaptionPlacement> = emptyMap(),
     /** Caption style per subtitle track id. */
     val subtitleStyles: Map<String, SubtitleStyle> = emptyMap(),
     /** Text titles by title media id (`title:<id>`), see [Titles]. Additive: no schema bump. */
