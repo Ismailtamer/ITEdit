@@ -1,7 +1,10 @@
 package dev.itedit.core.project
 
 import dev.itedit.core.timeline.Animated
+import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipProps
+import dev.itedit.core.timeline.Edits
+import dev.itedit.core.timeline.TrackKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
@@ -24,7 +27,12 @@ data class BrandKit(
     val logos: List<BrandLogo> = emptyList(),
     val colors: List<Int> = emptyList(),
     val version: Int = 1,
+    /** Branding/credit video or image kept in the kit (file name in files/brand), added as intro or outro. */
+    val credit: BrandCredit? = null,
 )
+
+@Serializable
+data class BrandCredit(val file: String, val name: String)
 
 object Branding {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -159,6 +167,25 @@ object Branding {
      * Adds [logo] as a title layer at [atUs] (or over the whole video when [wholeVideo]), placed at its spot in a
      * frame [frameAspect] wide. Returns doc and clip id.
      */
+    /**
+     * Puts the credit [ref] on the main video track as an intro (everything else moves later) or an outro
+     * (after the last clip), whatever the edit mode. Returns the document and the new clip id, or null when the
+     * media has no length or there is no unlocked video track.
+     */
+    fun addCredit(doc: ProjectDocument, ref: MediaRef, intro: Boolean, newId: () -> String): Pair<ProjectDocument, String>? {
+        val length = if (ref.kind == MediaKind.IMAGE) ImportPlanner.DEFAULT_IMAGE_DURATION_US else ref.durationUs
+        if (length <= 0) return null
+        val main = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.locked } ?: return null
+        val fr = doc.timeline.frameRate
+        var tl = doc.timeline
+        val start = if (intro) 0L else fr.snap(doc.timeline.durationUs)
+        if (intro) tl = Edits.insertGap(tl, 0, length, newId)
+        val id = newId()
+        val clip = Clip(id, ref.id, start, 0, length)
+        tl = tl.copy(tracks = tl.tracks.map { t -> if (t.id == main.id) t.copy(clips = t.clips + clip) else t })
+        return doc.copy(timeline = tl, media = if (doc.media.any { it.id == ref.id }) doc.media else doc.media + ref) to id
+    }
+
     fun addLogo(
         doc: ProjectDocument,
         logo: BrandLogo,

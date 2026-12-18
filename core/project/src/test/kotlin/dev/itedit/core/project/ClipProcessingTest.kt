@@ -56,6 +56,8 @@ class ClipProcessingTest {
         val a = ClipProcessing.audioArgs("in.m4a", "o.m4a", ClipProcess.ISOLATE_VOICE, hasVideo = false)
         assertTrue("-vn" in a && a[a.indexOf("-af") + 1].contains("agate"))
         assertFailsWith<IllegalArgumentException> { ClipProcessing.audioFilter(ClipProcess.REVERSE) }
+        assertTrue(ClipProcessing.audioFilter(ClipProcess.NOISE_CANCEL).let { "anlmdn" in it && "bandreject" in it })
+        assertTrue("highpass" in ClipProcessing.audioFilter(ClipProcess.REMOVE_WIND))
 
         val doc = ProjectDocument(
             id = "d", name = "p", createdAtMs = 0, modifiedAtMs = 0,

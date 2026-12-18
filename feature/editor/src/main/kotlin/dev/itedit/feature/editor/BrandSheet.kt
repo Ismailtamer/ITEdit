@@ -72,6 +72,7 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
     val kit by vm.brandKit.collectAsState()
     val suggested by vm.logoColors.collectAsState()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importLogo) }
+    val pickCredit = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importCredit) }
     var wholeVideo by rememberSaveable { mutableStateOf(true) }
     var dropperKey by rememberSaveable { mutableStateOf<String?>(null) }
     var input by rememberSaveable { mutableStateOf("") }
@@ -105,6 +106,15 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
             }
             if (kit.logos.isEmpty()) Text("Import your logo once; it is kept for every project. Tap a logo to add it.", style = MaterialTheme.typography.bodySmall)
 
+            Text("Credit video", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = false, onClick = { pickCredit.launch(arrayOf("video/*", "image/*")) }, label = { Text(if (kit.credit == null) "＋ Import intro/outro" else "Replace: ${kit.credit?.name}") })
+                if (kit.credit != null) {
+                    FilterChip(selected = false, onClick = { vm.addCredit(intro = true); onAdded() }, label = { Text("Add as intro") })
+                    FilterChip(selected = false, onClick = { vm.addCredit(intro = false); onAdded() }, label = { Text("Add as outro") })
+                    TextButton(onClick = { vm.setBrandKit(kit.copy(credit = null)) }) { Text("Remove") }
+                }
+            }
             Text("Brand colors", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (c in kit.colors) {
