@@ -44,7 +44,7 @@ internal fun rememberActiveCaption(
     val clip = track?.clips?.firstOrNull { Captions.isCaption(it) && playheadUs in it }
     val edited = clip?.let { c -> override?.takeIf { it.clipId == c.id } }
     val style = track?.let { Captions.style(doc, it.id) }?.let { s -> edited?.positionY?.let { s.copy(positionY = it) } ?: s } ?: SubtitleStyle()
-    val typeface = rememberTypeface(fonts, style.fontKey)
+    val typeface = rememberTypeface(fonts, clip?.let { Captions.lookOf(doc, it)?.fontKey } ?: style.fontKey)
     if (track == null || clip == null) return null
     val text = Captions.displayText(doc, track.id, clip, edited?.text ?: Captions.text(doc, clip)).ifBlank { return null }
     val placed = drag?.takeIf { it.clipId == clip.id }?.placement ?: Captions.placement(doc, clip.id)
