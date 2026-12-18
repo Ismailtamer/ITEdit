@@ -586,7 +586,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun selectAllInLane() {
         val tracks = currentDoc()?.timeline?.tracks.orEmpty()
         val picked = _state.value.multiSelect.orEmpty()
-        val lane = tracks.lastOrNull { t -> t.clips.any { it.id in picked } }
+        val lane = picked.lastOrNull()?.let { id -> tracks.firstOrNull { t -> t.clips.any { it.id == id } } }
         if (lane == null) { toast("Tap a clip first, then All picks its lane"); return }
         val all = lane.clips.mapTo(LinkedHashSet()) { it.id }
         _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }

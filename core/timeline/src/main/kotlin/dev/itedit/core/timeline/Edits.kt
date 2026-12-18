@@ -550,7 +550,8 @@ object Edits {
         val track = timeline.track(trackId)
         if (track.kind != TrackKind.OVERLAY && track.kind != TrackKind.TEXT) throw EditException("Only video, image and text lanes have a layer order")
         requireUnlocked(track)
-        val slots = timeline.tracks.indices.filter { timeline.tracks[it].kind == track.kind }
+        // Locked lanes keep their place, so the lane stops beside them.
+        val slots = timeline.tracks.indices.filter { timeline.tracks[it].kind == track.kind && (!timeline.tracks[it].locked || it == timeline.tracks.indexOf(track)) }
         val at = timeline.tracks.indexOf(track)
         val to = if (toFront) slots.last() else slots.first()
         if (at == to) throw EditException(if (toFront) "Already the top layer" else "Already the bottom layer")

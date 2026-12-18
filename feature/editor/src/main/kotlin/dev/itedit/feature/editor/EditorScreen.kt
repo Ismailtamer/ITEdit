@@ -847,7 +847,6 @@ private fun ToolRail(
             if (transitionAvailable) RailItem("⧓", "Transition", onTransition)
             if (audioAvailable) RailItem("♫", "Audio", onAudio)
             if (all) {
-                RailItem("✂", "Split", onSplit)
                 if (canvasAvailable) RailItem("▦", "Canvas", onCanvas)
                 if (colorAvailable) RailItem("⌧", "Remove text", onErase)
                 if (audioAvailable) RailItem("♪", "Beats", onBeats)
@@ -867,8 +866,6 @@ private fun ToolRail(
                     RailItem("◀", "Nudge", { onNudge(-1) })
                     RailItem("▶", "Nudge", { onNudge(1) })
                 }
-                RailItem("⧉", "Duplicate", onDuplicate)
-                RailItem("⌫", "Delete", onDelete)
                 if (!pro) RailItem("⋯", "More (Pro)", onPro)
             }
             RailItem("⋯", if (all) "Common" else "All tools", { all = !all })
