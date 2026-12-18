@@ -582,6 +582,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }
     }
 
+    /** Picks every clip on the lane of the clips already picked (the last one picked decides); a second tap clears. */
+    fun selectAllInLane() {
+        val tracks = currentDoc()?.timeline?.tracks.orEmpty()
+        val picked = _state.value.multiSelect.orEmpty()
+        val lane = picked.lastOrNull()?.let { id -> tracks.firstOrNull { t -> t.clips.any { it.id == id } } }
+        if (lane == null) { toast("Tap a clip first, then All picks its lane"); return }
+        val all = lane.clips.mapTo(LinkedHashSet()) { it.id }
+        _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }
+    }
+
     fun deleteMulti() {
         val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
         val doc = currentDoc() ?: return
@@ -849,6 +859,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val lane = Edits.neighbourLane(t, id, up) ?: throw EditException("No free ${if (up) "lane above" else "lane below"}; add a lane first")
             Edits.move(t, id, t.findClip(id).second.startUs, lane)
         }
+    }
+
+    /** Layer order: puts the selected clip's lane above ([toFront]) or beneath the other lanes of its kind. */
+    fun bringSelectedLane(toFront: Boolean) {
+        val id = _state.value.selectedClipId ?: return
+        edit { t -> Edits.bringLane(t, t.findClip(id).first.id, toFront) }
     }
 
     fun toggleSelectedLock() {

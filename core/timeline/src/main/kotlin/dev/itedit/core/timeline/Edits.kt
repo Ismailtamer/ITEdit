@@ -542,6 +542,23 @@ object Edits {
         return timeline.copy(tracks = timeline.tracks.toMutableList().apply { add(at, Track(id, kind)) })
     }
 
+    /**
+     * Layer order: puts the picture or text lane [trackId] on top of ([toFront]) or beneath its lanes of the same
+     * kind. Later lanes draw over earlier ones; text always draws over pictures. The main track and locked lanes stay.
+     */
+    fun bringLane(timeline: Timeline, trackId: String, toFront: Boolean): Timeline {
+        val track = timeline.track(trackId)
+        if (track.kind != TrackKind.OVERLAY && track.kind != TrackKind.TEXT) throw EditException("Only video, image and text lanes have a layer order")
+        requireUnlocked(track)
+        // Locked lanes keep their place, so the lane stops beside them.
+        val slots = timeline.tracks.indices.filter { timeline.tracks[it].kind == track.kind && (!timeline.tracks[it].locked || it == timeline.tracks.indexOf(track)) }
+        val at = timeline.tracks.indexOf(track)
+        val to = if (toFront) slots.last() else slots.first()
+        if (at == to) throw EditException(if (toFront) "Already the top layer" else "Already the bottom layer")
+        val list = timeline.tracks.toMutableList().apply { removeAt(at); add(to, track) }
+        return timeline.copy(tracks = list)
+    }
+
     /** Removes an empty, unlocked lane. The main video track always stays. */
     fun removeTrack(timeline: Timeline, trackId: String): Timeline {
         val track = timeline.track(trackId)

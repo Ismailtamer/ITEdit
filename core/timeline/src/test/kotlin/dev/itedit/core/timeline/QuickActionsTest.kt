@@ -60,4 +60,12 @@ class QuickActionsTest {
         assertEquals(3 * sec, short.findClip("a").second.durationUs)
         assertEquals(3 * sec, short.findClip("b").second.startUs)
     }
+
+    @Test fun bringLaneReordersWithinItsKind() {
+        val tl = Timeline(tracks = listOf(Track("v", TrackKind.VIDEO), Track("o1", TrackKind.OVERLAY), Track("o2", TrackKind.OVERLAY), Track("t", TrackKind.TEXT)))
+        assertEquals(listOf("v", "o2", "o1", "t"), Edits.bringLane(tl, "o1", toFront = true).tracks.map { it.id })
+        assertEquals(listOf("v", "o2", "o1", "t"), Edits.bringLane(tl, "o2", toFront = false).tracks.map { it.id })
+        assertFailsWith<EditException> { Edits.bringLane(tl, "o2", toFront = true) }
+        assertFailsWith<EditException> { Edits.bringLane(tl, "v", toFront = true) }
+    }
 }
