@@ -124,11 +124,11 @@ internal fun AutoCaptionSheet(
             }
             val provider = if (added == null) engine.provider else null
             val savedProvider = savedKeys.firstOrNull { it.config.provider == provider }
-            if (savedProvider != null && provider != null) EngineKeyBox(savedProvider.config.provider.keyPage, savedProvider.hasKey) { key ->
+            if (savedProvider != null && provider != null) EngineKeyBox(savedProvider.config.provider.name, savedProvider.config.provider.keyPage, savedProvider.hasKey) { key ->
                 scope.launch { store.save(savedProvider.config.copy(enabled = true), key) }
             }
             val addedSaved = addedEngines.firstOrNull { it.engine.id == added?.id }
-            if (addedSaved != null && addedSaved.engine.needsKey) EngineKeyBox(addedSaved.engine.keyPage, addedSaved.hasKey) { key ->
+            if (addedSaved != null && addedSaved.engine.needsKey) EngineKeyBox("a:" + addedSaved.engine.id, addedSaved.engine.keyPage, addedSaved.hasKey) { key ->
                 scope.launch { store.saveEngine(addedSaved.engine, key) }
             }
             if (added == null && engine == SpeechEngine.WHISPER_LOCAL) {
@@ -247,8 +247,8 @@ private fun DownloadRow(name: String, size: String, onDelete: () -> Unit) {
 
 /** The API key box for the picked engine: shown only when it needs a key. */
 @Composable
-private fun EngineKeyBox(keyPage: String?, hasKey: Boolean, onSave: (String) -> Unit) {
-    var key by remember { mutableStateOf("") }
+private fun EngineKeyBox(id: String, keyPage: String?, hasKey: Boolean, onSave: (String) -> Unit) {
+    var key by remember(id) { mutableStateOf("") }
     val uri = LocalUriHandler.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
