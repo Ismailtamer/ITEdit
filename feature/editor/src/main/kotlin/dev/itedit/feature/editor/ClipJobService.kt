@@ -140,7 +140,7 @@ class ClipJobService : Service() {
         val hasVideo = request.media.kind == MediaKind.VIDEO
         val image = request.media.kind == MediaKind.IMAGE
         val ext = when {
-            image -> if (request.process == ClipProcess.UPSCALE_AI) "jpg" else "png"
+            image -> if (request.process == ClipProcess.UPSCALE_AI && !request.media.displayName.lowercase().let { it.endsWith(".png") || it.endsWith(".webp") || it.endsWith(".gif") }) "jpg" else "png"
             hasVideo -> "mp4"
             else -> "m4a"
         }
@@ -217,7 +217,7 @@ class ClipJobService : Service() {
     /** Downloads the super-resolution model (about 8 MB) the first time AI upscaling runs. */
     private suspend fun ensureUpscaleModel(request: ClipJobs.Request) {
         if (Upscaler.installed(this)) return
-        WhisperModels.downloadTo(Upscaler.URL, Upscaler.modelFile(this)) { p -> report(request, p / 10) }
+        WhisperModels.downloadTo(Upscaler.URL, Upscaler.modelFile(this), minBytes = 5_000_000L) { p -> report(request, p / 10) }
     }
 
     private suspend fun upscalePhotoAi(request: ClipJobs.Request, out: File) {
@@ -227,15 +227,19 @@ class ClipJobService : Service() {
             val photo = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 var sample = 1
-                while (info.size.width.toLong() * info.size.height / (sample * sample) * 16 > 24_000_000L) sample *= 2
+                while (info.size.width.toLong() * info.size.height / (sample * sample) * 16 > 16_000_000L) sample *= 2
                 decoder.setTargetSampleSize(sample)
             }
             val (iw, ih) = Upscaling.photoInputSize(photo.width, photo.height)
             val input = if (iw == photo.width) photo else Bitmap.createScaledBitmap(photo, iw, ih, true)
-            val big = Upscaler.open(this@ClipJobService).use { it.upscale(input) { p -> report(request, 10 + (p * 85).toInt()) } }
+            val big = try {
+                Upscaler.open(this@ClipJobService).use { it.upscale(input) { p -> ensureActive(); report(request, 10 + (p * 85).toInt()) } }
+            } catch (e: OutOfMemoryError) {
+                error("Not enough memory for this photo; use Fast or a smaller photo")
+            }
             val (tw, th) = Upscaling.targetSize(photo.width, photo.height, request.target) ?: (big.width to big.height)
             val result = if (tw == big.width) big else Bitmap.createScaledBitmap(big, tw, th, true)
-            out.outputStream().use { result.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            out.outputStream().use { result.compress(if (out.extension == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 95, it) }
         }
     }
 

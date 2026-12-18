@@ -40,6 +40,6 @@ class UpscalingTest {
     @Test fun photoInputShrinksOnlyWhenHuge() {
         assertEquals(1000 to 800, Upscaling.photoInputSize(1000, 800))
         val (w, h) = Upscaling.photoInputSize(4000, 3000)
-        assertTrue(w.toLong() * h * 16 <= 24_000_000L)
+        assertTrue(w.toLong() * h * 16 <= 16_000_000L)
     }
 }

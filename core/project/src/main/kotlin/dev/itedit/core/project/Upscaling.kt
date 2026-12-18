@@ -58,7 +58,7 @@ object Upscaling {
     }
 
     /** Size to feed the network for a photo: whole source, shrunk only when the 4x result would pass [maxOutPixels]. */
-    fun photoInputSize(w: Int, h: Int, maxOutPixels: Long = 24_000_000L): Pair<Int, Int> {
+    fun photoInputSize(w: Int, h: Int, maxOutPixels: Long = 16_000_000L): Pair<Int, Int> {
         val outPixels = w.toLong() * h * SCALE * SCALE
         if (outPixels <= maxOutPixels) return w to h
         val k = sqrt(maxOutPixels.toDouble() / outPixels)
