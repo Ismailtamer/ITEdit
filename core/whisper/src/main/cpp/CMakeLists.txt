@@ -61,3 +61,5 @@ endfunction()
 add_whisper(itwhisper "")
 # ARMv8.2 phones with dot product and half-precision maths (most phones since 2018): several times faster.
 add_whisper(itwhisper_fast "armv8.2-a+dotprod+fp16")
+# Serialize the two ExternalProjects so their configure steps never race on whisper.cpp's shared SOURCE_DIR.
+add_dependencies(itwhisper_fast-whisper itwhisper-whisper)
