@@ -22,7 +22,7 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
     // Keyed on nothing: the gesture reads the latest clip at touch-down, so live edits don't restart it.
     pointerInput(Unit) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = true)
+            val down = awaitFirstDown(requireUnconsumed = true)
             val playheadUs = playhead()
             val active = clip()?.takeIf { playheadUs in it }
             val src = active?.sourceAt(playheadUs) ?: 0L
@@ -32,13 +32,18 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
             var rawRotation = active?.props?.rotation?.at(src) ?: 0f
             var rotation = rawRotation
             var moved = false
+            var totalPan = Offset.Zero
+            val slop = viewConfiguration.touchSlop
             do {
                 val event = awaitPointerEvent()
                 if (active != null) {
                     val pan = event.calculatePan()
                     val zoom = event.calculateZoom()
                     val rot = event.calculateRotation()
-                    if (pan != Offset.Zero || zoom != 1f || rot != 0f) {
+                    totalPan += pan
+                    val pastSlop = moved || totalPan.getDistance() > slop ||
+                        kotlin.math.abs(zoom - 1f) > 0.02f || kotlin.math.abs(rot) > 1.5f
+                    if (pastSlop && (pan != Offset.Zero || zoom != 1f || rot != 0f)) {
                         moved = true
                         // The preview frame spans 2 NDC units each way; our y grows downward like the screen.
                         x = (x + pan.x * 2f / size.width).coerceIn(Prop.X.min, Prop.X.max)

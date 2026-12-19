@@ -126,7 +126,8 @@ private val LANE_ROW = 34.dp
 private val GAP = 4.dp
 private val HEADER = 64.dp
 private val ADD_LANE_ROW = 36.dp
-private val HANDLE = 14.dp
+private val HANDLE = 24.dp
+private val HANDLE_DRAW = 10.dp
 private val SNAP_DISTANCE = 10.dp
 
 /** Preview seeks while scrubbing or flinging are spaced this far apart; the timeline itself moves every frame. */
@@ -179,6 +180,8 @@ fun TimelineView(
     modifier: Modifier = Modifier,
     /** Multi-select mode: the picked clips (null when off). Taps and long-presses then toggle clips. */
     multiSelected: Set<String>? = null,
+    /** Bottom inset reserved so the lowest lanes scroll completely clear of floating overlays. */
+    bottomOverlayPadding: Dp = 0.dp,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -202,13 +205,16 @@ fun TimelineView(
     val rulerPx = with(density) { RULER.toPx() }
     val gapPx = with(density) { GAP.toPx() }
     val handlePx = with(density) { HANDLE.toPx() }
+    val handleDrawPx = with(density) { HANDLE_DRAW.toPx() }
     val snapPx = with(density) { SNAP_DISTANCE.toPx() }
     val addLanePx = with(density) { ADD_LANE_ROW.toPx() }
+    val bottomOverlayPx = with(density) { bottomOverlayPadding.toPx() }
 
     fun rowTops(tracks: List<Track>): List<Pair<Float, Float>> {
+        val mainId = tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.id
         var y = rulerPx + gapPx
         return tracks.map { t ->
-            val h = with(density) { rowHeight(t, t.id == mainTrackId).toPx() }
+            val h = with(density) { rowHeight(t, t.id == mainId).toPx() }
             (y to h).also { y += h + gapPx }
         }
     }
@@ -268,6 +274,7 @@ fun TimelineView(
                         fun pxToUs(px: Float): Long = (px / pps0 * 1_000_000f).toLong()
 
                         val tops = rowTops(doc0.timeline.tracks)
+                        val mainId0 = doc0.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.id
                         val contentY = down.position.y + view.scrollY
                         val hit: Hit? = if (down.position.y < rulerPx) null else doc0.timeline.tracks.withIndex().firstNotNullOfOrNull { (i, track) ->
                             val (top, h) = tops[i]
@@ -277,10 +284,13 @@ fun TimelineView(
                                 val r = usToX(c.endUs)
                                 val selected = c.id == currentSelected
                                 val x = down.position.x
+                                val distL = abs(x - l)
+                                val distR = abs(x - r)
+                                val isMain0 = track.id == mainId0
                                 when {
-                                    selected && abs(x - l) <= handlePx -> Hit(track, c, Zone.START, track.id == mainTrackId)
-                                    selected && abs(x - r) <= handlePx -> Hit(track, c, Zone.END, track.id == mainTrackId)
-                                    x in l..r -> Hit(track, c, Zone.BODY, track.id == mainTrackId)
+                                    selected && (distL <= handlePx || distR <= handlePx) ->
+                                        Hit(track, c, if (distL <= distR) Zone.START else Zone.END, isMain0)
+                                    x in l..r -> Hit(track, c, Zone.BODY, isMain0)
                                     else -> null
                                 }
                             }
@@ -303,11 +313,18 @@ fun TimelineView(
 
                         when (phase) {
                             Phase.TAP -> if (!flinging) {
-                                // Edge = within the handle width of a clip's start/end, selected or not.
-                                val edgeZone = hit?.let {
+                                if (currentMulti != null) {
+                                    actions.select(hit?.clip?.id)
+                                    return@awaitEachGesture
+                                }
+                                // Edge double-tap only on selected clips wide enough not to collide with body taps.
+                                val edgeZone = hit?.takeIf {
+                                    it.clip.id == currentSelected && (usToX(it.clip.endUs) - usToX(it.clip.startUs)) > handlePx * 3f
+                                }?.let {
+                                    val distL = abs(down.position.x - usToX(it.clip.startUs))
+                                    val distR = abs(down.position.x - usToX(it.clip.endUs))
                                     when {
-                                        abs(down.position.x - usToX(it.clip.endUs)) <= handlePx -> Zone.END
-                                        abs(down.position.x - usToX(it.clip.startUs)) <= handlePx -> Zone.START
+                                        distL <= handlePx || distR <= handlePx -> if (distL <= distR) Zone.START else Zone.END
                                         else -> null
                                     }
                                 }
@@ -490,7 +507,7 @@ fun TimelineView(
                 fun usToX(t: Long): Float = centerX + (t - playheadUs) / 1_000_000f * pxPerSecond
 
                 val tops = rowTops(doc.timeline.tracks)
-                val contentBottom = (tops.lastOrNull()?.let { it.first + it.second } ?: rulerPx) + gapPx + addLanePx
+                val contentBottom = (tops.lastOrNull()?.let { it.first + it.second } ?: rulerPx) + gapPx + addLanePx + bottomOverlayPx
                 view.maxScrollY = (contentBottom - size.height).coerceAtLeast(0f)
                 if (view.scrollY > view.maxScrollY) view.scrollY = view.maxScrollY
                 val scrollY = view.scrollY
@@ -608,8 +625,8 @@ fun TimelineView(
                         }
                         if (clip.id == selectedClipId) {
                             drawRoundRect(Color.White, Offset(l, top), Size(r - l, h), corner, style = Stroke(3f))
-                            drawRect(Color.White, Offset(l, top), Size(handlePx / 2, h))
-                            drawRect(Color.White, Offset(r - handlePx / 2, top), Size(handlePx / 2, h))
+                            drawRect(Color.White, Offset(l, top), Size(handleDrawPx, h))
+                            drawRect(Color.White, Offset(r - handleDrawPx, top), Size(handleDrawPx, h))
                             // Keyframe ticks (P2-02): small diamonds along the bottom edge.
                             for (k in clip.props.keyframeTimes) {
                                 if (k < clip.sourceStartUs || k > clip.sourceEndUs) continue
@@ -674,35 +691,38 @@ private fun TrackHeader(track: Track, isMain: Boolean, actions: TimelineActions)
     val colors = MaterialTheme.colorScheme
     val label = TrackIcons.label(track.kind, isMain)
     Box(Modifier.height(rowHeight(track, isMain)).width(HEADER)) {
-        Row(
-            Modifier.fillMaxSize().combinedClickable(
-                onClickLabel = "Add $label",
-                onClick = { actions.addTo(track) },
-                onLongClick = { menu = true },
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.padding(start = 6.dp).size(32.dp)) {
-                Icon(
-                    TrackIcons.of(track.kind), contentDescription = "Add $label",
-                    Modifier.size(25.dp).align(Alignment.Center),
-                    tint = if (track.muted) colors.onSurfaceVariant.copy(alpha = 0.5f) else TrackIcons.color(track.kind).let { if (isMain) colors.onSurface else lerp(it, Color.White, 0.35f) },
-                )
-                Icon(
-                    TrackIcons.Add, contentDescription = null,
-                    Modifier.size(14.dp).align(Alignment.BottomEnd).clip(CircleShape).background(colors.primary),
-                    tint = colors.onPrimary,
-                )
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight().combinedClickable(
+                    onClickLabel = "Add $label",
+                    onClick = { actions.addTo(track) },
+                    onLongClick = { menu = true },
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.padding(start = 6.dp).size(32.dp)) {
+                    Icon(
+                        TrackIcons.of(track.kind), contentDescription = "Add $label",
+                        Modifier.size(25.dp).align(Alignment.Center),
+                        tint = if (track.muted) colors.onSurfaceVariant.copy(alpha = 0.5f) else TrackIcons.color(track.kind).let { if (isMain) colors.onSurface else lerp(it, Color.White, 0.35f) },
+                    )
+                    Icon(
+                        TrackIcons.Add, contentDescription = null,
+                        Modifier.size(14.dp).align(Alignment.BottomEnd).clip(CircleShape).background(colors.primary),
+                        tint = colors.onPrimary,
+                    )
+                }
+                Column(Modifier.padding(start = 2.dp)) {
+                    if (track.locked) Icon(TrackIcons.Lock, "Locked", Modifier.size(11.dp), tint = colors.onSurfaceVariant)
+                    if (track.muted) Icon(TrackIcons.Hidden, "Hidden", Modifier.size(11.dp), tint = colors.onSurfaceVariant)
+                }
             }
-            Column(Modifier.padding(start = 2.dp)) {
-                if (track.locked) Icon(TrackIcons.Lock, "Locked", Modifier.size(11.dp), tint = colors.onSurfaceVariant)
-                if (track.muted) Icon(TrackIcons.Hidden, "Hidden", Modifier.size(11.dp), tint = colors.onSurfaceVariant)
+            Box(
+                Modifier.width(24.dp).fillMaxHeight().clickable(onClickLabel = "$label lane options") { menu = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("⋮", color = colors.onSurfaceVariant, fontSize = 16.sp)
             }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "⋮", Modifier.clickable(onClickLabel = "$label lane options") { menu = true }.padding(horizontal = 4.dp),
-                color = colors.onSurfaceVariant, fontSize = 14.sp,
-            )
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Add ${label.lowercase()}") }, onClick = { menu = false; actions.addTo(track) })

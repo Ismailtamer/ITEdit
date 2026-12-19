@@ -82,7 +82,7 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                 FilterChip(selected = style.wordFx == fx, onClick = { onChange(style.copy(wordFx = fx, presetId = null)) }, label = { Text(fx.label) })
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Words on screen", style = MaterialTheme.typography.labelLarge)
             listOf(0, 1, 2, 3, 4).forEach { n ->
                 FilterChip(
@@ -92,7 +92,7 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Spoken word", style = MaterialTheme.typography.labelLarge)
             HIGHLIGHTS.forEach { c ->
                 Box(

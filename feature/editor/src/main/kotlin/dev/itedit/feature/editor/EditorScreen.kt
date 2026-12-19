@@ -33,6 +33,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -144,7 +146,15 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
 @OptIn(UnstableApi::class)
 @Composable
 private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument, onAddMedia: () -> Unit) {
-    BackHandler { vm.close() }
+    BackHandler {
+        when {
+            captionPanel.open -> captionPanel.close(vm)
+            textPanel.open -> textPanel.close()
+            state.multiSelect != null -> vm.endMultiSelect()
+            state.selectedClipId != null -> vm.select(null)
+            else -> vm.close()
+        }
+    }
     val context = LocalContext.current
     val density = LocalDensity.current
     var thumbVersion by remember { mutableIntStateOf(0) }
@@ -152,11 +162,16 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         ThumbnailCache(context, with(density) { 60.dp.roundToPx() }) { thumbVersion++ }
     }
     val waveforms = remember(doc.id) { WaveformCache(context) { thumbVersion++ } }
+    DisposableEffect(thumbnails) { onDispose { thumbnails.release() } }
     DisposableEffect(waveforms) { onDispose { waveforms.release() } }
     DisposableEffect(Unit) { onDispose { vm.preview.pause() } }
     val captionPanel = remember(doc.id) { CaptionPanelState() }
     val textPanel = remember(doc.id) { TextPanelState() }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { captionPanel.commit(vm); vm.saveNow() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.preview.pause()
+        captionPanel.commit(vm)
+        vm.saveNow()
+    }
 
     val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
     val pickOverlay = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.importOverlay(it) }
@@ -307,16 +322,16 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     CaptionAiDialogs(vm.captionAi, onAddTitle = { vm.addTitle(TitleStyle(text = it)) })
     var showMixer by remember { mutableStateOf(false) }
     // Double-tap on any clip (timeline or preview) opens its editor: caption panel, text panel, mixer for sound, adjust for picture.
-    val editClip: (String) -> Unit = { id ->
-        val c = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == id }
-        if (c != null) {
-            vm.select(id)
-            when {
-                Captions.isCaption(c) -> captionPanel.edit(vm, id)
-                Titles.isTitle(c) -> textPanel.open(id)
-                doc.mediaById(c.mediaId)?.kind == MediaKind.AUDIO -> showMixer = true
-                else -> showAdjust = true
-            }
+    // Reads the latest document from the view model so clips added or split after composition always open cleanly.
+    val editClip by rememberUpdatedState<(String) -> Unit> { id ->
+        val latest = vm.state.value.document ?: return@rememberUpdatedState
+        val c = latest.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == id } ?: return@rememberUpdatedState
+        vm.select(id)
+        when {
+            Captions.isCaption(c) -> captionPanel.edit(vm, id)
+            Titles.isTitle(c) -> textPanel.open(id)
+            latest.mediaById(c.mediaId)?.kind == MediaKind.AUDIO -> showMixer = true
+            else -> showAdjust = true
         }
     }
     var lastPreviewTap by remember { mutableStateOf(0L) }
@@ -605,9 +620,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             ) { Text("Export") }
         }
 
+        val config = LocalConfiguration.current
+        val maxPreviewHeight = (config.screenHeightDp * 0.34f).dp.coerceIn(180.dp, 300.dp)
         // Preview: tap to play/pause; drag, pinch and rotate the selected clip or layer.
         val frameAspect = state.exportSettings.frameAspect
         var captionDrag by remember { mutableStateOf<CaptionDrag?>(null) }
+        val visibleCaptionLayers = rememberVisibleCaptionLayers(doc, state.playheadUs, vm.fonts, captionPanel.override, captionDrag)
         val activeCaption = rememberActiveCaption(doc, state.playheadUs, vm.fonts, captionPanel.override, captionDrag)
         val activeCaptionNow by rememberUpdatedState(activeCaption)
         val selectedCaptionNow by rememberUpdatedState(selectedCaption != null && selectedCaption.id == activeCaption?.clipId)
@@ -621,7 +639,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             contentAlignment = Alignment.Center,
         ) {
         Box(
-            (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = 420.dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
+            (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = maxPreviewHeight).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
                 .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = {
                     val now = System.currentTimeMillis()
@@ -653,7 +671,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             }
             TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
-            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag)
+            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag, precomputedLayers = visibleCaptionLayers)
             CaptionHandlesOverlay(activeCaption, state.playheadUs, selectedCaption?.id == activeCaption?.clipId, Modifier.fillMaxSize())
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
             if (motionPhoto != null) {
@@ -697,33 +715,42 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             }
         }
     }, right = {
-        // Frame shape for social formats (P2-15): sets the preview and the export together.
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (a in AspectRatio.entries.filter { it != AspectRatio.ORIGINAL || state.exportSettings.originalW > 0 }) {
-                ToolPill(a.label, { vm.setExportSettings(state.exportSettings.copy(aspect = a)) }, selected = state.exportSettings.aspect == a)
-            }
-        }
-        // Smart timeline (P2-17): fit, markers, snapping and how new media lands on the main track (Pro only).
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ToolPill("Fit", { vm.fitToWidth(timelineWidth) }, enabled = doc.timeline.durationUs > 0) {
-                Icon(TrackIcons.Fit, contentDescription = null, Modifier.size(16.dp))
-            }
-            if (proMode) {
-                ToolPill("Snap", { vm.edit { Edits.setSnap(it, !it.snapEnabled) } }, selected = doc.timeline.snapEnabled)
-                ToolPill("Add: ${doc.timeline.editMode.label}", {
-                    vm.edit { Edits.setEditMode(it, EditMode.entries[(it.editMode.ordinal + 1) % EditMode.entries.size]) }
-                })
-                ToolPill("◀", { vm.jumpToMarker(forward = false) })
-                ToolPill("⚑ Marker", vm::toggleMarker)
-                ToolPill("▶", { vm.jumpToMarker(forward = true) })
+        val showUtilityRow = !captionPanel.open && textClip == null
+        if (showUtilityRow) {
+            var showRatioMenu by remember { mutableStateOf(false) }
+            // Consolidated single utility row: Ratio dropdown, Fit, markers, snapping and add mode (Pro only).
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    ToolPill("Ratio: ${state.exportSettings.aspect.label} ▾", { showRatioMenu = true })
+                    DropdownMenu(expanded = showRatioMenu, onDismissRequest = { showRatioMenu = false }) {
+                        for (a in AspectRatio.entries.filter { it != AspectRatio.ORIGINAL || state.exportSettings.originalW > 0 }) {
+                            val selected = state.exportSettings.aspect == a
+                            DropdownMenuItem(
+                                text = { Text(if (selected) "✓ ${a.label}" else a.label) },
+                                onClick = {
+                                    showRatioMenu = false
+                                    vm.setExportSettings(state.exportSettings.copy(aspect = a))
+                                },
+                            )
+                        }
+                    }
+                }
+                ToolPill("Fit", { vm.fitToWidth(timelineWidth) }, enabled = doc.timeline.durationUs > 0) {
+                    Icon(TrackIcons.Fit, contentDescription = null, Modifier.size(16.dp))
+                }
+                if (proMode) {
+                    ToolPill("Snap", { vm.edit { Edits.setSnap(it, !it.snapEnabled) } }, selected = doc.timeline.snapEnabled)
+                    ToolPill("Add: ${doc.timeline.editMode.label}", {
+                        vm.edit { Edits.setEditMode(it, EditMode.entries[(it.editMode.ordinal + 1) % EditMode.entries.size]) }
+                    })
+                    ToolPill("◀", { vm.jumpToMarker(forward = false) })
+                    ToolPill("⚑ Marker", vm::toggleMarker)
+                    ToolPill("▶", { vm.jumpToMarker(forward = true) })
+                }
             }
         }
 
@@ -750,6 +777,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 thumbnailVersion = { thumbVersion },
                 actions = actions,
                 onWidth = { timelineWidth = it },
+                bottomOverlayPadding = when {
+                    state.multiSelect != null && state.multiSelect.isNotEmpty() -> 120.dp
+                    state.multiSelect != null -> 60.dp
+                    anyClip != null -> 68.dp
+                    else -> 0.dp
+                },
                 modifier = Modifier.fillMaxSize(),
             )
             if (anyClip != null) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -166,19 +167,26 @@ internal fun TextPanel(
         value = style.logo?.let { k -> withContext(Dispatchers.IO) { vm.brand.logo(k) } } ?: style.sticker?.let { vm.elements.frames.frame(it, 500_000) }
     }
     var text by remember(clip.id) { mutableStateOf(saved.text) }
+    var drafted by remember(clip.id) { mutableStateOf(false) }
+    val latestStyle by androidx.compose.runtime.rememberUpdatedState(style)
+    LaunchedEffect(saved.text) {
+        if (!drafted && text != saved.text) text = saved.text
+    }
     // Typing shows on the video at once and lands as one undo step after a short pause.
     LaunchedEffect(text) {
-        if (text == saved.text) return@LaunchedEffect
-        live(style.copy(text = text))
+        if (text == saved.text) { drafted = false; return@LaunchedEffect }
+        drafted = true
+        live(latestStyle.copy(text = text))
         delay(600)
-        commit(style.copy(text = text))
+        commit(latestStyle.copy(text = text))
+        drafted = false
     }
-    val done = { commit(style.copy(text = text)); panel.close() }
+    val done = { commit(latestStyle.copy(text = text)); panel.close() }
     BackHandler(onBack = done)
     val fontKey = style.fontKey
     val face by produceState<Typeface?>(null, fontKey) { value = fontKey?.let { vm.fonts.typeface(it) } }
 
-    Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
+    Column(modifier.imePadding().background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (isPicture) {
                 Text(if (isLogo) "Logo" else "Sticker", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
