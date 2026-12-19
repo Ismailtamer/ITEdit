@@ -35,6 +35,12 @@ data class ProjectDocument(
     val cover: VideoCover? = null,
     /** How simultaneous subtitle tracks are positioned on screen ([BilingualMode]). Additive: no schema bump. */
     val bilingualMode: BilingualMode = BilingualMode.STACKED_BOTTOM,
+    /** Subtitle track IDs that hold translated captions (source word timings must not be zipped onto them). Additive. */
+    val translatedTracks: Set<String> = emptySet(),
+    /** Paired cue links: translated caption clip id -> source caption clip id. Additive: no schema bump. */
+    val captionPairs: Map<String, String> = emptyMap(),
+    /** Caption clip IDs locked by the user so regeneration/re-translation won't overwrite them. Additive. */
+    val captionLocks: Set<String> = emptySet(),
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 

@@ -35,6 +35,12 @@ class ThumbnailCache(context: Context, private val heightPx: Int, private val on
     private val failed = ConcurrentHashMap.newKeySet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val permits = Semaphore(2)
+    private val retrieverLocks = ConcurrentHashMap<String, Any>()
+    private val retrievers = object : LruCache<String, MediaMetadataRetriever>(MAX_RETRIEVERS) {
+        override fun entryRemoved(evicted: Boolean, key: String, oldValue: MediaMetadataRetriever, newValue: MediaMetadataRetriever?) {
+            runCatching { oldValue.release() }
+        }
+    }
 
     fun get(media: MediaRef, sourceTimeUs: Long): Bitmap? {
         val bucket = if (media.kind == MediaKind.IMAGE) 0 else sourceTimeUs / 1_000_000
@@ -67,6 +73,18 @@ class ThumbnailCache(context: Context, private val heightPx: Int, private val on
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         cache.evictAll()
+        synchronized(retrievers) { retrievers.evictAll() }
+        retrieverLocks.clear()
+    }
+
+    /** Releases cached thumbnails under OS memory pressure without tearing down the cache. */
+    fun trim(aggressive: Boolean) {
+        if (aggressive) {
+            cache.evictAll()
+            synchronized(retrievers) { retrievers.evictAll() }
+        } else {
+            cache.trimToSize(cache.maxSize() / 2)
+        }
     }
 
     /**
@@ -90,21 +108,36 @@ class ThumbnailCache(context: Context, private val heightPx: Int, private val on
             }
             return appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
         }
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(appContext, uri)
-            // The frame keeps its own shape (rotation applied) inside a square box sized so its short side is
-            // about [heightPx]; the timeline center-crops it into square tiles.
-            val long = maxOf(media.width, media.height)
-            val short = minOf(media.width, media.height)
-            val box = if (short > 0) (heightPx.toLong() * long / short).toInt() else heightPx
-            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, box, box)
-        } finally {
-            retriever.release()
+        val key = uri.toString()
+        val lock = retrieverLocks.getOrPut(key) { Any() }
+        return synchronized(lock) {
+            val retriever = synchronized(retrievers) { retrievers.get(key) } ?: MediaMetadataRetriever().also { r ->
+                try {
+                    r.setDataSource(appContext, uri)
+                    synchronized(retrievers) { retrievers.put(key, r) }
+                } catch (e: Exception) {
+                    runCatching { r.release() }
+                    throw e
+                }
+            }
+            try {
+                // The frame keeps its own shape (rotation applied) inside a square box sized so its short side is
+                // about [heightPx]; the timeline center-crops it into square tiles.
+                val long = maxOf(media.width, media.height)
+                val short = minOf(media.width, media.height)
+                val box = if (short > 0) (heightPx.toLong() * long / short).toInt() else heightPx
+                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, box, box)
+            } catch (e: Exception) {
+                synchronized(retrievers) {
+                    if (retrievers.get(key) === retriever) retrievers.remove(key)
+                }
+                null
+            }
         }
     }
 
     private companion object {
         const val NEAREST_RANGE = 4
+        const val MAX_RETRIEVERS = 4
     }
 }

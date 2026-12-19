@@ -38,6 +38,7 @@ Java_dev_itedit_core_whisper_WhisperEngine_nativeInit(JNIEnv *env, jclass, jstri
     const char *path = env->GetStringUTFChars(modelPath, nullptr);
     whisper_context_params params = whisper_context_default_params();
     params.use_gpu = false;
+    params.flash_attn = true;
     whisper_context *ctx = whisper_init_from_file_with_params(path, params);
     env->ReleaseStringUTFChars(modelPath, path);
     if (ctx == nullptr) return 0;

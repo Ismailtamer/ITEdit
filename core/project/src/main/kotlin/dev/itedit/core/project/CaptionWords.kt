@@ -47,7 +47,9 @@ object CaptionWords {
     /** Timings for [display] (the caption's [Captions.displayText]) of caption [clip] on [trackId]. */
     fun timings(doc: ProjectDocument, trackId: String, clip: Clip, display: String = Captions.displayText(doc, trackId, clip)): List<WordTiming> {
         val labelLen = (display.length - Captions.text(doc, clip).length).coerceAtLeast(0)
-        return align(display, labelLen, clip.startUs, clip.endUs, spokenIn(doc, clip.startUs, clip.endUs))
+        // Never zip source-language ASR word timestamps onto translated tracks (word order differs across languages).
+        val spoken = if (trackId in doc.translatedTracks) emptyList() else spokenIn(doc, clip.startUs, clip.endUs)
+        return align(display, labelLen, clip.startUs, clip.endUs, spoken)
     }
 
     /**

@@ -30,7 +30,7 @@ class Diarizer private constructor(private val sd: OfflineSpeakerDiarization) : 
 
         /** [speakers] is how many people talk, or 0 to let the model decide. */
         fun load(context: Context, speakers: Int): Diarizer {
-            val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+            val threads = CpuInfo.fastCores
             val config = OfflineSpeakerDiarizationConfig(
                 segmentation = OfflineSpeakerSegmentationModelConfig(
                     pyannote = OfflineSpeakerSegmentationPyannoteModelConfig(SpeakerModels.file(context, SpeakerModels.SEGMENTATION).absolutePath),

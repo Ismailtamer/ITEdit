@@ -224,9 +224,27 @@ object Captions {
         val withTrack = doc.copy(
             timeline = doc.timeline.copy(tracks = tracks.toMutableList().apply { add(at, Track(newTrackId, TrackKind.SUBTITLE)) }),
             subtitleStyles = doc.subtitleStyles + (newTrackId to style(doc, sourceTrackId)),
+            translatedTracks = doc.translatedTracks + newTrackId,
         )
-        return import(withTrack, cues, newId, newTrackId).first
+        val (imported, _) = import(withTrack, cues, newId, newTrackId)
+        val sourceClips = doc.timeline.track(sourceTrackId).sortedClips.filter(::isCaption)
+        val newClips = imported.timeline.track(newTrackId).sortedClips.filter(::isCaption)
+        val pairs = imported.captionPairs.toMutableMap()
+        for (nc in newClips) {
+            sourceClips.firstOrNull { it.startUs == nc.startUs && it.endUs == nc.endUs }?.let { sc ->
+                pairs[nc.id] = sc.id
+            }
+        }
+        return imported.copy(captionPairs = pairs)
     }
+
+    /** Toggles whether a caption clip is locked against regeneration/re-translation. */
+    fun setLocked(doc: ProjectDocument, clipId: String, locked: Boolean): ProjectDocument =
+        doc.copy(captionLocks = if (locked) doc.captionLocks + clipId else doc.captionLocks - clipId)
+
+    /** Returns the paired counterpart caption clip id (source <-> translation), if linked. */
+    fun pairedClipId(doc: ProjectDocument, clipId: String): String? =
+        doc.captionPairs[clipId] ?: doc.captionPairs.entries.firstOrNull { it.value == clipId }?.key
 
     /**
      * Adds each translated track in [tracks] above [sourceTrackId]. Keeps [sourceTrackId] and the first translated
