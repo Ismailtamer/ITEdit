@@ -18,7 +18,29 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
+
+/** Process-wide weak registry so [android.app.Application.onTrimMemory] can trim live thumbnail caches safely. */
+object ThumbnailCacheRegistry {
+    private val caches = ConcurrentHashMap.newKeySet<WeakReference<ThumbnailCache>>()
+
+    internal fun register(cache: ThumbnailCache) {
+        caches.removeIf { it.get() == null }
+        caches.add(WeakReference(cache))
+    }
+
+    internal fun unregister(cache: ThumbnailCache) {
+        caches.removeIf { it.get() == null || it.get() === cache }
+    }
+
+    fun trim(aggressive: Boolean) {
+        caches.removeIf { ref ->
+            val c = ref.get()
+            if (c == null) true else { c.trim(aggressive); false }
+        }
+    }
+}
 
 /**
  * Small timeline thumbnails, keyed by media and a 1-second bucket of source time. [get] never blocks:
@@ -40,6 +62,10 @@ class ThumbnailCache(context: Context, private val heightPx: Int, private val on
         override fun entryRemoved(evicted: Boolean, key: String, oldValue: MediaMetadataRetriever, newValue: MediaMetadataRetriever?) {
             runCatching { oldValue.release() }
         }
+    }
+
+    init {
+        ThumbnailCacheRegistry.register(this)
     }
 
     fun get(media: MediaRef, sourceTimeUs: Long): Bitmap? {
@@ -70,6 +96,7 @@ class ThumbnailCache(context: Context, private val heightPx: Int, private val on
     }
 
     fun release() {
+        ThumbnailCacheRegistry.unregister(this)
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         cache.evictAll()
