@@ -58,7 +58,8 @@ internal object FxEffects {
             }
             EffectKind.GLITCH, EffectKind.RGB_SPLIT, EffectKind.GRAIN, EffectKind.PIXELATE, EffectKind.MIRROR,
             EffectKind.SHARPEN, EffectKind.FADE, EffectKind.BORDER, EffectKind.FLIP_H, EffectKind.FLIP_V,
-            EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR -> FxShader(e.kind, i)
+            EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR, EffectKind.SKIN_SMOOTH, EffectKind.SOFT_GLOW,
+            EffectKind.RELIGHT_LEFT, EffectKind.RELIGHT_RIGHT, EffectKind.RELIGHT_TOP, EffectKind.RELIGHT_FILL -> FxShader(e.kind, i)
         }
     }
 }
@@ -129,6 +130,12 @@ uniform float uBurst;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec4 tex(vec2 uv) { return texture2D(uTex, clamp(uv, 0.0, 1.0)); }
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+float skin(vec3 c) {
+  vec3 d = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+  float rg = d.r - d.g;
+  return smoothstep(0.02, 0.08, rg) * smoothstep(0.0, 0.04, d.g - d.b) * (1.0 - smoothstep(0.25, 0.4, rg)) * smoothstep(0.2, 0.35, d.r);
+}
 void main() {
 """
 
@@ -189,6 +196,45 @@ void main() {
   vec4 sum = vec4(0.0);
   for (int k = 0; k < 12; k++) sum += tex(vUv + dir * (float(k) / 11.0));
   gl_FragColor = sum / 12.0;
+"""
+            EffectKind.SKIN_SMOOTH -> """
+  vec4 c = tex(vUv);
+  float R = 0.006 + 0.012 * uI;
+  vec2 sc = vec2(uRes.y / uRes.x, 1.0);
+  vec3 acc = c.rgb;
+  float wsum = 1.0;
+  for (int k = 0; k < 16; k++) {
+    float a = float(k) * 0.7854;
+    vec3 s = tex(vUv + vec2(cos(a), sin(a)) * (k < 8 ? R : R * 0.5) * sc).rgb;
+    float dl = luma(s) - luma(c.rgb);
+    float wt = exp(-dl * dl * 100.0);
+    acc += s * wt;
+    wsum += wt;
+  }
+  gl_FragColor = vec4(mix(c.rgb, acc / wsum, skin(c.rgb) * min(1.0, uI * 1.2)), c.a);
+"""
+            EffectKind.SOFT_GLOW -> """
+  vec4 c = tex(vUv);
+  vec2 sc = vec2(uRes.y / uRes.x, 1.0);
+  vec3 sum = vec3(0.0);
+  for (int k = 0; k < 16; k++) {
+    float a = float(k) * 0.7854;
+    sum += tex(vUv + vec2(cos(a), sin(a)) * (k < 8 ? 0.03 : 0.015) * sc).rgb;
+  }
+  vec3 glow = sum / 16.0;
+  gl_FragColor = vec4(1.0 - (1.0 - c.rgb) * (1.0 - glow * 0.6 * uI), c.a);
+"""
+            EffectKind.RELIGHT_LEFT, EffectKind.RELIGHT_RIGHT, EffectKind.RELIGHT_TOP -> """
+  vec4 c = tex(vUv);
+  float t = ${if (kind == EffectKind.RELIGHT_LEFT) "1.0 - vUv.x" else if (kind == EffectKind.RELIGHT_RIGHT) "vUv.x" else "vUv.y"};
+  t = smoothstep(0.0, 1.0, t);
+  float gain = 1.0 + uI * (1.0 * t - 0.4 * (1.0 - t));
+  gl_FragColor = vec4(clamp(c.rgb * gain * mix(vec3(1.0), vec3(1.0, 0.96, 0.9), t * uI), 0.0, 1.0), c.a);
+"""
+            EffectKind.RELIGHT_FILL -> """
+  vec4 c = tex(vUv);
+  float dark = 1.0 - luma(c.rgb);
+  gl_FragColor = vec4(clamp(c.rgb * (1.0 + uI * 1.2 * dark * dark), 0.0, 1.0), c.a);
 """
             EffectKind.FLIP_H -> "  gl_FragColor = tex(vec2(1.0 - vUv.x, vUv.y));\n"
             EffectKind.FLIP_V -> "  gl_FragColor = tex(vec2(vUv.x, 1.0 - vUv.y));\n"

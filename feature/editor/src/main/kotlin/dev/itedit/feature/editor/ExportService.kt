@@ -203,7 +203,9 @@ class ExportService : Service() {
                     val library = FontLibrary(this)
                     val burnLayers = layers.map { layer ->
                         val typeface = layer.style.fontKey?.let { library.typeface(it) }
-                        BurnInCaptionLayer(layer.cues, layer.style, typeface)
+                        val faces = layer.cues.mapNotNull { it.look?.fontKey }.distinct()
+                            .mapNotNull { key -> library.typeface(key)?.let { key to it } }.toMap()
+                        BurnInCaptionLayer(layer.cues, layer.style, typeface, faces)
                     }
                     BurnInCaptions(burnLayers, request.bilingualMode)
                 }

@@ -29,6 +29,8 @@ import dev.itedit.core.project.Captions
 import dev.itedit.core.subtitle.SubtitleCue
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.ClipProcess
+import dev.itedit.core.project.UpscaleTarget
+import dev.itedit.core.project.Upscaling
 import dev.itedit.core.project.ClipProcessing
 import dev.itedit.core.project.Erasing
 import dev.itedit.core.project.ExportSettings
@@ -50,6 +52,7 @@ import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.project.font.GoogleFamily
+import dev.itedit.core.project.font.OpenFont
 import dev.itedit.core.storage.FontAddResult
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.storage.MediaLocator
@@ -170,6 +173,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // A single selected video or audio clip scopes captions and translation to it (several clips: pick one).
         _state.value.multiSelect.orEmpty().ifEmpty { singleMediaSelection() }
     } }
+    internal val imageGen by lazy { ImageGenController(app, viewModelScope, captionAi.settings, { addTitle(it) }, ::toast) }
     private val locator = MediaLocator(app)
 
     private fun singleMediaSelection(): Set<String> {
@@ -471,20 +475,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Renders a reversed, stabilized or smoothed copy of the selected clip with FFmpeg in the background (P2-18). */
-    fun processClip(clipId: String, process: ClipProcess) {
+    fun processClip(clipId: String, process: ClipProcess, target: UpscaleTarget = UpscaleTarget.HD) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
         val (track, clip) = runCatching { doc.timeline.findClip(clipId) }.getOrNull() ?: return
         val media = playable.mediaById(clip.mediaId)?.takeIf {
-            it.kind == MediaKind.VIDEO || (process.audioOnly && it.kind == MediaKind.AUDIO)
+            it.kind == MediaKind.VIDEO || (process.audioOnly && it.kind == MediaKind.AUDIO) || (process.imageOk && it.kind == MediaKind.IMAGE)
         } ?: return toast(if (process.audioOnly) "${process.label} works on clips with sound" else "${process.label} works on video clips")
+        if (process.imageOk) {
+            if (Upscaling.targetSize(media.width, media.height, target) == null) return toast("Already ${target.label} or larger")
+            val limit = Upscaling.maxAiVideoUs(target)
+            if (process == ClipProcess.UPSCALE_AI && media.kind == MediaKind.VIDEO && clip.sourceDurationUs > limit) {
+                return toast("AI upscale takes clips up to ${limit / 1_000_000} s: trim it or use Fast")
+            }
+        }
         if (track.locked) return toast("Track ${track.id} is locked")
         if (process == ClipProcess.SMOOTH_SLOWMO && clip.speed.factor >= 1f) return toast("Slow the clip below 1x first (Speed)")
         if (ClipJobs.isRunning) return toast("Another clip is still being processed")
         flushSave()
         ClipJobs.start(
             getApplication(),
-            ClipJobs.Request(doc.id, clip.id, process, media, media.originalUri, clip.sourceStartUs, clip.sourceEndUs, clip.speed.factor.toDouble()),
+            ClipJobs.Request(doc.id, clip.id, process, media, media.originalUri, clip.sourceStartUs, clip.sourceEndUs, clip.speed.factor.toDouble(), target),
         )
         toast("${process.label}: working in the background")
     }
@@ -838,6 +849,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         presetIo("Saved title style \"${preset.name}\"") { presetStore.save(preset) }
     }
 
+    fun saveCaptionPreset(style: SubtitleStyle, name: String) {
+        val preset = Presets.captureCaption(name, style)
+        presetIo("Saved caption style \"${preset.name}\"") { presetStore.save(preset) }
+    }
+
     /** Puts a saved title look on [clipId], keeping its words (P2-20). */
     fun applyTitlePreset(clipId: String, preset: ClipPreset) {
         val doc = currentDoc() ?: return
@@ -1053,6 +1069,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         fontJob(family.family) { fonts.downloadGoogle(family) }
     }
 
+    fun downloadOpenFont(font: OpenFont) {
+        if (font.family in _state.value.fontsBusy) return
+        fontJob(font.family) { fonts.downloadOpen(font) }
+    }
+
     private fun fontJob(busyKey: String, work: suspend () -> FontAddResult) {
         _state.update { it.copy(fontsBusy = it.fontsBusy + busyKey) }
         viewModelScope.launch {
@@ -1135,6 +1156,40 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun detectEraseAreas(clip: Clip, media: MediaRef): List<EraseArea> = withContext(Dispatchers.Default) {
         val (frames, w, h) = withContext(Dispatchers.IO) { eraseSamples(getApplication(), clip, media) }
         if (frames.isEmpty() || w < 8 || h < 8) emptyList() else Erasing.detectStatic(frames, w, h)
+    }
+
+    // ---- Face retouch (N-44) ---------------------------------------------------------------------------------
+
+    private val _retouchBusy = MutableStateFlow(false)
+    val retouchBusy: StateFlow<Boolean> = _retouchBusy.asStateFlow()
+
+    fun setRetouch(clipId: String, retouch: dev.itedit.core.timeline.Retouch?) = edit { Edits.setRetouch(it, clipId, retouch) }
+
+    /** Finds the face on the still at [sourceUs] on the device, then starts a retouch there (a redo keeps the sliders). */
+    fun findFace(clip: Clip, media: MediaRef, sourceUs: Long) {
+        if (_retouchBusy.value) return
+        _retouchBusy.value = true
+        viewModelScope.launch {
+            try {
+                val marks = withContext(Dispatchers.Default) {
+                    val still = dev.itedit.core.media.FrameGrabber.still(getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), sourceUs, 720)
+                        ?: throw IllegalStateException("Could not read the picture")
+                    try {
+                        dev.itedit.core.media.FaceFinder.open(getApplication()).use { it.find(still) }
+                    } finally {
+                        still.recycle()
+                    }
+                }
+                if (marks == null) toast("No face found on this frame. Move the playhead to a clear, upright face.")
+                else setRetouch(clip.id, clip.retouch?.copy(face = marks) ?: dev.itedit.core.timeline.Retouch(marks, slim = 0.3f, eyes = 0.2f, teeth = 0.3f))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Face search failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _retouchBusy.value = false
+            }
+        }
     }
 
     // ---- AI cutout (N-09) ------------------------------------------------------------------------------------

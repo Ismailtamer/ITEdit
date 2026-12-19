@@ -13,11 +13,12 @@ import dev.itedit.core.project.BilingualMode
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
 
-/** One subtitle track's cues with word timings in timeline time, its track style and its loaded font. */
+/** One subtitle track's cues with word timings in timeline time, its track style, loaded font and per-speaker fonts. */
 data class BurnInCaptionLayer(
     val cues: List<CaptionWords.Cue>,
     val style: SubtitleStyle,
     val typeface: Typeface?,
+    val speakerFaces: Map<String, Typeface> = emptyMap(),
 )
 
 /** Captions to burn into an export: up to 2 simultaneous layers and their [BilingualMode] layout. */
@@ -29,7 +30,8 @@ data class BurnInCaptions(
         cues: List<CaptionWords.Cue>,
         style: SubtitleStyle,
         typeface: Typeface?,
-    ) : this(listOf(BurnInCaptionLayer(cues, style, typeface)), BilingualMode.SINGLE)
+        speakerFaces: Map<String, Typeface> = emptyMap(),
+    ) : this(listOf(BurnInCaptionLayer(cues, style, typeface, speakerFaces)), BilingualMode.SINGLE)
 
     val hasAnyCues: Boolean get() = layers.any { it.cues.isNotEmpty() }
 }
@@ -50,10 +52,11 @@ internal class CaptionOverlay(
         val cues: List<CaptionWords.Cue>,
         val style: SubtitleStyle,
         val typeface: Typeface?,
+        val speakerFaces: Map<String, Typeface>,
     )
 
     private val sortedLayers = captions.layers.map { layer ->
-        SortedLayer(layer.cues.sortedBy { it.startUs }, layer.style, layer.typeface)
+        SortedLayer(layer.cues.sortedBy { it.startUs }, layer.style, layer.typeface, layer.speakerFaces)
     }
     private val empty: Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     private val bitmap: Bitmap by lazy { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
@@ -62,7 +65,9 @@ internal class CaptionOverlay(
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val active = sortedLayers.map { layer ->
-            CaptionRenderLayer(findActiveCue(layer.cues, presentationTimeUs), layer.style, layer.typeface)
+            val cue = findActiveCue(layer.cues, presentationTimeUs)
+            val face = cue?.look?.fontKey?.let { layer.speakerFaces[it] } ?: layer.typeface
+            CaptionRenderLayer(cue, layer.style, face)
         }
         if (active.none { it.cue != null }) {
             last = null

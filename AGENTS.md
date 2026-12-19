@@ -19,7 +19,7 @@ Details live in `docs/`; read only the doc your task needs.
    local models (whisper.cpp, Ollama) or the clipboard bridge to the Claude Pro app. No paid SDKs, no analytics,
    no ads, no telemetry.
 2. **Offline core.** Import, edit, preview, render, normalize audio: all on-device. Network is allowed only in
-   the AI router, Google Fonts (catalog and font downloads), the free music/SFX library (Openverse, plus Jamendo and Freesound with the user's own key, and
+   the AI router, Google Fonts (catalog and font downloads), the free Arabic font list (raw GitHub TTFs), the free music/SFX library (Openverse, plus Jamendo and Freesound with the user's own key, and
    user-added GitHub catalogs; search and downloads), the element/template catalog and its sticker downloads (`ElementLibrary`, cached for offline use)
    and optional model downloads, behind explicit user action.
 3. **No legacy FFmpegKit** (`com.arthenica:ffmpeg-kit-*`). FFmpeg is the LGPL `dev.ffmpegkit-maintained` build,
@@ -58,3 +58,10 @@ Details live in `docs/`; read only the doc your task needs.
 - A PR must keep CI green and add tests for new pure logic. Do not disable or skip tests.
 - Update the task's checkbox in `docs/PHASE-1.md` in the same PR.
 - Do not bump dependency versions inside feature PRs; Dependabot PRs handle that.
+
+## UI & 120fps Compose rules (Beta / NLE standard)
+- **Hot vs. cold state separation:** Never read high-frequency clocks (`playheadUs`, `clockUs`, drag deltas, zoom scale) in top-level Composition scope. Pass lambda providers (`() -> Long`, `() -> Float`) and read them only in Layout (`Modifier.layout`, `Modifier.offset {}`) or Draw (`Modifier.graphicsLayer {}`, `Canvas`) phases.
+- **Lifecycle & main-thread safety:** Use `collectAsStateWithLifecycle()` everywhere; never use `GlobalScope` or run I/O, bitmap decoding, or frame extraction on the Main thread.
+- **Gesture exclusion & hit targets:** Apply `systemGestureExclusion()` on horizontal timeline trim/scrub areas so Android back-gestures don't hijack edge drags. Keep visual trim handles slim (`8–12.dp`) while keeping interactive hit targets `>= 48.dp`.
+- **Draw-loop allocations & lazy lists:** Never allocate `Paint`, `Path`, `RoundedCornerShape`, `SimpleDateFormat`, or `Bitmap` inside draw loops or recomposing scopes; provide stable `key`s on `LazyRow`/`LazyColumn`. Use detent-only `HapticFeedback` and `Spring.DampingRatioNoBouncy` for toolbar/sheet morphs.
+- **Quick device QA checklist on UI edits:** Check pinch-zoom jitter, edge back-gesture collision, rapid scrub stress, small/tall portrait fit, and foldable/landscape fit.

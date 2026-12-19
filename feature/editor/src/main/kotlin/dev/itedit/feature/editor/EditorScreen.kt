@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -274,6 +277,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showErase && colorClip != null && erasePlayable != null) {
         EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
     }
+    var showRetouch by remember { mutableStateOf(false) }
+    if (showRetouch && colorClip != null && erasePlayable != null) {
+        RetouchSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showRetouch = false }
+    }
     var showCutout by remember { mutableStateOf(false) }
     if (showCutout && colorClip != null && erasePlayable != null) {
         CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showCutout = false }
@@ -287,10 +294,18 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showAudio by remember { mutableStateOf(false) }
     var showVoiceFx by remember { mutableStateOf(false) }
+    var showUpscale by remember { mutableStateOf(false) }
     val audioClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.IMAGE }
     if (showAudio && audioClip != null) {
         val onMain = doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == audioClip.id } }
         AudioSheet(vm, audioClip, canDuck = !onMain, onDismiss = { showAudio = false })
+    }
+    if (showUpscale && selectedMediaClip != null) {
+        UpscaleSheet(
+            video = doc.mediaById(selectedMediaClip.mediaId)?.kind == MediaKind.VIDEO,
+            onPick = { p, t -> vm.processClip(selectedMediaClip.id, p, t) },
+            onDismiss = { showUpscale = false },
+        )
     }
     if (showVoiceFx && audioClip != null) {
         VoiceFxSheet(onPick = { vm.processClip(audioClip.id, it) }, onDismiss = { showVoiceFx = false })
@@ -303,6 +318,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showFillers by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
     var showScript by remember { mutableStateOf(false) }
+    var showImageGen by remember { mutableStateOf(false) }
     if (showAi) {
         AiSheet(
             vm.captionAi,
@@ -310,10 +326,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onFillers = { showAi = false; showFillers = true },
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
+            onImageGen = { showAi = false; showImageGen = true },
             onDismiss = { showAi = false },
             startTab = aiStartTab,
         )
     }
+    if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
     if (showScript) ScriptSheet(vm, doc, onDismiss = { showScript = false })
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
     if (showReframe) {
@@ -482,6 +500,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
             add(QuickAction("✂", "Cutout") { showCutout = true })
+            add(QuickAction("☺", "Retouch face") { showRetouch = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
         if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })
@@ -508,6 +527,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("⏪", "Reverse") { vm.processClip(video.id, ClipProcess.REVERSE) })
             add(QuickAction("≋", "Stabilize") { vm.processClip(video.id, ClipProcess.STABILIZE) })
             if (video.speed.factor < 1f) add(QuickAction("∿", "Smooth slow-mo") { vm.processClip(video.id, ClipProcess.SMOOTH_SLOWMO) })
+        }
+        if (selectedMediaClip != null && doc.mediaById(selectedMediaClip.mediaId)?.kind.let { it == MediaKind.VIDEO || it == MediaKind.IMAGE }) {
+            add(QuickAction("⤢", "Upscale") { showUpscale = true })
         }
         if (selectedMediaClip != null && (anyTrack?.kind == TrackKind.VIDEO || anyTrack?.kind == TrackKind.OVERLAY) &&
             (doc.mediaById(selectedMediaClip.mediaId)?.audioSampleRate ?: 0) > 0
@@ -610,6 +632,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         externalDisplay, player, state.exportSettings.frameAspect,
         onFailed = { useExternal = false },
     )
+    // Height cap of the preview in portrait; the handle under it drags this (video grows, timeline shrinks).
+    var previewMaxDp by rememberSaveable { mutableStateOf(420f) }
+    val maxPreviewDp = LocalConfiguration.current.screenHeightDp * 0.62f
     EditorFrame(landscape, left = {
         // Top bar: back, name, mode, undo, redo, export.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -644,7 +669,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             contentAlignment = Alignment.Center,
         ) {
         Box(
-            (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = maxPreviewHeight).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
+            (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = previewMaxDp.coerceIn(160f, maxPreviewDp).dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
                 .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = {
                     val now = System.currentTimeMillis()
@@ -673,7 +698,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             if (onExternal) {
                 Text("Playing on external display", color = Color.White)
             } else {
-                PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+                // Re-create the surface when the panel opens or closes: a stale surface size left the video
+                // drawn at its old size, shifted to one side, after pressing Done.
+                key(panelOpen, landscape) { PlayerSurface(player = player, modifier = Modifier.fillMaxSize()) }
             }
             TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag, precomputedLayers = visibleCaptionLayers)
@@ -698,6 +725,22 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 }
             }
         }
+        }
+
+        if (!landscape) {
+            // Drag handle: pull down to make the video bigger, up to give the timeline room.
+            val density = LocalDensity.current
+            Box(
+                Modifier.fillMaxWidth().height(22.dp).pointerInput(Unit) {
+                    detectVerticalDragGestures { change, dy ->
+                        change.consume()
+                        previewMaxDp = (previewMaxDp + dy / density.density).coerceIn(160f, maxPreviewDp)
+                    }
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.width(72.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)))
+            }
         }
 
         // Transport: timecode, frame step, play, ripple toggle.

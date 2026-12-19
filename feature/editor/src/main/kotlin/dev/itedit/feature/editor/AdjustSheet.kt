@@ -80,7 +80,7 @@ internal fun AdjustSheet(vm: EditorViewModel, doc: ProjectDocument, clip: Clip, 
             CropSection(vm, clip, doc.mediaById(clip.mediaId), sourceUs)
             if (doc.timeline.tracks.any { t -> t.kind == TrackKind.OVERLAY && t.clips.any { it.id == clip.id } }) {
                 Text("Blend", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     BlendMode.entries.forEach { m ->
                         FilterChip(selected = clip.blend == m, onClick = { vm.setClipBlend(clip.id, m) }, label = { Text(m.label) })
                     }

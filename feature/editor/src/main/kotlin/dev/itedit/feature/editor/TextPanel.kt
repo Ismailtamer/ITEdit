@@ -263,7 +263,7 @@ internal fun TextPanel(
 
 /** A small hue ring, the usual "color" tab icon. */
 @Composable
-private fun ColorWheel(modifier: Modifier) = Canvas(modifier) {
+internal fun ColorWheel(modifier: Modifier) = Canvas(modifier) {
     drawCircle(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)))
     drawCircle(Color.White, radius = size.minDimension * 0.18f)
 }
@@ -324,7 +324,7 @@ private fun FontTab(vm: EditorViewModel, style: TitleStyle, onMore: () -> Unit, 
 
 /** A font name with a sample of the title's own words drawn in that font. */
 @Composable
-private fun FontRow(name: String, key: String?, selected: Boolean, text: String, vm: EditorViewModel, onClick: () -> Unit) {
+internal fun FontRow(name: String, key: String?, selected: Boolean, text: String, vm: EditorViewModel, onClick: () -> Unit) {
     val face by produceState<Typeface?>(null, key) { value = key?.let { vm.fonts.typeface(it) } }
     val family = remember(face) { face?.let { FontFamily(it) } }
     Row(
@@ -400,7 +400,7 @@ private fun ColorTab(style: TitleStyle, targets: List<ColorTarget>, live: (Title
 
 /** Any color: a hue bar and a light-to-dark bar, shown after tapping the rainbow swatch. */
 @Composable
-private fun CustomColor(current: Int?, onColor: (Int, Boolean) -> Unit) {
+internal fun CustomColor(current: Int?, onColor: (Int, Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var hue by remember {
         val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(current ?: -1, it) }
@@ -497,11 +497,11 @@ private fun AnimationTab(style: TitleStyle, face: Typeface?, logo: Bitmap?, live
     ValueSlider("Duration", style.animDurationUs / 1e6f, 0.1f..2f, { "%.1fs".format(it) }, { live(style.copy(animDurationUs = (it * 1e6f).toLong())) }, { commit(style) })
 }
 
-private fun percent(v: Float) = "${(v * 100).roundToInt()}%"
+internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"
 
 /** Label, slider and value on one line; [onLive] while dragging, [onDone] when the finger lifts. */
 @Composable
-private fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String, onLive: (Float) -> Unit, onDone: () -> Unit, scale: Float = 100f) {
+internal fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String, onLive: (Float) -> Unit, onDone: () -> Unit, scale: Float = 100f) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp)) {
         Text(label, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium)
         Slider(value = value.coerceIn(range), onValueChange = onLive, onValueChangeFinished = onDone, valueRange = range, modifier = Modifier.weight(1f))

@@ -18,6 +18,7 @@ import dev.itedit.core.project.font.FontSource
 import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.project.font.GoogleFonts
 import dev.itedit.core.project.font.LibraryFont
+import dev.itedit.core.project.font.OpenFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,6 +114,37 @@ class FontLibrary(context: Context) {
             FontAddResult(save(httpBytes(url), FontSource.GOOGLE, familyOverride = family.family, scriptOverride = family.script), emptyList())
         } catch (e: Exception) {
             FontAddResult(emptyList(), listOf("${family.family}: ${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
+    /** Downloads a free Arabic font (direct GitHub file) into the library. Needs network; the user starts it. */
+    suspend fun downloadOpen(font: OpenFont): FontAddResult = withContext(Dispatchers.IO) {
+        try {
+            FontAddResult(save(openBytes(font), FontSource.OPEN_ARABIC, familyOverride = font.family, scriptOverride = font.script), emptyList())
+        } catch (e: Exception) {
+            FontAddResult(emptyList(), listOf("${font.family}: ${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
+    /** The font file for previews, cached so "Get" does not download it twice. */
+    private fun openBytes(font: OpenFont): ByteArray {
+        val file = File(File(context.cacheDir, "font-previews").apply { mkdirs() }, "o-" + sha1(font.url) + ".ttf")
+        if (file.exists()) return file.readBytes()
+        return httpBytes(font.url).also { bytes ->
+            val tmp = File.createTempFile("open", ".tmp", file.parentFile)
+            tmp.writeBytes(bytes)
+            tmp.renameTo(file)
+        }
+    }
+
+    suspend fun previewOpen(font: OpenFont): Typeface? {
+        val key = "of:${font.family}"
+        typefaces.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                openBytes(font)
+                Typeface.Builder(File(File(context.cacheDir, "font-previews"), "o-" + sha1(font.url) + ".ttf")).build()
+            }.getOrNull()?.also { typefaces.put(key, it) }
         }
     }
 

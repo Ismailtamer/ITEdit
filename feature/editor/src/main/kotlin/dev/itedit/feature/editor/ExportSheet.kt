@@ -9,11 +9,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -131,7 +131,7 @@ internal fun ExportSheet(
                 },
                 { it.label },
             ) {
-                onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness))
+                onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness, sharpen = settings.sharpen))
             }
             // Clear Social Export: one tap for Facebook/Instagram/TikTok; keeps the current shape when it is a social one.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,6 +172,10 @@ internal fun ExportSheet(
             }
             ChipRow("Resolution", ExportSettings.SHORT_SIDES, { it == settings.shortSide }, { if (it == 2160) "4K" else "${it}p" }) {
                 onChange(settings.copy(shortSide = it, social = false).withRecommendedBitrate())
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sharpen detail (helps when upscaling)", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Switch(checked = settings.sharpen, onCheckedChange = { onChange(settings.copy(sharpen = it)) })
             }
             ChipRow("Frame rate", ExportSettings.FRAME_RATES, { it == settings.fps }, { "$it fps" }) {
                 onChange(settings.copy(fps = it, social = false).withRecommendedBitrate())

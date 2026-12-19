@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
+import dev.itedit.core.project.BlendMath
 import dev.itedit.core.timeline.BlendMode
 
 /**
@@ -30,7 +31,8 @@ internal class BlendEffect(private val mode: BlendMode) : GlEffect {
 
         init {
             program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
-            program.setIntUniform("uMode", if (mode == BlendMode.MULTIPLY) 2 else 1)
+            program.setIntUniform("uMode", BlendMath.kind(mode))
+            program.setFloatUniform("uStrength", BlendMath.strength(mode))
         }
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size = Size(inputWidth, inputHeight)
@@ -69,16 +71,29 @@ void main() {
 precision highp float;
 uniform sampler2D uTex;
 uniform int uMode;
+uniform float uStrength;
 varying vec2 vUv;
+vec4 screenPx(vec3 c, float a) {
+  float m = max(c.r, max(c.g, c.b));
+  return m <= 0.00001 ? vec4(0.0) : vec4(c / m, a * m);
+}
+vec4 multiplyPx(vec3 c, float a) {
+  float m = min(c.r, min(c.g, c.b));
+  float al = 1.0 - m;
+  return al <= 0.00001 ? vec4(0.0) : vec4((c - vec3(m)) / al, a * al);
+}
 void main() {
   vec4 c = texture2D(uTex, vUv);
   if (uMode == 1) {
-    float m = max(c.r, max(c.g, c.b));
-    gl_FragColor = m <= 0.00001 ? vec4(0.0) : vec4(c.rgb / m, c.a * m);
+    gl_FragColor = screenPx(c.rgb, c.a);
+  } else if (uMode == 2) {
+    gl_FragColor = multiplyPx(c.rgb, c.a);
+  } else if (uMode == 3) {
+    vec3 t = vec3(0.5) + (c.rgb - vec3(0.5)) * uStrength;
+    float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    gl_FragColor = lum < 0.5 ? multiplyPx(clamp(2.0 * t, 0.0, 1.0), c.a) : screenPx(clamp(2.0 * t - 1.0, 0.0, 1.0), c.a);
   } else {
-    float m = min(c.r, min(c.g, c.b));
-    float a = 1.0 - m;
-    gl_FragColor = a <= 0.00001 ? vec4(0.0) : vec4((c.rgb - vec3(m)) / a, c.a * a);
+    gl_FragColor = c;
   }
 }
 """

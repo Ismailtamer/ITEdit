@@ -55,6 +55,8 @@ data class ExportSettings(
     val hdr: Boolean = false,
     /** Loudness target in LUFS (N-06): -14 web/social, -16 podcasts, -23 broadcast; 0 = leave the mix as is. */
     val loudness: Int = 0,
+    /** Detail sharpening on the finished frame (N-27), so footage scaled up to this resolution stays crisp. */
+    val sharpen: Boolean = false,
 ) {
     private val shapeW: Int get() = if (aspect == AspectRatio.ORIGINAL && originalW > 0 && originalH > 0) originalW else aspect.w
     private val shapeH: Int get() = if (aspect == AspectRatio.ORIGINAL && originalW > 0 && originalH > 0) originalH else aspect.h

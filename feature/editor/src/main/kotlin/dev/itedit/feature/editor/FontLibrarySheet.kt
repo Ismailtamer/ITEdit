@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +54,8 @@ import dev.itedit.core.project.FontEntry
 import dev.itedit.core.project.font.FontScript
 import dev.itedit.core.project.font.FontSource
 import dev.itedit.core.project.font.GoogleFamily
+import dev.itedit.core.project.font.OpenArabicFonts
+import dev.itedit.core.project.font.OpenFont
 import dev.itedit.core.storage.FontAddResult
 import kotlinx.coroutines.delay
 
@@ -78,10 +76,10 @@ data class FontNotice(val text: String, val ok: Boolean) {
     }
 }
 
-private enum class FontTab(val title: String) { MINE("My fonts"), GOOGLE("Google Fonts"), ADOBE("Adobe Fonts") }
+private enum class FontTab(val title: String) { MINE("My fonts"), GOOGLE("Google Fonts"), ARABIC("Arabic fonts") }
 
 /**
- * The font library: fonts saved in ITEdit (imported from the phone or downloaded from Google Fonts) and fonts in a
+ * The font library: fonts saved in ITEdit (imported from the phone or downloaded from Google Fonts or the free Arabic list) and fonts in a
  * linked assets folder. Each row previews two words in the font's own script. Tapping a font uses it for captions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,7 +110,7 @@ internal fun FontLibrarySheet(vm: EditorViewModel, onDismiss: () -> Unit) {
             when (tab) {
                 FontTab.MINE -> MyFonts(vm, state, launchImport)
                 FontTab.GOOGLE -> GoogleFontsTab(vm, state, googleQuery) { googleQuery = it }
-                FontTab.ADOBE -> AdobeFontsTab(launchImport) { googleQuery = "Source"; tab = FontTab.GOOGLE }
+                FontTab.ARABIC -> OpenArabicTab(vm, state)
             }
         }
     }
@@ -288,27 +286,40 @@ private fun GoogleFontRow(vm: EditorViewModel, family: GoogleFamily, saved: Font
 }
 
 @Composable
-private fun AdobeFontsTab(onImport: () -> Unit, onShowAdobeOpenSource: () -> Unit) {
-    val uri = LocalUriHandler.current
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+private fun OpenArabicTab(vm: EditorViewModel, state: EditorUiState) {
+    val mine by vm.fonts.fonts.collectAsState()
+    val saved = remember(mine) { mine.filter { it.source == FontSource.OPEN_ARABIC }.associateBy { it.family.lowercase() } }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Text(
+                "Free Arabic and Persian fonts (open licenses) downloaded straight from GitHub. More Arabic families are in " +
+                    "the Google Fonts tab: pick the Arabic chip.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+        items(OpenArabicFonts.all, key = { it.family }) { font ->
+            val savedEntry = saved[font.family.lowercase()]
+            OpenFontRow(vm, font, savedEntry, busy = font.family in state.fontsBusy, selected = savedEntry?.key == state.fontKey)
+        }
+    }
+}
+
+@Composable
+private fun OpenFontRow(vm: EditorViewModel, font: OpenFont, saved: FontEntry?, busy: Boolean, selected: Boolean) {
+    val preview by produceState<FontFamily?>(null, font.family) { value = vm.fonts.previewOpen(font)?.let { FontFamily(it) } }
+    FontRow(
+        sample = font.script.sample,
+        fontFamily = preview,
+        title = font.family,
+        subtitle = "${font.note} · ${font.license}",
+        selected = selected,
+        onClick = { if (saved != null) vm.pickFont(saved.key) else vm.downloadOpenFont(font) },
     ) {
-        Text("Adobe Fonts can't be downloaded into other apps", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Adobe Fonts has no public download for apps. Fonts you activate there only sync to Adobe's own apps " +
-                "and Creative Cloud on a computer, so ITEdit cannot fetch them for you.",
-        )
-        Text("What works:", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "• Font files you own (bought or free), including fonts from Adobe's type foundry sold elsewhere: " +
-                "copy them to your phone and import them here. TTF, OTF, TTC, WOFF and WOFF2 all work.\n" +
-                "• Adobe's open-source families (Source Sans 3, Source Serif 4, Source Code Pro) are free in the " +
-                "Google Fonts tab. Adobe's Source Han Sans is the same design as Noto Sans JP, KR, SC and TC there.",
-        )
-        Button(onClick = onImport) { Text("Import font files") }
-        OutlinedButton(onClick = onShowAdobeOpenSource) { Text("Show Adobe's free families") }
-        TextButton(onClick = { uri.openUri("https://fonts.adobe.com") }) { Text("Open fonts.adobe.com") }
-        Spacer(Modifier.height(24.dp))
+        when {
+            busy -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+            saved != null -> TextButton(onClick = { vm.pickFont(saved.key) }) { Text("Saved ✓") }
+            else -> FilledTonalButton(onClick = { vm.downloadOpenFont(font) }, modifier = Modifier.padding(end = 8.dp)) { Text("Get") }
+        }
     }
 }

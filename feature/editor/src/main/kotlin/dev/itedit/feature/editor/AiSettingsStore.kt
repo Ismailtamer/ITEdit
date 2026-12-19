@@ -16,6 +16,7 @@ import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import dev.itedit.core.ai.AddedEngine
 import dev.itedit.core.ai.AddedEngines
 import dev.itedit.core.ai.AiProvider
+import dev.itedit.core.ai.ImageGenAi
 import dev.itedit.core.ai.InstructionPreset
 import dev.itedit.core.ai.Instructions
 import dev.itedit.core.ai.ProviderConfig
@@ -193,6 +194,41 @@ internal class AiSettingsStore(context: Context) {
     suspend fun setMusicCatalogs(links: List<String>) {
         app.aiStore.edit { if (links.isEmpty()) it.remove(musicCatalogsKey) else it[musicCatalogsKey] = links.joinToString("\n") }
     }
+
+    // ---- Image generation: saved prompts and image model names -----------------------------------------------
+
+    private val imagePromptsKey = stringPreferencesKey("image_prompts")
+    private fun imageModelKey(p: AiProvider) = stringPreferencesKey("${p.name}_image_model")
+
+    /** Saved image prompts, newest first. */
+    val imagePrompts: Flow<List<String>> = app.aiStore.data.map { it[imagePromptsKey].orEmpty().lines().filter(String::isNotBlank) }
+
+    suspend fun saveImagePrompt(prompt: String) {
+        val p = prompt.replace('\n', ' ').trim().ifEmpty { return }
+        app.aiStore.edit { prefs ->
+            val all = listOf(p) + prefs[imagePromptsKey].orEmpty().lines().filter { it.isNotBlank() && it != p }
+            prefs[imagePromptsKey] = all.take(30).joinToString("\n")
+        }
+    }
+
+    suspend fun removeImagePrompt(prompt: String) {
+        app.aiStore.edit { prefs ->
+            val rest = prefs[imagePromptsKey].orEmpty().lines().filter { it.isNotBlank() && it != prompt }
+            if (rest.isEmpty()) prefs.remove(imagePromptsKey) else prefs[imagePromptsKey] = rest.joinToString("\n")
+        }
+    }
+
+    /** The image model the user typed for each engine that can draw (blank = built-in default). */
+    suspend fun imageModels(): Map<AiProvider, String> = app.aiStore.data.first().let { prefs ->
+        ImageGenAi.PROVIDERS.associateWith { prefs[imageModelKey(it)].orEmpty() }
+    }
+
+    suspend fun setImageModel(p: AiProvider, model: String) {
+        app.aiStore.edit { if (model.isBlank()) it.remove(imageModelKey(p)) else it[imageModelKey(p)] = model.trim() }
+    }
+
+    /** Engines that can draw, as router configs with keys: the ones set up in Engines, then enabled added engines. */
+    suspend fun imageConfigs(): List<ProviderConfig> = configs() + translationConfigs()
 
     private fun readEngines(prefs: Preferences): List<AddedEngine> = AddedEngines.decode(prefs[enginesKey])
 

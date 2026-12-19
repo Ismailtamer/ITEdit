@@ -20,7 +20,7 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 | Fit / Fill | Have | |
 | Background (blur, colour, gradient) | Have | Image fill missing |
 | Border | Partial | White frame in the effect stack (this PR); colour choice missing |
-| Opacity, blend modes | Partial | Normal/Screen/Multiply only; Overlay, Soft Light, Add, Difference need the backdrop colour; Media3 only does alpha-over, so they wait for a custom compositor (architecture change, ask Ismail) |
+| Opacity, blend modes | Partial | Normal, Screen, Multiply plus approximate Add, Lighten, Darken, Overlay, Soft Light, Hard Light (alpha-over trick, exact over black/white/grey). True backdrop blending (Difference, Exclusion, exact Overlay) is impossible in export: Media3 hard-codes its compositor and Transformer has no hook |
 | In / Out / Loop animation presets for clips | Have | Quick action "Animate": 8 in, 8 out, 4 loop, written as keyframes |
 | Masks (linear, mirror, circle, rect, heart, star, feather, stacked) | Have | |
 | Chroma key | Have | |
@@ -50,3 +50,8 @@ Priority for building: T1 = small, offline, pure shader or model work; T2 = need
 4. Regional blur/mosaic and magnifier (mask-driven).
 5. Slip trim and speed to 100x (done).
 6. T2 items (cutout, tracking) as separate threads.
+
+## Retouch and relight (2026-12-18, approved by Ismail)
+- Done (effect stack, live preview in player and tiles): Smooth skin (edge-preserving, skin-tone mask only), Soft glow, Light from left / right / above, Fill light (lifts shadows).
+- Open: face landmarks (MediaPipe Face Landmarker) for reshape (slim face, enlarge eyes), makeup (lips, blush), teeth whitening, face-aware relight.
+- N-44 Face retouch (quick action "Retouch face"): on-device BlazeFace + 478-point landmarks (LiteRT, bundled 2.8 MB) find the face on the playhead frame; shader does slim face, bigger eyes, lip colour, blush, teeth whitening. One static face position per clip (not tracked per frame); upright faces only; first face only.

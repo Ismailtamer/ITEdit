@@ -54,7 +54,7 @@ private const val SAMPLE_EN = "Every word moves with you"
  * can be fine-tuned.
  */
 @Composable
-internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, onChange: (SubtitleStyle) -> Unit) {
+internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, showStyles: Boolean = true, showEffects: Boolean = true, onChange: (SubtitleStyle) -> Unit) {
     var category by rememberSaveable { mutableStateOf(CaptionPresets.Category.WORD_SYNC) }
     val arabic = ArabicText.hasArabic(captionText)
     val sample = remember(arabic) { CaptionWords.sample(if (arabic) SAMPLE_AR else SAMPLE_EN, SAMPLE_US) }
@@ -65,18 +65,19 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
     }
     val presets = remember(category) { CaptionPresets.ALL.filter { it.category == category } }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showStyles) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CaptionPresets.Category.entries.forEach { c ->
                 FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.label) })
             }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showStyles) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(presets, key = { it.id }) { preset ->
                 StyleTile(preset, selected = style.presetId == preset.id, sample, { clockUs.value }, typeface) {
                     onChange(CaptionPresets.apply(style, preset))
                 }
             }
         }
+        if (showEffects) {
         Text("Word effect", style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             WordFx.entries.forEach { fx ->
@@ -102,6 +103,7 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         .clickable { onChange(style.copy(highlightColor = c, presetId = null)) },
                 )
             }
+        }
         }
     }
 }

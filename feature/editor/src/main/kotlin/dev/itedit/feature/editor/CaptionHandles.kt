@@ -110,7 +110,8 @@ internal fun rememberActiveCaption(
     val clip = primary.clips.firstOrNull { Captions.isCaption(it) && playheadUs in it }
     val cue = layer?.cue ?: return null
     if (clip == null) return null
-    return ActiveCaption(clip.id, layer.style, cue, layer.typeface, layers, layerIndex, doc.bilingualMode)
+    val face = rememberTypeface(fonts, Captions.lookOf(doc, clip)?.fontKey) ?: layer.typeface
+    return ActiveCaption(clip.id, layer.style, cue, face, layers, layerIndex, doc.bilingualMode)
 }
 
 private enum class Handle { EDIT, MORE, MOVE, SCALE }

@@ -5,7 +5,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /** Where a font in the library came from. */
-enum class FontSource(val label: String) { IMPORTED("Imported"), GOOGLE("Google Fonts"), FOLDER("Assets folder") }
+enum class FontSource(val label: String) { IMPORTED("Imported"), GOOGLE("Google Fonts"), OPEN_ARABIC("Free Arabic fonts"), FOLDER("Assets folder") }
 
 /** A font saved in ITEdit's own library (app storage). [file] is the file name inside the library folder. */
 @Serializable

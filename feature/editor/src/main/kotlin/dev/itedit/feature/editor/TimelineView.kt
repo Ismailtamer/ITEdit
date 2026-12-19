@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -257,7 +258,7 @@ fun TimelineView(
         var lastEdgeTap by remember { mutableStateOf<Triple<String, Zone, Long>?>(null) }
         Box(Modifier.fillMaxSize()) {
             Canvas(
-                Modifier.fillMaxSize().onSizeChanged { onWidth(it.width.toFloat()) }.pointerInput(Unit) {
+                Modifier.fillMaxSize().systemGestureExclusion().onSizeChanged { onWidth(it.width.toFloat()) }.pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         // A touch stops a running fling where it is.

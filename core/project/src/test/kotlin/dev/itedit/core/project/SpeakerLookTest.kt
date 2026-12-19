@@ -30,4 +30,11 @@ class SpeakerLookTest {
         assertEquals(setOf("Omar"), Captions.renameSpeaker(doc, "Ali", "Omar").speakerLooks.keys)
         assertNull(Captions.setSpeakerLook(doc, "Ali", SpeakerLook()).speakerLooks["Ali"])
     }
+
+    @Test fun fontOverridesTrackFontOnlyWhenSet() {
+        val base = SubtitleStyle(fontKey = "track")
+        assertEquals("track", SpeakerLook(color = 1).applyTo(base).fontKey)
+        assertEquals("own", SpeakerLook(fontKey = "own").applyTo(base).fontKey)
+        assertEquals(false, SpeakerLook(fontKey = "own").isDefault)
+    }
 }

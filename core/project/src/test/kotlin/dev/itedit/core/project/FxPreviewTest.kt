@@ -22,11 +22,30 @@ class FxPreviewTest {
     }
 
     @Test fun everyEffectChangesTheSampleAndKeepsItsSize() {
-        for (kind in EffectKind.entries - setOf(EffectKind.SHARPEN, EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR)) {
+        for (kind in EffectKind.entries - setOf(EffectKind.SKIN_SMOOTH, EffectKind.SOFT_GLOW, EffectKind.SHARPEN, EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR)) {
             val out = FxPreview.effect(sample, w, h, kind)
             assertEquals(sample.size, out.size, kind.name)
             assertTrue(out.indices.count { out[it] != sample[it] } > sample.size / 20, "${kind.name} shows no change")
         }
+    }
+
+    @Test fun skinSmoothSoftensNoisySkinButNotNonSkin() {
+        val sw = 16
+        val skin = IntArray(sw * sw) { if ((it % sw + it / sw) % 2 == 0) 0xFFEAB594.toInt() else 0xFFD9A07F.toInt() }
+        val out = FxPreview.effect(skin, sw, sw, EffectKind.SKIN_SMOOTH, 1f)
+        fun spread(a: IntArray) = (a.maxOf { r(it) } - a.minOf { r(it) })
+        assertTrue(spread(out) < spread(skin), "skin texture is evened out")
+        val sky = IntArray(sw * sw) { if ((it % sw + it / sw) % 2 == 0) 0xFF4585DB.toInt() else 0xFF3070C0.toInt() }
+        assertEquals(sky.toList(), FxPreview.effect(sky, sw, sw, EffectKind.SKIN_SMOOTH, 1f).toList())
+    }
+
+    @Test fun relightBrightensTheLitSideAndDimsTheFarSide() {
+        val sw = 16
+        val flat = IntArray(sw * sw) { 0xFF808080.toInt() }
+        val out = FxPreview.effect(flat, sw, sw, EffectKind.RELIGHT_LEFT, 1f)
+        assertTrue(g(out[0]) > 0x80 && g(out[sw - 1]) < 0x80)
+        val fill = FxPreview.effect(IntArray(4) { 0xFF202020.toInt() }, 2, 2, EffectKind.RELIGHT_FILL, 1f)
+        assertTrue(g(fill[0]) > 0x20)
     }
 
     @Test fun sharpenSteepensAnEdgeAndLeavesFlatAreasAlone() {
