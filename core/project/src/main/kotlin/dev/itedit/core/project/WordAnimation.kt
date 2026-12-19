@@ -133,7 +133,7 @@ object WordAnimation {
             WordFx.LYRICS -> WordFrame(alpha = if (spoken) 1f else 0.38f, highlight = hi, scale = 1f + 0.05f * hi)
             WordFx.KASHIDA -> WordFrame(kashida = if (active) (4 * ease(ramp(t - w.startUs, 300_000))).roundToInt() else 0, highlight = hi)
             WordFx.DROP -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 3f), dy = -0.9f * (1 - bounceOut(pIn)), highlight = hi)
-            WordFx.ELASTIC -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 4f), scale = 1f - (1 - pIn) * exp(-5.0 * pIn).toFloat() * cos(14.0 * pIn).toFloat() * 1.2f, highlight = hi)
+            WordFx.ELASTIC -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 4f), scale = (1f - (1 - pIn) * exp(-5.0 * pIn).toFloat() * cos(14.0 * pIn).toFloat() * 1.2f).coerceAtLeast(0f), highlight = hi)
             WordFx.SWING -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 4f), rotation = 28f * (1 - pIn) * cos(3 * PI * pIn).toFloat(), highlight = hi)
             WordFx.SPIN_IN -> if (!spoken) hidden() else WordFrame(alpha = pIn, rotation = -180f * (1 - ease(pIn)), scale = 0.4f + 0.6f * ease(pIn), highlight = hi)
             WordFx.FLICKER -> if (!spoken) hidden() else WordFrame(alpha = if (pIn < 1f) (if (((t - w.startUs) / 40_000) % 2 == 0L) 0.2f else 1f) else 1f, glow = hi, highlight = hi)
