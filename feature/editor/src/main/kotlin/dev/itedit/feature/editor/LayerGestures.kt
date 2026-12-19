@@ -18,7 +18,7 @@ import dev.itedit.core.timeline.Prop
  * moves it, two fingers pinch-scale and rotate it; the whole gesture is one undo step. A tap without movement
  * calls [onTap] (play/pause).
  */
-internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, playhead: () -> Long, onTap: () -> Unit, onGuide: (Boolean) -> Unit = {}): Modifier =
+internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, playhead: () -> Long, onTap: () -> Unit, onGuide: (Int) -> Unit = {}): Modifier =
     // Keyed on nothing: the gesture reads the latest clip at touch-down, so live edits don't restart it.
     pointerInput(Unit) {
         awaitEachGesture {
@@ -49,7 +49,7 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
                         val nearest = Math.round(rawRotation / 90f) * 90f
                         val snapped = kotlin.math.abs(rawRotation - nearest) <= SNAP_DEGREES
                         rotation = if (snapped) nearest else rawRotation
-                        onGuide(snapped && rot != 0f)
+                        if (rot != 0f) onGuide(if (snapped) GUIDE_SNAPPED else GUIDE_ROTATING)
                         vm.previewClipProps(
                             active.id,
                             mapOf(Prop.X to x, Prop.Y to y, Prop.SCALE to scale, Prop.ROTATION to rotation),
@@ -58,13 +58,18 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
                     }
                 }
             } while (event.changes.any { it.pressed })
-            onGuide(false)
+            onGuide(GUIDE_NONE)
             if (moved) vm.commitClipPropDrag() else onTap()
         }
     }
 
+/** Rotation guide states: hidden, dim while twisting, bright when locked to a multiple of 90°. */
+internal const val GUIDE_NONE = 0
+internal const val GUIDE_ROTATING = 1
+internal const val GUIDE_SNAPPED = 2
+
 /** How close (degrees) a rotation must be to a multiple of 90 to lock onto it. */
-private const val SNAP_DEGREES = 4f
+internal const val SNAP_DEGREES = 4f
 
 /** Epoch millis of the last tap that landed on a title, so the preview's tap-to-play ignores it. */
 internal object TitleTap { @Volatile var at = 0L }
