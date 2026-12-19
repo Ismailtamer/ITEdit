@@ -29,6 +29,19 @@ enum class EffectKind(val label: String) {
     RELIGHT_RIGHT("Light from right"),
     RELIGHT_TOP("Light from above"),
     RELIGHT_FILL("Fill light"),
+    VIGNETTE("Vignette"),
+    SEPIA("Sepia"),
+    WARM("Warm tone"),
+    COOL("Cool tone"),
+    TEAL_ORANGE("Teal & orange"),
+    POSTERIZE("Posterize"),
+    SCANLINES("Scanlines"),
+    VHS("VHS tape"),
+    WAVE("Wave"),
+    FISHEYE("Fisheye"),
+    QUAD_MIRROR("Quad mirror"),
+    EDGES("Neon edges"),
+    NIGHT_VISION("Night vision"),
 }
 
 /** One entry of a clip's effect stack (P2-14): applied top to bottom; the same kind may appear twice. */

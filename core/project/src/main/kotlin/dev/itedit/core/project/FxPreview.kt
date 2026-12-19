@@ -5,6 +5,7 @@ import dev.itedit.core.timeline.EffectKind
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -99,6 +100,39 @@ object FxPreview {
             EffectKind.RELIGHT_RIGHT -> src.relight(i) { u, _ -> u }
             EffectKind.RELIGHT_TOP -> src.relight(i) { _, v -> v }
             EffectKind.RELIGHT_FILL -> src.fillLight(i)
+            EffectKind.VIGNETTE -> src.pixel { u, v, c -> val k = 1f - 0.9f * i * smooth(0.25f, 0.8f, hypot(u - 0.5f, v - 0.5f)); floatArrayOf(c[0] * k, c[1] * k, c[2] * k) }
+            EffectKind.SEPIA -> src.pixel { _, _, c ->
+                val s = floatArrayOf(0.393f * c[0] + 0.769f * c[1] + 0.189f * c[2], 0.349f * c[0] + 0.686f * c[1] + 0.168f * c[2], 0.272f * c[0] + 0.534f * c[1] + 0.131f * c[2])
+                FloatArray(3) { mix(c[it], s[it], i) }
+            }
+            EffectKind.WARM -> src.pixel { _, _, c -> floatArrayOf(c[0] * (1f + 0.18f * i), c[1] * (1f + 0.04f * i), c[2] * (1f - 0.18f * i)) }
+            EffectKind.COOL -> src.pixel { _, _, c -> floatArrayOf(c[0] * (1f - 0.18f * i), c[1] * (1f + 0.02f * i), c[2] * (1f + 0.18f * i)) }
+            EffectKind.TEAL_ORANGE -> src.pixel { _, _, c ->
+                val t = smooth(0f, 1f, 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2])
+                floatArrayOf(c[0] + mix(-0.06f, 0.09f, t) * i, c[1] + mix(0.03f, 0.02f, t) * i, c[2] + mix(0.07f, -0.09f, t) * i)
+            }
+            EffectKind.POSTERIZE -> src.pixel { _, _, c -> val n = mix(16f, 3f, i); FloatArray(3) { floor(c[it] * n + 0.5f) / n } }
+            EffectKind.SCANLINES -> src.pixel { _, v, c -> val k = 1f - 0.45f * i * (0.5f + 0.5f * sin(v * 180f * 6.2832f)); floatArrayOf(c[0] * k, c[1] * k, c[2] * k) }
+            EffectKind.VHS -> src.warp(3) { u, v, ch ->
+                val band = if (hash(floor(v * 40f), floor(FX_TIME * 6f)) >= 0.97f) 1f else 0f
+                val off = (sin(v * 60f + FX_TIME * 8f) * 0.004f + band * 0.03f) * i
+                (u + off + (1 - ch) * 0.02f * i) to v
+            }
+            EffectKind.WAVE -> src.warp(1) { u, v, _ -> (u + sin(v * 18f + FX_TIME * 3f) * 0.02f * i) to (v + sin(u * 14f + FX_TIME * 2.5f) * 0.014f * i) }
+            EffectKind.FISHEYE -> src.warp(1) { u, v, _ ->
+                val px = u - 0.5f
+                val py = v - 0.5f
+                val k = 1f - i * 0.6f * (1f - (px * px + py * py) * 4f)
+                (0.5f + px * k) to (0.5f + py * k)
+            }
+            EffectKind.QUAD_MIRROR -> if (i < 0.01f) src else src.warp(1) { u, v, _ -> (if (u < 0.5f) u * 2f else (1f - u) * 2f) to (if (v < 0.5f) v * 2f else (1f - v) * 2f) }
+            EffectKind.EDGES -> src.edges(i)
+            EffectKind.NIGHT_VISION -> src.pixel { u, v, c ->
+                val l = (0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]) * 1.5f + 0.05f
+                val vig = 1f - 0.5f * smooth(0.3f, 0.8f, hypot(u - 0.5f, v - 0.5f))
+                val g = floatArrayOf(0.1f, 1f, 0.2f)
+                FloatArray(3) { mix(c[it], g[it] * l.coerceIn(0f, 1f) * vig, i) }
+            }
         }
         return dst.toArgb(argb)
     }
@@ -292,6 +326,32 @@ object FxPreview {
             for (c in 0..2) out[o + c] = (px[s + c] * (1f + i * 1.2f * dark * dark)).coerceIn(0f, 1f)
         }
 
+        /** Per-pixel colour function of the UV (v up) and the pixel's linear RGB. */
+        fun pixel(f: (u: Float, v: Float, c: FloatArray) -> FloatArray) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            val s = (y * w + x) * 3
+            val r = f(u, v, floatArrayOf(px[s], px[s + 1], px[s + 2]))
+            for (k in 0..2) out[o + k] = r[k].coerceIn(0f, 1f)
+        }
+
+        /** Resamples at a moved UV; [channels] = 3 asks [f] per colour channel (0..2, for chromatic splits), else once. */
+        fun warp(channels: Int, f: (u: Float, v: Float, channel: Int) -> Pair<Float, Float>) = map { x, y, out, o ->
+            val (u, v) = uv(x, y)
+            if (channels == 3) for (k in 0..2) f(u, v, k).let { (tu, tv) -> tex(tu, tv, out, o, k) }
+            else f(u, v, 1).let { (tu, tv) -> tex(tu, tv, out, o) }
+        }
+
+        /** Sobel outline in cyan over the dimmed picture, as the shader. */
+        fun edges(i: Float) = map { x, y, out, o ->
+            fun l(dx: Int, dy: Int) = luma((((y + dy).coerceIn(0, h - 1)) * w + (x + dx).coerceIn(0, w - 1)) * 3)
+            val gx = (l(1, -1) + 2 * l(1, 0) + l(1, 1)) - (l(-1, -1) + 2 * l(-1, 0) + l(-1, 1))
+            val gy = (l(-1, -1) + 2 * l(0, -1) + l(1, -1)) - (l(-1, 1) + 2 * l(0, 1) + l(1, 1))
+            val e = (sqrt(gx * gx + gy * gy) * 3f).coerceIn(0f, 1f)
+            val s = (y * w + x) * 3
+            val glow = floatArrayOf(0.2f, 0.9f, 1f)
+            for (k in 0..2) out[o + k] = px[s + k] * (1f - 0.7f * i) + glow[k] * e * i
+        }
+
         fun flip(horizontal: Boolean) = map { x, y, out, o ->
             val s = ((if (horizontal) y else h - 1 - y) * w + (if (horizontal) w - 1 - x else x)) * 3
             for (k in 0..2) out[o + k] = px[s + k]
@@ -368,4 +428,7 @@ object FxPreview {
     private const val SHAKE_A_US = 180_000L
     private const val SHAKE_B_US = 420_000L
     private const val GLITCH_SLOT = 3f
+
+    /** The moment (seconds) animated effects are frozen at in a tile. */
+    private const val FX_TIME = 0.5f
 }

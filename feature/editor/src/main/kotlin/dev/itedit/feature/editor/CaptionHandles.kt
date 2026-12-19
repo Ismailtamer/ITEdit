@@ -104,6 +104,7 @@ internal fun Modifier.captionGestures(
     onMore: () -> Unit,
     onDrag: (CaptionDrag?) -> Unit,
     onCommit: (CaptionDrag) -> Unit,
+    onGuide: (Int) -> Unit = {},
 ): Modifier = pointerInput(Unit) {
     val renderer = CaptionRenderer()
     var lastTapAt = 0L
@@ -147,6 +148,7 @@ internal fun Modifier.captionGestures(
         }
         var p = c.placement
         var moved = false
+        var rawRotation = p.rotation
         val center = box.center
         do {
             val e = awaitPointerEvent()
@@ -161,17 +163,26 @@ internal fun Modifier.captionGestures(
                 val rot = e.calculateRotation()
                 if (pan != Offset.Zero || zoom != 1f || rot != 0f) {
                     moved = true
+                    var snapped = false
+                    if (handle != Handle.MOVE && rot != 0f) {
+                        // Twist locks to horizontal/vertical (multiples of 90°) within SNAP_DEGREES; the raw angle keeps accumulating.
+                        rawRotation += rot
+                        val nearest = Math.round(rawRotation / 90f) * 90f
+                        snapped = kotlin.math.abs(rawRotation - nearest) <= SNAP_DEGREES
+                        onGuide(if (snapped) GUIDE_LOCKED else GUIDE_TILTING)
+                    }
                     p = p.copy(
                         x = (p.x + pan.x / size.width).coerceIn(0f, 1f),
                         y = (p.y + pan.y / size.height).coerceIn(0f, 1f),
                         scale = if (handle == Handle.MOVE) p.scale else (p.scale * zoom).coerceIn(0.3f, 4f),
-                        rotation = if (handle == Handle.MOVE) p.rotation else p.rotation + rot,
+                        rotation = if (handle == Handle.MOVE || rot == 0f && !snapped) p.rotation else if (snapped) Math.round(rawRotation / 90f) * 90f else rawRotation,
                     )
                 }
             }
             if (moved) { onDrag(CaptionDrag(c.clipId, p)); e.changes.forEach { it.consume() } }
         } while (e.changes.any { it.pressed })
         onDrag(null)
+        onGuide(GUIDE_NONE)
         if (moved) onCommit(CaptionDrag(c.clipId, p))
     }
 }
