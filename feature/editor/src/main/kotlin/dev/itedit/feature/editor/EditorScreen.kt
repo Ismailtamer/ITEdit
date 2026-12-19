@@ -146,15 +146,6 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
 @OptIn(UnstableApi::class)
 @Composable
 private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument, onAddMedia: () -> Unit) {
-    BackHandler {
-        when {
-            captionPanel.open -> captionPanel.close(vm)
-            textPanel.open -> textPanel.close()
-            state.multiSelect != null -> vm.endMultiSelect()
-            state.selectedClipId != null -> vm.select(null)
-            else -> vm.close()
-        }
-    }
     val context = LocalContext.current
     val density = LocalDensity.current
     var thumbVersion by remember { mutableIntStateOf(0) }
@@ -167,6 +158,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     DisposableEffect(Unit) { onDispose { vm.preview.pause() } }
     val captionPanel = remember(doc.id) { CaptionPanelState() }
     val textPanel = remember(doc.id) { TextPanelState() }
+    BackHandler {
+        when {
+            captionPanel.open -> captionPanel.close(vm)
+            textPanel.open -> textPanel.close()
+            state.multiSelect != null -> vm.endMultiSelect()
+            state.selectedClipId != null -> vm.select(null)
+            else -> vm.close()
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.preview.pause()
         captionPanel.commit(vm)
