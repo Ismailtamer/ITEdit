@@ -71,7 +71,7 @@ internal fun CutoutSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, sourc
                 }
             } else {
                 val live = Cutout(cutout.matteId, softness, grow, invert)
-                val loaded by produceState<Pair<Boolean, Pair<dev.itedit.core.media.CutoutMatte, android.graphics.Bitmap>?>>(false to null, media.id, cutout.matteId, sourceUs) {
+                val loaded by produceState<Pair<Boolean, Pair<dev.itedit.core.media.Matte, android.graphics.Bitmap>?>>(false to null, media.id, cutout.matteId, sourceUs) {
                     value = true to withContext(Dispatchers.Default) {
                         val matte = CutoutMattes.load(context, cutout.matteId) ?: return@withContext null
                         val still = FrameGrabber.still(context, media, Uri.parse(media.bundledPath ?: media.originalUri), sourceUs, 480)
