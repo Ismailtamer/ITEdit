@@ -51,6 +51,12 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        create("beta") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+        }
     }
 
     lint {

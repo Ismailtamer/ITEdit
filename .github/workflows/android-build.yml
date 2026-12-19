@@ -16,6 +16,13 @@ on:
         description: "Build and publish a signed GitHub Release"
         type: boolean
         default: true
+      channel:
+        description: "Release channel (beta installs side-by-side as ITEdit Beta)"
+        type: choice
+        options:
+          - beta
+          - stable
+        default: beta
       release_notes:
         description: "Optional release notes (auto-generated if empty)"
         type: string
@@ -104,38 +111,64 @@ jobs:
           ITEDIT_KEYSTORE_PASSWORD: ${{ secrets.ITEDIT_KEYSTORE_PASSWORD }}
           ITEDIT_KEY_ALIAS: ${{ secrets.ITEDIT_KEY_ALIAS }}
           ITEDIT_KEY_PASSWORD: ${{ secrets.ITEDIT_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --console=plain
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          if [ "$CHANNEL" = "beta" ]; then
+            ./gradlew :app:assembleBeta --console=plain
+          else
+            ./gradlew :app:assembleRelease --console=plain
+          fi
 
       - name: Verify signature and rename
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release && env.HAS_KEYSTORE == 'true'
+        env:
+          CHANNEL: ${{ inputs.channel }}
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          SRC="$(ls app/build/outputs/apk/release/*.apk | head -1)"
+          if [ "$CHANNEL" = "beta" ]; then
+            SRC="$(ls app/build/outputs/apk/beta/*.apk | head -1)"
+            DEST="dist/ITEdit-beta-${ITEDIT_VERSION_NAME}.apk"
+          else
+            SRC="$(ls app/build/outputs/apk/release/*.apk | head -1)"
+            DEST="dist/ITEdit-${ITEDIT_VERSION_NAME}.apk"
+          fi
           echo "apksigner: $APKSIGNER"; echo "apk: $SRC"
           if ! OUT="$("$APKSIGNER" verify --verbose --print-certs "$SRC" 2>&1)"; then
             echo "$OUT"; echo "::error::Release APK failed signature verification."; exit 1
           fi
           echo "$OUT" | grep -iE "signer #1 certificate|verified using" || echo "$OUT" | head -20
           mkdir -p dist
-          cp "$SRC" "dist/ITEdit-${ITEDIT_VERSION_NAME}.apk"
+          cp "$SRC" "$DEST"
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Publish GitHub Release
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release && env.HAS_KEYSTORE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
-          if [ -n "$RELEASE_NOTES" ]; then
-            gh release create "v${ITEDIT_VERSION_NAME}" "dist/ITEdit-${ITEDIT_VERSION_NAME}.apk" \
-              --target "$GITHUB_SHA" \
-              --title "ITEdit ${ITEDIT_VERSION_NAME}" \
-              --notes "$RELEASE_NOTES" \
-              --latest
+          if [ "$CHANNEL" = "beta" ]; then
+            TAG="v${ITEDIT_VERSION_NAME}-beta"
+            APK="dist/ITEdit-beta-${ITEDIT_VERSION_NAME}.apk"
+            TITLE="ITEdit Beta ${ITEDIT_VERSION_NAME}"
+            FLAG="--prerelease"
           else
-            gh release create "v${ITEDIT_VERSION_NAME}" "dist/ITEdit-${ITEDIT_VERSION_NAME}.apk" \
+            TAG="v${ITEDIT_VERSION_NAME}"
+            APK="dist/ITEdit-${ITEDIT_VERSION_NAME}.apk"
+            TITLE="ITEdit ${ITEDIT_VERSION_NAME}"
+            FLAG="--latest"
+          fi
+          if [ -n "$RELEASE_NOTES" ]; then
+            gh release create "$TAG" "$APK" \
               --target "$GITHUB_SHA" \
-              --title "ITEdit ${ITEDIT_VERSION_NAME}" \
+              --title "$TITLE" \
+              --notes "$RELEASE_NOTES" \
+              "$FLAG"
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
               --generate-notes \
-              --latest
+              "$FLAG"
           fi
