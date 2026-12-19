@@ -50,6 +50,7 @@ import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.project.font.GoogleFamily
+import dev.itedit.core.project.font.OpenFont
 import dev.itedit.core.storage.FontAddResult
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.storage.MediaLocator
@@ -1052,6 +1053,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadGoogleFont(family: GoogleFamily) {
         if (family.family in _state.value.fontsBusy) return
         fontJob(family.family) { fonts.downloadGoogle(family) }
+    }
+
+    fun downloadOpenFont(font: OpenFont) {
+        if (font.family in _state.value.fontsBusy) return
+        fontJob(font.family) { fonts.downloadOpen(font) }
     }
 
     private fun fontJob(busyKey: String, work: suspend () -> FontAddResult) {
