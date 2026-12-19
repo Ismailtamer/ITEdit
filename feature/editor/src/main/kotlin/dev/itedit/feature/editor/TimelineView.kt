@@ -96,6 +96,8 @@ import kotlin.math.roundToInt
 /** Callbacks from the timeline to the view model. Drags preview against [ProjectDocument] snapshots. */
 interface TimelineActions {
     fun seek(timeUs: Long)
+    /** Signals rapid scrub/fling start/end so preview can toggle Media3 scrubbing mode. */
+    fun setScrubbing(enabled: Boolean) {}
     fun setZoom(pxPerSecond: Float)
     fun select(clipId: String?)
     fun snapshot(): ProjectDocument?
@@ -231,6 +233,7 @@ fun TimelineView(
     }
 
     fun release() {
+        actions.setScrubbing(false)
         view.active = false
         view.holding = true
     }
@@ -387,16 +390,22 @@ fun TimelineView(
                                     view.us = playhead0
                                     view.pps = pps0
                                     view.active = true
+                                    actions.setScrubbing(true)
                                     val tracker = VelocityTracker()
                                     tracker.addPosition(down.uptimeMillis, down.position)
-                                    while (true) {
-                                        val ev = awaitPointerEvent()
-                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!c.pressed) break
-                                        c.consume()
-                                        tracker.addPosition(c.uptimeMillis, c.position)
-                                        view.us = clampUs(playhead0 - pxToUs(c.position.x - down.position.x))
-                                        seekThrottled(view.us)
+                                    try {
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!c.pressed) break
+                                            c.consume()
+                                            tracker.addPosition(c.uptimeMillis, c.position)
+                                            view.us = clampUs(playhead0 - pxToUs(c.position.x - down.position.x))
+                                            seekThrottled(view.us)
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        release()
+                                        throw e
                                     }
                                     val vx = tracker.calculateVelocity().x
                                     if (abs(vx) < MIN_FLING_PX_PER_S) {

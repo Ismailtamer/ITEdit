@@ -35,6 +35,11 @@ documentfile = "1.1.0"
 media3 = "1.11.1"
 # LiteRT runtime for the on-device depth model (P3-07 parallax).
 litert = "2.3.0"
+# Verified Real-ESRGAN x4v3 compact LiteRT model (BSD-3-Clause, 3.5 MB) for Wave 2 photo upscaling.
+realesrganX4v3Url = "https://huggingface.co/litert-community/real-esrgan-x4v3-litert/resolve/main/realesr_general_x4v3.tflite"
+realesrganX4v3Sha256 = "6d597b46d812ada42bdde641ec6e78c0ef0b78ff5a825fcfd74b9a1b3bcbe9a4"
+# Baseline Profile installer for sideloaded release/beta AOT cold-start & scroll speed.
+profileinstaller = "1.4.1"
 room3 = "3.0.3"
 sqlite = "2.7.1"
 tink = "1.24.0"
@@ -64,6 +69,7 @@ androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentfile" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 
 # Compose (versions come from the BOM)
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

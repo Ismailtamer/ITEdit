@@ -552,6 +552,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val actions = remember(vm) {
         object : TimelineActions {
             override fun seek(timeUs: Long) = vm.seekTo(timeUs)
+            override fun setScrubbing(enabled: Boolean) = vm.preview.setScrubbing(enabled)
             override fun setZoom(pxPerSecond: Float) = vm.setZoom(pxPerSecond)
             override fun addTrack(kind: TrackKind) = vm.addTrack(kind)
             override fun removeTrack(track: Track) = vm.removeTrack(track.id)

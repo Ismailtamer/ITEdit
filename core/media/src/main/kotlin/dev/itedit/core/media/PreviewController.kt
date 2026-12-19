@@ -164,6 +164,11 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         player.seekTo(timeUs / 1_000)
     }
 
+    /** Enables Media3's native scrubbing optimization during rapid timeline drags and flings. */
+    fun setScrubbing(enabled: Boolean) {
+        player.setScrubbingModeEnabled(enabled)
+    }
+
     val isPlaying: Boolean get() = player.isPlaying
     val positionUs: Long get() = player.currentPosition * 1_000
 
