@@ -36,8 +36,9 @@ internal fun CaptionOverlay(
     modifier: Modifier = Modifier,
     override: CaptionOverride? = null,
     drag: CaptionDrag? = null,
+    precomputedLayers: List<dev.itedit.core.media.CaptionRenderLayer>? = null,
 ) {
-    val layers = rememberVisibleCaptionLayers(doc, playheadUs, fonts, override, drag)
+    val layers = precomputedLayers ?: rememberVisibleCaptionLayers(doc, playheadUs, fonts, override, drag)
     if (layers.none { it.cue != null }) return
     val renderer = remember { CaptionRenderer() }
     Canvas(modifier) {

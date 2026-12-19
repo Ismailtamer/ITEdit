@@ -62,8 +62,7 @@ internal class CaptionOverlay(
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val active = sortedLayers.map { layer ->
-            val cue = layer.cues.firstOrNull { presentationTimeUs >= it.startUs && presentationTimeUs < it.endUs }
-            CaptionRenderLayer(cue, layer.style, layer.typeface)
+            CaptionRenderLayer(findActiveCue(layer.cues, presentationTimeUs), layer.style, layer.typeface)
         }
         if (active.none { it.cue != null }) {
             last = null
@@ -77,6 +76,25 @@ internal class CaptionOverlay(
             last = sig
         }
         return bitmap
+    }
+
+    /** Binary search for the cue covering [timeUs] in a list sorted by `startUs`. */
+    private fun findActiveCue(cues: List<CaptionWords.Cue>, timeUs: Long): CaptionWords.Cue? {
+        var lo = 0
+        var hi = cues.lastIndex
+        var candidate = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (cues[mid].startUs <= timeUs) {
+                candidate = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        if (candidate < 0) return null
+        val cue = cues[candidate]
+        return if (timeUs < cue.endUs) cue else null
     }
 
     companion object {

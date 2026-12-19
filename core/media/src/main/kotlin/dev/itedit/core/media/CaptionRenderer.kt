@@ -43,6 +43,16 @@ class CaptionRenderer {
     private val layouts = LinkedHashMap<Key, StaticLayout>(8, 0.75f, true)
     private val path = Path()
     private val rect = RectF()
+    private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val puffPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val wipePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
     /** Draws [cue] as it looks at [timeUs] (timeline time) with [trackStyle]; [typeface] null = system bold. */
     fun draw(canvas: Canvas, width: Int, height: Int, cue: CaptionWords.Cue, trackStyle: SubtitleStyle, timeUs: Long, typeface: Typeface?) {
@@ -223,7 +233,7 @@ class CaptionRenderer {
 
     /** Upper-cases Latin text only when that keeps every char offset (so word ranges still line up). */
     private fun displayed(text: String, style: SubtitleStyle): String =
-        if (!style.uppercase) text else text.uppercase().takeIf { it.length == text.length } ?: text
+        if (!style.uppercase) text else text.uppercase(java.util.Locale.ROOT).takeIf { it.length == text.length } ?: text
 
     private fun buildGroupText(
         fullText: String,
@@ -269,10 +279,10 @@ class CaptionRenderer {
         style.boxColor?.let { box ->
             val a = frames.maxOf { it.alpha.coerceIn(0f, 1f) * (if (it.visible) 1f else 0f) }
             val pad = size * 0.3f
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(box, a) }
+            boxPaint.color = withAlpha(box, a)
             for (line in 0 until layout.lineCount) {
                 rect.set(layout.getLineLeft(line) - pad, layout.getLineTop(line) - pad * 0.3f, layout.getLineRight(line) + pad, layout.getLineBottom(line) + pad * 0.3f)
-                canvas.drawRoundRect(rect, pad, pad, paint)
+                canvas.drawRoundRect(rect, pad, pad, boxPaint)
             }
         }
         ranges.forEachIndexed { k, r -> if (frames[k].visible) drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k) }
@@ -342,58 +352,66 @@ class CaptionRenderer {
         if (f.box > 0f) {
             val pad = size * 0.16f
             rect.set(left - pad, lineTop + size * 0.02f, left + wordW + pad, lineBottom - size * 0.02f)
-            canvas.drawRoundRect(rect, pad, pad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(style.highlightColor, alpha * f.box) })
+            pillPaint.color = withAlpha(style.highlightColor, alpha * f.box)
+            canvas.drawRoundRect(rect, pad, pad, pillPaint)
         }
         if (f.reveal < 1f) clipFraction(canvas, left, wordW, lineTop - size, lineBottom + size, f.reveal, rtl)
 
-        val base = TextPaint(layout.paint)
+        val lineStart = layout.getLineStart(line)
+        val lineEnd = layout.getLineEnd(line).coerceAtMost(text.length)
+        val base = layout.paint
         val blurR = f.blur * size
+        // Pass the full line range as shaping/BiDi context so mixed Arabic + Latin/number runs stay intact.
         fun run(p: Paint, dx: Float = 0f, dy: Float = 0f) =
-            canvas.drawTextRun(text, start, end, start, end, left + dx, baseline + dy, rtl, p)
+            canvas.drawTextRun(text, start, end, lineStart, lineEnd, left + dx, baseline + dy, rtl, p)
 
         // Cloud puffs: soft offset copies that spread as the word dissolves.
         if (blurR > 0.5f && style.wordFx.hasOutro) {
-            val puff = TextPaint(base).apply {
-                color = withAlpha(style.glowColor ?: style.color, alpha * 0.35f)
-                maskFilter = BlurMaskFilter(blurR * 1.6f, BlurMaskFilter.Blur.NORMAL)
-            }
+            puffPaint.set(base)
+            puffPaint.color = withAlpha(style.glowColor ?: style.color, alpha * 0.35f)
+            puffPaint.maskFilter = BlurMaskFilter(blurR * 1.6f, BlurMaskFilter.Blur.NORMAL)
             val s = (index * 37 % 7 - 3) / 3f
-            run(puff, -blurR * (0.6f + 0.2f * s), -blurR * 0.3f)
-            run(puff, blurR * (0.6f - 0.2f * s), -blurR * 0.5f)
-            run(puff, 0f, -blurR * 0.9f)
+            run(puffPaint, -blurR * (0.6f + 0.2f * s), -blurR * 0.3f)
+            run(puffPaint, blurR * (0.6f - 0.2f * s), -blurR * 0.5f)
+            run(puffPaint, 0f, -blurR * 0.9f)
         }
         val glowColor = style.glowColor ?: if (f.glow > 0f) style.highlightColor else null
         if (glowColor != null) {
-            val glow = TextPaint(base).apply {
-                color = withAlpha(glowColor, alpha * (0.7f + 0.3f * f.glow))
-                maskFilter = BlurMaskFilter(size * (0.16f + 0.14f * f.glow) + blurR, BlurMaskFilter.Blur.NORMAL)
-            }
-            run(glow)
-            run(glow)
+            glowPaint.set(base)
+            glowPaint.color = withAlpha(glowColor, alpha * (0.7f + 0.3f * f.glow))
+            glowPaint.maskFilter = BlurMaskFilter(size * (0.16f + 0.14f * f.glow) + blurR, BlurMaskFilter.Blur.NORMAL)
+            run(glowPaint)
+            run(glowPaint)
         }
         val blur = if (blurR > 0.5f) BlurMaskFilter(blurR, BlurMaskFilter.Blur.NORMAL) else null
         if (style.outlineFraction > 0f) {
-            run(TextPaint(base).apply {
-                color = withAlpha(style.outlineColor, alpha)
-                this.style = Paint.Style.STROKE
-                strokeWidth = style.outlineFraction * h * 2
-                strokeJoin = Paint.Join.ROUND
-                maskFilter = blur
-            })
+            strokePaint.set(base)
+            strokePaint.style = Paint.Style.STROKE
+            strokePaint.strokeJoin = Paint.Join.ROUND
+            strokePaint.color = withAlpha(style.outlineColor, alpha)
+            strokePaint.strokeWidth = style.outlineFraction * h * 2
+            strokePaint.maskFilter = blur
+            run(strokePaint)
         }
         val top = mix(style.color, style.highlightColor, f.highlight)
-        val fill = TextPaint(base).apply {
-            color = withAlpha(top, alpha)
-            maskFilter = blur
-            if (style.shadow) setShadowLayer(size * 0.09f, 0f, size * 0.05f, withAlpha(0xFF000000.toInt(), alpha * 0.65f))
-            style.gradientColor?.let { bottom ->
-                shader = LinearGradient(0f, lineTop, 0f, lineBottom, withAlpha(top, alpha), withAlpha(mix(bottom, style.highlightColor, f.highlight), alpha), Shader.TileMode.CLAMP)
-            }
+        fillPaint.set(base)
+        fillPaint.color = withAlpha(top, alpha)
+        fillPaint.maskFilter = blur
+        fillPaint.shader = style.gradientColor?.let { bottom ->
+            LinearGradient(0f, lineTop, 0f, lineBottom, withAlpha(top, alpha), withAlpha(mix(bottom, style.highlightColor, f.highlight), alpha), Shader.TileMode.CLAMP)
         }
-        run(fill)
+        if (style.shadow) {
+            fillPaint.setShadowLayer(size * 0.09f, 0f, size * 0.05f, withAlpha(0xFF000000.toInt(), alpha * 0.65f))
+        } else {
+            fillPaint.clearShadowLayer()
+        }
+        run(fillPaint)
         if (f.fill > 0f) {
             clipFraction(canvas, left, wordW, lineTop - size, lineBottom + size, f.fill, rtl)
-            run(TextPaint(base).apply { color = withAlpha(style.highlightColor, alpha); maskFilter = blur })
+            wipePaint.set(base)
+            wipePaint.color = withAlpha(style.highlightColor, alpha)
+            wipePaint.maskFilter = blur
+            run(wipePaint)
         }
         canvas.restoreToCount(save)
     }
