@@ -61,17 +61,42 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
         voice = all.firstOrNull { it.locale.language == lang && !it.isNetworkConnectionRequired } ?: all.firstOrNull()
     }
     // Languages first, then voices of the chosen language, so the list stays short.
-    var language by remember { mutableStateOf<String?>(null) }
+    var language by rememberSaveable { mutableStateOf<String?>(null) }
     val languages = voices.orEmpty().map { it.locale.displayName }.distinct()
     val shownLanguage = language ?: voice?.locale?.displayName
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Text to speech", style = MaterialTheme.typography.titleMedium)
+    StudioSheetFrame(
+        title = "Text to speech",
+        onDismiss = onDismiss,
+        onReset = { rate = 1f; pitch = 1f },
+        footer = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = text.isNotBlank(), onClick = { synth.preview(text, voice, rate, pitch) }) { Text("▶ Listen") }
+                Button(
+                    modifier = Modifier.weight(1f),
+                    enabled = text.isNotBlank() && !busy,
+                    onClick = {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            val name = "Speech · " + text.trim().take(24)
+                            val ref = synth.synthesize(text.trim(), voice, rate, pitch, name)
+                            busy = false
+                            if (ref == null) error = "The voice engine couldn't render that. Try another voice." else {
+                                vm.addVoiceover(ref, playheadUs)
+                                onDismiss()
+                            }
+                        }
+                    },
+                ) { Text(if (busy) "Rendering…" else "Add at playhead") }
+            }
+        },
+    ) {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(synth.maxChars) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                textStyle = bidiTextStyle(MaterialTheme.typography.bodyMedium),
                 label = { Text("What should the voice say?") },
             )
             if (voices == null) Text("Loading voices…", style = MaterialTheme.typography.bodySmall)
@@ -97,22 +122,5 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
             Text("Pitch ${"%.2f".format(pitch)}", style = MaterialTheme.typography.labelMedium)
             Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.5f..2f)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = text.isNotBlank(), onClick = { synth.preview(text, voice, rate, pitch) }) { Text("▶ Listen") }
-                Button(enabled = text.isNotBlank() && !busy, onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        val name = "Speech · " + text.trim().take(24)
-                        val ref = synth.synthesize(text.trim(), voice, rate, pitch, name)
-                        busy = false
-                        if (ref == null) error = "The voice engine couldn't render that. Try another voice." else {
-                            vm.addVoiceover(ref, playheadUs)
-                            onDismiss()
-                        }
-                    }
-                }) { Text(if (busy) "Rendering…" else "Add at playhead") }
-            }
-        }
     }
 }

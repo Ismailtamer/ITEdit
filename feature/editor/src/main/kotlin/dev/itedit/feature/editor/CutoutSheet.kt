@@ -7,18 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.itedit.core.media.CutoutMattes
 import dev.itedit.core.media.CutoutPreview
 import dev.itedit.core.media.FrameGrabber
@@ -37,6 +37,7 @@ import dev.itedit.core.project.MediaRef
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Cutout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -47,14 +48,12 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CutoutSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, sourceUs: Long, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val busy by vm.cutoutBusy.collectAsState()
+    val busy by vm.cutoutBusy.collectAsStateWithLifecycle()
     val cutout = clip.cutout
     var softness by remember(cutout?.matteId) { mutableFloatStateOf(cutout?.softness ?: 0.2f) }
     var grow by remember(cutout?.matteId) { mutableFloatStateOf(cutout?.grow ?: 0f) }
     var invert by remember(cutout?.matteId) { mutableStateOf(cutout?.invert ?: false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Cutout", style = MaterialTheme.typography.titleLarge)
+    StudioSheetFrame(title = "Cutout", onDismiss = onDismiss) {
             if (cutout == null) {
                 Text(
                     "Removes the background on your phone, free and offline. Works best on people. On the main track the removed part " +
@@ -72,16 +71,31 @@ internal fun CutoutSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, sourc
                 }
             } else {
                 val live = Cutout(cutout.matteId, softness, grow, invert)
-                val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, live, sourceUs) {
-                    value = withContext(Dispatchers.Default) {
-                        val matte = CutoutMattes.load(context, live.matteId) ?: return@withContext null
+                val loaded by produceState<Pair<Boolean, Pair<dev.itedit.core.media.CutoutMatte, android.graphics.Bitmap>?>>(false to null, media.id, cutout.matteId, sourceUs) {
+                    value = true to withContext(Dispatchers.Default) {
+                        val matte = CutoutMattes.load(context, cutout.matteId) ?: return@withContext null
                         val still = FrameGrabber.still(context, media, Uri.parse(media.bundledPath ?: media.originalUri), sourceUs, 480)
                             ?: return@withContext null
-                        CutoutPreview.render(still, matte, sourceUs, live).asImageBitmap()
+                        matte to still
                     }
                 }
-                preview?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height), contentScale = ContentScale.Fit) }
-                    ?: Text("Matte not found on this device. Tap Redo.", style = MaterialTheme.typography.bodySmall)
+                val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, loaded, softness, grow, invert) {
+                    val pair = loaded.second ?: run { value = null; return@produceState }
+                    delay(40)
+                    value = withContext(Dispatchers.Default) {
+                        CutoutPreview.render(pair.second, pair.first, sourceUs, live).asImageBitmap()
+                    }
+                }
+                when {
+                    preview != null -> Image(
+                        preview!!,
+                        null,
+                        Modifier.fillMaxWidth().heightIn(max = 260.dp).aspectRatio(preview!!.width.toFloat() / preview!!.height),
+                        contentScale = ContentScale.Fit,
+                    )
+                    !loaded.first || loaded.second != null -> CircularProgressIndicator(Modifier.padding(8.dp))
+                    else -> Text("Matte not found on this device. Tap Redo.", style = MaterialTheme.typography.bodySmall)
+                }
                 val commit = { vm.setCutout(clip.id, live) }
                 Text("Edge softness", style = MaterialTheme.typography.labelMedium)
                 Slider(softness, { softness = it }, onValueChangeFinished = { commit() }, valueRange = 0f..1f)
@@ -97,6 +111,5 @@ internal fun CutoutSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, sourc
                     TextButton(onClick = { vm.setCutout(clip.id, null); onDismiss() }) { Text("Remove cutout") }
                 }
             }
-        }
     }
 }

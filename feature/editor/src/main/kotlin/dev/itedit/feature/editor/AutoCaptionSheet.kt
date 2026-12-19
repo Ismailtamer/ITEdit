@@ -84,12 +84,55 @@ internal fun AutoCaptionSheet(
     var addedId by rememberSaveable { mutableStateOf<String?>(null) }
     val added = speechEngines.firstOrNull { it.id == addedId }
     val gemini = added == null && engine == SpeechEngine.GEMINI
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Auto captions", style = MaterialTheme.typography.titleLarge)
+    val running = status as? AutoCaptions.Status.Running
+    val effectiveSpoken = if (formalArabic) "ar" else language
+    // Allow switching between Arabic variants (e.g., Egyptian Arabic <-> Modern Standard Arabic).
+    val availableTargets = WIZARD_TARGETS.filter {
+        when {
+            effectiveSpoken == "auto" -> true
+            effectiveSpoken == "ar" -> !(formalArabic && it.target == "Arabic (Modern Standard)")
+            else -> it.baseCode != effectiveSpoken
+        }
+    }
+    val activeTargets = translateTargets.filter { picked -> availableTargets.any { it.target == picked } }
+    val needsDownload = if (added != null) added.onPhone && !EngineFinder.modelFile(context, added).exists()
+    else engine == SpeechEngine.WHISPER_LOCAL && model !in installed
+    StudioSheetFrame(
+        title = "Auto captions",
+        onDismiss = onDismiss,
+        footer = if (running != null) {
+            { OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") } }
+        } else {
+            {
+                Button(
+                    onClick = {
+                        val plan = EditorViewModel.AutoCaptionWizardPlan(
+                            targetLanguages = activeTargets,
+                            bilingualMode = bilingualMode,
+                            stylePresetId = stylePresetId,
+                        ).takeUnless { it.isEmpty }
+                        vm.startAutoCaptions(
+                            engine, model, effectiveSpoken, false, keepFillers && fillersPossibleFor(added, engine, formalArabic, language),
+                            mixedLanguages = mixed && (language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)),
+                            speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds, formalArabic = formalArabic,
+                            wizardPlan = plan,
+                        )
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            activeTargets.isNotEmpty() && needsDownload -> "Download model, caption & translate"
+                            activeTargets.isNotEmpty() -> "Make captions & translate (${activeTargets.size})"
+                            needsDownload -> "Download model and make captions"
+                            else -> "Make captions"
+                        },
+                    )
+                }
+            }
+        },
+    ) {
             Text(
                 if (clipIds.isEmpty()) "All video and audio clips. To caption only some, tap Select on the timeline first."
                 else "Only the ${clipIds.size} selected items",
@@ -110,11 +153,9 @@ internal fun AutoCaptionSheet(
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
-            val running = status as? AutoCaptions.Status.Running
             if (running != null) {
                 ProgressLine(running.stage, running.percent.takeIf { it > 0 })
-                OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
-                return@Column
+                return@StudioSheetFrame
             }
             // One dropdown with every transcription engine; an API key box shows for the one picked.
             fun status(e: SpeechEngine) = when {
@@ -189,9 +230,6 @@ internal fun AutoCaptionSheet(
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
             CaptionSection("Translate & style (optional)")
-            val effectiveSpoken = if (formalArabic) "ar" else language
-            val availableTargets = WIZARD_TARGETS.filter { effectiveSpoken == "auto" || it.baseCode != effectiveSpoken }
-            val activeTargets = translateTargets.filter { picked -> availableTargets.any { it.target == picked } }
             Text("Also translate to", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 availableTargets.forEach { t ->
@@ -237,35 +275,12 @@ internal fun AutoCaptionSheet(
                     )
                 }
             }
-            Button(
-                onClick = {
-                    val plan = EditorViewModel.AutoCaptionWizardPlan(
-                        targetLanguages = activeTargets,
-                        bilingualMode = bilingualMode,
-                        stylePresetId = stylePresetId,
-                    ).takeUnless { it.isEmpty }
-                    vm.startAutoCaptions(
-                        engine, model, effectiveSpoken, false, keepFillers && fillersPossible,
-                        mixedLanguages = mixed && mixedPossible, speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds, formalArabic = formalArabic,
-                        wizardPlan = plan,
-                    )
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val needsDownload = if (added != null) added.onPhone && !EngineFinder.modelFile(context, added).exists()
-                else engine == SpeechEngine.WHISPER_LOCAL && model !in installed
-                Text(
-                    when {
-                        activeTargets.isNotEmpty() && needsDownload -> "Download model, caption & translate"
-                        activeTargets.isNotEmpty() -> "Make captions & translate (${activeTargets.size})"
-                        needsDownload -> "Download model and make captions"
-                        else -> "Make captions"
-                    },
-                )
-            }
-        }
     }
+}
+
+private fun fillersPossibleFor(added: AddedEngine?, engine: SpeechEngine, formalArabic: Boolean, language: String): Boolean {
+    val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
+    return whisper && !formalArabic && language == "en"
 }
 
 private data class WizardTarget(val label: String, val target: String, val baseCode: String)

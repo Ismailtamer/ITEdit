@@ -50,6 +50,7 @@ internal fun CurveEditor(curve: Bezier, onCommit: (Bezier) -> Unit) {
                         },
                         onDragEnd = { commit(c) },
                         onDrag = { change, _ ->
+                            change.consume()
                             val w = size.width.toFloat()
                             val h = size.height.toFloat()
                             val x = (change.position.x / w).coerceIn(0f, 1f)
@@ -65,17 +66,17 @@ internal fun CurveEditor(curve: Bezier, onCommit: (Bezier) -> Unit) {
             val p3 = toPx(1f, 1f, w, h)
             val h1 = toPx(c.x1, c.y1, w, h)
             val h2 = toPx(c.x2, c.y2, w, h)
-            drawLine(Color.Gray, toPx(0f, 0f, w, h).copy(x = 0f), toPx(1f, 0f, w, h), strokeWidth = 1f)
-            drawLine(Color.Gray, toPx(0f, 1f, w, h), toPx(1f, 1f, w, h), strokeWidth = 1f)
+            drawLine(Color.Gray, toPx(0f, 0f, w, h).copy(x = 0f), toPx(1f, 0f, w, h), strokeWidth = 1.dp.toPx())
+            drawLine(Color.Gray, toPx(0f, 1f, w, h), toPx(1f, 1f, w, h), strokeWidth = 1.dp.toPx())
             val path = Path().apply {
                 moveTo(p0.x, p0.y)
                 cubicTo(h1.x, h1.y, h2.x, h2.y, p3.x, p3.y)
             }
-            drawPath(path, line, style = Stroke(4f))
-            drawLine(Color.White, p0, h1, strokeWidth = 2f)
-            drawLine(Color.White, p3, h2, strokeWidth = 2f)
-            drawCircle(Color.White, 14f, h1)
-            drawCircle(Color.White, 14f, h2)
+            drawPath(path, line, style = Stroke(2.dp.toPx()))
+            drawLine(Color.White, p0, h1, strokeWidth = 1.dp.toPx())
+            drawLine(Color.White, p3, h2, strokeWidth = 1.dp.toPx())
+            drawCircle(Color.White, 7.dp.toPx(), h1)
+            drawCircle(Color.White, 7.dp.toPx(), h2)
         }
         Text("Drag the dots to shape the motion between this keyframe and the next.", style = MaterialTheme.typography.bodySmall)
     }

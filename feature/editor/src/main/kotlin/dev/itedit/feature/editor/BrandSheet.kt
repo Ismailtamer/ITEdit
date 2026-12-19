@@ -171,11 +171,14 @@ private fun LogoTile(vm: EditorViewModel, logo: BrandLogo, onAdd: () -> Unit, on
             Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).background(Checker).clickable(onClick = onAdd),
             contentAlignment = Alignment.Center,
         ) {
-            bitmap?.let { Image(it.asImageBitmap(), logo.name, Modifier.size(72.dp), contentScale = ContentScale.Fit) }
+            bitmap?.let { bmp ->
+                val img = remember(bmp) { bmp.asImageBitmap() }
+                Image(img, logo.name, Modifier.size(72.dp), contentScale = ContentScale.Fit)
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(logo.name, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            DeleteMark(16.dp, Modifier.clickable(onClick = onRemove))
+            DeleteMark(16.dp, Modifier.clickable(onClick = onRemove).padding(4.dp))
         }
     }
 }
@@ -184,15 +187,17 @@ private fun LogoTile(vm: EditorViewModel, logo: BrandLogo, onAdd: () -> Unit, on
 @Composable
 private fun Eyedropper(vm: EditorViewModel, key: String, onColor: (Int) -> Unit) {
     val bitmap = rememberLogo(vm, key) ?: return
+    if (bitmap.width <= 0 || bitmap.height <= 0) return
     val ratio = bitmap.width.toFloat() / bitmap.height
+    val img = remember(bitmap) { bitmap.asImageBitmap() }
     Box(Modifier.fillMaxWidth().height(140.dp).background(Checker), contentAlignment = Alignment.Center) {
         Image(
-            bitmap.asImageBitmap(), null,
+            img, null,
             Modifier.height(140.dp).width((140 * ratio).coerceAtMost(320f).dp).pointerInput(bitmap) {
                 detectTapGestures { p ->
                     val x = (p.x / size.width * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
                     val y = (p.y / size.height * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
-                    val c = bitmap.getPixel(x, y)
+                    val c = runCatching { bitmap.getPixel(x, y) }.getOrNull() ?: return@detectTapGestures
                     if (c ushr 24 > 0) onColor(c or 0xFF000000.toInt())
                 }
             },

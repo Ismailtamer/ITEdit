@@ -58,11 +58,12 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
     var category by rememberSaveable { mutableStateOf(CaptionPresets.Category.WORD_SYNC) }
     val arabic = ArabicText.hasArabic(captionText)
     val sample = remember(arabic) { CaptionWords.sample(if (arabic) SAMPLE_AR else SAMPLE_EN, SAMPLE_US) }
-    // One clock for every tile; LazyRow composes only the tiles on screen.
-    val clockUs by produceState(0L) {
+    // One clock for every tile; read inside each tile's Canvas draw block so chips & rows never recompose at 60-120 Hz.
+    val clockUs = produceState(0L) {
         val start = withFrameMillis { it }
         while (true) withFrameMillis { value = ((it - start) * 1_000L) % LOOP_US }
     }
+    val presets = remember(category) { CaptionPresets.ALL.filter { it.category == category } }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CaptionPresets.Category.entries.forEach { c ->
@@ -70,8 +71,8 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
             }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(CaptionPresets.ALL.filter { it.category == category }, key = { it.id }) { preset ->
-                StyleTile(preset, selected = style.presetId == preset.id, sample, clockUs, typeface) {
+            items(presets, key = { it.id }) { preset ->
+                StyleTile(preset, selected = style.presetId == preset.id, sample, { clockUs.value }, typeface) {
                     onChange(CaptionPresets.apply(style, preset))
                 }
             }
@@ -112,7 +113,7 @@ private fun StyleTile(
     preset: CaptionPresets.Preset,
     selected: Boolean,
     sample: CaptionWords.Cue,
-    clockUs: Long,
+    clockUs: () -> Long,
     typeface: Typeface?,
     onClick: () -> Unit,
 ) {
@@ -126,7 +127,7 @@ private fun StyleTile(
                 .background(Brush.verticalGradient(listOf(Color(0xFF2A3245), Color(0xFF12151D))))
                 .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF), shape),
         ) {
-            renderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), sample, look, clockUs, typeface)
+            renderer.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), sample, look, clockUs(), typeface)
         }
         Text(
             preset.name,

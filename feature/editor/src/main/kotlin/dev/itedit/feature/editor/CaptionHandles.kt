@@ -130,18 +130,24 @@ private fun handleCenter(r: Rect, h: Handle) = when (h) {
     Handle.SCALE -> r.bottomRight
 }
 
+private val HANDLE_GLYPHS = listOf(Handle.EDIT to "✎", Handle.MORE to "⋯", Handle.MOVE to "✥", Handle.SCALE to "⤡")
+
 /** Frame, four corner handles (edit, more, move, scale) around the selected caption on the preview. */
 @Composable
 internal fun CaptionHandlesOverlay(caption: ActiveCaption?, playheadUs: Long, selected: Boolean, modifier: Modifier = Modifier) {
     if (caption == null || !selected) return
     val renderer = remember { CaptionRenderer() }
+    val paint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER
+            color = android.graphics.Color.BLACK
+        }
+    }
     Canvas(modifier) {
         val r = boxOf(renderer, caption, IntSize(size.width.toInt(), size.height.toInt()), playheadUs) ?: return@Canvas
         drawRect(AMBER, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 14.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER; color = android.graphics.Color.BLACK
-        }
-        for ((h, glyph) in listOf(Handle.EDIT to "✎", Handle.MORE to "⋯", Handle.MOVE to "✥", Handle.SCALE to "⤡")) {
+        paint.textSize = 14.dp.toPx()
+        for ((h, glyph) in HANDLE_GLYPHS) {
             val c = handleCenter(r, h)
             drawCircle(AMBER, 15.dp.toPx(), c)
             drawContext.canvas.nativeCanvas.drawText(glyph, c.x, c.y + paint.textSize * 0.35f, paint)

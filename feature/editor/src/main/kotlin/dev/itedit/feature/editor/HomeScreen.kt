@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -500,7 +502,7 @@ private enum class SheetAction { MOVE, EXPORT, RENAME, TEMPLATE, USE_TEMPLATE, D
 private fun ProjectSheet(item: LibraryItem, now: Long, zone: ZoneId, onDismiss: () -> Unit, onAction: (SheetAction) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text(
                 item.name, style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -576,13 +578,15 @@ private fun MoveDialog(folders: List<String>, current: String?, onDismiss: () ->
         title = { Text("Move to folder") },
         text = {
             Column {
-                (listOf(ProjectLibrary.DEFAULT_FOLDER) + folders).forEach { f ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { choice = f; newFolder = "" },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = newFolder.isBlank() && choice == f, onClick = { choice = f; newFolder = "" })
-                        Text(folderLabel(f), style = TextStyle(textDirection = TextDirection.Content))
+                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    (listOf(ProjectLibrary.DEFAULT_FOLDER) + folders).forEach { f ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { choice = f; newFolder = "" },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = newFolder.isBlank() && choice == f, onClick = { choice = f; newFolder = "" })
+                            Text(folderLabel(f), style = TextStyle(textDirection = TextDirection.Content))
+                        }
                     }
                 }
                 OutlinedTextField(

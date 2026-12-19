@@ -77,16 +77,32 @@ internal fun ExportSheet(
     laneId: String? = null,
     onLane: (String?) -> Unit = {},
     onExportCaptions: ((String) -> Unit)? = null,
+    hasSecondaryCaptions: Boolean = false,
 ) {
     val audioLane = lanes.firstOrNull { it.trackId == laneId }?.kind == TrackKind.AUDIO
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Export", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (onCover != null) {
-                    FilterChip(selected = hasCover, onClick = onCover, label = { Text(if (hasCover) "🖼 Cover set" else "🖼 Set cover") })
-                }
+    StudioSheetFrame(
+        title = "Export",
+        onDismiss = onDismiss,
+        headerActions = {
+            if (onCover != null) {
+                FilterChip(selected = hasCover, onClick = onCover, label = { Text(if (hasCover) "Cover set" else "Set cover") })
             }
+        },
+        footer = {
+            val (w, h) = settings.size
+            val size = if (settings.hasSizeEstimate) " · about ${formatBytes(settings.estimatedBytes(durationUs))}" else ""
+            Text(
+                when (settings.format) {
+                    ExportFormat.MP4 -> "$w × $h · ${formatTime(durationUs)}$size"
+                    ExportFormat.WEBM -> "$w × $h · ${formatTime(durationUs)}$size · VP9 + Opus, converted after rendering"
+                    ExportFormat.GIF -> "Up to ${FfmpegArgs.GIF_MAX_SIDE} px, ${minOf(settings.fps, FfmpegArgs.GIF_MAX_FPS)} fps, no sound · ${formatTime(durationUs)}"
+                    else -> "Sound only · ${formatTime(durationUs)}$size"
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export") }
+        },
+    ) {
             if (lanes.size > 1) {
                 // Each lane can be exported on its own (an overlay lane becomes a full video, an audio lane a sound file).
                 ChipRow("Export", listOf<LaneExport.Lane?>(null) + lanes, { it?.trackId == laneId }, { it?.label ?: "Whole project" }) { onLane(it?.trackId) }
@@ -102,7 +118,19 @@ internal fun ExportSheet(
                 }
             }
             if (!audioOnly) {
-            ChipRow("Preset", PRESETS, { it.settings == settings.copy(burnCaptions = true, format = ExportFormat.MP4, loudness = 0) }, { it.label }) {
+            ChipRow(
+                "Preset",
+                PRESETS,
+                { p ->
+                    p.settings.codec == settings.codec &&
+                        p.settings.shortSide == settings.shortSide &&
+                        p.settings.fps == settings.fps &&
+                        p.settings.bitrateBps == settings.bitrateBps &&
+                        p.settings.aspect == settings.aspect &&
+                        !settings.social
+                },
+                { it.label },
+            ) {
                 onChange(it.settings.copy(burnCaptions = settings.burnCaptions, format = settings.format, loudness = settings.loudness))
             }
             // Clear Social Export: one tap for Facebook/Instagram/TikTok; keeps the current shape when it is a social one.
@@ -191,23 +219,13 @@ internal fun ExportSheet(
                         for ((ext, _) in SubtitleFormats.EXPORTS) {
                             OutlinedButton(onClick = { onExportCaptions(ext) }) { Text(".$ext") }
                         }
+                        if (hasSecondaryCaptions) {
+                            OutlinedButton(onClick = { onExportCaptions("bilingual-srt") }) { Text("Bilingual .srt") }
+                            OutlinedButton(onClick = { onExportCaptions("bilingual-ass") }) { Text("Bilingual .ass") }
+                        }
                     }
                 }
             }
-            val (w, h) = settings.size
-            val size = if (settings.hasSizeEstimate) " · about ${formatBytes(settings.estimatedBytes(durationUs))}" else ""
-            Text(
-                when (format) {
-                    ExportFormat.MP4 -> "$w × $h · ${formatTime(durationUs)}$size"
-                    ExportFormat.WEBM -> "$w × $h · ${formatTime(durationUs)}$size · VP9 + Opus, converted after rendering"
-                    ExportFormat.GIF -> "Up to ${FfmpegArgs.GIF_MAX_SIDE} px, ${minOf(settings.fps, FfmpegArgs.GIF_MAX_FPS)} fps, no sound · ${formatTime(durationUs)}"
-                    else -> "Sound only · ${formatTime(durationUs)}$size"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export") }
-        }
     }
 }
 

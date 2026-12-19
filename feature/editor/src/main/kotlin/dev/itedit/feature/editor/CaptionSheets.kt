@@ -87,10 +87,21 @@ internal fun SubtitlesMenu(
 /** Returns a function that asks where to save the captions in one of [SubtitleFormats.EXPORTS] and writes them there. */
 @Composable
 internal fun rememberCaptionSaver(vm: EditorViewModel): (extension: String, name: String) -> Unit {
-    val launchers = SubtitleFormats.EXPORTS.associate { (ext, mime) ->
+    val formats = SubtitleFormats.EXPORTS + listOf(
+        "bilingual-srt" to "application/x-subrip",
+        "bilingual-ass" to "text/plain",
+    )
+    val launchers = formats.associate { (ext, mime) ->
         ext to androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument(mime)) { uri ->
             if (uri != null) vm.exportSubtitles(uri, ext)
         }
     }
-    return { ext, name -> launchers[ext]?.launch("$name.$ext") }
+    return { ext, name ->
+        val fileSuffix = when (ext) {
+            "bilingual-srt" -> "bilingual.srt"
+            "bilingual-ass" -> "bilingual.ass"
+            else -> ext
+        }
+        launchers[ext]?.launch("$name.$fileSuffix")
+    }
 }

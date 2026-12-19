@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -23,6 +25,28 @@ fun ITEditTheme(content: @Composable () -> Unit) {
 
 /** The red used for every delete action. */
 internal val DeleteRed = Color(0xFFFF4D4F)
+
+/** Shared spacing & touch-target tokens so every sheet, panel and editor aligns consistently. */
+internal object StudioSpacing {
+    val SheetHorizontal = 16.dp
+    val SheetBottom = 20.dp
+    val Section = 12.dp
+    val Item = 8.dp
+    val Tight = 4.dp
+    val TouchTarget = 48.dp
+}
+
+/** Shared corner radii tokens. */
+internal object StudioRadii {
+    val Chip = 16.dp
+    val Card = 12.dp
+    val Badge = 6.dp
+}
+
+/** Shared text style that respects Arabic/RTL and mixed-script content direction per line. */
+@Composable
+internal fun bidiTextStyle(base: TextStyle = MaterialTheme.typography.bodyMedium): TextStyle =
+    base.copy(textDirection = TextDirection.Content)
 
 private val Colors = darkColorScheme(
     primary = Color(0xFFFFC247),

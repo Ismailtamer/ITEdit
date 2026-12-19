@@ -92,7 +92,8 @@ private class AspectFrame(context: Context, aspect: Float) : FrameLayout(context
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
-        val (cw, ch) = if (w / aspect <= h) w to (w / aspect).toInt() else (h * aspect).toInt() to h
+        val safeAspect = if (aspect.isFinite() && aspect > 0f) aspect else 16f / 9f
+        val (cw, ch) = if (w / safeAspect <= h) w to (w / safeAspect).toInt() else (h * safeAspect).toInt() to h
         for (i in 0 until childCount) {
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY))
         }

@@ -61,13 +61,20 @@ internal fun ScopesSheet(doc: ProjectDocument, playable: ProjectDocument, playhe
     val result by produceState<Scopes.Result?>(null, media?.id, sourceUs, color) {
         value = null
         if (media == null) return@produceState
+        kotlinx.coroutines.delay(120)
         value = withContext(Dispatchers.Default) {
             val bmp = withContext(Dispatchers.IO) {
                 FrameGrabber.still(context, media, Uri.parse(media.bundledPath ?: media.originalUri), sourceUs, 256)
             } ?: return@withContext null
-            val pixels = IntArray(bmp.width * bmp.height)
-            bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-            Scopes.analyze(pixels, bmp.width, bmp.height, color?.let { ColorGrade.matrix(it) })
+            val w = bmp.width
+            val h = bmp.height
+            val pixels = IntArray(w * h)
+            try {
+                bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+            } finally {
+                bmp.recycle()
+            }
+            Scopes.analyze(pixels, w, h, color?.let { ColorGrade.matrix(it) })
         }
     }
     var scope by remember { mutableStateOf(Scope.WAVEFORM) }

@@ -1304,12 +1304,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         docEdit { it.copy(bilingualMode = mode) }
     }
 
-    /** Writes the primary subtitle track as `.srt`, `.vtt`, `.sbv`, `.ass` or `.txt` into a document the user created. */
+    /** Writes the primary subtitle track (or bilingual pair when requested) into a document the user created. */
     fun exportSubtitles(destination: Uri, extension: String) = launchBusy {
         val doc = currentDoc() ?: return@launchBusy
         val track = Captions.primaryTrack(doc) ?: return@launchBusy
         val cues = Captions.cues(doc, track.id)
-        val text = SubtitleFormats.serialize(extension, cues)
+        val secondaryTrack = doc.timeline.tracks.firstOrNull {
+            it.kind == TrackKind.SUBTITLE && !it.muted && it.id != track.id && it.clips.any(Captions::isCaption)
+        }
+        val secondaryCues = secondaryTrack?.let { Captions.cues(doc, it.id) }.orEmpty()
+        val text = when (extension) {
+            "bilingual-srt" -> SubtitleFormats.serializeBilingualSrt(cues, secondaryCues)
+            "bilingual-ass" -> SubtitleFormats.serializeBilingualAss(cues, secondaryCues)
+            else -> SubtitleFormats.serialize(extension, cues)
+        }
         withContext(Dispatchers.IO) {
             val out = getApplication<Application>().contentResolver.openOutputStream(destination, "wt")
                 ?: error("Could not open the file for writing")

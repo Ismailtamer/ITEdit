@@ -1,5 +1,6 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,15 +65,19 @@ internal fun ScriptSheet(vm: EditorViewModel, doc: ProjectDocument, onDismiss: (
         ai.dismiss()
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Script to rough cut", style = MaterialTheme.typography.titleLarge)
+    StudioSheetFrame(title = "Script to rough cut", onDismiss = onDismiss, scrollable = true) {
             val p = plan
             if (RoughCut.sources(doc).isEmpty()) {
                 Text("Import your clips and make auto captions first (Captions, Auto captions). Matching uses the words they hear.")
             } else if (p == null) {
                 Text("Paste or write your script. Each sentence is matched to the take that says it; you check every line before anything changes.", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(script, { script = it }, label = { Text("Script") }, modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 280.dp))
+                OutlinedTextField(
+                    script,
+                    { script = it },
+                    label = { Text("Script") },
+                    textStyle = bidiTextStyle(MaterialTheme.typography.bodyMedium),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 280.dp),
+                )
                 Button(onClick = { plan = RoughCut.plan(doc, script) }, enabled = script.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                     Text("Match on this phone")
                 }
@@ -82,12 +88,12 @@ internal fun ScriptSheet(vm: EditorViewModel, doc: ProjectDocument, onDismiss: (
                 if (working != null) {
                     ProgressLine("Asking AI to match lines", working.total.takeIf { it > 1 }?.let { percentOf(working.done, it) })
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { plan = null }) { Text("Edit script") }
                         OutlinedButton(onClick = { ai.matchScript(p.map { it.text }) }) { Text("Ask AI to match more") }
                     }
                 }
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
                     items(p, key = { it.index }) { beat -> BeatRow(beat, chosen[beat.index], names) { if (it == null) chosen.remove(beat.index) else chosen[beat.index] = it } }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -102,7 +108,6 @@ internal fun ScriptSheet(vm: EditorViewModel, doc: ProjectDocument, onDismiss: (
                 ) { Text("Build rough cut: ${takes.size} clips, ${"%.1f".format(takes.sumOf { it.durationUs } / 1e6)} s") }
                 if (replace) Text("Other tracks stay as they are. Undo brings the old cut back.", style = MaterialTheme.typography.bodySmall)
             }
-        }
     }
 }
 
@@ -111,14 +116,14 @@ private fun BeatRow(beat: RoughCut.Beat, pick: Int?, names: Map<String, String>,
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = 4.dp)) {
         Checkbox(pick != null, { on -> onPick(if (on) 0 else null) }, enabled = beat.takes.isNotEmpty())
         Column(Modifier.weight(1f)) {
-            Text("${beat.index + 1}. ${beat.text}", style = MaterialTheme.typography.bodyMedium)
+            Text("${beat.index + 1}. \u2068${beat.text}\u2069", style = bidiTextStyle(MaterialTheme.typography.bodyMedium))
             val take = beat.takes.getOrNull(pick ?: 0)
             if (take == null) {
                 Text("Not found in your clips", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(
-                    "\"${take.spoken}\"",
-                    style = MaterialTheme.typography.bodySmall,
+                    "\"\u2068${take.spoken}\u2069\"",
+                    style = bidiTextStyle(MaterialTheme.typography.bodySmall),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val label = "${names[take.mediaId] ?: "Clip"} at ${formatTime(take.sourceStartUs)}, " +

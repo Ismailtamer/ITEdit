@@ -21,9 +21,7 @@ import dev.itedit.core.timeline.ClipAnim
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AnimationSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Animate clip", style = MaterialTheme.typography.titleLarge)
+    StudioSheetFrame(title = "Animate clip", onDismiss = onDismiss) {
             for ((phase, title) in listOf(AnimPhase.IN to "In", AnimPhase.OUT to "Out", AnimPhase.LOOP to "Loop")) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -34,6 +32,5 @@ internal fun AnimationSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Un
                 }
             }
             Text("Loop replaces other keyframes on size, rotation and position. Edit the result with the keyframe tools.", style = MaterialTheme.typography.bodySmall)
-        }
     }
 }

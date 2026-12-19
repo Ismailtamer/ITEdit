@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
@@ -93,7 +94,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, sourc
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Remove text & watermarks", style = MaterialTheme.typography.titleMedium, color = Color.White)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bmp = frame
@@ -225,7 +226,11 @@ private fun fillPreview(src: Bitmap, erase: Erase): Bitmap {
     val (w, h) = Erasing.fit(src.width, src.height, 640)
     val small = Bitmap.createScaledBitmap(src, w, h, true)
     val px = IntArray(w * h)
-    small.getPixels(px, 0, w, 0, 0, w, h)
+    try {
+        small.getPixels(px, 0, w, 0, 0, w, h)
+    } finally {
+        if (small !== src) small.recycle()
+    }
     val out = Erasing.fill(px, w, h, Erasing.mask(erase, w, h))
     return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
 }
@@ -244,7 +249,12 @@ internal fun eraseSamples(context: Context, clip: Clip, media: MediaRef): Triple
         if (size.first == 0) size = bmp.width to bmp.height
         val b = if (bmp.width == size.first && bmp.height == size.second) bmp else Bitmap.createScaledBitmap(bmp, size.first, size.second, true)
         val px = IntArray(size.first * size.second)
-        b.getPixels(px, 0, size.first, 0, 0, size.first, size.second)
+        try {
+            b.getPixels(px, 0, size.first, 0, 0, size.first, size.second)
+        } finally {
+            if (b !== bmp) b.recycle()
+            bmp.recycle()
+        }
         Erasing.luma(px)
     }
     return Triple(frames, size.first, size.second)

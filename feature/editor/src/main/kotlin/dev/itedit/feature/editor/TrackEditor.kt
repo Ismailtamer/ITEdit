@@ -135,8 +135,13 @@ internal fun TrackEditor(vm: EditorViewModel, layer: Clip, base: Clip, media: Me
                         job = scope.launch {
                             val samples = runCatching {
                                 withContext(Dispatchers.Default) {
+                                    var lastPct = -1
                                     trackSubject(context, layer, base, media, playheadUs, cx, cy, boxSize) { pct ->
-                                        scope.launch(Dispatchers.Main) { if (progress != null) progress = pct }
+                                        val whole = (pct * 100).toInt()
+                                        if (whole != lastPct) {
+                                            lastPct = whole
+                                            scope.launch(Dispatchers.Main) { if (progress != null) progress = pct }
+                                        }
                                     }
                                 }
                             }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }

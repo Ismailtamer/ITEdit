@@ -106,10 +106,24 @@ internal class TextPanelState {
     var clipId by mutableStateOf<String?>(null)
         private set
     var draft by mutableStateOf<TitleStyle?>(null)
+    /** Incremented on Undo/Redo so TextPanel drops any stale debounced text draft immediately. */
+    var revision by mutableStateOf(0)
+        private set
     val open get() = clipId != null
 
-    fun open(id: String) { clipId = id; draft = null }
-    fun close() { clipId = null; draft = null }
+    fun open(id: String) { clipId = id; draft = null; revision++ }
+    fun close() { clipId = null; draft = null; revision++ }
+    fun onUndoRedo() { draft = null; revision++ }
+
+    /** Commits any pending draft on the currently edited title (called on Back, ON_STOP and Export). */
+    fun commit(vm: EditorViewModel) {
+        val id = clipId ?: return
+        val d = draft ?: return
+        val doc = vm.state.value.document ?: return
+        val clip = doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == id } } ?: return
+        if (d != Titles.style(doc, clip)) vm.setTitle(id, d)
+        draft = null
+    }
 
     /** [doc] with the draft look on the edited title, for the preview; a logo follows its spot ([frameAspect] wide). */
     fun previewDoc(doc: ProjectDocument, frameAspect: Float): ProjectDocument {
@@ -166,14 +180,14 @@ internal fun TextPanel(
     val logoBitmap by produceState<Bitmap?>(null, style.logo, style.sticker) {
         value = style.logo?.let { k -> withContext(Dispatchers.IO) { vm.brand.logo(k) } } ?: style.sticker?.let { vm.elements.frames.frame(it, 500_000) }
     }
-    var text by remember(clip.id) { mutableStateOf(saved.text) }
-    var drafted by remember(clip.id) { mutableStateOf(false) }
+    var text by remember(clip.id, panel.revision) { mutableStateOf(saved.text) }
+    var drafted by remember(clip.id, panel.revision) { mutableStateOf(false) }
     val latestStyle by androidx.compose.runtime.rememberUpdatedState(style)
-    LaunchedEffect(saved.text) {
+    LaunchedEffect(saved.text, panel.revision) {
         if (!drafted && text != saved.text) text = saved.text
     }
     // Typing shows on the video at once and lands as one undo step after a short pause.
-    LaunchedEffect(text) {
+    LaunchedEffect(text, panel.revision) {
         if (text == saved.text) { drafted = false; return@LaunchedEffect }
         drafted = true
         live(latestStyle.copy(text = text))
@@ -195,7 +209,7 @@ internal fun TextPanel(
                 onValueChange = { text = it },
                 modifier = Modifier.weight(1f),
                 maxLines = 3,
-                textStyle = MaterialTheme.typography.bodyMedium,
+                textStyle = bidiTextStyle(MaterialTheme.typography.bodyMedium),
                 placeholder = { Text("Enter text") },
             )
             TextButton(onClick = done) { Text("✓", fontSize = 22.sp) }
@@ -388,19 +402,35 @@ private fun ColorTab(style: TitleStyle, targets: List<ColorTarget>, live: (Title
 @Composable
 private fun CustomColor(current: Int?, onColor: (Int, Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val hsv = remember(current) { FloatArray(3).also { android.graphics.Color.colorToHSV(current ?: -1, it) } }
-    var hue by remember(current) { mutableStateOf(hsv[0]) }
-    var shade by remember(current) { mutableStateOf(if (hsv[1] < 1f) 1f - hsv[1] else -(1f - hsv[2])) }
+    var hue by remember {
+        val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(current ?: -1, it) }
+        mutableStateOf(hsv[0])
+    }
+    var shade by remember {
+        val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(current ?: -1, it) }
+        mutableStateOf(if (hsv[1] < 1f) 1f - hsv[1] else -(1f - hsv[2]))
+    }
+    var lastEmitted by remember { mutableStateOf(current) }
+    LaunchedEffect(current) {
+        if (current != null && current != lastEmitted) {
+            val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(current, it) }
+            if (hsv[1] > 0.05f && hsv[2] > 0.05f) hue = hsv[0]
+            shade = if (hsv[1] < 1f) 1f - hsv[1] else -(1f - hsv[2])
+            lastEmitted = current
+        }
+    }
     fun color(): Int {
         val s = if (shade > 0f) 1f - shade else 1f
         val v = if (shade < 0f) 1f + shade else 1f
-        return android.graphics.Color.HSVToColor(floatArrayOf(hue, s, v))
+        return android.graphics.Color.HSVToColor(floatArrayOf(hue, s, v)).also { lastEmitted = it }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.clickable { open = !open }.padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
-            Modifier.size(26.dp).clip(CircleShape)
-                .background(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)))
-                .clickable { open = !open },
+            Modifier.size(28.dp).clip(CircleShape)
+                .background(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red))),
         )
         Text(if (open) "  Custom color" else "  Custom color…", style = MaterialTheme.typography.labelMedium)
     }
@@ -472,7 +502,7 @@ private fun percent(v: Float) = "${(v * 100).roundToInt()}%"
 /** Label, slider and value on one line; [onLive] while dragging, [onDone] when the finger lifts. */
 @Composable
 private fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String, onLive: (Float) -> Unit, onDone: () -> Unit, scale: Float = 100f) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(36.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp)) {
         Text(label, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium)
         Slider(value = value.coerceIn(range), onValueChange = onLive, onValueChangeFinished = onDone, valueRange = range, modifier = Modifier.weight(1f))
         TypeInValue(show(value), Modifier.width(48.dp).padding(start = 6.dp)) { onLive((it / scale).coerceIn(range)); onDone() }

@@ -6,25 +6,43 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,7 +60,8 @@ internal fun DeleteMark(size: Dp = 20.dp, modifier: Modifier = Modifier) {
 internal fun DeleteButton(label: String = "Delete", enabled: Boolean = true, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled) {
         DeleteMark(18.dp)
-        Text(" $label", color = if (enabled) DeleteRed else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = if (enabled) DeleteRed else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
     }
 }
 
@@ -65,11 +84,15 @@ internal fun ToolPill(
         selected -> c.onPrimary
         else -> c.onSurface
     }
+    val isSelected = selected
     Row(
-        Modifier.height(32.dp).clip(shape)
-            .background(if (selected) c.primary else c.surfaceContainerHigh)
-            .border(1.dp, if (selected) c.primary else c.outlineVariant, shape)
-            .clickable(enabled = enabled, onClick = onClick)
+        Modifier.minimumInteractiveComponentSize()
+            .height(32.dp)
+            .clip(shape)
+            .background(if (isSelected) c.primary else c.surfaceContainerHigh)
+            .border(1.dp, if (isSelected) c.primary else c.outlineVariant, shape)
+            .semantics { this.selected = isSelected }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -106,6 +129,103 @@ internal fun ProgressLine(label: String, percent: Int?, modifier: Modifier = Mod
             LinearProgressIndicator(progress = { percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
         } else {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * Shared bottom-sheet scaffold for studio tools: opens fully expanded, respects IME & navigation bars,
+ * optionally scrolls the body cleanly, and pins primary actions in [footer] so CTAs never clip off-screen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StudioSheetFrame(
+    title: String,
+    onDismiss: () -> Unit,
+    scrollable: Boolean = true,
+    onReset: (() -> Unit)? = null,
+    resetLabel: String = "Reset",
+    headerActions: (@Composable RowScope.() -> Unit)? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier.fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = StudioSpacing.SheetHorizontal),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = StudioSpacing.Item),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                headerActions?.invoke(this)
+                if (onReset != null) {
+                    TextButton(onClick = onReset) { Text(resetLabel) }
+                }
+            }
+            val bodyMod = if (scrollable) {
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+            } else {
+                Modifier.weight(1f, fill = false)
+            }
+            Column(
+                bodyMod.fillMaxWidth().padding(bottom = if (footer == null) StudioSpacing.SheetBottom else StudioSpacing.Item),
+                verticalArrangement = Arrangement.spacedBy(StudioSpacing.Item),
+                content = content,
+            )
+            if (footer != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Column(
+                    Modifier.fillMaxWidth().padding(top = StudioSpacing.Item, bottom = StudioSpacing.SheetBottom),
+                    verticalArrangement = Arrangement.spacedBy(StudioSpacing.Item),
+                    content = footer,
+                )
+            }
+        }
+    }
+}
+
+/** Standard 48dp+ interactive action row for sheets and menus. */
+@Composable
+internal fun SheetActionRow(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val tint = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        destructive -> DeleteRed
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier.fillMaxWidth()
+            .heightIn(min = StudioSpacing.TouchTarget)
+            .clip(RoundedCornerShape(StudioRadii.Card))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = StudioSpacing.Item, vertical = StudioSpacing.Item),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+        Column(Modifier.weight(1f)) {
+            Text(label, color = tint, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

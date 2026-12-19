@@ -83,12 +83,7 @@ internal fun AiSheet(
     val anyEngine = hasAddedEngines || saved.any { it.ready && it.config.provider.chat }
     var language by rememberSaveable { mutableStateOf("English") }
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("AI", style = MaterialTheme.typography.titleLarge)
+    StudioSheetFrame(title = "AI", onDismiss = onDismiss) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("Tools", "Engines", "Instructions").forEachIndexed { i, label ->
                     SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(label) }
@@ -146,7 +141,6 @@ internal fun AiSheet(
                     )
                 }
             }
-        }
     }
 }
 

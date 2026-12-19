@@ -270,10 +270,18 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                         val who = Captions.speaker(doc, clip)?.let { " · $it" }.orEmpty()
                         Text("${formatTime(clip.startUs)} → ${formatTime(clip.endUs)}$who", style = MaterialTheme.typography.labelSmall)
                         if (inlineId == clip.id) {
-                            OutlinedTextField(inlineText, { inlineText = it }, Modifier.fillMaxWidth(), minLines = 2)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                inlineText,
+                                { inlineText = it },
+                                Modifier.fillMaxWidth(),
+                                minLines = 2,
+                                textStyle = bidiTextStyle(MaterialTheme.typography.bodyMedium),
+                            )
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(inlineAll, { inlineAll = it })
                                 Text("Apply to all with the same text", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { inlineId = null }) { Text("Cancel") }
                                 TextButton(onClick = { inlineId = null; panel.edit(vm, clip.id) }) { Text("Advanced") }
                                 TextButton(onClick = {
@@ -288,7 +296,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                                 Captions.text(doc, clip).ifBlank { "(empty)" },
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = bidiTextStyle(MaterialTheme.typography.bodyMedium),
                             )
                         }
                     }
@@ -325,13 +333,15 @@ private fun CaptionEdit(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { panel.showList(vm) }) { Text("‹ All captions") }
             Text("${index + 1} of ${cues.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            TextButton(onClick = { panel.edit(vm, cues[index - 1].id) }, enabled = index > 0) { Text("◀ Prev") }
-            TextButton(onClick = { panel.edit(vm, cues[index + 1].id) }, enabled = index in 0 until cues.lastIndex) { Text("Next ▶") }
+            TextButton(onClick = { panel.edit(vm, cues[index - 1].id) }, enabled = index > 0) { Text("◀") }
+            TextButton(onClick = { panel.edit(vm, cues[index + 1].id) }, enabled = index in 0 until cues.lastIndex) { Text("▶") }
+            TextButton(onClick = { panel.close(vm) }) { Text("Done") }
         }
         OutlinedTextField(
             value = panel.draft,
             onValueChange = { panel.draft = it },
             label = { Text("Caption") },
+            textStyle = bidiTextStyle(MaterialTheme.typography.bodyMedium),
             modifier = Modifier.fillMaxWidth(),
             maxLines = 3,
         )

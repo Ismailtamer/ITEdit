@@ -339,8 +339,9 @@ private fun FilesTab(
 @Composable
 private fun Thumbnail(gallery: MediaStoreGallery, item: GalleryItem, modifier: Modifier) {
     val bitmap by produceState<Bitmap?>(null, item.key) { value = gallery.thumbnail(item, THUMB_PX) }
-    bitmap?.let {
-        Image(it.asImageBitmap(), contentDescription = item.name, contentScale = ContentScale.Crop, modifier = modifier)
+    bitmap?.let { bmp ->
+        val img = remember(bmp) { bmp.asImageBitmap() }
+        Image(img, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = modifier)
     }
 }
 

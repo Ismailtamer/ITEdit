@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,18 +45,14 @@ private val FPS_CHOICES = listOf(23.976, 24.0, 25.0, 29.97, 30.0)
 @Composable
 internal fun SubtitleToolsSheet(vm: EditorViewModel, doc: ProjectDocument, playheadUs: Long, onDismiss: () -> Unit) {
     val tracks = doc.timeline.tracks.filter { t -> t.kind == TrackKind.SUBTITLE && t.clips.any(Captions::isCaption) }
+    LaunchedEffect(tracks.isEmpty()) { if (tracks.isEmpty()) onDismiss() }
     var trackId by rememberSaveable { mutableStateOf(tracks.firstOrNull()?.id) }
     val track = tracks.firstOrNull { it.id == trackId } ?: tracks.firstOrNull() ?: return
     val cues = remember(doc, track.id) { Captions.rawCues(doc, track.id) }
     fun apply(done: String, f: (List<dev.itedit.core.subtitle.SubtitleCue>) -> List<dev.itedit.core.subtitle.SubtitleCue>) = vm.editCues(track.id, done, f)
     val decimal = KeyboardOptions(keyboardType = KeyboardType.Decimal)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Subtitle tools", style = MaterialTheme.typography.titleLarge)
+    StudioSheetFrame(title = "Subtitle tools", onDismiss = onDismiss) {
             if (tracks.size > 1) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     tracks.forEachIndexed { i, t -> FilterChip(selected = t.id == track.id, onClick = { trackId = t.id }, label = { Text("Track ${i + 1}") }) }
@@ -145,7 +142,6 @@ internal fun SubtitleToolsSheet(vm: EditorViewModel, doc: ProjectDocument, playh
             if (issues.any { it.kind == CueTools.IssueKind.GAP }) {
                 OutlinedButton(onClick = { apply("Closed tiny gaps") { CueTools.closeGaps(it) } }) { Text("Close tiny gaps") }
             }
-        }
     }
 }
 

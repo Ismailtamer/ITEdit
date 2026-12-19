@@ -170,6 +170,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.preview.pause()
         captionPanel.commit(vm)
+        textPanel.commit(vm)
         vm.saveNow()
     }
 
@@ -210,6 +211,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             settings = state.exportSettings,
             durationUs = lane?.durationUs ?: doc.timeline.durationUs,
             hasCaptions = doc.timeline.tracks.any { t -> t.clips.any(Captions::isCaption) },
+            hasSecondaryCaptions = doc.timeline.tracks.count { t -> t.kind == TrackKind.SUBTITLE && !t.muted && t.clips.any(Captions::isCaption) } >= 2,
             hasHdr = doc.media.any { it.isHdr },
             onChange = vm::setExportSettings,
             onExport = { startExport() },
@@ -296,6 +298,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showScopes by remember { mutableStateOf(false) }
     if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
     var showAi by remember { mutableStateOf(false) }
+    var aiStartTab by remember { mutableStateOf(0) }
     var showSilences by remember { mutableStateOf(false) }
     var showFillers by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
@@ -308,6 +311,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
             onDismiss = { showAi = false },
+            startTab = aiStartTab,
         )
     }
     if (showScript) ScriptSheet(vm, doc, onDismiss = { showScript = false })
@@ -396,7 +400,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
     var showAutoCaptions by remember { mutableStateOf(false) }
     if (showAutoCaptions) {
-        AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() })
+        AutoCaptionSheet(vm, onKeys = { aiStartTab = 1; showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() })
     }
     if (showSubtitles) {
         SubtitlesMenu(
@@ -609,14 +613,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     EditorFrame(landscape, left = {
         // Top bar: back, name, mode, undo, redo, export.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { captionPanel.close(vm); vm.close() }) { Text("‹ Back") }
+            TextButton(onClick = { captionPanel.close(vm); textPanel.commit(vm); textPanel.close(); vm.close() }) { Text("‹ Back") }
             Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Quick/Pro (P2-15): same project, simpler or full tool set.
             TextButton(onClick = { vm.setProMode(!proMode) }) { Text(if (proMode) "Pro" else "Quick", fontSize = 12.sp) }
-            TextButton(onClick = { captionPanel.commit(vm); textPanel.draft = null; vm.undo(); captionPanel.reload(vm) }, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
-            TextButton(onClick = { captionPanel.commit(vm); textPanel.draft = null; vm.redo(); captionPanel.reload(vm) }, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
+            TextButton(onClick = { captionPanel.commit(vm); textPanel.onUndoRedo(); vm.undo(); captionPanel.reload(vm) }, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
+            TextButton(onClick = { captionPanel.commit(vm); textPanel.onUndoRedo(); vm.redo(); captionPanel.reload(vm) }, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
             Button(
-                onClick = { captionPanel.commit(vm); showExport = true },
+                onClick = { captionPanel.commit(vm); textPanel.commit(vm); showExport = true },
                 enabled = doc.timeline.durationUs > 0 && exportStatus !is ExportManager.Status.Running,
             ) { Text("Export") }
         }
