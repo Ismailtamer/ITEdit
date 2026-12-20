@@ -53,12 +53,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.media.TitleRenderer
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.LogoSpot
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleAlign
 import dev.itedit.core.project.TitleAnim
+import dev.itedit.core.project.VizKind
+import dev.itedit.core.project.VizStyle
 import dev.itedit.core.project.TitleBlock
 import dev.itedit.core.project.TitleLayer
 import dev.itedit.core.project.TitleShape
@@ -90,9 +93,14 @@ internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLib
     val stickerKeys = layers.mapNotNull { it.style.sticker }.toSet()
     LaunchedEffect(stickerKeys) { elements.ensureAll(stickerKeys) }
     val stickerVersion by elements.version.collectAsState()
+    // Visualizer layers analyse their audio in the background; each finished file bumps the version.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val vizSources = layers.mapNotNull { it.style.viz }.map { it.sourceKey to it.sourceUri }.toSet()
+    LaunchedEffect(vizSources) { vizSources.forEach { (k, u) -> SpectrumStore.prepare(context, k, u) } }
+    val spectrumVersion by SpectrumStore.version.collectAsState()
     Canvas(modifier) {
         drawIntoCanvas { c ->
-            if (stickerVersion >= 0) TitleRenderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, playheadUs, { logos[it] }, elements.frames) { k -> k?.let(faces::get) }
+            if (stickerVersion >= 0 && spectrumVersion >= 0) TitleRenderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, playheadUs, { logos[it] }, elements.frames) { k -> k?.let(faces::get) }
         }
     }
 }
@@ -122,7 +130,7 @@ internal class TextPanelState {
 private enum class TextTab(val glyph: String, val label: String) {
     LOOKS("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"),
     ANIMATION("✦", "Animation"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"),
-    POSITION("✥", "Position"), KIT("★", "Brand kit"),
+    POSITION("✥", "Position"), KIT("★", "Brand kit"), VIZ("🎚", "Visualizer"),
 }
 
 private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.LAYERS, TextTab.SAVED)
@@ -132,6 +140,9 @@ private val LOGO_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, Te
 
 /** Catalog stickers (P3-06e): like a logo without the brand kit. */
 private val STICKER_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION)
+
+/** Audio visualizer layers: its style and live controls, size, colours (top, bottom, plate) and the in/out animation. */
+private val VIZ_TABS = listOf(TextTab.VIZ, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION)
 
 private enum class ColorTarget(val label: String) { TEXT("Text"), STROKE("Stroke"), SHADOW("Shadow"), BACKGROUND("Background"), GLOW("Glow"), GRADIENT("Gradient") }
 
@@ -159,7 +170,8 @@ internal fun TextPanel(
     }
     val isLogo = saved.isLogo
     val isPicture = saved.isPicture
-    val tabs = if (isLogo) LOGO_TABS else if (isPicture) STICKER_TABS else TEXT_TABS
+    val isViz = saved.viz != null
+    val tabs = if (isViz) VIZ_TABS else if (isLogo) LOGO_TABS else if (isPicture) STICKER_TABS else TEXT_TABS
     var chosenTab by rememberSaveable { mutableStateOf(TextTab.LOOKS) }
     val tab = chosenTab.takeIf { it in tabs } ?: tabs.first()
     val logoBitmap by produceState<Bitmap?>(null, style.logo, style.sticker) {
@@ -180,8 +192,8 @@ internal fun TextPanel(
 
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (isPicture) {
-                Text(if (isLogo) "Logo" else "Sticker", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
+            if (isPicture || isViz) {
+                Text(if (isViz) "Audio visualizer" else if (isLogo) "Logo" else "Sticker", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
             } else OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -216,8 +228,9 @@ internal fun TextPanel(
             when (tab) {
                 TextTab.LOOKS -> LooksTab(style, face) { commit(style.withLook(it)) }
                 TextTab.FONT -> FontTab(vm, style, onPickFont) { commit(style.copy(fontKey = it)) }
-                TextTab.SIZE -> if (isPicture) {
-                    ValueSlider("Size", style.sizeFraction, 0.02f..0.5f, ::percent, { live(style.copy(sizeFraction = it)) }, { commit() })
+                TextTab.SIZE -> if (isPicture || isViz) {
+                    ValueSlider(if (isViz) "Height" else "Size", style.sizeFraction, 0.02f..0.5f, ::percent, { live(style.copy(sizeFraction = it)) }, { commit() })
+                    style.viz?.let { v -> ValueSlider("Width", v.widthFraction, 0.1f..1f, ::percent, { live(style.copy(viz = v.copy(widthFraction = it))) }, { commit() }) }
                     ValueSlider("Opacity", style.opacity, 0f..1f, ::percent, { live(style.copy(opacity = it)) }, { commit() })
                 } else {
                     ValueSlider("Size", style.sizeFraction, 0.02f..0.3f, { "${(it * 1000).roundToInt()}" }, { live(style.copy(sizeFraction = it)) }, { commit() }, scale = 1000f)
@@ -227,13 +240,14 @@ internal fun TextPanel(
                         }
                     }
                 }
-                TextTab.COLOR -> ColorTab(style, if (isPicture) listOfNotNull(ColorTarget.TEXT.takeIf { style.stickerTint }, ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
+                TextTab.COLOR -> ColorTab(style, if (isViz) listOf(ColorTarget.TEXT, ColorTarget.GRADIENT, ColorTarget.BACKGROUND) else if (isPicture) listOfNotNull(ColorTarget.TEXT.takeIf { style.stickerTint }, ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)
                 TextTab.KIT -> LogoKit(vm, style, ::commit)
+                TextTab.VIZ -> style.viz?.let { v -> VizTab(v, { live(style.copy(viz = it)) }, { commit() }, { commit(style.copy(viz = it)) }) }
             }
         }
     }
@@ -457,6 +471,7 @@ private fun AnimationTab(style: TitleStyle, face: Typeface?, logo: Bitmap?, live
         }
     }
     ValueSlider("Duration", style.animDurationUs / 1e6f, 0.1f..2f, { "%.1fs".format(it) }, { live(style.copy(animDurationUs = (it * 1e6f).toLong())) }, { commit(style) })
+    ValueSlider("Strength", style.animStrength, 0f..2f, ::percent, { live(style.copy(animStrength = it)) }, { commit(style) })
 }
 
 internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"
@@ -623,4 +638,24 @@ internal fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, on
             ) { if (c in brand) Text("★", fontSize = 9.sp, color = if (Color(c).luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.padding(2.dp)) }
         }
     }
+}
+
+/** Audio visualizer controls: look, bars, sensitivity, smoothing, thickness and options. Sliders update the preview live. */
+@Composable
+private fun VizTab(viz: VizStyle, live: (VizStyle) -> Unit, done: () -> Unit, commit: (VizStyle) -> Unit) {
+    Text("Look", style = MaterialTheme.typography.labelLarge)
+    Chips {
+        for (k in VizKind.entries) FilterChip(selected = viz.kind == k, onClick = { commit(viz.copy(kind = k)) }, label = { Text(k.label) })
+    }
+    ValueSlider("Bars", viz.bands.toFloat(), VizStyle.MIN_BANDS.toFloat()..VizStyle.MAX_BANDS.toFloat(), { "${it.roundToInt()}" }, { live(viz.copy(bands = it.roundToInt())) }, done, scale = 1f)
+    ValueSlider("Sensitivity", viz.sensitivity, 0.2f..3f, { "%.1fx".format(it) }, { live(viz.copy(sensitivity = it)) }, done)
+    ValueSlider("Smoothing", viz.smoothing, 0f..1f, ::percent, { live(viz.copy(smoothing = it)) }, done)
+    ValueSlider("Thickness", viz.thickness, 0.1f..1f, ::percent, { live(viz.copy(thickness = it)) }, done)
+    if (viz.kind == VizKind.CIRCLE) ValueSlider("Spin", viz.spin, 0f..10f, { "%.1f".format(it) }, { live(viz.copy(spin = it)) }, done)
+    Chips {
+        FilterChip(selected = viz.rainbow, onClick = { commit(viz.copy(rainbow = !viz.rainbow)) }, label = { Text("Rainbow") })
+        FilterChip(selected = viz.glow, onClick = { commit(viz.copy(glow = !viz.glow)) }, label = { Text("Glow") })
+        FilterChip(selected = viz.rounded, onClick = { commit(viz.copy(rounded = !viz.rounded)) }, label = { Text("Rounded") })
+    }
+    Text("Colours are on the Color tab (top and bottom). It shows the sound of the clip it was added on.", style = MaterialTheme.typography.bodySmall)
 }

@@ -52,11 +52,43 @@ object TitleRenderer {
             val logo = layer.style.logo
             val sticker = layer.style.sticker
             when {
+                layer.style.viz != null -> drawViz(canvas, width, height, layer, timeUs)
                 logo != null -> drawLogo(canvas, width, height, layer, timeUs, logos(logo))
                 sticker != null -> drawLogo(canvas, width, height, layer, timeUs, stickers?.frame(sticker, timeUs - layer.startUs))
                 else -> drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
             }
         }
+    }
+
+    /** An audio visualizer layer: the spectrum of its audio at this moment, [TitleStyle.sizeFraction] tall. */
+    private fun drawViz(canvas: Canvas, w: Int, h: Int, layer: TitleLayer, timeUs: Long) {
+        val style = layer.style
+        val viz = style.viz ?: return
+        val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)
+        val src = layer.sourceAt(timeUs)
+        val props = layer.props
+        val alpha = (props.opacity.at(src) * anim.alpha * style.opacity).coerceIn(0f, 1f)
+        if (alpha <= 0f) return
+        val local = timeUs - layer.startUs
+        val track = SpectrumStore.track(viz.sourceKey)
+        // While the audio is still being analysed, a low resting wave shows where the layer sits.
+        val levels = track?.levels(viz.offsetUs + local, viz.bandCount, viz.sensitivity, viz.smoothing) ?: FloatArray(viz.bandCount) { 0.08f }
+        val bw = w * viz.widthFraction
+        val bh = style.sizeFraction * h
+        val save = canvas.saveLayerAlpha(null, (alpha * 255).toInt())
+        canvas.translate(w / 2f + (props.x.at(src) + anim.dx * 2f) * w / 2f, h / 2f + (props.y.at(src) + anim.dy * 2f) * h / 2f)
+        canvas.rotate(props.rotation.at(src) + anim.rotation)
+        val s = props.scale.at(src) * anim.scale
+        canvas.scale(s * anim.scaleX, s)
+        style.boxColor?.let { box ->
+            val px = style.boxPadX * bh
+            val py = style.boxPadY * bh
+            val rect = RectF(-bw / 2 - px, -bh / 2 - py, bw / 2 + px, bh / 2 + py)
+            val r = (style.boxRadius * bh).coerceAtMost(rect.height() / 2f)
+            canvas.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = box })
+        }
+        VizPainter.draw(canvas, viz, levels, bw, bh, style.color, style.gradientColor ?: style.color, local / 1_000_000f)
+        canvas.restoreToCount(save)
     }
 
     /** A logo or sticker layer: the picture (tinted in the layer color for one-colour icons), [TitleStyle.sizeFraction] tall, on its plate (the background box) when set. */
@@ -94,7 +126,9 @@ object TitleRenderer {
             l, TitleAnimation.frame(l.style, timeUs - l.startUs, l.durationUs),
             l.props.x.at(src), l.props.y.at(src), l.props.scale.at(src), l.props.rotation.at(src), l.props.opacity.at(src),
             // Animated stickers change every frame (30 fps is plenty for Lottie emoji).
-            if (l.style.sticker?.let(ElementCatalog::isAnimated) == true) (timeUs - l.startUs) / 33_333 else 0L,
+            if (l.style.sticker?.let(ElementCatalog::isAnimated) == true || l.style.viz != null) (timeUs - l.startUs) / 33_333 else 0L,
+            // New analysis data changes what a visualizer draws.
+            if (l.style.viz != null && SpectrumStore.track(l.style.viz!!.sourceKey) != null) 1 else 0,
         )
     }
 
@@ -112,6 +146,7 @@ object TitleRenderer {
         val size = style.sizeFraction * h
         var halfW = h * 0.12f
         var halfH = h * 0.12f
+        style.viz?.let { halfW = w * it.widthFraction / 2f; halfH = size / 2f }
         if (style.shownText.isNotBlank()) {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.typeface = typeface ?: Typeface.DEFAULT_BOLD
