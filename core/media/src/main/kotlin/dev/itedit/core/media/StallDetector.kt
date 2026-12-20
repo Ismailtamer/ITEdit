@@ -10,6 +10,7 @@ package dev.itedit.core.media
  */
 class StallDetector(
     private val stallAfterMs: Long = 1_000,
+    private val bufferingStallAfterMs: Long = 8_000,
     private val maxNudges: Int = 3,
     private val nudgeStepUs: Long = 100_000,
 ) {
@@ -24,7 +25,8 @@ class StallDetector(
     private var nudges = 0
     private var nudgedToUs = Long.MIN_VALUE
 
-    fun tick(nowMs: Long, wantsToPlay: Boolean, positionUs: Long, durationUs: Long): Action {
+    /** [buffering]: the player is still preparing the next item (big photo, depth layers). That is slow, not frozen. */
+    fun tick(nowMs: Long, wantsToPlay: Boolean, positionUs: Long, durationUs: Long, buffering: Boolean = false): Action {
         if (!wantsToPlay || positionUs >= durationUs - nudgeStepUs) {
             reset()
             return Action.None
@@ -36,7 +38,7 @@ class StallDetector(
             if (positionUs > nudgedToUs + RECOVERED_US) nudges = 0
             return Action.None
         }
-        if (nowMs - stillSinceMs < stallAfterMs) return Action.None
+        if (nowMs - stillSinceMs < (if (buffering) bufferingStallAfterMs else stallAfterMs)) return Action.None
         stillSinceMs = nowMs
         if (nudges >= maxNudges) {
             reset()
