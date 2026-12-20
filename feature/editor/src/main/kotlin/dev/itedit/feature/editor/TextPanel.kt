@@ -457,6 +457,7 @@ private fun AnimationTab(style: TitleStyle, face: Typeface?, logo: Bitmap?, live
         }
     }
     ValueSlider("Duration", style.animDurationUs / 1e6f, 0.1f..2f, { "%.1fs".format(it) }, { live(style.copy(animDurationUs = (it * 1e6f).toLong())) }, { commit(style) })
+    ValueSlider("Strength", style.animStrength, 0f..2f, ::percent, { live(style.copy(animStrength = it)) }, { commit(style) })
 }
 
 internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"
