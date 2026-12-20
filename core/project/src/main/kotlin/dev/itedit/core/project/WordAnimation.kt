@@ -2,6 +2,8 @@ package dev.itedit.core.project
 
 import kotlinx.serialization.Serializable
 import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -25,6 +27,16 @@ enum class WordFx(val label: String, val hasOutro: Boolean = false) {
     SHAKE("Shake"),
     LYRICS("Lyrics"),
     KASHIDA("Kashida"),
+    DROP("Drop"),
+    ELASTIC("Elastic"),
+    SWING("Swing"),
+    SPIN_IN("Spin in"),
+    FLICKER("Flicker"),
+    PULSE("Pulse"),
+    STAMP("Stamp"),
+    FLOAT("Float"),
+    SLIDE_SIDE("Slide side"),
+    GLITCH("Glitch"),
 }
 
 /**
@@ -120,6 +132,20 @@ object WordAnimation {
             }
             WordFx.LYRICS -> WordFrame(alpha = if (spoken) 1f else 0.38f, highlight = hi, scale = 1f + 0.05f * hi)
             WordFx.KASHIDA -> WordFrame(kashida = if (active) (4 * ease(ramp(t - w.startUs, 300_000))).roundToInt() else 0, highlight = hi)
+            WordFx.DROP -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 3f), dy = -0.9f * (1 - bounceOut(pIn)), highlight = hi)
+            WordFx.ELASTIC -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 4f), scale = (1f - (1 - pIn) * exp(-5.0 * pIn).toFloat() * cos(14.0 * pIn).toFloat() * 1.2f).coerceAtLeast(0f), highlight = hi)
+            WordFx.SWING -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 4f), rotation = 28f * (1 - pIn) * cos(3 * PI * pIn).toFloat(), highlight = hi)
+            WordFx.SPIN_IN -> if (!spoken) hidden() else WordFrame(alpha = pIn, rotation = -180f * (1 - ease(pIn)), scale = 0.4f + 0.6f * ease(pIn), highlight = hi)
+            WordFx.FLICKER -> if (!spoken) hidden() else WordFrame(alpha = if (pIn < 1f) (if (((t - w.startUs) / 40_000) % 2 == 0L) 0.2f else 1f) else 1f, glow = hi, highlight = hi)
+            WordFx.PULSE -> WordFrame(scale = 1f + 0.12f * hi * (0.5f + 0.5f * sin(2 * PI * t / 600_000).toFloat()), highlight = hi)
+            WordFx.STAMP -> if (!spoken) hidden() else WordFrame(alpha = minOf(1f, pIn * 5f), scale = 1f + 1.6f * (1 - ease(minOf(1f, pIn * 2f))), rotation = -4f * (1 - pIn), highlight = hi)
+            WordFx.FLOAT -> WordFrame(dy = 0.08f * sin(2 * PI * t / 1_800_000 + index * 0.9).toFloat(), highlight = hi)
+            WordFx.SLIDE_SIDE -> if (!spoken) hidden() else WordFrame(alpha = pIn, dx = (if (index % 2 == 0) -1f else 1f) * 0.9f * (1 - ease(pIn)), highlight = hi)
+            WordFx.GLITCH -> if (!spoken) hidden() else {
+                val burst = 1f - pIn
+                val tick = (t / 30_000).toInt()
+                WordFrame(dx = 0.1f * burst * (if (tick % 3 == 0) 1f else if (tick % 3 == 1) -1f else 0.3f), alpha = if (tick % 5 == 0 && burst > 0f) 0.5f else 1f, highlight = hi)
+            }
             WordFx.CLOUD -> cloud(w, words.getOrNull(index + 1)?.startUs, t, cueEndUs)
         }
     }
@@ -141,6 +167,14 @@ object WordAnimation {
     private fun ramp(dt: Long, len: Long): Float = (dt.toFloat() / len).coerceIn(0f, 1f)
 
     private fun ease(p: Float): Float = 1f - (1f - p) * (1f - p)
+
+    /** Ease-out with a few bounces, 0 -> 1. */
+    private fun bounceOut(p: Float): Float = when {
+        p < 1 / 2.75f -> 7.5625f * p * p
+        p < 2 / 2.75f -> (p - 1.5f / 2.75f).let { 7.5625f * it * it + 0.75f }
+        p < 2.5f / 2.75f -> (p - 2.25f / 2.75f).let { 7.5625f * it * it + 0.9375f }
+        else -> (p - 2.625f / 2.75f).let { 7.5625f * it * it + 0.984375f }
+    }
 
     /** 0 -> 1 -> 0 over [len]. */
     private fun bump(dt: Long, len: Long): Float = if (dt < 0 || dt >= len) 0f else sin(PI * dt / len).toFloat()

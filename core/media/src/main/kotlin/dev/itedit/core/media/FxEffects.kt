@@ -59,7 +59,10 @@ internal object FxEffects {
             EffectKind.GLITCH, EffectKind.RGB_SPLIT, EffectKind.GRAIN, EffectKind.PIXELATE, EffectKind.MIRROR,
             EffectKind.SHARPEN, EffectKind.FADE, EffectKind.BORDER, EffectKind.FLIP_H, EffectKind.FLIP_V,
             EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR, EffectKind.SKIN_SMOOTH, EffectKind.SOFT_GLOW,
-            EffectKind.RELIGHT_LEFT, EffectKind.RELIGHT_RIGHT, EffectKind.RELIGHT_TOP, EffectKind.RELIGHT_FILL -> FxShader(e.kind, i)
+            EffectKind.RELIGHT_LEFT, EffectKind.RELIGHT_RIGHT, EffectKind.RELIGHT_TOP, EffectKind.RELIGHT_FILL,
+            EffectKind.VIGNETTE, EffectKind.SEPIA, EffectKind.WARM, EffectKind.COOL, EffectKind.TEAL_ORANGE, EffectKind.POSTERIZE,
+            EffectKind.SCANLINES, EffectKind.VHS, EffectKind.WAVE, EffectKind.FISHEYE, EffectKind.QUAD_MIRROR, EffectKind.EDGES,
+            EffectKind.NIGHT_VISION -> FxShader(e.kind, i)
         }
     }
 }
@@ -235,6 +238,78 @@ void main() {
   vec4 c = tex(vUv);
   float dark = 1.0 - luma(c.rgb);
   gl_FragColor = vec4(clamp(c.rgb * (1.0 + uI * 1.2 * dark * dark), 0.0, 1.0), c.a);
+"""
+            EffectKind.VIGNETTE -> """
+  vec4 c = tex(vUv);
+  gl_FragColor = vec4(c.rgb * (1.0 - 0.9 * uI * smoothstep(0.25, 0.8, length(vUv - 0.5))), c.a);
+"""
+            EffectKind.SEPIA -> """
+  vec4 c = tex(vUv);
+  vec3 s = vec3(dot(c.rgb, vec3(0.393, 0.769, 0.189)), dot(c.rgb, vec3(0.349, 0.686, 0.168)), dot(c.rgb, vec3(0.272, 0.534, 0.131)));
+  gl_FragColor = vec4(clamp(mix(c.rgb, s, uI), 0.0, 1.0), c.a);
+"""
+            EffectKind.WARM -> """
+  vec4 c = tex(vUv);
+  gl_FragColor = vec4(clamp(c.rgb * vec3(1.0 + 0.18 * uI, 1.0 + 0.04 * uI, 1.0 - 0.18 * uI), 0.0, 1.0), c.a);
+"""
+            EffectKind.COOL -> """
+  vec4 c = tex(vUv);
+  gl_FragColor = vec4(clamp(c.rgb * vec3(1.0 - 0.18 * uI, 1.0 + 0.02 * uI, 1.0 + 0.18 * uI), 0.0, 1.0), c.a);
+"""
+            EffectKind.TEAL_ORANGE -> """
+  vec4 c = tex(vUv);
+  vec3 tint = mix(vec3(-0.06, 0.03, 0.07), vec3(0.09, 0.02, -0.09), smoothstep(0.0, 1.0, luma(c.rgb)));
+  gl_FragColor = vec4(clamp(c.rgb + tint * uI, 0.0, 1.0), c.a);
+"""
+            EffectKind.POSTERIZE -> """
+  vec4 c = tex(vUv);
+  float n = mix(16.0, 3.0, uI);
+  gl_FragColor = vec4(floor(c.rgb * n + 0.5) / n, c.a);
+"""
+            EffectKind.SCANLINES -> """
+  vec4 c = tex(vUv);
+  float s = 0.5 + 0.5 * sin(vUv.y * 180.0 * 6.2832);
+  gl_FragColor = vec4(c.rgb * (1.0 - 0.45 * uI * s), c.a);
+"""
+            EffectKind.VHS -> """
+  float band = step(0.97, hash(vec2(floor(vUv.y * 40.0), floor(uTime * 6.0))));
+  float off = (sin(vUv.y * 60.0 + uTime * 8.0) * 0.004 + band * 0.03) * uI;
+  float ch = 0.02 * uI;
+  vec4 c = tex(vec2(vUv.x + off, vUv.y));
+  gl_FragColor = vec4(tex(vec2(vUv.x + off + ch, vUv.y)).r, c.g, tex(vec2(vUv.x + off - ch, vUv.y)).b, c.a);
+"""
+            EffectKind.WAVE -> """
+  vec2 uv = vUv + vec2(sin(vUv.y * 18.0 + uTime * 3.0) * 0.02 * uI, sin(vUv.x * 14.0 + uTime * 2.5) * 0.014 * uI);
+  gl_FragColor = tex(uv);
+"""
+            EffectKind.FISHEYE -> """
+  vec2 p = vUv - 0.5;
+  gl_FragColor = tex(0.5 + p * (1.0 - uI * 0.6 * (1.0 - dot(p, p) * 4.0)));
+"""
+            EffectKind.QUAD_MIRROR -> """
+  vec2 uv = vec2(vUv.x < 0.5 ? vUv.x : 1.0 - vUv.x, vUv.y < 0.5 ? vUv.y : 1.0 - vUv.y);
+  gl_FragColor = mix(tex(vUv), tex(uv * 2.0), step(0.01, uI));
+"""
+            EffectKind.EDGES -> """
+  vec2 px = 1.0 / uRes;
+  float tl = luma(tex(vUv + vec2(-px.x, px.y)).rgb);
+  float t = luma(tex(vUv + vec2(0.0, px.y)).rgb);
+  float tr = luma(tex(vUv + vec2(px.x, px.y)).rgb);
+  float l = luma(tex(vUv + vec2(-px.x, 0.0)).rgb);
+  float r = luma(tex(vUv + vec2(px.x, 0.0)).rgb);
+  float bl = luma(tex(vUv + vec2(-px.x, -px.y)).rgb);
+  float b = luma(tex(vUv + vec2(0.0, -px.y)).rgb);
+  float br = luma(tex(vUv + vec2(px.x, -px.y)).rgb);
+  float gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
+  float gy = (tl + 2.0 * t + tr) - (bl + 2.0 * b + br);
+  float e = clamp(sqrt(gx * gx + gy * gy) * 3.0, 0.0, 1.0);
+  vec4 c = tex(vUv);
+  gl_FragColor = vec4(clamp(c.rgb * (1.0 - 0.7 * uI) + vec3(0.2, 0.9, 1.0) * e * uI, 0.0, 1.0), c.a);
+"""
+            EffectKind.NIGHT_VISION -> """
+  vec4 c = tex(vUv);
+  vec3 g = vec3(0.1, 1.0, 0.2) * clamp(luma(c.rgb) * 1.5 + 0.05, 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.3, 0.8, length(vUv - 0.5)));
+  gl_FragColor = vec4(mix(c.rgb, g, uI), c.a);
 """
             EffectKind.FLIP_H -> "  gl_FragColor = tex(vec2(1.0 - vUv.x, vUv.y));\n"
             EffectKind.FLIP_V -> "  gl_FragColor = tex(vec2(vUv.x, 1.0 - vUv.y));\n"
