@@ -119,7 +119,7 @@ data class TitleStyle(
         text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
         animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, animStrength = animStrength, blocks = blocks,
         logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin,
-        sticker = sticker, stickerTint = stickerTint,
+        sticker = sticker, stickerTint = stickerTint, viz = viz,
     )
 
     companion object {

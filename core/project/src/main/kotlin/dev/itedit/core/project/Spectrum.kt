@@ -72,10 +72,10 @@ class SpectrumTrack(val bands: Int, val fps: Int, private val data: ByteArray) {
         val taps = 1 + (smoothing.coerceIn(0f, 1f) * 8).roundToInt()
         var wsum = 0f
         for (k in 0 until taps) {
-            val wk = 0.6f.pow(k)
-            wsum += wk
             val f = frame - k
             if (f < 0) continue
+            val wk = 0.6f.pow(k)
+            wsum += wk
             for (i in 0 until count) {
                 // Resample the stored bands onto [count] bars.
                 val x = if (count == 1) 0f else i * (bands - 1f) / (count - 1f)
@@ -115,9 +115,9 @@ class SpectrumAnalyzer(private val sampleRate: Int, private val channels: Int, p
     private val hann = FloatArray(N) { (0.5 - 0.5 * cos(2 * PI * it / (N - 1))).toFloat() }
     private val re = FloatArray(N)
     private val im = FloatArray(N)
-    private val hop = (sampleRate / fps).coerceAtLeast(1)
+    private val hop = (sampleRate.toDouble() / fps).coerceAtLeast(1.0)
     private val out = java.io.ByteArrayOutputStream()
-    private var sinceHop = 0
+    private var sinceHop = 0.0
     private var channel = 0
     private var acc = 0f
 
@@ -153,8 +153,9 @@ class SpectrumAnalyzer(private val sampleRate: Int, private val channels: Int, p
     private fun push(sample: Float) {
         ring[pos] = sample
         pos = (pos + 1) % N
-        if (++sinceHop >= hop) {
-            sinceHop = 0
+        sinceHop += 1.0
+        if (sinceHop >= hop) {
+            sinceHop -= hop
             frame()
         }
     }

@@ -45,7 +45,7 @@ object SpectrumStore {
     fun prepare(context: Context, key: String, uri: String) {
         if (key.isEmpty() || memory.containsKey(key) || key in failed || !inFlight.add(key)) return
         scope.launch {
-            try { ensure(context, key, uri) } finally { inFlight.remove(key) }
+            try { ensure(context, key, uri) } catch (e: Exception) { failed.add(key) } finally { inFlight.remove(key) }
         }
     }
 
@@ -58,10 +58,8 @@ object SpectrumStore {
             val app = context.applicationContext
             val dir = File(app.cacheDir, "spectra")
             val file = File(dir, key.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".spc")
-            val track = (if (file.exists()) SpectrumTrack.decode(file.readBytes()) else null) ?: decode(app, Uri.parse(uri))?.also {
-                dir.mkdirs()
-                file.writeBytes(it.encode())
-            }
+            val track = runCatching { if (file.exists()) SpectrumTrack.decode(file.readBytes()) else null }.getOrNull()
+                ?: decode(app, Uri.parse(uri))?.also { runCatching { dir.mkdirs(); file.writeBytes(it.encode()) } }
             if (track == null) { failed.add(key); false } else { memory[key] = track; _version.value++; true }
         }
     }
