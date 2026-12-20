@@ -25,6 +25,10 @@ data class SubtitleStyle(
     val showSpeakers: Boolean = true,
     /** Word-synced animation (karaoke, cloud...), timed by [CaptionWords]. Fields below are additive: no schema bump. */
     val wordFx: WordFx = WordFx.NONE,
+    /** Word effect adjustments: [fxSpeed] (x), [fxStrength] (x, how far it moves, scales or glows), [fxDirection] (WordAnimation.DIR_*, 0 = the effect's own). */
+    val fxSpeed: Float = 1f,
+    val fxStrength: Float = 1f,
+    val fxDirection: Int = 0,
     /** Words per screen; 0 shows the whole caption at once. */
     val wordsOnScreen: Int = 0,
     /** Color of the spoken word (highlight, karaoke fill, box). */

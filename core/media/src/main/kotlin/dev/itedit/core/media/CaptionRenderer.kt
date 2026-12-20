@@ -79,7 +79,7 @@ class CaptionRenderer {
     fun signature(cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long): Any {
         val groups = WordAnimation.groups(cue.text, cue.words, style.wordsOnScreen)
         val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
-        return listOf(cue, g) + cue.words.indices.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
+        return listOf(cue, g) + cue.words.indices.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs, style.fxSpeed, style.fxStrength, style.fxDirection) }
     }
 
     /** Upper-cases Latin text only when that keeps every char offset (so word ranges still line up). */
@@ -90,7 +90,7 @@ class CaptionRenderer {
         canvas: Canvas, w: Int, h: Int, cue: CaptionWords.Cue, fullText: String, group: IntRange,
         style: SubtitleStyle, timeUs: Long, typeface: Typeface?,
     ) {
-        val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
+        val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs, style.fxSpeed, style.fxStrength, style.fxDirection) }
         if (frames.none { it.visible }) return
         // Group text, with kashida inserted into stretched words; word ranges re-based onto it.
         val sb = StringBuilder()
