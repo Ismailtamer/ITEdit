@@ -1,6 +1,8 @@
 package dev.itedit.core.project
 
+import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.EffectKind
+import dev.itedit.core.timeline.FxParam
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -106,5 +108,20 @@ class FxPreviewTest {
         val none = FxPreview.look(sample, lut, 0f)
         assertEquals(sample.toList(), none.toList())
         assertNotEquals(full.toList(), FxPreview.look(sample, lut, 0.5f).toList())
+    }
+
+    @Test fun adjustmentsChangeTheLook() {
+        val red = ClipEffect(EffectKind.BORDER, 1f, color = 0xFFFF0000.toInt())
+        val out = FxPreview.effect(sample, w, h, EffectKind.BORDER, 1f, red)
+        assertEquals(0xFF, r(out[0])); assertEquals(0, g(out[0]))
+        val thin = FxPreview.effect(sample, w, h, EffectKind.BORDER, 1f, ClipEffect(EffectKind.BORDER, 1f, size = 0.1f))
+        val wide = FxPreview.effect(sample, w, h, EffectKind.BORDER, 1f, ClipEffect(EffectKind.BORDER, 1f, size = 0.9f))
+        fun white(a: IntArray) = a.count { it == 0xFFFFFFFF.toInt() }
+        assertTrue(white(wide) > white(thin))
+        val flat = IntArray(w * h) { if (it % w < w / 2) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
+        val sideways = FxPreview.effect(flat, w, h, EffectKind.MOTION_BLUR, 1f, ClipEffect(EffectKind.MOTION_BLUR, 1f, angle = 0f))
+        val upright = FxPreview.effect(flat, w, h, EffectKind.MOTION_BLUR, 1f, ClipEffect(EffectKind.MOTION_BLUR, 1f, angle = 90f))
+        assertNotEquals(sideways.toList(), upright.toList())
+        assertTrue(EffectKind.entries.all { k -> k.params.all { it != FxParam.COLOR } || ClipEffect(k).rgb.size == 3 })
     }
 }
