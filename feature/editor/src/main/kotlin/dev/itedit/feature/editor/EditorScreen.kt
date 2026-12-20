@@ -237,7 +237,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         EffectsSheet(vm, colorClip, onDismiss = { showEffects = false })
     }
     var showMotion by remember { mutableStateOf(false) }
-    var rotationGuide by remember { mutableStateOf(GUIDE_NONE) }
+    var rotationGuide by remember { mutableIntStateOf(GUIDE_NONE) }
     val motionPhoto = colorClip?.let { c -> doc.mediaById(c.mediaId)?.takeIf { it.kind == MediaKind.IMAGE } }
     if (showMotion && colorClip != null && motionPhoto != null) {
         state.playable?.mediaById(colorClip.mediaId)?.let { MotionSheet(vm, colorClip, it, onDismiss = { showMotion = false }) }
@@ -668,7 +668,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 .captionGestures(
                     caption = { activeCaptionNow }, playhead = { gesturePlayhead }, selected = { selectedCaptionNow },
                     onSelect = vm::select, onEdit = editClip, onMore = { showMore = true },
-                    onGuide = { rotationGuide = it }, onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
+                    onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
+                    onGuide = { rotationGuide = it },
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -693,10 +694,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 ) { Text(if (moving) "🎞 Motion on" else "🎞 Ken Burns & 3D", fontSize = 12.sp) }
             }
             if (rotationGuide != GUIDE_NONE) {
-                // Dotted horizontal + vertical guides while a rotation is locked to 0/90/180/270 degrees.
+                // Dotted horizontal + vertical guides while twisting; bright amber once locked to 0/90/180/270 degrees.
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                     val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
-                    val c = if (rotationGuide == GUIDE_LOCKED) Color(0xFFFFC107) else Color(0x99FFFFFF)
+                    val c = if (rotationGuide == GUIDE_SNAPPED) Color(0xFFFFC107) else Color.White.copy(alpha = 0.6f)
                     drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), 3f, pathEffect = dash)
                     drawLine(c, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 3f, pathEffect = dash)
                 }

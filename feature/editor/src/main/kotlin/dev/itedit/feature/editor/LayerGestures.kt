@@ -49,7 +49,7 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
                         val nearest = Math.round(rawRotation / 90f) * 90f
                         val snapped = kotlin.math.abs(rawRotation - nearest) <= SNAP_DEGREES
                         rotation = if (snapped) nearest else rawRotation
-                        if (rot != 0f) onGuide(if (snapped) GUIDE_LOCKED else GUIDE_TILTING)
+                        if (rot != 0f) onGuide(if (snapped) GUIDE_SNAPPED else GUIDE_ROTATING)
                         vm.previewClipProps(
                             active.id,
                             mapOf(Prop.X to x, Prop.Y to y, Prop.SCALE to scale, Prop.ROTATION to rotation),
@@ -63,13 +63,13 @@ internal fun Modifier.layerGestures(vm: EditorViewModel, clip: () -> Clip?, play
         }
     }
 
+/** Rotation guide states: hidden, dim while twisting, bright when locked to a multiple of 90°. */
+internal const val GUIDE_NONE = 0
+internal const val GUIDE_ROTATING = 1
+internal const val GUIDE_SNAPPED = 2
+
 /** How close (degrees) a rotation must be to a multiple of 90 to lock onto it. */
 internal const val SNAP_DEGREES = 4f
-
-/** Rotation guide states: none, twisting (faint lines), locked onto 0/90/180/270 (bright lines). */
-internal const val GUIDE_NONE = 0
-internal const val GUIDE_TILTING = 1
-internal const val GUIDE_LOCKED = 2
 
 /** Epoch millis of the last tap that landed on a title, so the preview's tap-to-play ignores it. */
 internal object TitleTap { @Volatile var at = 0L }
