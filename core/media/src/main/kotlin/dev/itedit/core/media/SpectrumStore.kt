@@ -43,7 +43,7 @@ object SpectrumStore {
 
     /** Starts analysing in the background unless done or running. */
     fun prepare(context: Context, key: String, uri: String) {
-        if (key.isEmpty() || key in memory || key in failed || !inFlight.add(key)) return
+        if (key.isEmpty() || memory.containsKey(key) || key in failed || !inFlight.add(key)) return
         scope.launch {
             try { ensure(context, key, uri) } finally { inFlight.remove(key) }
         }
