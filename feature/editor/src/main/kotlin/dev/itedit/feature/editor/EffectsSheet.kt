@@ -34,14 +34,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.timeline.Clip
+import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.EffectKind
+import dev.itedit.core.timeline.FxParam
 import kotlin.math.roundToInt
 
 /**
  * Effects panel (P2-10, P2-14): tap an effect to add it to the stack (same effect twice is fine). The stack runs
  * top to bottom; each row can move, switch off, change strength or go. Presets save and apply a clip's whole look.
  */
+/** The extra controls an effect offers (speed, size, direction, colour), as listed in [EffectKind.params]. */
+@Composable
+private fun FxAdjustments(vm: EditorViewModel, clipId: String, index: Int, e: ClipEffect) {
+    Column(Modifier.padding(start = 8.dp)) {
+        for (p in e.kind.params) when (p) {
+            FxParam.SPEED -> FxSlider("Speed", e.speed, 0.25f..3f, "${"%.1f".format(e.speed)}x") { vm.updateClipEffect(clipId, index, speed = it) }
+            FxParam.SIZE -> FxSlider("Size", e.size, 0f..1f, "${(e.size * 200).roundToInt()}%") { vm.updateClipEffect(clipId, index, size = it) }
+            FxParam.ANGLE -> FxSlider("Direction", e.angle, -180f..180f, "${e.angle.roundToInt()}°") { vm.updateClipEffect(clipId, index, angle = it) }
+            FxParam.COLOR -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Colour", Modifier.width(72.dp), style = MaterialTheme.typography.labelMedium)
+                Swatches(TitleStyle.PALETTE, e.color.takeIf { it != 0 }, allowNone = true) { c -> vm.updateClipEffect(clipId, index, color = c ?: 0) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FxSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, onDone: (Float) -> Unit) {
+    var drag by remember(value) { mutableFloatStateOf(value) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(72.dp), style = MaterialTheme.typography.labelMedium)
+        Slider(drag, { drag = it }, Modifier.weight(1f), valueRange = range, onValueChangeFinished = { onDone(drag) })
+        Text(if (drag == value) shown else "", Modifier.width(48.dp), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
@@ -83,6 +112,7 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
                     TextButton(onClick = { vm.moveClipEffect(clip.id, i, i + 1) }, enabled = i < clip.effects.lastIndex) { Text("▼") }
                     IconButton(onClick = { vm.removeClipEffect(clip.id, i) }) { DeleteMark() }
                 }
+                if (e.enabled) FxAdjustments(vm, clip.id, i, e)
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             PresetSection(vm, clip)

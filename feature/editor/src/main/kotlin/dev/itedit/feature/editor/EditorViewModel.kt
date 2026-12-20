@@ -798,8 +798,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addClipEffect(clipId: String, kind: EffectKind) = edit { Edits.addEffect(it, clipId, kind) }
 
-    fun updateClipEffect(clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null) =
-        edit { Edits.updateEffect(it, clipId, index, intensity, enabled) }
+    fun updateClipEffect(
+        clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null,
+        speed: Float? = null, size: Float? = null, angle: Float? = null, color: Int? = null,
+    ) = edit { Edits.updateEffect(it, clipId, index, intensity, enabled, speed, size, angle, color) }
 
     fun removeClipEffect(clipId: String, index: Int) = edit { Edits.removeEffect(it, clipId, index) }
 

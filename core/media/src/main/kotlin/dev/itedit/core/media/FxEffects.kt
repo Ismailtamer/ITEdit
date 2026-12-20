@@ -32,9 +32,9 @@ internal object FxEffects {
     fun video(effects: List<ClipEffect>): List<Effect> = effects.filter { it.enabled && it.intensity > 0f }.mapNotNull { e ->
         val i = e.intensity
         when (e.kind) {
-            EffectKind.BLUR -> GaussianBlur(1f + 14f * i)
+            EffectKind.BLUR -> GaussianBlur((1f + 14f * i) * e.sizeFactor.coerceAtLeast(0.1f))
             EffectKind.SHAKE -> MatrixTransformation { t ->
-                val (dx, dy, rot) = EffectMath.shake(t, i)
+                val (dx, dy, rot) = EffectMath.shake((t * e.speed).toLong(), i)
                 Matrix().apply {
                     val z = EffectMath.shakeZoom(i)
                     postScale(z, z)
@@ -43,12 +43,13 @@ internal object FxEffects {
                 }
             }
             EffectKind.ZOOM_PULSE -> MatrixTransformation { t ->
-                val z = EffectMath.zoomPulse(t, i)
+                val z = EffectMath.zoomPulse((t * e.speed).toLong(), i)
                 Matrix().apply { postScale(z, z) }
             }
             EffectKind.FLASH -> RgbMatrix { t, _ ->
-                val f = EffectMath.flash(t, i)
-                floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, f, f, f, 1f)
+                val f = EffectMath.flash((t * e.speed).toLong(), i)
+                val c = e.rgb
+                floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, f * c[0], f * c[1], f * c[2], 1f)
             }
             EffectKind.BLACK_WHITE -> ColorGrade.matrix(ColorAdjust(saturation = -i)).let { m -> RgbMatrix { _, _ -> m } }
             EffectKind.INVERT -> {
@@ -62,18 +63,22 @@ internal object FxEffects {
             EffectKind.RELIGHT_LEFT, EffectKind.RELIGHT_RIGHT, EffectKind.RELIGHT_TOP, EffectKind.RELIGHT_FILL,
             EffectKind.VIGNETTE, EffectKind.SEPIA, EffectKind.WARM, EffectKind.COOL, EffectKind.TEAL_ORANGE, EffectKind.POSTERIZE,
             EffectKind.SCANLINES, EffectKind.VHS, EffectKind.WAVE, EffectKind.FISHEYE, EffectKind.QUAD_MIRROR, EffectKind.EDGES,
-            EffectKind.NIGHT_VISION -> FxShader(e.kind, i)
+            EffectKind.NIGHT_VISION -> FxShader(e)
         }
     }
 }
 
 /** A full-frame fragment shader effect with time and intensity uniforms. */
 @OptIn(UnstableApi::class)
-internal class FxShader(private val kind: EffectKind, private val intensity: Float) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(kind, intensity, useHdr)
+internal class FxShader(private val fx: ClipEffect) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(fx, useHdr)
 
-    private class Program(private val kind: EffectKind, private val intensity: Float, useHdr: Boolean) :
+    private class Program(private val fx: ClipEffect, useHdr: Boolean) :
         BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+        private val kind = fx.kind
+        private val intensity = fx.intensity
+        private val rgb = fx.rgb
+        private val angle = Math.toRadians(fx.angle.toDouble()).toFloat()
 
         private val program: GlProgram = try {
             GlProgram(VERTEX, FRAGMENT_HEADER + body(kind) + "}\n")
@@ -94,9 +99,13 @@ internal class FxShader(private val kind: EffectKind, private val intensity: Flo
             try {
                 program.use()
                 program.setSamplerTexIdUniform("uTex", inputTexId, 0)
-                program.setFloatUniform("uTime", presentationTimeUs / 1_000_000f)
+                val scaled = (presentationTimeUs * fx.speed).toLong()
+                program.setFloatUniform("uTime", scaled / 1_000_000f)
                 program.setFloatUniform("uI", intensity)
-                program.setFloatUniform("uBurst", EffectMath.glitchBurst(presentationTimeUs, intensity))
+                program.setFloatUniform("uSize", fx.sizeFactor.coerceAtLeast(0.1f))
+                program.setFloatsUniform("uDir", floatArrayOf(kotlin.math.cos(angle), kotlin.math.sin(angle)))
+                program.setFloatsUniform("uCol", rgb)
+                program.setFloatUniform("uBurst", EffectMath.glitchBurst(scaled, intensity))
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             } catch (e: GlUtil.GlException) {
@@ -130,6 +139,9 @@ uniform vec2 uRes;
 uniform float uTime;
 uniform float uI;
 uniform float uBurst;
+uniform float uSize;
+uniform vec2 uDir;
+uniform vec3 uCol;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec4 tex(vec2 uv) { return texture2D(uTex, clamp(uv, 0.0, 1.0)); }
@@ -154,8 +166,9 @@ void main() {
 """
             EffectKind.RGB_SPLIT -> """
   float off = (0.004 + 0.02 * uI) * (0.7 + 0.3 * sin(uTime * 6.0));
+  vec2 d = uDir * vec2(1.0, uRes.x / uRes.y) * off;
   vec4 c = tex(vUv);
-  gl_FragColor = vec4(tex(vUv + vec2(off, 0.0)).r, c.g, tex(vUv - vec2(off, 0.0)).b, c.a);
+  gl_FragColor = vec4(tex(vUv + d).r, c.g, tex(vUv - d).b, c.a);
 """
             EffectKind.GRAIN -> """
   vec4 c = tex(vUv);
@@ -163,7 +176,7 @@ void main() {
   gl_FragColor = vec4(clamp(c.rgb + (n - 0.5) * 0.3 * uI, 0.0, 1.0), c.a);
 """
             EffectKind.PIXELATE -> """
-  float cells = mix(160.0, 14.0, uI);
+  float cells = mix(160.0, 14.0, uI) / uSize;
   vec2 grid = vec2(cells, cells * uRes.y / uRes.x);
   gl_FragColor = tex((floor(vUv * grid) + 0.5) / grid);
 """
@@ -180,18 +193,19 @@ void main() {
 """
             EffectKind.FADE -> """
   vec4 c = tex(vUv);
-  gl_FragColor = vec4(c.rgb * (1.0 - 0.3 * uI) + 0.3 * uI * 0.8, c.a);
+  gl_FragColor = vec4(c.rgb * (1.0 - 0.3 * uI) + 0.3 * uI * uCol, c.a);
 """
             EffectKind.BORDER -> """
   vec4 c = tex(vUv);
   float aspect = uRes.x / uRes.y;
   float d = min(min(vUv.x * aspect, (1.0 - vUv.x) * aspect), min(vUv.y, 1.0 - vUv.y));
-  gl_FragColor = d < 0.01 + 0.05 * uI ? vec4(1.0, 1.0, 1.0, c.a) : c;
+  gl_FragColor = d < (0.01 + 0.05 * uI) * uSize ? vec4(uCol, c.a) : c;
 """
             EffectKind.MOTION_BLUR -> """
-  float reach = 0.06 * uI;
+  float reach = 0.06 * uI * uSize;
+  vec2 dir = uDir * vec2(1.0, uRes.x / uRes.y);
   vec4 sum = vec4(0.0);
-  for (int k = -6; k <= 6; k++) sum += tex(vUv + vec2(float(k) / 6.0 * reach, 0.0));
+  for (int k = -6; k <= 6; k++) sum += tex(vUv + dir * (float(k) / 6.0 * reach));
   gl_FragColor = sum / 13.0;
 """
             EffectKind.ZOOM_BLUR -> """
@@ -222,10 +236,10 @@ void main() {
   vec3 sum = vec3(0.0);
   for (int k = 0; k < 16; k++) {
     float a = float(k) * 0.7854;
-    sum += tex(vUv + vec2(cos(a), sin(a)) * (k < 8 ? 0.03 : 0.015) * sc).rgb;
+    sum += tex(vUv + vec2(cos(a), sin(a)) * (k < 8 ? 0.03 : 0.015) * uSize * sc).rgb;
   }
   vec3 glow = sum / 16.0;
-  gl_FragColor = vec4(1.0 - (1.0 - c.rgb) * (1.0 - glow * 0.6 * uI), c.a);
+  gl_FragColor = vec4(1.0 - (1.0 - c.rgb) * (1.0 - glow * uCol * 0.6 * uI), c.a);
 """
             EffectKind.RELIGHT_LEFT, EffectKind.RELIGHT_RIGHT, EffectKind.RELIGHT_TOP -> """
   vec4 c = tex(vUv);
@@ -241,7 +255,7 @@ void main() {
 """
             EffectKind.VIGNETTE -> """
   vec4 c = tex(vUv);
-  gl_FragColor = vec4(c.rgb * (1.0 - 0.9 * uI * smoothstep(0.25, 0.8, length(vUv - 0.5))), c.a);
+  gl_FragColor = vec4(mix(c.rgb, uCol, 0.9 * uI * smoothstep(0.25, 0.8, length(vUv - 0.5) / uSize)), c.a);
 """
             EffectKind.SEPIA -> """
   vec4 c = tex(vUv);
@@ -279,7 +293,7 @@ void main() {
   gl_FragColor = vec4(tex(vec2(vUv.x + off + ch, vUv.y)).r, c.g, tex(vec2(vUv.x + off - ch, vUv.y)).b, c.a);
 """
             EffectKind.WAVE -> """
-  vec2 uv = vUv + vec2(sin(vUv.y * 18.0 + uTime * 3.0) * 0.02 * uI, sin(vUv.x * 14.0 + uTime * 2.5) * 0.014 * uI);
+  vec2 uv = vUv + vec2(sin(vUv.y * 18.0 / uSize + uTime * 3.0) * 0.02 * uI, sin(vUv.x * 14.0 / uSize + uTime * 2.5) * 0.014 * uI);
   gl_FragColor = tex(uv);
 """
             EffectKind.FISHEYE -> """
@@ -304,11 +318,11 @@ void main() {
   float gy = (tl + 2.0 * t + tr) - (bl + 2.0 * b + br);
   float e = clamp(sqrt(gx * gx + gy * gy) * 3.0, 0.0, 1.0);
   vec4 c = tex(vUv);
-  gl_FragColor = vec4(clamp(c.rgb * (1.0 - 0.7 * uI) + vec3(0.2, 0.9, 1.0) * e * uI, 0.0, 1.0), c.a);
+  gl_FragColor = vec4(clamp(c.rgb * (1.0 - 0.7 * uI) + uCol * e * uI, 0.0, 1.0), c.a);
 """
             EffectKind.NIGHT_VISION -> """
   vec4 c = tex(vUv);
-  vec3 g = vec3(0.1, 1.0, 0.2) * clamp(luma(c.rgb) * 1.5 + 0.05, 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.3, 0.8, length(vUv - 0.5)));
+  vec3 g = uCol * clamp(luma(c.rgb) * 1.5 + 0.05, 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.3, 0.8, length(vUv - 0.5)));
   gl_FragColor = vec4(mix(c.rgb, g, uI), c.a);
 """
             EffectKind.FLIP_H -> "  gl_FragColor = tex(vec2(1.0 - vUv.x, vUv.y));\n"
