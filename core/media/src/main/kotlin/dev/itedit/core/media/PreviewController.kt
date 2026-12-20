@@ -181,7 +181,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
             if (playing && player.isPlaying) lastGoodPositionMs = pos / 1_000
             emit(Status(pos, playing))
             val durationUs = lastPlan?.durationUs ?: 0L
-            when (val action = stalls.tick(System.currentTimeMillis(), playing, pos, durationUs)) {
+            when (val action = stalls.tick(System.currentTimeMillis(), playing, pos, durationUs, player.playbackState == Player.STATE_BUFFERING)) {
+                // Rebuilding restarts the load, so a player that is merely buffering gets a longer grace (see StallDetector).
                 // A seek alone can leave the graph frozen (androidx/media#3541): rebuild the pipeline a little past
                 // the stuck point instead, so it starts fresh with a real frame on screen.
                 is StallDetector.Action.Reseek -> lastPlan?.let { plan ->
