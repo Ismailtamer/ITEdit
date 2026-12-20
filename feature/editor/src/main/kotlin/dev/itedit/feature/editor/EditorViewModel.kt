@@ -1159,7 +1159,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
         val (next, clipId) = Titles.add(doc, start, style, ::newId, durationUs = (clip.endUs - start).coerceAtLeast(Titles.DEFAULT_DURATION_US))
         _state.update { it.copy(selectedClipId = clipId) }
-        SpectrumStore.prepare(app, viz.sourceKey, viz.sourceUri)
+        SpectrumStore.prepare(getApplication<Application>(), viz.sourceKey, viz.sourceUri)
         next
     }
 
