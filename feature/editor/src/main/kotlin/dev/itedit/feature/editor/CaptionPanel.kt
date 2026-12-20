@@ -388,7 +388,7 @@ private fun CaptionEdit(
         }
 
             }
-            CaptionTab.STYLES -> CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showEffects = false, onChange = set)
+            CaptionTab.STYLES -> CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showEffects = false, showTuning = true, onChange = set)
             CaptionTab.FONT -> CaptionFontTab(vm, style, panel.draft.text, onPickFont, set)
             CaptionTab.SIZE -> {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
