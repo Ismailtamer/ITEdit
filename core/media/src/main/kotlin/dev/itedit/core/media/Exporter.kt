@@ -19,6 +19,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.EffectKind
 import dev.itedit.core.project.ExportSettings
 import dev.itedit.core.project.RenderPlan
@@ -93,7 +94,7 @@ class Exporter(context: Context, private val resolveUri: (String) -> Uri = Uri::
                     FrameDropEffect.createDefaultFrameDropEffect(settings.fps.toFloat()),
                     Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT),
                     // Right after Presentation, so the sharpening works on the frame as scaled to the output size.
-                    FxShader(EffectKind.SHARPEN, 0.5f).takeIf { settings.sharpen },
+                    FxShader(ClipEffect(EffectKind.SHARPEN, 0.5f)).takeIf { settings.sharpen },
                     // After Presentation, so captions are drawn at output resolution in timeline time.
                     plan.titles.takeIf { it.isNotEmpty() }?.let { TitleOverlay.effect(it, titleFonts, titleLogos, titleStickers, width, height) },
                     captions?.takeIf { it.cues.isNotEmpty() }?.let { CaptionOverlay.effect(it, width, height) },
