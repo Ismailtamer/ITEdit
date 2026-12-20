@@ -13,6 +13,7 @@ import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
+import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.project.ElementCatalog
 import dev.itedit.core.project.VideoCover
 import dev.itedit.core.project.AspectRatio
@@ -47,7 +48,9 @@ import dev.itedit.core.project.RoughCut
 import dev.itedit.core.project.Silences
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
+import dev.itedit.core.project.TitleAnim
 import dev.itedit.core.project.Titles
+import dev.itedit.core.project.VizStyle
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.project.font.OpenFont
@@ -1131,6 +1134,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addTitle(style: TitleStyle = TitleStyle(), trackId: String? = null) = docEdit { doc ->
         val (next, clipId) = Titles.add(doc, _state.value.playheadUs, style, ::newId, trackId)
         _state.update { it.copy(selectedClipId = clipId) }
+        next
+    }
+
+    /**
+     * Adds an audio visualizer at the playhead (a title layer that draws the spectrum of the sound there): the audio
+     * clip or video under the playhead, else the first one on the timeline. Its length follows that clip.
+     */
+    fun addVisualizer() = docEdit { doc ->
+        val at = _state.value.playheadUs
+        val clips = doc.timeline.tracks.filter { !it.muted }.flatMap { it.clips }.filter { c ->
+            doc.mediaById(c.mediaId)?.let { it.kind == MediaKind.AUDIO || (it.kind == MediaKind.VIDEO && it.audioSampleRate > 0) } == true
+        }
+        val clip = clips.firstOrNull { at in it } ?: clips.minByOrNull { it.startUs } ?: throw EditException("Add a video or audio clip first")
+        val media = doc.mediaById(clip.mediaId)!!
+        val start = if (at in clip) at else clip.startUs
+        val viz = VizStyle(
+            sourceKey = "${media.id}-${media.sizeBytes}", sourceUri = media.bundledPath ?: media.originalUri,
+            offsetUs = clip.sourceAt(start),
+        )
+        val style = TitleStyle(
+            text = "", sizeFraction = 0.18f, color = 0xFF4DD2FF.toInt(), gradientColor = 0xFFFF4FA3.toInt(), shadow = false,
+            animIn = TitleAnim.FADE, animOut = TitleAnim.FADE, viz = viz,
+        )
+        val (next, clipId) = Titles.add(doc, start, style, ::newId, durationUs = (clip.endUs - start).coerceAtLeast(Titles.DEFAULT_DURATION_US))
+        _state.update { it.copy(selectedClipId = clipId) }
+        SpectrumStore.prepare(app, viz.sourceKey, viz.sourceUri)
         next
     }
 

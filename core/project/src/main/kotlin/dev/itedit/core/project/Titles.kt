@@ -96,6 +96,8 @@ data class TitleStyle(
     val opacity: Float = 1f,
     // Catalog stickers (P3-06e): a downloaded picture or Lottie animation drawn like a logo (same size, plate,
     // opacity and spot fields). Key is `<source>/<path>` from [ElementCatalog].
+    /** Audio visualizer settings; with this set the layer draws the spectrum of that audio instead of text. */
+    val viz: VizStyle? = null,
     /** Catalog sticker key, or null. */
     val sticker: String? = null,
     /** Paint a one-colour icon in [color] instead of its own colours. */

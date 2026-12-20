@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import dev.itedit.core.media.BurnInCaptions
 import dev.itedit.core.media.CoverPainter
 import dev.itedit.core.media.Exporter
+import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.media.StickerFrames
 import dev.itedit.core.ffmpeg.Ffmpeg
 import dev.itedit.core.project.ExportFormat
@@ -161,6 +162,9 @@ class ExportService : Service() {
                 .mapNotNull { key -> brand.logo(key)?.let { key to it } }.toMap()
             val titleStickers = request.plan.titles.takeIf { t -> t.any { it.style.sticker != null } }
                 ?.let { StickerFrames(java.io.File(filesDir, "stickers")) }
+            // Visualizer layers need their audio analysed before the first frame is drawn.
+            request.plan.titles.mapNotNull { it.style.viz }.distinctBy { it.sourceKey }
+                .forEach { SpectrumStore.ensure(this, it.sourceKey, it.sourceUri) }
             val format = request.settings.format
             val converted = format != ExportFormat.MP4
             // Audio-only formats don't need a sharp picture: render the cheapest video and keep the sound.

@@ -43,6 +43,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ internal fun ElementsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 Text("Elements", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (offline) Text("Offline: showing saved items", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            TextButton(onClick = { vm.addVisualizer(); onDismiss() }) { Text("🎚 Audio visualizer: bars, wave, circle that move with the sound") }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Search stickers, icons, emoji… / ابحث") },
