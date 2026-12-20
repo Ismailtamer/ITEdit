@@ -112,7 +112,7 @@ object WordAnimation {
         val k = strength.coerceIn(0f, 2.5f)
         var f = rawFrame(fx, words, index, timeUs, cueEndUs, sp)
         if (k != 1f) f = f.copy(
-            scale = 1f + (f.scale - 1f) * k, dx = f.dx * k, dy = f.dy * k, rotation = f.rotation * k,
+            scale = (1f + (f.scale - 1f) * k).coerceAtLeast(0f), dx = f.dx * k, dy = f.dy * k, rotation = f.rotation * k,
             blur = f.blur * k, glow = (f.glow * k).coerceAtMost(1f),
         )
         if (direction != 0 && fx.directional && (f.dx != 0f || f.dy != 0f)) {
