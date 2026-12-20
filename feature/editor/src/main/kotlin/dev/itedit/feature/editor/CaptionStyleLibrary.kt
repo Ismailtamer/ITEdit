@@ -59,7 +59,7 @@ private const val SAMPLE_EN = "Every word moves with you"
  * can be fine-tuned.
  */
 @Composable
-internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, showStyles: Boolean = true, showEffects: Boolean = true, onChange: (SubtitleStyle) -> Unit) {
+internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, showStyles: Boolean = true, showEffects: Boolean = true, showTuning: Boolean = true, onChange: (SubtitleStyle) -> Unit) {
     var category by rememberSaveable { mutableStateOf(CaptionPresets.Category.WORD_SYNC) }
     val arabic = ArabicText.hasArabic(captionText)
     val sample = remember(arabic) { CaptionWords.sample(if (arabic) SAMPLE_AR else SAMPLE_EN, SAMPLE_US) }
@@ -98,6 +98,8 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                 )
             }
         }
+        }
+        if (showTuning && style.wordFx != WordFx.NONE) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Spoken word", style = MaterialTheme.typography.labelLarge)
             HIGHLIGHTS.forEach { c ->
