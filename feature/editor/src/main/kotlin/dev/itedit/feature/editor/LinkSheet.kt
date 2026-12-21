@@ -91,6 +91,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
     }
 
     fun download(from: String = link) {
+        if (busy) return
         val text = LinkPlugins.extractLink(from) ?: from.trim()
         val plugin = LinkPlugins.pick(text, null)
         if (plugin == null) { error = "Paste a link that starts with https://"; return }
@@ -211,12 +212,12 @@ private fun ProviderBrowser(provider: MediaProvider, query: String, onClose: () 
     var search by rememberSaveable { mutableStateOf(query) }
     var current by remember { mutableStateOf(provider.searchUrl(query)) }
     var web by remember { mutableStateOf<android.webkit.WebView?>(null) }
-    androidx.activity.compose.BackHandler { if (web?.canGoBack() == true) web?.goBack() else onClose() }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false),
     ) {
         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            androidx.activity.compose.BackHandler { if (web?.canGoBack() == true) web?.goBack() else onClose() }
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onClose) { Text("Close") }
