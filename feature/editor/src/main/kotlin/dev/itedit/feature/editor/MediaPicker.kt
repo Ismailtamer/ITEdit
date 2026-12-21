@@ -86,6 +86,7 @@ fun MediaPicker(
     onDismiss: () -> Unit,
     onPicked: (List<Uri>) -> Unit,
     onSkip: (() -> Unit)? = null,
+    onLink: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismiss)
     val context = LocalContext.current
@@ -140,6 +141,7 @@ fun MediaPicker(
                     fromApp.launch(Intent.createChooser(getContent(tab), "Pick ${tab.label.lowercase()} from"))
                 }) { Text("Other apps") }
                 OutlinedButton(onClick = { browseFiles.launch(tab.mimeTypes.toTypedArray()) }) { Text("Browse files") }
+                if (onLink != null) OutlinedButton(onClick = onLink) { Text("From link") }
             }
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 PickerTab.entries.forEach { t ->
