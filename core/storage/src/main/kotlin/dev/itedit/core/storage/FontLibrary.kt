@@ -30,7 +30,10 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 /** Outcome of adding fonts, for the "saved" confirmation. */
 data class FontAddResult(val saved: List<FontEntry>, val failed: List<String>)
@@ -252,7 +255,7 @@ class FontLibrary(context: Context) {
                 if (uri.scheme == "file") {
                     Typeface.Builder(File(uri.path!!)).build()
                 } else {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readCapped(MAX_FONT_BYTES) } ?: return@runCatching null
+                    val bytes = readFontBytes(key, uri) ?: return@runCatching null
                     val face = FontFiles.faces(bytes).first()
                     scripts[key] = FontFiles.info(face).script
                     // Content-addressed, written once via rename: open Typefaces map these files, so never rewrite one.
@@ -281,17 +284,88 @@ class FontLibrary(context: Context) {
 
     private data class Child(val id: String, val name: String, val isDir: Boolean)
 
+    /** Reads font bytes from either a plain SAF URI or a `#entry=` path inside a linked ZIP archive. */
+    private fun readFontBytes(key: String, uri: Uri): ByteArray? {
+        val marker = key.indexOf(ZIP_ENTRY_MARKER)
+        if (marker < 0) {
+            return context.contentResolver.openInputStream(uri)?.use { it.readCapped(MAX_FONT_BYTES) }
+        }
+        val zipUri = Uri.parse(key.substring(0, marker))
+        val targetEntry = URLDecoder.decode(key.substring(marker + ZIP_ENTRY_MARKER.length), "UTF-8")
+        return context.contentResolver.openInputStream(zipUri)?.use { raw ->
+            ZipInputStream(raw).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory && entry.name == targetEntry) {
+                        return@use zis.readCapped(MAX_FONT_BYTES)
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+                null
+            }
+        }
+    }
+
     /**
-     * Lists `fonts/` in the assets folder (or the folder itself when it has no `fonts/`). Uses raw DocumentsContract
-     * queries (one per folder) because DocumentFile does a query per file, which is too slow for large font folders.
+     * Lists `fonts/` in the assets folder (or the folder itself when it has no `fonts/`), walking nested subfolders
+     * and peeking inside `.zip` archives for font files. Uses raw DocumentsContract queries (one per folder)
+     * because DocumentFile does a query per file, which is too slow for large font folders.
      */
     private fun listFolder(): List<FontEntry> {
         val tree = assetsFolder ?: return emptyList()
         val root = DocumentsContract.getTreeDocumentId(tree)
         val fontsDir = children(tree, root).firstOrNull { it.name.equals(FONTS_DIR, ignoreCase = true) && it.isDir }
-        val files = (fontsDir?.let { children(tree, it.id) } ?: children(tree, root)).filterNot { it.isDir }
-        return FontIndex.build(files.map { DocumentsContract.buildDocumentUriUsingTree(tree, it.id).toString() to it.name })
+        val startId = fontsDir?.id ?: root
+        val found = ArrayList<Pair<String, String>>()
+
+        fun walk(parentId: String, depth: Int) {
+            if (found.size >= MAX_FOLDER_FILES) return
+            for (child in children(tree, parentId)) {
+                if (found.size >= MAX_FOLDER_FILES) return
+                if (child.name.startsWith(".") || child.name == "__MACOSX") continue
+                if (child.isDir) {
+                    if (depth < MAX_SCAN_DEPTH) walk(child.id, depth + 1)
+                } else {
+                    val lower = child.name.lowercase()
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
+                    if (lower.endsWith(".zip")) {
+                        found += listZipFonts(docUri)
+                    } else if (FONT_EXTS.any { lower.endsWith(it) }) {
+                        found += docUri.toString() to child.name
+                    }
+                }
+            }
+        }
+
+        walk(startId, 0)
+        return FontIndex.build(found.take(MAX_FOLDER_FILES))
     }
+
+    private fun listZipFonts(zipUri: Uri): List<Pair<String, String>> = runCatching {
+        val out = ArrayList<Pair<String, String>>()
+        context.contentResolver.openInputStream(zipUri)?.use { raw ->
+            ZipInputStream(raw).use { zis ->
+                var seen = 0
+                var entry = zis.nextEntry
+                while (entry != null && seen < MAX_ZIP_ENTRIES && out.size < MAX_FOLDER_FILES) {
+                    seen++
+                    val name = entry.name
+                    if (!entry.isDirectory && !name.startsWith("__MACOSX/") && !name.substringAfterLast('/').startsWith(".")) {
+                        val lower = name.lowercase()
+                        if (FONT_EXTS.any { lower.endsWith(it) }) {
+                            val encoded = URLEncoder.encode(name, "UTF-8")
+                            val display = name.substringAfterLast('/')
+                            out += "$zipUri$ZIP_ENTRY_MARKER$encoded" to display
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        }
+        out
+    }.getOrNull() ?: emptyList()
 
     private fun children(tree: Uri, parentId: String): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
@@ -314,6 +388,11 @@ class FontLibrary(context: Context) {
     companion object {
         const val KEY_TREE = "assets_tree"
         const val FONTS_DIR = "fonts"
+        const val ZIP_ENTRY_MARKER = "#entry="
+        const val MAX_SCAN_DEPTH = 6
+        const val MAX_FOLDER_FILES = 2_000
+        const val MAX_ZIP_ENTRIES = 500
+        val FONT_EXTS = listOf(".ttf", ".otf", ".ttc", ".woff", ".woff2")
         const val TYPEFACE_CACHE_SIZE = 96
         const val MAX_FONT_BYTES = 64 * 1024 * 1024
         const val CATALOG_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
