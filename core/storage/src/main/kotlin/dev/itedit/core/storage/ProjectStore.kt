@@ -138,12 +138,12 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
     }
 
     /**
-     * Unpacks an archive into a new `<name>.itedit` folder inside [parentTreeUri] (name from the archive's file
+     * Unpacks an archive into a new `<name>.itedit` folder inside [parentTreeUri] (name from [projectName], else the archive's file
      * name) and opens nothing: returns the new bundle URI and document. A failed import removes the half-made folder.
      */
-    suspend fun importArchive(parentTreeUri: Uri, archive: Uri): Pair<Uri, ProjectDocument> =
+    suspend fun importArchive(parentTreeUri: Uri, archive: Uri, projectName: String? = null): Pair<Uri, ProjectDocument> =
         withContext(Dispatchers.IO) {
-            val name = DocumentFile.fromSingleUri(context, archive)?.name
+            val name = projectName?.ifBlank { null } ?: DocumentFile.fromSingleUri(context, archive)?.name
                 ?.removeSuffix(".zip")?.removeSuffix(BundleLayout.EXTENSION)?.ifBlank { null } ?: "Imported project"
             val parent = DocumentFile.fromTreeUri(context, parentTreeUri) ?: throw FileNotFoundException("$parentTreeUri")
             val folderName = uniqueName(sanitize(name)) { parent.findFile(it + BundleLayout.EXTENSION) != null } +
