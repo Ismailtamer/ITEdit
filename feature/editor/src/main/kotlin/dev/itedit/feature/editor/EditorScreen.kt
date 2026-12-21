@@ -103,6 +103,8 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
     }
     // The media picker covers the whole screen: for a new project from home, or "Media" in the editor.
     var picker by rememberSaveable { mutableStateOf(false) }
+    // Link downloader (null = closed, "" = open and empty, else a link from the share sheet).
+    var linkSheet by rememberSaveable { mutableStateOf<String?>(null) }
     // Survives rotation / process death while the folder picker is open (stored as strings).
     var pendingNew by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val chooseProjectsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -121,6 +123,16 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
             chooseProjectsFolder.launch(null)
         }
     }
+    val incoming by IncomingShare.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(incoming) {
+        val item = incoming ?: return@LaunchedEffect
+        IncomingShare.consume()
+        picker = false
+        when {
+            item.uris.isNotEmpty() -> if (state.document == null) startProject(item.uris) else vm.import(item.uris)
+            item.link != null -> linkSheet = item.link
+        }
+    }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             val doc = state.document
@@ -132,14 +144,23 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
                         onDismiss = { picker = false },
                         onPicked = ::startProject,
                         onSkip = { startProject(emptyList()) },
+                        onLink = { picker = false; linkSheet = "" },
                     )
                 } else {
                     MediaPicker(
                         title = "Add media",
                         onDismiss = { picker = false },
                         onPicked = { picker = false; vm.import(it) },
+                        onLink = { picker = false; linkSheet = "" },
                     )
                 }
+            }
+            linkSheet?.let { link ->
+                LinkSheet(
+                    initialLink = link,
+                    onDismiss = { linkSheet = null },
+                    onFiles = { uris -> linkSheet = null; if (doc == null) startProject(uris) else vm.import(uris) },
+                )
             }
             JobStrip(state, Modifier.align(Alignment.TopCenter))
         }
@@ -254,7 +275,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         EffectsSheet(vm, colorClip, onDismiss = { showEffects = false })
     }
     var showMotion by remember { mutableStateOf(false) }
-    var rotationGuide by remember { mutableStateOf(false) }
+    var rotationGuide by remember { mutableIntStateOf(GUIDE_NONE) }
     val motionPhoto = colorClip?.let { c -> doc.mediaById(c.mediaId)?.takeIf { it.kind == MediaKind.IMAGE } }
     if (showMotion && colorClip != null && motionPhoto != null) {
         state.playable?.mediaById(colorClip.mediaId)?.let { MotionSheet(vm, colorClip, it, onDismiss = { showMotion = false }) }
@@ -692,6 +713,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     caption = { activeCaptionNow }, playhead = { gesturePlayhead }, selected = { selectedCaptionNow },
                     onSelect = vm::select, onEdit = editClip, onMore = { showMore = true },
                     onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
+                    onGuide = { rotationGuide = it },
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -715,11 +737,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                 ) { Text(if (moving) "🎞 Motion on" else "🎞 Ken Burns & 3D", fontSize = 12.sp) }
             }
-            if (rotationGuide) {
-                // Dotted horizontal + vertical guides while a rotation is locked to 0/90/180/270 degrees.
+            if (rotationGuide != GUIDE_NONE) {
+                // Dotted horizontal + vertical guides while twisting; bright amber once locked to 0/90/180/270 degrees.
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                     val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
-                    val c = Color(0xFFFFC107)
+                    val c = if (rotationGuide == GUIDE_SNAPPED) Color(0xFFFFC107) else Color.White.copy(alpha = 0.6f)
                     drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), 3f, pathEffect = dash)
                     drawLine(c, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 3f, pathEffect = dash)
                 }
@@ -756,37 +778,19 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (doc.timeline.durationUs > 0) ToolPill("🖼 Cover", { showCover = true }, selected = doc.cover != null)
+                RatioMenu(state.exportSettings.aspect, state.exportSettings.originalW > 0) { vm.setExportSettings(state.exportSettings.copy(aspect = it)) }
                 if (externalDisplay != null) ToolPill("📺 TV", { useExternal = !useExternal }, selected = useExternal)
-                if (proMode) {
-                    ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)
-                }
             }
         }
     }, right = {
         val showUtilityRow = !captionPanel.open && textClip == null
         if (showUtilityRow) {
-            var showRatioMenu by remember { mutableStateOf(false) }
-            // Consolidated single utility row: Ratio dropdown, Fit, markers, snapping and add mode (Pro only).
+            // Smart timeline (P2-17): fit, markers, snapping, ripple, lane link and add mode (Pro only).
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
-                    ToolPill("Ratio: ${state.exportSettings.aspect.label} ▾", { showRatioMenu = true })
-                    DropdownMenu(expanded = showRatioMenu, onDismissRequest = { showRatioMenu = false }) {
-                        for (a in AspectRatio.entries.filter { it != AspectRatio.ORIGINAL || state.exportSettings.originalW > 0 }) {
-                            val selected = state.exportSettings.aspect == a
-                            DropdownMenuItem(
-                                text = { Text(if (selected) "✓ ${a.label}" else a.label) },
-                                onClick = {
-                                    showRatioMenu = false
-                                    vm.setExportSettings(state.exportSettings.copy(aspect = a))
-                                },
-                            )
-                        }
-                    }
-                }
                 ToolPill("Fit", { vm.fitToWidth(timelineWidth) }, enabled = doc.timeline.durationUs > 0) {
                     Icon(TrackIcons.Fit, contentDescription = null, Modifier.size(16.dp))
                 }
@@ -798,6 +802,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     ToolPill("◀", { vm.jumpToMarker(forward = false) })
                     ToolPill("⚑ Marker", vm::toggleMarker)
                     ToolPill("▶", { vm.jumpToMarker(forward = true) })
+                    ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)
+                    ToolPill("🔗 Link", vm::toggleLinkSelected, selected = state.selectedClipId?.let { id -> runCatching { doc.timeline.findClip(id).second.linkId != null }.getOrNull() } == true, enabled = state.selectedClipId != null)
                 }
             }
         }

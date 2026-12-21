@@ -100,6 +100,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     var confirmDelete by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var showFonts by rememberSaveable { mutableStateOf(false) }
     var showBackup by rememberSaveable { mutableStateOf(false) }
+    var showOnline by rememberSaveable { mutableStateOf(false) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::open) }
@@ -134,6 +135,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
 
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     if (showBackup) BackupSheet(vm, onDismiss = { showBackup = false })
+    if (showOnline) OnlineTemplatesSheet(vm, onDismiss = { showOnline = false })
     // Library changes made here (trash, folders, renames) back up after a short quiet spell; also covers app start.
     LaunchedEffect(all) { vm.backUpIfDue(HOME_BACKUP_DELAY_MS) }
     fun toggle(id: String) {
@@ -208,6 +210,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                 }
                 FilterChip(selected = view == v, onClick = { view = v; selected = emptyList() }, label = { Text("$label ${count(v)}") })
             }
+            FilterChip(selected = false, onClick = { showOnline = true }, label = { Text("Open-source templates") })
         }
         if (view == LibraryView.PROJECTS && folders.isNotEmpty()) {
             Row(

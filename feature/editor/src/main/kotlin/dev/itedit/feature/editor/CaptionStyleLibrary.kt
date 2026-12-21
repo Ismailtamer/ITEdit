@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,9 +20,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -41,7 +44,9 @@ import dev.itedit.core.project.ArabicText
 import dev.itedit.core.project.CaptionPresets
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.project.WordAnimation
 import dev.itedit.core.project.WordFx
+import kotlin.math.roundToInt
 
 private const val SAMPLE_US = 2_400_000L
 private const val LOOP_US = 3_200_000L
@@ -54,7 +59,7 @@ private const val SAMPLE_EN = "Every word moves with you"
  * can be fine-tuned.
  */
 @Composable
-internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, showStyles: Boolean = true, showEffects: Boolean = true, onChange: (SubtitleStyle) -> Unit) {
+internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, showStyles: Boolean = true, showEffects: Boolean = true, showTuning: Boolean = true, onChange: (SubtitleStyle) -> Unit) {
     var category by rememberSaveable { mutableStateOf(CaptionPresets.Category.WORD_SYNC) }
     val arabic = ArabicText.hasArabic(captionText)
     val sample = remember(arabic) { CaptionWords.sample(if (arabic) SAMPLE_AR else SAMPLE_EN, SAMPLE_US) }
@@ -94,6 +99,8 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                 )
             }
         }
+        }
+        if (showTuning && style.wordFx != WordFx.NONE) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Spoken word", style = MaterialTheme.typography.labelLarge)
             HIGHLIGHTS.forEach { c ->
@@ -103,8 +110,40 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         .clickable { onChange(style.copy(highlightColor = c, presetId = null)) },
                 )
             }
+            PickerSwatch(style.highlightColor, 28) { onChange(style.copy(highlightColor = it, presetId = null)) }
+        }
+        if (style.wordFx == WordFx.GLOW || style.wordFx == WordFx.FLICKER) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Glow", style = MaterialTheme.typography.labelLarge)
+            HIGHLIGHTS.forEach { c ->
+                Box(
+                    Modifier.size(28.dp).background(Color(c), CircleShape)
+                        .border(if (style.glowColor == c) 3.dp else 1.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                        .clickable { onChange(style.copy(glowColor = c, presetId = null)) },
+                )
+            }
+            PickerSwatch(style.glowColor, 28) { onChange(style.copy(glowColor = it, presetId = null)) }
+        }
+        if (style.wordFx != WordFx.NONE) {
+            AdjustSlider("Speed", style.fxSpeed, 0.25f..3f, "${"%.1f".format(style.fxSpeed)}x") { onChange(style.copy(fxSpeed = it, presetId = null)) }
+            AdjustSlider("Strength", style.fxStrength, 0f..2f, "${(style.fxStrength * 100).roundToInt()}%") { onChange(style.copy(fxStrength = it, presetId = null)) }
+        }
+        if (style.wordFx.directional) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Comes from", style = MaterialTheme.typography.labelLarge)
+            listOf(0 to "Auto", WordAnimation.DIR_UP to "Above", WordAnimation.DIR_DOWN to "Below", WordAnimation.DIR_LEFT to "Left", WordAnimation.DIR_RIGHT to "Right").forEach { (d, label) ->
+                FilterChip(selected = style.fxDirection == d, onClick = { onChange(style.copy(fxDirection = d, presetId = null)) }, label = { Text(label) })
+            }
         }
         }
+    }
+}
+
+@Composable
+private fun AdjustSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, onDone: (Float) -> Unit) {
+    var drag by remember(value) { mutableFloatStateOf(value) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(72.dp), style = MaterialTheme.typography.labelLarge)
+        Slider(drag, { drag = it }, Modifier.weight(1f), valueRange = range, onValueChangeFinished = { onDone(drag) })
+        Text(if (drag == value) shown else "", Modifier.width(48.dp), style = MaterialTheme.typography.labelSmall)
     }
 }
 

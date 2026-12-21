@@ -19,6 +19,8 @@ import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.project.font.GoogleFonts
 import dev.itedit.core.project.font.LibraryFont
 import dev.itedit.core.project.font.OpenFont
+import dev.itedit.core.project.font.WebFont
+import dev.itedit.core.project.font.WebFontScan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +67,16 @@ class FontLibrary(context: Context) {
     private val _catalog = MutableStateFlow<List<GoogleFamily>>(emptyList())
     val catalog: StateFlow<List<GoogleFamily>> = _catalog.asStateFlow()
 
+    private val _favourites = MutableStateFlow(prefs.getStringSet(KEY_FAVOURITES, emptySet()).orEmpty().toSet())
+    /** Keys of starred fonts, for the Favourites tab. */
+    val favourites: StateFlow<Set<String>> = _favourites.asStateFlow()
+
+    fun toggleFavourite(key: String) {
+        val next = _favourites.value.let { if (key in it) it - key else it + key }
+        prefs.edit().putStringSet(KEY_FAVOURITES, next).apply()
+        _favourites.value = next
+    }
+
     val assetsFolder: Uri? get() = prefs.getString(KEY_TREE, null)?.let(Uri::parse)
 
     fun setAssetsFolder(tree: Uri) {
@@ -92,21 +104,83 @@ class FontLibrary(context: Context) {
         return entries
     }
 
-    /** Copies font files picked on the phone into the library. Any supported format; bad files are reported, not fatal. */
+    /**
+     * Copies font files picked on the phone into the library. Any supported format, and `.zip` packs (with nested folders
+     * or zips inside); bad files are reported, not fatal.
+     */
     suspend fun importFiles(uris: List<Uri>): FontAddResult = withContext(Dispatchers.IO) {
         val saved = ArrayList<FontEntry>()
         val failed = ArrayList<String>()
         for (uri in uris) {
             val name = displayName(uri)
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readCapped(MAX_FONT_BYTES) }
-                    ?: throw IOException("could not open the file")
-                saved += save(bytes, FontSource.IMPORTED, familyOverride = null, scriptOverride = null)
+                val input = context.contentResolver.openInputStream(uri) ?: throw IOException("could not open the file")
+                input.use {
+                    if (name.endsWith(".zip", ignoreCase = true)) {
+                        importZip(it, name, 0, saved, failed)
+                    } else {
+                        val bytes = it.readCapped(MAX_FONT_BYTES)
+                        if (isZip(bytes)) importZip(bytes.inputStream(), name, 0, saved, failed)
+                        else saved += save(bytes, FontSource.IMPORTED, familyOverride = null, scriptOverride = null)
+                    }
+                }
             } catch (e: Exception) {
                 failed += "$name: ${e.message ?: e.javaClass.simpleName}"
             }
         }
         FontAddResult(saved, failed)
+    }
+
+    /** Imports every font in a picked folder, walking subfolders and unpacking any `.zip` found. */
+    suspend fun importTree(tree: Uri): FontAddResult = withContext(Dispatchers.IO) {
+        val files = ArrayList<Uri>()
+        fun walk(parentId: String, depth: Int) {
+            for (child in children(tree, parentId)) {
+                if (files.size >= MAX_FOLDER_FILES) return
+                if (child.name.startsWith(".") || child.name == "__MACOSX") continue
+                if (child.isDir) {
+                    if (depth < MAX_SCAN_DEPTH) walk(child.id, depth + 1)
+                } else {
+                    val lower = child.name.lowercase()
+                    if (lower.endsWith(".zip") || FONT_EXTS.any { lower.endsWith(it) }) {
+                        files += DocumentsContract.buildDocumentUriUsingTree(tree, child.id)
+                    }
+                }
+            }
+        }
+        walk(DocumentsContract.getTreeDocumentId(tree), 0)
+        if (files.isEmpty()) FontAddResult(emptyList(), listOf("no font files or .zip packs found in that folder"))
+        else importFiles(files)
+    }
+
+    private fun isZip(b: ByteArray) = b.size > 4 && b[0] == 0x50.toByte() && b[1] == 0x4B.toByte() && b[2] == 0x03.toByte() && b[3] == 0x04.toByte()
+
+    /** Saves every font inside a zip stream, including fonts in subfolders and in zips nested up to 2 levels deep. */
+    private suspend fun importZip(input: java.io.InputStream, label: String, depth: Int, saved: MutableList<FontEntry>, failed: MutableList<String>) {
+        var seen = 0
+        ZipInputStream(input).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null && seen < MAX_ZIP_ENTRIES) {
+                seen++
+                val name = entry.name
+                val leaf = name.substringAfterLast('/')
+                val lower = leaf.lowercase()
+                if (!entry.isDirectory && !name.startsWith("__MACOSX/") && !leaf.startsWith(".")) {
+                    val isFont = FONT_EXTS.any { lower.endsWith(it) }
+                    if (isFont || (lower.endsWith(".zip") && depth < 2)) {
+                        try {
+                            val bytes = zis.readCapped(MAX_FONT_BYTES)
+                            if (isFont) saved += save(bytes, FontSource.IMPORTED, familyOverride = null, scriptOverride = null)
+                            else importZip(bytes.inputStream(), "$label/$leaf", depth + 1, saved, failed)
+                        } catch (e: Exception) {
+                            failed += "$label/$name: ${e.message ?: e.javaClass.simpleName}"
+                        }
+                    }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
     }
 
     /** Downloads the regular face of a Google Fonts family into the library. Needs network; the user starts it. */
@@ -126,6 +200,61 @@ class FontLibrary(context: Context) {
             FontAddResult(save(openBytes(font), FontSource.OPEN_ARABIC, familyOverride = font.family, scriptOverride = font.script), emptyList())
         } catch (e: Exception) {
             FontAddResult(emptyList(), listOf("${font.family}: ${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
+    /**
+     * Fetches a web page the user pasted and lists the font files it offers: `@font-face` rules (also in up to 8 linked
+     * stylesheets) and direct links to font files or .zip packs. Pages that need a login or build their content with
+     * JavaScript show nothing. Needs network; the user starts it.
+     */
+    suspend fun scanSite(pageUrl: String): List<WebFont> = withContext(Dispatchers.IO) {
+        val url = if (pageUrl.contains("://")) pageUrl.trim() else "https://" + pageUrl.trim()
+        val html = httpText(url)
+        val css = WebFontScan.stylesheets(html, url).take(MAX_SITE_STYLESHEETS).mapNotNull { runCatching { httpText(it) to it }.getOrNull() }
+        (WebFontScan.fonts(html, url) + css.flatMap { (text, base) -> WebFontScan.fonts(text, base) }).distinctBy { it.url }
+    }
+
+    /** Saves a font (or every font inside a .zip) found by [scanSite] into the library. */
+    suspend fun downloadWeb(font: WebFont): FontAddResult = withContext(Dispatchers.IO) {
+        val saved = ArrayList<FontEntry>()
+        val failed = ArrayList<String>()
+        try {
+            val bytes = webBytes(font.url)
+            if (font.isZip || isZip(bytes)) importZip(bytes.inputStream(), font.family, 0, saved, failed)
+            else saved += save(bytes, FontSource.WEB, familyOverride = null, scriptOverride = null)
+        } catch (e: Exception) {
+            failed += "${font.family}: ${e.message ?: e.javaClass.simpleName}"
+        }
+        FontAddResult(saved, failed)
+    }
+
+    /** A preview typeface for a website font (cached, converted from WOFF/WOFF2 when needed). Null for zips or unreadable files. */
+    suspend fun previewWeb(font: WebFont): Typeface? {
+        if (font.isZip) return null
+        val key = "web:${font.url}"
+        typefaces.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val file = File(File(context.cacheDir, "font-previews").apply { mkdirs() }, "w-" + sha1(font.url) + ".ttf")
+                if (!file.exists()) {
+                    val face = FontFiles.faces(webBytes(font.url)).first()
+                    val tmp = File.createTempFile("web", ".tmp", file.parentFile)
+                    tmp.writeBytes(face)
+                    tmp.renameTo(file)
+                }
+                Typeface.Builder(file).build()
+            }.getOrNull()?.also { typefaces.put(key, it) }
+        }
+    }
+
+    private fun webBytes(url: String): ByteArray {
+        val file = File(File(context.cacheDir, "font-previews").apply { mkdirs() }, "wr-" + sha1(url))
+        if (file.exists()) return file.readBytes()
+        return httpBytes(url).also { bytes ->
+            val tmp = File.createTempFile("webraw", ".tmp", file.parentFile)
+            tmp.writeBytes(bytes)
+            tmp.renameTo(file)
         }
     }
 
@@ -387,11 +516,13 @@ class FontLibrary(context: Context) {
 
     companion object {
         const val KEY_TREE = "assets_tree"
+        const val KEY_FAVOURITES = "favourite_fonts"
         const val FONTS_DIR = "fonts"
         const val ZIP_ENTRY_MARKER = "#entry="
         const val MAX_SCAN_DEPTH = 6
         const val MAX_FOLDER_FILES = 2_000
         const val MAX_ZIP_ENTRIES = 500
+        const val MAX_SITE_STYLESHEETS = 8
         val FONT_EXTS = listOf(".ttf", ".otf", ".ttc", ".woff", ".woff2")
         const val TYPEFACE_CACHE_SIZE = 96
         const val MAX_FONT_BYTES = 64 * 1024 * 1024

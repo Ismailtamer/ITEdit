@@ -221,7 +221,7 @@ class CaptionRenderer {
         val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
         if (groups.isEmpty()) return null
         val group = groups[WordAnimation.activeGroup(groups, cue.words, timeUs)]
-        val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs) }
+        val frames = group.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs, style.fxSpeed, style.fxStrength, style.fxDirection) }
         val (groupText, _) = buildGroupText(text, cue, group, frames)
         val p = cue.placement
         val size = style.sizeFraction * (p?.scale ?: 1f) * h

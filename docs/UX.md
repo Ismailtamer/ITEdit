@@ -4,7 +4,7 @@ Goal: feel as fast and direct as the best mobile editors (CapCut, VN, KineMaster
 keeping our own look. Copy interaction patterns, never branding, icons, layouts pixel-for-pixel, or asset styles.
 
 ## Home (project library, H-01)
-- "Your projects" with a full-width **New project** button. Chips switch Projects / Templates / Trash (with counts);
+- "Your projects" with a full-width **New project** button. Chips switch Projects / Templates / Trash (with counts); an **Open-source templates** chip opens a sheet of free starter projects (search; sort Popular / Newest / Oldest / A–Z; Use downloads and opens one). Catalog and archives live in `catalog/templates` (add one by PR; rebuild packs with `ITEDIT_GENERATE_TEMPLATES=1`, see TemplateCatalogTest);
   a second chip row filters by folder once any folder exists. Folders are labels in the app database only.
 - Sorted by last edit, projects are grouped **Today / Past 30 days / Older**; other sorts (created, name, length)
   are one list. Grid or list, remembered. Search ignores case, accents and Arabic tashkeel/letter forms.

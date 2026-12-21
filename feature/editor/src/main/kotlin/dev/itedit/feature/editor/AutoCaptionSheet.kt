@@ -75,6 +75,11 @@ internal fun AutoCaptionSheet(
     var translateTargets by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var bilingualMode by rememberSaveable { mutableStateOf(BilingualMode.STACKED_BOTTOM) }
     var stylePresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var script by rememberSaveable { mutableStateOf("") }
+    val pickScript = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }
+            .getOrNull()?.let { script = it }
+    }
     val store = remember { AiSettingsStore(context) }
     val addedEngines by store.engines.collectAsStateWithLifecycle(initialValue = emptyList())
     val savedKeys by store.saved.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -114,8 +119,9 @@ internal fun AutoCaptionSheet(
                         vm.startAutoCaptions(
                             engine, model, effectiveSpoken, false, keepFillers && fillersPossibleFor(added, engine, formalArabic, language),
                             mixedLanguages = mixed && (language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)),
-                            speakers = speakers, speakerCount = speakerCount, added = added, clipIds = clipIds, formalArabic = formalArabic,
+                            speakers = speakers && script.isBlank(), speakerCount = speakerCount, added = added, clipIds = clipIds, formalArabic = formalArabic,
                             wizardPlan = plan,
+                            script = script.takeIf { it.isNotBlank() },
                         )
                         onDismiss()
                     },
@@ -123,6 +129,8 @@ internal fun AutoCaptionSheet(
                 ) {
                     Text(
                         when {
+                            script.isNotBlank() && needsDownload -> "Download model and sync script"
+                            script.isNotBlank() -> "Sync script to audio"
                             activeTargets.isNotEmpty() && needsDownload -> "Download model, caption & translate"
                             activeTargets.isNotEmpty() -> "Make captions & translate (${activeTargets.size})"
                             needsDownload -> "Download model and make captions"
@@ -226,6 +234,17 @@ internal fun AutoCaptionSheet(
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !formalArabic && language == "en"
+            CaptionSection("Script (optional)")
+            Text(
+                "Already have the words? Paste or load them and ITEdit times each word to the sound, offline, keeping your spelling. " +
+                    "It listens once with the engine above to find where each word is said. Works for one clip: tap Select first.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedTextField(script, { script = it }, Modifier.fillMaxWidth(), label = { Text("Script text") }, minLines = 2, maxLines = 6)
+            Row {
+                OutlinedButton(onClick = { pickScript.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) }) { Text("Load .txt / .srt / .vtt") }
+                if (script.isNotEmpty()) TextButton(onClick = { script = "" }) { Text("Clear") }
+            }
             CaptionSection("Extras")
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }

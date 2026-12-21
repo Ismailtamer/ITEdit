@@ -82,4 +82,13 @@ class TitlesTest {
         assertTrue(TitleAnimation.shape(TitleAnim.STRETCH, 0f).scaleX < 0.5f)
         assertTrue(TitleAnimation.shape(TitleAnim.SLIDE_RIGHT, 0.2f).dx < 0f)
     }
+
+    @Test fun animationStrengthScalesTheTravel() {
+        val base = TitleStyle(animIn = TitleAnim.SLIDE_UP, animDurationUs = 400_000)
+        val normal = TitleAnimation.frame(base, 100_000, 3_000_000)
+        val strong = TitleAnimation.frame(base.copy(animStrength = 2f), 100_000, 3_000_000)
+        val none = TitleAnimation.frame(base.copy(animStrength = 0f), 100_000, 3_000_000)
+        assertEquals(normal.dy * 2f, strong.dy, 1e-5f)
+        assertEquals(0f, none.dy)
+    }
 }
