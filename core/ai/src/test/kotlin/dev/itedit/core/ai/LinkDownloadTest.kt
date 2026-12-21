@@ -70,3 +70,12 @@ class LinkDownloadTest {
         assertEquals("https://c.example/|Api-Key K", seen)
     }
 }
+
+class MediaProvidersTest {
+    @Test fun searchUrlEncodesQueryAndFallsBackToHome() {
+        val yt = MediaProviders.all.first { it.label == "YouTube" }
+        assertEquals("https://m.youtube.com/results?search_query=sea+waves%26sun", yt.searchUrl(" sea waves&sun "))
+        assertEquals("https://m.youtube.com/", yt.searchUrl("  "))
+        assertTrue(MediaProviders.all.all { it.searchUrl("x").startsWith("https://") })
+    }
+}

@@ -13,3 +13,6 @@
 - **Back in:** ITEdit accepts `ACTION_SEND`/`SEND_MULTIPLE` for image/video/audio/text (`IncomingShare`): files import into the
   open project (or start a new one), a link opens the downloader. Canva/Adobe Express export through their share sheet.
 - Files land in `files/downloads` (app-private, no storage permission). Network runs only after the user taps Download.
+- **Provider search:** chips for YouTube, Google, TikTok, Instagram, Facebook, X, Vimeo and more open an in-app browser on that
+  site's search; "Download this page" hands the current address to the downloader. No scraping: it needs a Cobalt server for
+  page links. Instagram/Facebook often need a login inside the browser first. Providers: `MediaProviders` in `LinkDownload.kt`.
