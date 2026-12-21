@@ -1,6 +1,16 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,13 +94,11 @@ internal fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int
                     modifier = Modifier.fillMaxWidth(),
                     isError = Branding.parseColor(hex) == null,
                 )
-                PickerSlider("Hue", hue, 0f..360f, "${hue.roundToInt()}°") { hue = it; set(android.graphics.Color.HSVToColor(floatArrayOf(it, hsv[1], hsv[2]))) }
-                PickerSlider("Saturation", hsv[1], 0f..1f, "${(hsv[1] * 100).roundToInt()}%") { set(android.graphics.Color.HSVToColor(floatArrayOf(hue, it, hsv[2]))) }
-                PickerSlider("Brightness", hsv[2], 0f..1f, "${(hsv[2] * 100).roundToInt()}%") { set(android.graphics.Color.HSVToColor(floatArrayOf(hue, hsv[1], it))) }
-                val r = (color shr 16) and 0xFF; val g = (color shr 8) and 0xFF; val b = color and 0xFF
-                PickerSlider("Red", r.toFloat(), 0f..255f, "$r") { set(android.graphics.Color.rgb(it.roundToInt(), g, b)) }
-                PickerSlider("Green", g.toFloat(), 0f..255f, "$g") { set(android.graphics.Color.rgb(r, it.roundToInt(), b)) }
-                PickerSlider("Blue", b.toFloat(), 0f..255f, "$b") { set(android.graphics.Color.rgb(r, g, it.roundToInt())) }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    HueSatWheel(hue, hsv[1], Modifier.size(150.dp)) { h, sat -> hue = h; set(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, hsv[2]))) }
+                }
+                PickerSlider("Bright", hsv[2], 0f..1f, "${(hsv[2] * 100).roundToInt()}%") { set(android.graphics.Color.HSVToColor(floatArrayOf(hue, hsv[1], it))) }
+                Text("RGB ${Branding.rgb(color)}   HSB ${hue.roundToInt()}°, ${(hsv[1] * 100).roundToInt()}%, ${(hsv[2] * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
                 if (recents.isNotEmpty()) {
                     Text("Recent", style = MaterialTheme.typography.labelLarge)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -107,8 +115,32 @@ internal fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int
 @Composable
 private fun PickerSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.size(width = 84.dp, height = 20.dp))
-        Slider(value.coerceIn(range), onChange, valueRange = range, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.size(width = 48.dp, height = 20.dp))
+        Slider(value.coerceIn(range), onChange, valueRange = range, modifier = Modifier.weight(1f).height(24.dp))
         Text(shown, style = MaterialTheme.typography.labelMedium, modifier = Modifier.size(width = 40.dp, height = 20.dp))
+    }
+}
+
+/** A colour wheel: angle is hue, distance from the centre is saturation. */
+@Composable
+private fun HueSatWheel(hue: Float, sat: Float, modifier: Modifier, onChange: (Float, Float) -> Unit) {
+    fun pick(o: Offset, size: IntSize) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val d = o - c
+        val h = ((Math.toDegrees(atan2(d.y.toDouble(), d.x.toDouble())).toFloat()) + 360f) % 360f
+        onChange(h, (d.getDistance() / (size.width / 2f)).coerceIn(0f, 1f))
+    }
+    Canvas(
+        modifier
+            .pointerInput(Unit) { detectTapGestures { pick(it, size) } }
+            .pointerInput(Unit) { detectDragGestures(onDragStart = { pick(it, size) }) { change, _ -> pick(change.position, size) } },
+    ) {
+        val r = size.minDimension / 2f
+        drawCircle(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)))
+        drawCircle(Brush.radialGradient(listOf(Color.White, Color.Transparent), radius = r))
+        val a = Math.toRadians(hue.toDouble())
+        val p = center + Offset((cos(a) * sat * r).toFloat(), (sin(a) * sat * r).toFloat())
+        drawCircle(Color.White, 9.dp.toPx(), p, style = Stroke(3.dp.toPx()))
+        drawCircle(Color.Black, 9.dp.toPx() + 1.5.dp.toPx(), p, style = Stroke(1.dp.toPx()))
     }
 }
