@@ -21,6 +21,7 @@ import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.ai.SpeechToText
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.Fillers
+import dev.itedit.core.project.ScriptAlign
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.whisper.AudioDecoder
 import dev.itedit.core.whisper.Diarizer
@@ -74,6 +75,8 @@ object AutoCaptions {
         val instructions: String? = null,
         /** Write formal Modern Standard Arabic (language is already set to "ar"); uses the matching saved prompt. */
         val formalArabic: Boolean = false,
+        /** A script to time against the audio (one clip): captions use its wording with the heard words' times. */
+        val script: String? = null,
     ) {
         val engineLabel: String get() = added?.name ?: engine.label
 
@@ -205,7 +208,11 @@ class CaptionService : Service() {
                     WhisperModels.file(this, request.model)
                 }
             }
-            AutoCaptions.update(AutoCaptions.Status.Done(request.docId, results, request.keepFillers))
+            AutoCaptions.update(AutoCaptions.Status.Done(
+                request.docId,
+                request.script?.let { script -> results.mapValues { (_, heard) -> ScriptAlign.align(script, heard) } } ?: results,
+                request.keepFillers,
+            ))
         } catch (e: CancellationException) {
             AutoCaptions.update(AutoCaptions.Status.Idle)
         } catch (e: Throwable) {

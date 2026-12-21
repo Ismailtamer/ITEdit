@@ -1482,6 +1482,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** Multi-select: caption just these clips (any lane with sound) instead of the main track. */
         clipIds: Set<String> = emptySet(),
         formalArabic: Boolean = false,
+        /** Script text to sync to the sound of one clip instead of using the words the engine heard. */
+        script: String? = null,
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -1498,8 +1500,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             toast(if (clipIds.isEmpty()) "Add a video or voice clip first" else "Pick a video or voice clip to caption")
             return
         }
+        if (script != null && items.size > 1) {
+            toast("To sync a script, pick one clip: tap Select on the timeline first")
+            return
+        }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic, script = script))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())
