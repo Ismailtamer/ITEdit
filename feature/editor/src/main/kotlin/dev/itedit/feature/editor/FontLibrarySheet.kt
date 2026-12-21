@@ -136,7 +136,7 @@ private fun NoticeBanner(notice: FontNotice, onDismiss: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> Unit) {
-    val fonts by vm.fonts.fonts.collectAsState()
+    val fonts by vm.fonts.fonts.collectAsStateWithLifecycle()
     val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) vm.setAssetsFolder(uri)
     }
@@ -228,8 +228,8 @@ private fun FontRow(
 
 @Composable
 private fun GoogleFontsTab(vm: EditorViewModel, state: EditorUiState, query: String, onQuery: (String) -> Unit) {
-    val catalog by vm.fonts.catalog.collectAsState()
-    val mine by vm.fonts.fonts.collectAsState()
+    val catalog by vm.fonts.catalog.collectAsStateWithLifecycle()
+    val mine by vm.fonts.fonts.collectAsStateWithLifecycle()
     var script by rememberSaveable { mutableStateOf<FontScript?>(null) }
     LaunchedEffect(Unit) { vm.loadFontCatalog() }
 
@@ -289,7 +289,7 @@ private fun GoogleFontRow(vm: EditorViewModel, family: GoogleFamily, saved: Font
 
 @Composable
 private fun OpenArabicTab(vm: EditorViewModel, state: EditorUiState) {
-    val mine by vm.fonts.fonts.collectAsState()
+    val mine by vm.fonts.fonts.collectAsStateWithLifecycle()
     val saved = remember(mine) { mine.filter { it.source == FontSource.OPEN_ARABIC }.associateBy { it.family.lowercase() } }
     LazyColumn(Modifier.fillMaxSize()) {
         item {

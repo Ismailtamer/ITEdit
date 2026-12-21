@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
 import dev.itedit.core.timeline.AnimPhase
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipAnim
