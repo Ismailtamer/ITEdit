@@ -10,7 +10,6 @@ import kotlin.test.assertTrue
 class LinkDownloadTest {
     private val noHttp = object : LinkHttp {
         override fun postJson(url: String, body: String, headers: Map<String, String>) = error("no network in this test")
-        override fun contentType(url: String) = ""
     }
 
     @Test fun directLinksAreRecognisedByExtension() {
@@ -66,8 +65,7 @@ class LinkDownloadTest {
                 seen = url + "|" + headers["Authorization"]
                 return """{"status":"redirect","url":"https://r/x","filename":"v.mp4"}"""
             }
-            override fun contentType(url: String) = ""
-        }
+            }
         CobaltPlugin.resolve("https://youtu.be/a", LinkMode.VIDEO, mapOf("instance" to "https://c.example", "key" to "K"), http)
         assertEquals("https://c.example/|Api-Key K", seen)
     }

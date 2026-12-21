@@ -24,8 +24,6 @@ data class PluginField(val id: String, val label: String, val hint: String, val 
 /** The few network calls a plugin makes, so tests can fake them. */
 interface LinkHttp {
     fun postJson(url: String, body: String, headers: Map<String, String>): String
-    /** Content type of [url] (HEAD, falling back to GET), lower case without parameters; blank when unknown. */
-    fun contentType(url: String): String
 }
 
 /**
@@ -83,7 +81,7 @@ object LinkPlugins {
     }
 }
 
-/** A link straight to a media file: `.mp4`, `.mp3`, `.jpg` ..., or a server that says the content is media. */
+/** A link straight to a media file: `.mp4`, `.mp3`, `.jpg` ... (recognised by extension). */
 object DirectLinkPlugin : LinkPlugin {
     override val id = "direct"
     override val label = "Direct file link"
@@ -104,7 +102,7 @@ object DirectLinkPlugin : LinkPlugin {
 
     override fun resolve(link: String, mode: LinkMode, config: Map<String, String>, http: LinkHttp): List<ResolvedFile> {
         val name = uri(link)?.path.orEmpty().substringAfterLast('/')
-        return listOf(ResolvedFile(link.trim(), LinkPlugins.safeName(java.net.URLDecoder.decode(name, "UTF-8"), "mp4")))
+        return listOf(ResolvedFile(link.trim(), LinkPlugins.safeName(name, "mp4")))
     }
 }
 
@@ -209,19 +207,6 @@ object JavaLinkHttp : LinkHttp {
             // Cobalt answers errors with a 4xx and a JSON body that says why.
             val stream = if (c.responseCode in 200..299) c.inputStream else c.errorStream
             return stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        } finally {
-            c.disconnect()
-        }
-    }
-
-    override fun contentType(url: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        return try {
-            c.requestMethod = "HEAD"
-            c.connectTimeout = 15_000
-            c.readTimeout = 15_000
-            c.setRequestProperty("User-Agent", AGENT)
-            c.contentType.orEmpty().substringBefore(';').trim().lowercase()
         } finally {
             c.disconnect()
         }

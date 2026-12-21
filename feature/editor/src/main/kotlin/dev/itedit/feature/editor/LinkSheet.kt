@@ -78,6 +78,14 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
         }
     }
 
+    // One debounced writer, so quick typing can't finish out of order; the write itself can't be cancelled half way.
+    LaunchedEffect(settings.value) {
+        kotlinx.coroutines.delay(400)
+        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+            plugins.forEach { p -> p.fields.forEach { f -> settings.value["${p.id}.${f.id}"]?.let { store.savePluginSetting(p.id, f.id, it) } } }
+        }
+    }
+
     fun download() {
         val text = LinkPlugins.extractLink(link) ?: link.trim()
         val plugin = LinkPlugins.pick(text, null)
@@ -132,7 +140,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
                         val k = "${p.id}.${f.id}"
                         OutlinedTextField(
                             settings.value[k].orEmpty(),
-                            { v -> settings.value = settings.value + (k to v); scope.launch(Dispatchers.IO) { store.savePluginSetting(p.id, f.id, v) } },
+                            { v -> settings.value = settings.value + (k to v) },
                             label = { Text(f.label) }, placeholder = { Text(f.hint) }, singleLine = true,
                             visualTransformation = if (f.secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                             modifier = Modifier.fillMaxWidth(),
@@ -179,7 +187,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
 internal object LinkFiles {
     private fun dir(c: Context) = File(c.filesDir, "downloads").apply { mkdirs() }
 
-    fun recent(c: Context): List<File> = dir(c).listFiles { f -> f.isFile && !f.name.endsWith(".part") }.orEmpty()
+    fun recent(c: Context): List<File> = dir(c).also { d -> d.listFiles { f -> f.name.endsWith(".part") && System.currentTimeMillis() - f.lastModified() > 3_600_000 }?.forEach { it.delete() } }.listFiles { f -> f.isFile && !f.name.endsWith(".part") }.orEmpty()
         .sortedByDescending { it.lastModified() }.take(15)
 
     /** Blocking download of [f] into files/downloads; a free name is chosen when one exists. */
@@ -198,6 +206,9 @@ internal object LinkFiles {
             val type = conn.contentType.orEmpty().lowercase()
             if (type.startsWith("text/html")) error("That link is a web page, not a media file. Set up a Cobalt server in Plugin settings.")
             conn.inputStream.use { i -> part.outputStream().use { o -> i.copyTo(o) } }
+        } catch (e: Exception) {
+            part.delete()
+            throw e
         } finally {
             conn.disconnect()
         }
@@ -225,5 +236,6 @@ internal object LinkFiles {
 
     private fun launch(c: Context, i: Intent) {
         runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { android.widget.Toast.makeText(c, "That app can't take this", android.widget.Toast.LENGTH_SHORT).show() }
     }
 }
