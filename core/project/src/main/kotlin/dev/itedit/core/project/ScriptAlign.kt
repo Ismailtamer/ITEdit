@@ -99,17 +99,22 @@ object ScriptAlign {
     private fun matches(a: List<String>, b: List<String>): IntArray {
         val n = a.size
         val m = b.size
-        val score = Array(n + 1) { IntArray(m + 1) }
+        // Two score rows and a byte of direction per cell keep an hour of speech to about 80 MB.
         val dir = Array(n + 1) { ByteArray(m + 1) } // 1 diagonal, 2 skip script word, 3 skip heard word
-        for (x in 1..n) { score[x][0] = -x; dir[x][0] = 2 }
-        for (y in 1..m) { score[0][y] = -y; dir[0][y] = 3 }
-        for (x in 1..n) for (y in 1..m) {
-            val diag = score[x - 1][y - 1] + similarity(a[x - 1], b[y - 1])
-            val up = score[x - 1][y] - 1
-            val left = score[x][y - 1] - 1
-            if (diag >= up && diag >= left) { score[x][y] = diag; dir[x][y] = 1 }
-            else if (up >= left) { score[x][y] = up; dir[x][y] = 2 }
-            else { score[x][y] = left; dir[x][y] = 3 }
+        var prev = IntArray(m + 1) { -it }
+        for (y in 1..m) dir[0][y] = 3
+        for (x in 1..n) {
+            val cur = IntArray(m + 1)
+            cur[0] = -x; dir[x][0] = 2
+            for (y in 1..m) {
+                val diag = prev[y - 1] + similarity(a[x - 1], b[y - 1])
+                val up = prev[y] - 1
+                val left = cur[y - 1] - 1
+                if (diag >= up && diag >= left) { cur[y] = diag; dir[x][y] = 1 }
+                else if (up >= left) { cur[y] = up; dir[x][y] = 2 }
+                else { cur[y] = left; dir[x][y] = 3 }
+            }
+            prev = cur
         }
         val out = IntArray(n) { -1 }
         var x = n
