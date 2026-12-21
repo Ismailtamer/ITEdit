@@ -19,6 +19,8 @@ import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.project.font.GoogleFonts
 import dev.itedit.core.project.font.LibraryFont
 import dev.itedit.core.project.font.OpenFont
+import dev.itedit.core.project.font.WebFont
+import dev.itedit.core.project.font.WebFontScan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -198,6 +200,61 @@ class FontLibrary(context: Context) {
             FontAddResult(save(openBytes(font), FontSource.OPEN_ARABIC, familyOverride = font.family, scriptOverride = font.script), emptyList())
         } catch (e: Exception) {
             FontAddResult(emptyList(), listOf("${font.family}: ${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
+    /**
+     * Fetches a web page the user pasted and lists the font files it offers: `@font-face` rules (also in up to 8 linked
+     * stylesheets) and direct links to font files or .zip packs. Pages that need a login or build their content with
+     * JavaScript show nothing. Needs network; the user starts it.
+     */
+    suspend fun scanSite(pageUrl: String): List<WebFont> = withContext(Dispatchers.IO) {
+        val url = if (pageUrl.contains("://")) pageUrl.trim() else "https://" + pageUrl.trim()
+        val html = httpText(url)
+        val css = WebFontScan.stylesheets(html, url).take(MAX_SITE_STYLESHEETS).mapNotNull { runCatching { httpText(it) to it }.getOrNull() }
+        (WebFontScan.fonts(html, url) + css.flatMap { (text, base) -> WebFontScan.fonts(text, base) }).distinctBy { it.url }
+    }
+
+    /** Saves a font (or every font inside a .zip) found by [scanSite] into the library. */
+    suspend fun downloadWeb(font: WebFont): FontAddResult = withContext(Dispatchers.IO) {
+        val saved = ArrayList<FontEntry>()
+        val failed = ArrayList<String>()
+        try {
+            val bytes = webBytes(font.url)
+            if (font.isZip || isZip(bytes)) importZip(bytes.inputStream(), font.family, 0, saved, failed)
+            else saved += save(bytes, FontSource.WEB, familyOverride = null, scriptOverride = null)
+        } catch (e: Exception) {
+            failed += "${font.family}: ${e.message ?: e.javaClass.simpleName}"
+        }
+        FontAddResult(saved, failed)
+    }
+
+    /** A preview typeface for a website font (cached, converted from WOFF/WOFF2 when needed). Null for zips or unreadable files. */
+    suspend fun previewWeb(font: WebFont): Typeface? {
+        if (font.isZip) return null
+        val key = "web:${font.url}"
+        typefaces.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val file = File(File(context.cacheDir, "font-previews").apply { mkdirs() }, "w-" + sha1(font.url) + ".ttf")
+                if (!file.exists()) {
+                    val face = FontFiles.faces(webBytes(font.url)).first()
+                    val tmp = File.createTempFile("web", ".tmp", file.parentFile)
+                    tmp.writeBytes(face)
+                    tmp.renameTo(file)
+                }
+                Typeface.Builder(file).build()
+            }.getOrNull()?.also { typefaces.put(key, it) }
+        }
+    }
+
+    private fun webBytes(url: String): ByteArray {
+        val file = File(File(context.cacheDir, "font-previews").apply { mkdirs() }, "wr-" + sha1(url))
+        if (file.exists()) return file.readBytes()
+        return httpBytes(url).also { bytes ->
+            val tmp = File.createTempFile("webraw", ".tmp", file.parentFile)
+            tmp.writeBytes(bytes)
+            tmp.renameTo(file)
         }
     }
 
@@ -465,6 +522,7 @@ class FontLibrary(context: Context) {
         const val MAX_SCAN_DEPTH = 6
         const val MAX_FOLDER_FILES = 2_000
         const val MAX_ZIP_ENTRIES = 500
+        const val MAX_SITE_STYLESHEETS = 8
         val FONT_EXTS = listOf(".ttf", ".otf", ".ttc", ".woff", ".woff2")
         const val TYPEFACE_CACHE_SIZE = 96
         const val MAX_FONT_BYTES = 64 * 1024 * 1024

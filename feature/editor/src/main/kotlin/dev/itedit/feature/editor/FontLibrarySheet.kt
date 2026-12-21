@@ -41,6 +41,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +59,7 @@ import dev.itedit.core.project.font.FontSource
 import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.project.font.OpenArabicFonts
 import dev.itedit.core.project.font.OpenFont
+import dev.itedit.core.project.font.WebFont
 import dev.itedit.core.storage.FontAddResult
 import kotlinx.coroutines.delay
 
@@ -77,7 +80,7 @@ data class FontNotice(val text: String, val ok: Boolean) {
     }
 }
 
-private enum class FontTab(val title: String) { MINE("My fonts"), FAVOURITES("Favourites"), GOOGLE("Google Fonts"), ARABIC("Arabic fonts") }
+private enum class FontTab(val title: String) { MINE("My fonts"), FAVOURITES("Favourites"), GOOGLE("Google Fonts"), ARABIC("Arabic fonts"), WEB("From a website") }
 
 /**
  * The font library: fonts saved in ITEdit (imported from the phone or downloaded from Google Fonts or the free Arabic list) and fonts in a
@@ -116,6 +119,7 @@ internal fun FontLibrarySheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 FontTab.FAVOURITES -> FavouriteFonts(vm, state)
                 FontTab.GOOGLE -> GoogleFontsTab(vm, state, googleQuery) { googleQuery = it }
                 FontTab.ARABIC -> OpenArabicTab(vm, state)
+                FontTab.WEB -> WebFontsTab(vm, state)
             }
         }
     }
@@ -379,6 +383,74 @@ private fun OpenFontRow(vm: EditorViewModel, font: OpenFont, saved: FontEntry?, 
             busy -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             saved != null -> { StarButton(vm, saved.key); TextButton(onClick = { vm.pickFont(saved.key) }) { Text("Saved ✓") } }
             else -> FilledTonalButton(onClick = { vm.downloadOpenFont(font) }, modifier = Modifier.padding(end = 8.dp)) { Text("Get") }
+        }
+    }
+}
+
+@Composable
+private fun WebFontsTab(vm: EditorViewModel, state: EditorUiState) {
+    val mine by vm.fonts.fonts.collectAsState()
+    val saved = remember(mine) { mine.filter { it.source == FontSource.WEB }.map { it.family.lowercase() }.toSet() }
+    val scope = rememberCoroutineScope()
+    var url by rememberSaveable { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<List<WebFont>?>(null) }
+    val scan = {
+        loading = true; error = null
+        scope.launch {
+            try {
+                found = vm.fonts.scanSite(url)
+            } catch (e: Exception) {
+                found = null
+                error = "Could not open that page: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                loading = false
+            }
+        }
+        Unit
+    }
+    OutlinedTextField(
+        value = url,
+        onValueChange = { url = it },
+        singleLine = true,
+        placeholder = { Text("Paste a website link") },
+        trailingIcon = { TextButton(onClick = scan, enabled = url.isNotBlank() && !loading) { Text("Find fonts") } },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Text(
+                "Finds font files a page offers (font rules and direct .ttf/.otf/.woff/.zip links). Pages that need a login " +
+                    "(like Behance) or that load fonts with scripts show nothing. Only save fonts whose license lets you use them.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+            if (found?.isEmpty() == true) Text("No downloadable fonts found on that page.", Modifier.padding(16.dp))
+        }
+        items(found.orEmpty(), key = { it.url }) { font ->
+            WebFontRow(vm, font, isSaved = font.family.lowercase() in saved && !font.isZip, busy = font.url in state.fontsBusy)
+        }
+    }
+}
+
+@Composable
+private fun WebFontRow(vm: EditorViewModel, font: WebFont, isSaved: Boolean, busy: Boolean) {
+    val preview by produceState<FontFamily?>(null, font.url) { value = vm.fonts.previewWeb(font)?.let { FontFamily(it) } }
+    FontRow(
+        sample = font.family,
+        fontFamily = preview,
+        title = font.family,
+        subtitle = if (font.isZip) "Font pack (.zip)" else font.url.substringAfter("://").substringBefore('/'),
+        selected = false,
+        onClick = { if (!busy) vm.downloadWebFont(font) },
+    ) {
+        when {
+            busy -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+            isSaved -> Text("Saved ✓", Modifier.padding(end = 12.dp), style = MaterialTheme.typography.labelLarge)
+            else -> FilledTonalButton(onClick = { vm.downloadWebFont(font) }, modifier = Modifier.padding(end = 8.dp)) { Text("Get") }
         }
     }
 }
