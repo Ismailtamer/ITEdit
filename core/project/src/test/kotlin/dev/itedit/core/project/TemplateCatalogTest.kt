@@ -47,7 +47,7 @@ class TemplateCatalogTest {
     @Test fun publishedCatalogIsConsistent() {
         val dir = File("../../catalog/templates")
         val published = TemplateCatalog.parse(File(dir, "templates.json").readText())
-        assertTrue(published.templates.size >= 5)
+        assertTrue(published.templates.size >= 50)
         assertEquals(published.templates.size, published.templates.map { it.id }.toSet().size)
         for (t in published.templates) {
             assertTrue(TemplateCatalog.isOpen(t.license), t.id)
@@ -55,39 +55,59 @@ class TemplateCatalogTest {
             val bytes = File(dir, t.id + ProjectArchive.EXTENSION).readBytes()
             val doc = ProjectArchive.read(ByteArrayInputStream(bytes), "x") { error("no media expected") }
             assertTrue(doc.titles.isNotEmpty(), t.id)
+            assertTrue(t.thumb.endsWith("/${t.id}.jpg") && File(dir, t.id + ".jpg").length() > 2_000, t.id)
             assertTrue(doc.danglingMediaIds().isEmpty(), t.id)
         }
     }
 
-    /** Rebuild the starter packs: `ITEDIT_GENERATE_TEMPLATES=1 ./gradlew :core:project:test --tests '*TemplateCatalogTest*'`. */
+    /** Rebuild the packs and thumbnails (needs network for fonts): `ITEDIT_GENERATE_TEMPLATES=1 ./gradlew :core:project:test --tests '*TemplateCatalogTest*'`. */
     @Test fun generateStarterPacks() {
         if (System.getenv("ITEDIT_GENERATE_TEMPLATES") != "1") return
+        System.setProperty("java.awt.headless", "true")
         val builtin = ElementCatalog.parse(File("../../feature/editor/src/main/assets/catalog/builtin.json").readText())
         val dir = File("../../catalog/templates").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val cache = File(System.getProperty("java.io.tmpdir"), "itedit-fonts").apply { mkdirs() }
         val base = "https://raw.githubusercontent.com/ismailtamer/itedit/main/catalog/templates/"
-        val packs = listOf(
-            Triple("creator-starter", "Creator starter", listOf("en-headline", "en-lower-third", "en-subscribe")) to (listOf("youtube", "intro", "outro") to 120),
-            Triple("news-flash", "News flash", listOf("en-news", "en-lower-third", "en-impact")) to (listOf("news", "lower third") to 90),
-            Triple("retro-neon", "Retro neon", listOf("en-retro", "en-neon", "en-comic")) to (listOf("retro", "neon", "fun") to 75),
-            Triple("elegant-quotes", "Elegant quotes", listOf("en-elegant", "en-script", "en-handwritten")) to (listOf("quote", "wedding", "script") to 60),
-            Triple("arabic-social", "Arabic social", listOf("ar-subscribe", "ar-follow", "ar-thanks", "ar-like")) to (listOf("arabic", "عربي", "social") to 110),
-            Triple("arabic-occasions", "Arabic occasions", listOf("ar-ramadan", "ar-eid", "ar-jumuah", "ar-morning")) to (listOf("arabic", "عربي", "ramadan", "eid") to 85),
+        fun t(id: String) = builtin.templates.first { it.id == id }
+        // Themed packs: id, name, template ids, tags.
+        val themed = listOf(
+            Triple("creator-starter", "Creator starter", listOf("en-headline", "en-lower-third", "en-subscribe")) to listOf("youtube", "intro", "outro"),
+            Triple("news-flash", "News flash", listOf("en-news", "en-lower-third", "en-impact")) to listOf("news", "lower third"),
+            Triple("arabic-social", "Arabic social", listOf("ar-subscribe", "ar-follow", "ar-thanks", "ar-like")) to listOf("arabic", "عربي", "social"),
+            Triple("retro-neon", "Retro neon", listOf("en-retro", "en-neon", "en-comic")) to listOf("retro", "neon", "fun"),
+            Triple("arabic-occasions", "Arabic occasions", listOf("ar-ramadan", "ar-eid", "ar-jumuah", "ar-morning")) to listOf("arabic", "عربي", "ramadan", "eid"),
+            Triple("elegant-quotes", "Elegant quotes", listOf("en-elegant", "en-script", "en-handwritten")) to listOf("quote", "wedding", "script"),
+            Triple("gaming-stream", "Gaming stream", listOf("en-gaming", "en-neon", "en-impact")) to listOf("gaming", "stream", "neon"),
+            Triple("sale-promo", "Sale promo", listOf("en-sale", "en-impact", "en-subscribe")) to listOf("sale", "shop", "promo"),
+            Triple("magazine-minimal", "Magazine minimal", listOf("en-minimal", "en-magazine", "en-lower-third")) to listOf("minimal", "magazine", "clean"),
+            Triple("arabic-promo", "Arabic promo", listOf("ar-sale", "ar-offers", "ar-new", "ar-exclusive")) to listOf("arabic", "عربي", "sale", "shop"),
+            Triple("arabic-news", "Arabic news", listOf("ar-breaking", "ar-lower-third", "ar-announcement", "ar-soon")) to listOf("arabic", "عربي", "news"),
+            Triple("arabic-greetings", "Arabic greetings", listOf("ar-greetings", "ar-congrats", "ar-welcome", "ar-evening")) to listOf("arabic", "عربي", "greetings"),
+            Triple("arabic-tips", "Arabic tips and quotes", listOf("ar-tip", "ar-quote", "ar-wait", "ar-hashtag")) to listOf("arabic", "عربي", "tips", "quote"),
+            Triple("arabic-series", "Arabic series", listOf("ar-episode", "ar-soon", "ar-neon", "ar-basmala")) to listOf("arabic", "عربي", "series"),
         )
-        val dates = listOf("2026-12-01", "2026-12-05", "2026-12-09", "2026-12-13", "2026-12-17", "2026-12-21")
-        val entries = packs.mapIndexed { i, (pack, meta) ->
-            val (id, name, ids) = pack
+        data class Pack(val id: String, val name: String, val ids: List<String>, val tags: List<String>)
+        val singles = builtin.templates.map { tpl ->
+            val ar = tpl.sec == "arabic-text"
+            Pack("${tpl.id}-title", tpl.name, listOf(tpl.id), if (ar) listOf("arabic", "عربي", "title") else listOf("english", "title", tpl.name.lowercase()))
+        }
+        val packs = themed.map { (p, tags) -> Pack(p.first, p.second, p.third, tags) } + singles
+        val start = java.time.LocalDate.of(2026, 10, 1)
+        val entries = packs.mapIndexed { i, p ->
             var n = 0
-            var doc = ProjectDocument(id = "tpl-$id", name = name, createdAtMs = 0, modifiedAtMs = 0, timeline = dev.itedit.core.timeline.Timeline.empty())
-            ids.forEachIndexed { k, tid ->
-                val t = builtin.templates.first { it.id == tid }
-                doc = Titles.add(doc, k * 3_000_000L, t.style, { "$id-${n++}" }).first
-            }
+            var doc = ProjectDocument(id = "tpl-${p.id}", name = p.name, createdAtMs = 0, modifiedAtMs = 0, timeline = dev.itedit.core.timeline.Timeline.empty())
+            val tpls = p.ids.map(::t)
+            tpls.forEachIndexed { k, tpl -> doc = Titles.add(doc, k * 3_000_000L, tpl.style, { "${p.id}-${n++}" }).first }
             val out = ByteArrayOutputStream()
             ProjectArchive.write(doc, out, { null })
-            File(dir, id + ProjectArchive.EXTENSION).writeBytes(out.toByteArray())
-            Entry(id, name, "ITEdit", "CC0-1.0", "https://github.com/ismailtamer/itedit", base + id + ProjectArchive.EXTENSION,
-                meta.first, meta.second, dates[i], out.size().toLong())
+            File(dir, p.id + ProjectArchive.EXTENSION).writeBytes(out.toByteArray())
+            TemplateThumbs.render(p.id, tpls.map { it.style to it.font }, cache, File(dir, p.id + ".jpg"))
+            Entry(
+                p.id, p.name, "ITEdit", "CC0-1.0", "https://github.com/ismailtamer/itedit", base + p.id + ProjectArchive.EXTENSION,
+                base + p.id + ".jpg", p.tags, popularity = 300 - i * 4, added = start.plusDays((i * 80L) / packs.size).toString(), bytes = out.size().toLong(),
+            )
         }
-        File(dir, "templates.json").writeText(TemplateCatalog.encode(TemplateCatalog(1, dates.last(), entries)) + "\n")
+        File(dir, "templates.json").writeText(TemplateCatalog.encode(TemplateCatalog(1, entries.maxOf { it.added }, entries)) + "\n")
     }
 }

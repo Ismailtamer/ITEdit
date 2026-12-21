@@ -24,6 +24,8 @@ data class TemplateCatalog(
         val home: String = "",
         /** Download URL of the `.itedit.zip`, absolute. */
         val url: String,
+        /** Absolute URL of a still showing what the template looks like, or empty. */
+        val thumb: String = "",
         val tags: List<String> = emptyList(),
         /** Likes or downloads; higher is more popular. Kept up to date in the catalog file. */
         val popularity: Int = 0,

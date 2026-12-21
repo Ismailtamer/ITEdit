@@ -80,7 +80,7 @@ import java.time.ZoneId
 
 /**
  * Home: the project library. Projects grouped Today / Past 30 days / Older with covers, search, sort, grid or
- * list, folders, templates, a restorable trash and multi-select. Every action, archive export included, is free.
+ * list, folders, templates, delete (with a confirmation, no recycle bin) and multi-select. Every action, archive export included, is free.
  */
 @Composable
 internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
@@ -200,7 +200,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             fun count(v: LibraryView) = ProjectLibrary.arrange(all, v, null, "", sort, now, zone).sumOf { it.items.size }
-            LibraryView.entries.forEach { v ->
+            LibraryView.entries.filter { it != LibraryView.TRASH }.forEach { v ->
                 val label = when (v) {
                     LibraryView.PROJECTS -> "Projects"
                     LibraryView.TEMPLATES -> "Templates"
@@ -224,13 +224,6 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                     )
                 }
             }
-        }
-        if (view == LibraryView.TRASH && groups.isNotEmpty() && !selecting) {
-            Text(
-                "Projects stay here until you delete them. Restore puts them back where they were.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
         }
 
         // ---- Projects
@@ -271,13 +264,8 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
         if (selecting) {
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (view == LibraryView.TRASH) {
-                    TextButton(onClick = { vm.restore(selection); selected = emptyList() }) { Text("Restore") }
-                    DeleteButton("Delete forever") { confirmDelete = selection }
-                } else {
-                    if (view == LibraryView.PROJECTS) TextButton(onClick = { moving = selection }) { Text("Move to folder") }
-                    DeleteButton("Move to trash") { vm.trash(selection); selected = emptyList() }
-                }
+                if (view == LibraryView.PROJECTS) TextButton(onClick = { moving = selection }) { Text("Move to folder") }
+                DeleteButton("Delete") { confirmDelete = selection }
             }
         }
     }
@@ -301,7 +289,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                         pickCover.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                     SheetAction.AUTO_COVER -> vm.setCover(item.id, null)
-                    SheetAction.TRASH -> vm.trash(listOf(item.id))
+                    SheetAction.TRASH -> confirmDelete = listOf(item.id)
                     SheetAction.RESTORE -> vm.restore(listOf(item.id))
                     SheetAction.DELETE -> confirmDelete = listOf(item.id)
                 }
@@ -322,7 +310,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     confirmDelete?.let { ids ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text(if (ids.size == 1) "Delete this project forever?" else "Delete ${ids.size} projects forever?") },
+            title = { Text(if (ids.size == 1) "Delete this project?" else "Delete ${ids.size} projects?") },
             text = {
                 Text(
                     "This deletes the .itedit folder with its project file and any media copied into it. " +
@@ -331,7 +319,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = { vm.deleteForever(ids); confirmDelete = null; selected = emptyList() }) {
-                    Text("Delete forever", color = MaterialTheme.colorScheme.error)
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
@@ -546,7 +534,7 @@ private fun ProjectSheet(item: LibraryItem, now: Long, zone: ZoneId, onDismiss: 
                     row(HomeIcons.Image, "Change cover", SheetAction.COVER, hint = "Pick a photo")
                     row(HomeIcons.Restore, "Automatic cover", SheetAction.AUTO_COVER, hint = "A frame from the first clip")
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    row(HomeIcons.Close, "Move to trash", SheetAction.TRASH, danger = true)
+                    row(HomeIcons.Close, "Delete", SheetAction.TRASH, danger = true)
                 }
             }
         }
