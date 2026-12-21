@@ -1055,6 +1055,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         fontJob(IMPORTING) { fonts.importFiles(uris) }
     }
 
+    /** Imports every font (and .zip pack) found in a picked folder and its subfolders. */
+    fun importFontFolder(tree: Uri) = fontJob(IMPORTING) { fonts.importTree(tree) }
+
     fun downloadGoogleFont(family: GoogleFamily) {
         if (family.family in _state.value.fontsBusy) return
         fontJob(family.family) { fonts.downloadGoogle(family) }

@@ -77,7 +77,7 @@ data class FontNotice(val text: String, val ok: Boolean) {
     }
 }
 
-private enum class FontTab(val title: String) { MINE("My fonts"), GOOGLE("Google Fonts"), ARABIC("Arabic fonts") }
+private enum class FontTab(val title: String) { MINE("My fonts"), FAVOURITES("Favourites"), GOOGLE("Google Fonts"), ARABIC("Arabic fonts") }
 
 /**
  * The font library: fonts saved in ITEdit (imported from the phone or downloaded from Google Fonts or the free Arabic list) and fonts in a
@@ -92,6 +92,9 @@ internal fun FontLibrarySheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         vm.importFonts(uris)
         tab = FontTab.MINE
+    }
+    val importFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) { vm.importFontFolder(uri); tab = FontTab.MINE }
     }
     val launchImport = { importFiles.launch(arrayOf("*/*")) } // font MIME types are unreliable; the content decides
     LaunchedEffect(Unit) { vm.refreshFonts() }
@@ -109,7 +112,8 @@ internal fun FontLibrarySheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.title, maxLines = 1) }) }
             }
             when (tab) {
-                FontTab.MINE -> MyFonts(vm, state, launchImport)
+                FontTab.MINE -> MyFonts(vm, state, launchImport) { importFolder.launch(null) }
+                FontTab.FAVOURITES -> FavouriteFonts(vm, state)
                 FontTab.GOOGLE -> GoogleFontsTab(vm, state, googleQuery) { googleQuery = it }
                 FontTab.ARABIC -> OpenArabicTab(vm, state)
             }
@@ -134,7 +138,7 @@ private fun NoticeBanner(notice: FontNotice, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> Unit) {
+private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> Unit, onImportFolder: () -> Unit) {
     val fonts by vm.fonts.fonts.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var scriptFilter by rememberSaveable { mutableStateOf<FontScript?>(null) }
@@ -152,9 +156,10 @@ private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> U
         fonts.mapNotNull { vm.fonts.scriptOf(it) }.distinct().sortedBy { it.label }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onImport) { Text("Import font files") }
+        Button(onClick = onImport) { Text("Import files / .zip") }
+        OutlinedButton(onClick = onImportFolder) { Text("Import folder") }
         OutlinedButton(onClick = { chooseFolder.launch(vm.fonts.assetsFolder) }) {
-            Text(if (vm.fonts.assetsFolder == null) "Link a folder" else "Change folder")
+            Text(if (vm.fonts.assetsFolder == null) "Link folder" else "Change folder")
         }
     }
     if (fonts.isNotEmpty()) {
@@ -181,7 +186,7 @@ private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> U
             if (fonts.isEmpty() && !state.fontsRefreshing) {
                 item {
                     Text(
-                        "No fonts yet. Import .ttf, .otf, .ttc, .woff or .woff2 files from your phone, " +
+                        "No fonts yet. Import .ttf, .otf, .ttc, .woff or .woff2 files, .zip packs or a whole folder from your phone, " +
                             "get free fonts in the Google Fonts tab, or link a folder (subfolders & .zip packs are scanned automatically).",
                         Modifier.padding(16.dp),
                     )
@@ -216,7 +221,28 @@ private fun MyFontRow(vm: EditorViewModel, font: FontEntry, selected: Boolean) {
         selected = selected,
         onClick = { vm.pickFont(font.key) },
     ) {
+        StarButton(vm, font.key)
         if (font.source != FontSource.FOLDER) DeleteButton("Remove") { vm.removeFont(font.key) }
+    }
+}
+
+@Composable
+private fun StarButton(vm: EditorViewModel, key: String) {
+    val starred = key in vm.fonts.favourites.collectAsState().value
+    TextButton(onClick = { vm.fonts.toggleFavourite(key) }) {
+        Text(if (starred) "★" else "☆", fontSize = 22.sp, color = if (starred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** Starred fonts, newest library first; fonts that were removed or unlinked simply drop out. */
+@Composable
+private fun FavouriteFonts(vm: EditorViewModel, state: EditorUiState) {
+    val fonts by vm.fonts.fonts.collectAsState()
+    val stars by vm.fonts.favourites.collectAsState()
+    val shown = remember(fonts, stars) { fonts.filter { it.key in stars } }
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (shown.isEmpty()) item { Text("No favourites yet. Tap ☆ on a font in My fonts to keep it here.", Modifier.padding(16.dp)) }
+        items(shown, key = { it.key }) { font -> MyFontRow(vm, font, selected = font.key == state.fontKey) }
     }
 }
 
@@ -312,7 +338,7 @@ private fun GoogleFontRow(vm: EditorViewModel, family: GoogleFamily, saved: Font
     ) {
         when {
             busy -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-            saved != null -> TextButton(onClick = { vm.pickFont(saved.key) }) { Text("Saved ✓") }
+            saved != null -> { StarButton(vm, saved.key); TextButton(onClick = { vm.pickFont(saved.key) }) { Text("Saved ✓") } }
             else -> FilledTonalButton(onClick = { vm.downloadGoogleFont(family) }, modifier = Modifier.padding(end = 8.dp)) { Text("Get") }
         }
     }
@@ -351,7 +377,7 @@ private fun OpenFontRow(vm: EditorViewModel, font: OpenFont, saved: FontEntry?, 
     ) {
         when {
             busy -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-            saved != null -> TextButton(onClick = { vm.pickFont(saved.key) }) { Text("Saved ✓") }
+            saved != null -> { StarButton(vm, saved.key); TextButton(onClick = { vm.pickFont(saved.key) }) { Text("Saved ✓") } }
             else -> FilledTonalButton(onClick = { vm.downloadOpenFont(font) }, modifier = Modifier.padding(end = 8.dp)) { Text("Get") }
         }
     }
