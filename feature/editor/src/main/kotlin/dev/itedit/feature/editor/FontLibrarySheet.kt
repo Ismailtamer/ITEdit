@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,7 +29,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -111,11 +114,11 @@ internal fun FontLibrarySheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
             state.fontNotice?.let { NoticeBanner(it, vm::dismissFontNotice) }
-            PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+            PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.title, maxLines = 1) }) }
             }
             when (tab) {
-                FontTab.MINE -> MyFonts(vm, state, launchImport) { importFolder.launch(null) }
+                FontTab.MINE -> MyFonts(vm, state, launchImport, { importFolder.launch(null) }, { tab = FontTab.WEB })
                 FontTab.FAVOURITES -> FavouriteFonts(vm, state)
                 FontTab.GOOGLE -> GoogleFontsTab(vm, state, googleQuery) { googleQuery = it }
                 FontTab.ARABIC -> OpenArabicTab(vm, state)
@@ -142,7 +145,7 @@ private fun NoticeBanner(notice: FontNotice, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> Unit, onImportFolder: () -> Unit) {
+private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> Unit, onImportFolder: () -> Unit, onWebsite: () -> Unit) {
     val fonts by vm.fonts.fonts.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var scriptFilter by rememberSaveable { mutableStateOf<FontScript?>(null) }
@@ -160,10 +163,18 @@ private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> U
         fonts.mapNotNull { vm.fonts.scriptOf(it) }.distinct().sortedBy { it.label }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onImport) { Text("Import files / .zip") }
-        OutlinedButton(onClick = onImportFolder) { Text("Import folder") }
-        OutlinedButton(onClick = { chooseFolder.launch(vm.fonts.assetsFolder) }) {
-            Text(if (vm.fonts.assetsFolder == null) "Link folder" else "Change folder")
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            Button(onClick = { menu = true }) { Text("Import ▾") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Font files or .zip packs") }, onClick = { menu = false; onImport() })
+                DropdownMenuItem(text = { Text("A whole folder (with subfolders)") }, onClick = { menu = false; onImportFolder() })
+                DropdownMenuItem(
+                    text = { Text(if (vm.fonts.assetsFolder == null) "Link a fonts folder (stays in place)" else "Change linked folder") },
+                    onClick = { menu = false; chooseFolder.launch(vm.fonts.assetsFolder) },
+                )
+                DropdownMenuItem(text = { Text("From a website link…") }, onClick = { menu = false; onWebsite() })
+            }
         }
     }
     if (fonts.isNotEmpty()) {
@@ -396,6 +407,14 @@ private fun WebFontsTab(vm: EditorViewModel, state: EditorUiState) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<List<WebFont>?>(null) }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var zipsOnly by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val shown = remember(found, filter, zipsOnly) {
+        val q = filter.trim()
+        found.orEmpty().filter { f ->
+            (zipsOnly == null || f.isZip == zipsOnly) && (q.isEmpty() || f.family.contains(q, true) || f.url.contains(q, true))
+        }.sortedBy { it.family.lowercase() }
+    }
     val scan = {
         loading = true; error = null
         scope.launch {
@@ -419,6 +438,20 @@ private fun WebFontsTab(vm: EditorViewModel, state: EditorUiState) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
     )
     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (!found.isNullOrEmpty()) {
+        OutlinedTextField(
+            value = filter,
+            onValueChange = { filter = it },
+            singleLine = true,
+            placeholder = { Text("Filter ${found!!.size} results by keyword or family…") },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item { FilterChip(selected = zipsOnly == null, onClick = { zipsOnly = null }, label = { Text("All") }) }
+            item { FilterChip(selected = zipsOnly == false, onClick = { zipsOnly = false }, label = { Text("Single fonts") }) }
+            item { FilterChip(selected = zipsOnly == true, onClick = { zipsOnly = true }, label = { Text("Zip packs") }) }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Text(
@@ -429,8 +462,9 @@ private fun WebFontsTab(vm: EditorViewModel, state: EditorUiState) {
             )
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
             if (found?.isEmpty() == true) Text("No downloadable fonts found on that page.", Modifier.padding(16.dp))
+            else if (found != null && shown.isEmpty()) Text("No result matches the filter.", Modifier.padding(16.dp))
         }
-        items(found.orEmpty(), key = { it.url }) { font ->
+        items(shown, key = { it.url }) { font ->
             WebFontRow(vm, font, isSaved = font.family.lowercase() in saved && !font.isZip, busy = font.url in state.fontsBusy)
         }
     }
