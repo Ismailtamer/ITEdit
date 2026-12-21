@@ -109,3 +109,29 @@ internal fun ProgressLine(label: String, percent: Int?, modifier: Modifier = Mod
         }
     }
 }
+
+/** Frame-shape picker: one orange pill showing the active ratio; the menu names each social format. */
+@Composable
+internal fun RatioMenu(active: dev.itedit.core.project.AspectRatio, hasOriginal: Boolean, onPick: (dev.itedit.core.project.AspectRatio) -> Unit) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        ToolPill(active.label, { open = true }, selected = true)
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (a in dev.itedit.core.project.AspectRatio.entries.filter { it != dev.itedit.core.project.AspectRatio.ORIGINAL || hasOriginal }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (a == active) "✓ ${a.label} · ${ratioName(a)}" else "${a.label} · ${ratioName(a)}") },
+                    onClick = { open = false; onPick(a) },
+                )
+            }
+        }
+    }
+}
+
+private fun ratioName(a: dev.itedit.core.project.AspectRatio) = when (a) {
+    dev.itedit.core.project.AspectRatio.LANDSCAPE_16_9 -> "YouTube, Facebook"
+    dev.itedit.core.project.AspectRatio.PORTRAIT_9_16 -> "Reel, TikTok, Shorts"
+    dev.itedit.core.project.AspectRatio.SQUARE_1_1 -> "Instagram, Facebook post"
+    dev.itedit.core.project.AspectRatio.PORTRAIT_4_5 -> "Instagram portrait"
+    dev.itedit.core.project.AspectRatio.CINEMA_235 -> "Cinema"
+    dev.itedit.core.project.AspectRatio.ORIGINAL -> "Source clip"
+}

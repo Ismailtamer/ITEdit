@@ -755,23 +755,11 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (doc.timeline.durationUs > 0) ToolPill("🖼 Cover", { showCover = true }, selected = doc.cover != null)
+                RatioMenu(state.exportSettings.aspect, state.exportSettings.originalW > 0) { vm.setExportSettings(state.exportSettings.copy(aspect = it)) }
                 if (externalDisplay != null) ToolPill("📺 TV", { useExternal = !useExternal }, selected = useExternal)
-                if (proMode) {
-                    ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)
-                }
             }
         }
     }, right = {
-        // Frame shape for social formats (P2-15): sets the preview and the export together.
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (a in AspectRatio.entries.filter { it != AspectRatio.ORIGINAL || state.exportSettings.originalW > 0 }) {
-                ToolPill(a.label, { vm.setExportSettings(state.exportSettings.copy(aspect = a)) }, selected = state.exportSettings.aspect == a)
-            }
-        }
         // Smart timeline (P2-17): fit, markers, snapping and how new media lands on the main track (Pro only).
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -789,6 +777,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 ToolPill("◀", { vm.jumpToMarker(forward = false) })
                 ToolPill("⚑ Marker", vm::toggleMarker)
                 ToolPill("▶", { vm.jumpToMarker(forward = true) })
+                ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)
+                ToolPill("🔗 Link", vm::toggleLinkSelected, selected = state.selectedClipId?.let { id -> runCatching { doc.timeline.findClip(id).second.linkId != null }.getOrNull() } == true, enabled = state.selectedClipId != null)
             }
         }
 

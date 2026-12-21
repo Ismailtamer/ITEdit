@@ -649,6 +649,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (skipped > 0) toast("$skipped on locked lanes were kept")
     }
 
+    /** One-tap link toggle for the selected clip: unlinks its group, or links it with every clip it overlaps on other unlocked lanes. */
+    fun toggleLinkSelected() {
+        val id = _state.value.selectedClipId ?: return
+        val tl = currentDoc()?.timeline ?: return
+        val clip = runCatching { tl.findClip(id).second }.getOrNull() ?: return
+        if (clip.linkId != null) {
+            edit { Links.unlink(it, setOf(id)) }
+            toast("Unlinked")
+            return
+        }
+        val others = tl.tracks.filter { !it.locked }.flatMap { it.clips }
+            .filter { it.id != id && it.startUs < clip.endUs && it.endUs > clip.startUs }.map { it.id }
+        if (others.isEmpty()) { toast("No overlapping clip on another lane to link"); return }
+        edit { Links.link(it, others.toSet() + id, newId()) }
+        toast("Linked: split and delete act together")
+    }
+
     /** Links the picked clips so split and delete act on all of them; picking already linked clips unlinks them. */
     fun linkMulti() {
         val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
