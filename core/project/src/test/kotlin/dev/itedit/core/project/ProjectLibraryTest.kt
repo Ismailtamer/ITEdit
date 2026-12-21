@@ -98,4 +98,13 @@ class ProjectLibraryTest {
         assertEquals(6_000_000L, point.sourceUs)
         assertNull(ProjectLibrary.coverPoint(doc.copy(timeline = Timeline(listOf(doc.timeline.tracks[0])))))
     }
+
+    @Test fun trashExpiresAfterThirtyDays() {
+        val day = 86_400_000L
+        assertEquals(false, ProjectLibrary.isExpired(0, 29 * day + 1))
+        assertEquals(true, ProjectLibrary.isExpired(0, 30 * day))
+        assertEquals(30, ProjectLibrary.daysLeft(0, 0))
+        assertEquals(1, ProjectLibrary.daysLeft(0, 29 * day + 1))
+        assertEquals(0, ProjectLibrary.daysLeft(0, 31 * day))
+    }
 }
