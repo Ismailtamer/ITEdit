@@ -35,6 +35,16 @@ data class LibraryGroup(val section: LibrarySection?, val items: List<LibraryIte
 object ProjectLibrary {
     const val DEFAULT_FOLDER = ""
 
+    /** Trashed projects are kept this long, then removed for good. */
+    const val TRASH_DAYS = 30
+
+    /** True when something trashed at [trashedAtMs] has been in the trash for [TRASH_DAYS] or more. */
+    fun isExpired(trashedAtMs: Long, nowMs: Long): Boolean = nowMs - trashedAtMs >= TRASH_DAYS * 86_400_000L
+
+    /** Whole days left before a project trashed at [trashedAtMs] is removed (0 on the last day). */
+    fun daysLeft(trashedAtMs: Long, nowMs: Long): Int =
+        ((TRASH_DAYS * 86_400_000L - (nowMs - trashedAtMs) + 86_399_999L) / 86_400_000L).toInt().coerceIn(0, TRASH_DAYS)
+
     /**
      * The groups to show for [view]. [folder] null = every folder. Sorting by [LibrarySort.EDITED] in the
      * projects view groups by [LibrarySection]; everything else is one group without a header.

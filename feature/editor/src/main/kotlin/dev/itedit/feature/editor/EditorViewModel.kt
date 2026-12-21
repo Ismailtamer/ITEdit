@@ -201,10 +201,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var locateJob: Job? = null
 
     init {
-        // There is no recycle bin any more: projects trashed by an older version come back to the list, where they can be deleted.
+        // Trash keeps projects for 30 days, then removes them for good.
         viewModelScope.launch {
-            val old = store.recents.first().filter { it.trashedAtMs != null }.map { it.projectId }
-            if (old.isNotEmpty()) store.restore(old)
+            val now = System.currentTimeMillis()
+            for (row in store.recents.first().filter { r -> r.trashedAtMs?.let { ProjectLibrary.isExpired(it, now) } == true }) {
+                store.deleteForever(row)
+                coverFiles(row.projectId).forEach(File::delete)
+                coverSource(row.projectId).delete()
+            }
         }
         // Preview swaps heavy sources for their proxies as each one finishes.
         viewModelScope.launch { ProxyManager.ready.collect { preview.proxies = it } }
@@ -1762,7 +1766,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun trash(ids: List<String>) = launchBusy {
         store.trash(ids)
-        toast(if (ids.size == 1) "Moved to trash. Restore it from Trash" else "Moved ${ids.size} projects to trash")
+        toast(if (ids.size == 1) "Deleted. You can restore it from Recently deleted for 30 days" else "Deleted ${ids.size} projects. You can restore them from Recently deleted for 30 days")
     }
 
     fun restore(ids: List<String>) = launchBusy {
@@ -1773,13 +1777,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Deletes the bundles of [ids] (only ever called after the user confirmed, from the trash). */
     fun deleteForever(ids: List<String>) = launchBusy {
         var failed = 0
+        var removed = 0
         for (id in ids) {
             val row = rowOf(id) ?: continue
+            removed++
             if (!store.deleteForever(row)) failed++
             coverFiles(id).forEach(File::delete)
             coverSource(id).delete()
         }
-        toast(if (failed == 0) "Deleted" else "Removed from the list; $failed folders could not be deleted, remove them in Files")
+        toast(if (removed == 0) "Nothing was deleted. Try again" else if (failed == 0) "Deleted" else "Removed from the list; $failed folders could not be deleted, remove them in Files")
     }
 
     fun rename(id: String, name: String) = launchBusy {
