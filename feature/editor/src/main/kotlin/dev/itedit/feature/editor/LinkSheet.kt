@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,8 @@ import dev.itedit.core.ai.HandoffApp
 import dev.itedit.core.ai.JavaLinkHttp
 import dev.itedit.core.ai.LinkMode
 import dev.itedit.core.ai.LinkPlugins
+import dev.itedit.core.ai.MediaProvider
+import dev.itedit.core.ai.MediaProviders
 import dev.itedit.core.ai.ResolvedFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,6 +68,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var recent by remember { mutableStateOf(LinkFiles.recent(context)) }
+    var browsing by remember { mutableStateOf<MediaProvider?>(null) }
     var setup by remember { mutableStateOf(false) }
     val settings = remember { mutableStateOf(emptyMap<String, String>()) }
     val plugins = LinkPlugins.all.filter { it.fields.isNotEmpty() }
@@ -86,8 +90,9 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
         }
     }
 
-    fun download() {
-        val text = LinkPlugins.extractLink(link) ?: link.trim()
+    fun download(from: String = link) {
+        if (busy) return
+        val text = LinkPlugins.extractLink(from) ?: from.trim()
         val plugin = LinkPlugins.pick(text, null)
         if (plugin == null) { error = "Paste a link that starts with https://"; return }
         busy = true; error = null; status = "Looking up the link..."
@@ -105,6 +110,14 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
                 .onSuccess { files -> recent = LinkFiles.recent(context); onFiles(files.map(Uri::fromFile)) }
                 .onFailure { error = it.message?.takeIf { m -> m.isNotBlank() } ?: "Download failed. Check the link and connection." }
             busy = false; status = null
+        }
+    }
+
+    browsing?.let { p ->
+        ProviderBrowser(p, link.takeUnless { it.startsWith("http") }.orEmpty(), onClose = { browsing = null }) { url ->
+            browsing = null
+            link = url
+            download(url)
         }
     }
 
@@ -126,10 +139,16 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LinkMode.entries.forEach { m -> FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) }) }
             }
+            Text("Search a site", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MediaProviders.all.forEach { p ->
+                    FilterChip(selected = false, onClick = { browsing = p }, label = { Text(p.label) })
+                }
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Button(onClick = ::download, enabled = !busy && link.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Download and add") }
+            Button(onClick = { download() }, enabled = !busy && link.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Download and add") }
 
             TextButton(onClick = { setup = !setup }) { Text(if (setup) "Hide plugin settings" else "Plugin settings") }
             if (setup) {
@@ -178,6 +197,49 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
                     }
                 }
                 Text("Edited something in Canva or Adobe Express? Share it back to ITEdit from there and it is added to your project.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen browser on a provider's search page. Sites can't be scraped for files (they change constantly and
+ * most hide the video stream), so the user finds the clip, then taps "Download this page" to hand its address to
+ * the downloader (Cobalt).
+ */
+@Composable
+private fun ProviderBrowser(provider: MediaProvider, query: String, onClose: () -> Unit, onUse: (String) -> Unit) {
+    var search by rememberSaveable { mutableStateOf(query) }
+    var current by remember { mutableStateOf(provider.searchUrl(query)) }
+    var web by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false),
+    ) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            androidx.activity.compose.BackHandler { if (web?.canGoBack() == true) web?.goBack() else onClose() }
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onClose) { Text("Close") }
+                    OutlinedTextField(search, { search = it }, singleLine = true, placeholder = { Text("Search ${provider.label}") }, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { web?.loadUrl(provider.searchUrl(search)) }) { Text("Go") }
+                }
+                androidx.compose.ui.viewinterop.AndroidView(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    factory = { ctx ->
+                        android.webkit.WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            webViewClient = object : android.webkit.WebViewClient() {
+                                override fun doUpdateVisitedHistory(view: android.webkit.WebView, url: String, isReload: Boolean) { current = url }
+                            }
+                            loadUrl(current)
+                            web = this
+                        }
+                    },
+                    onRelease = { it.destroy(); web = null },
+                )
+                Button(onClick = { onUse(current) }, modifier = Modifier.fillMaxWidth().padding(8.dp)) { Text("Download this page") }
             }
         }
     }

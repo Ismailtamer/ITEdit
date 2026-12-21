@@ -212,3 +212,28 @@ object JavaLinkHttp : LinkHttp {
         }
     }
 }
+
+/** A site the user can search in the in-app browser, then send the page they land on to the downloader. */
+data class MediaProvider(val label: String, private val searchTemplate: String, val home: String) {
+    /** The provider's own search page for [query]; its home page when [query] is blank. */
+    fun searchUrl(query: String): String {
+        val q = query.trim()
+        return if (q.isEmpty()) home else searchTemplate.replace("%s", java.net.URLEncoder.encode(q, "UTF-8"))
+    }
+}
+
+object MediaProviders {
+    val all = listOf(
+        MediaProvider("YouTube", "https://m.youtube.com/results?search_query=%s", "https://m.youtube.com/"),
+        MediaProvider("Google", "https://www.google.com/search?tbm=vid&q=%s", "https://www.google.com/"),
+        MediaProvider("TikTok", "https://www.tiktok.com/search?q=%s", "https://www.tiktok.com/"),
+        MediaProvider("Instagram", "https://www.instagram.com/explore/search/keyword/?q=%s", "https://www.instagram.com/"),
+        MediaProvider("Facebook", "https://m.facebook.com/search/videos/?q=%s", "https://m.facebook.com/watch/"),
+        MediaProvider("X", "https://x.com/search?f=video&q=%s", "https://x.com/explore"),
+        MediaProvider("Vimeo", "https://vimeo.com/search?q=%s", "https://vimeo.com/"),
+        MediaProvider("Dailymotion", "https://www.dailymotion.com/search/%s/videos", "https://www.dailymotion.com/"),
+        MediaProvider("Reddit", "https://www.reddit.com/search/?q=%s&type=media", "https://www.reddit.com/"),
+        MediaProvider("Pinterest", "https://www.pinterest.com/search/pins/?q=%s", "https://www.pinterest.com/"),
+        MediaProvider("SoundCloud", "https://m.soundcloud.com/search?q=%s", "https://m.soundcloud.com/"),
+    )
+}
