@@ -365,10 +365,6 @@ private fun ColorTab(style: TitleStyle, targets: List<ColorTarget>, live: (Title
     Swatches(TitleStyle.PALETTE, current, allowNone = target != ColorTarget.TEXT) { c ->
         commit(withColor(style, c?.let { TitleStyle.withOpacity(it, keepOpacity) }))
     }
-    CustomColor(current) { c, final ->
-        val s = withColor(style, TitleStyle.withOpacity(c, keepOpacity))
-        if (final) commit(s) else live(s)
-    }
     if (current != null) {
         ValueSlider("Opacity", TitleStyle.opacity(current), 0f..1f, ::percent, { live(withColor(style, TitleStyle.withOpacity(current, it))) }, { commit(style) })
     }
@@ -387,43 +383,6 @@ private fun ColorTab(style: TitleStyle, targets: List<ColorTarget>, live: (Title
             ValueSlider("Y padding", style.boxPadY, 0f..1.5f, ::percent, { live(style.copy(boxPadY = it)) }, { commit(style) })
         }
         else -> Unit
-    }
-}
-
-/** Any color: a hue bar and a light-to-dark bar, shown after tapping the rainbow swatch. */
-@Composable
-internal fun CustomColor(current: Int?, onColor: (Int, Boolean) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val hsv = remember(current) { FloatArray(3).also { android.graphics.Color.colorToHSV(current ?: -1, it) } }
-    var hue by remember(current) { mutableStateOf(hsv[0]) }
-    var shade by remember(current) { mutableStateOf(if (hsv[1] < 1f) 1f - hsv[1] else -(1f - hsv[2])) }
-    fun color(): Int {
-        val s = if (shade > 0f) 1f - shade else 1f
-        val v = if (shade < 0f) 1f + shade else 1f
-        return android.graphics.Color.HSVToColor(floatArrayOf(hue, s, v))
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(26.dp).clip(CircleShape)
-                .background(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)))
-                .clickable { open = !open },
-        )
-        Text(if (open) "  Custom color" else "  Custom color…", style = MaterialTheme.typography.labelMedium)
-    }
-    if (open) {
-        var hex by remember(current) { mutableStateOf(current?.let { Branding.hex(it or 0xFF000000.toInt()) } ?: "") }
-        val parsed = Branding.parseColor(hex)
-        OutlinedTextField(
-            value = hex,
-            onValueChange = { hex = it; Branding.parseColor(it)?.let { c -> onColor(c, false) } },
-            label = { Text("#hex or R, G, B") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            supportingText = { Text(parsed?.let { "RGB ${Branding.rgb(it)}" } ?: "e.g. #1E90FF") },
-            trailingIcon = { TextButton(onClick = { parsed?.let { onColor(it, true) } }, enabled = parsed != null) { Text("Set") } },
-        )
-        ValueSlider("Hue", hue, 0f..360f, { "${it.roundToInt()}°" }, { hue = it; onColor(color(), false) }, { onColor(color(), true) }, scale = 1f)
-        ValueSlider("Light/dark", shade, -1f..1f, { "${(it * 100).roundToInt()}" }, { shade = it; onColor(color(), false) }, { onColor(color(), true) })
     }
 }
 
@@ -616,7 +575,8 @@ internal fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, on
     // Brand colors (P3-08a) come first, marked with a dot.
     val brandColors by BrandColors.colors.collectAsState()
     val brand = brandColors.map { it or 0xFF000000.toInt() }
-    val colors = brand + palette.filter { it !in brand }
+    val recent by RecentColors.colors.collectAsState()
+    val colors = brand + recent.filter { it !in brand } + palette.filter { it !in brand && it !in recent }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (allowNone) {
             item {
@@ -637,6 +597,7 @@ internal fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, on
                 contentAlignment = Alignment.BottomEnd,
             ) { if (c in brand) Text("★", fontSize = 9.sp, color = if (Color(c).luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.padding(2.dp)) }
         }
+        item { PickerSwatch(selected) { onPick(it) } }
     }
 }
 

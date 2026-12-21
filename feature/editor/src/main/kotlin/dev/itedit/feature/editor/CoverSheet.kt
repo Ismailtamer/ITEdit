@@ -139,6 +139,7 @@ internal fun CoverSheet(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                                 .clickable { draft = draft.copy(textColor = c) },
                         )
                     }
+                    PickerSwatch(draft.textColor.toInt(), 32) { draft = draft.copy(textColor = it.toLong() and 0xFFFFFFFFL) }
                 }
             }
             Text(

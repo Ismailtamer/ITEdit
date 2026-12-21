@@ -516,7 +516,6 @@ private fun CaptionColorTab(style: SubtitleStyle, set: (SubtitleStyle) -> Unit) 
     Swatches(SubtitleStyle.COLORS + TitleStyle.PALETTE, current, allowNone = target != CaptionColorTarget.TEXT) { c ->
         set(withColor(style, c?.let { TitleStyle.withOpacity(it, keepOpacity) }).copy(presetId = null))
     }
-    CustomColor(current) { c, final -> if (final) set(withColor(style, TitleStyle.withOpacity(c, keepOpacity)).copy(presetId = null)) }
     if (current != null && target == CaptionColorTarget.BACKGROUND) {
         var o by remember(current) { mutableFloatStateOf(TitleStyle.opacity(current)) }
         ValueSlider("Opacity", o, 0f..1f, ::percent, { o = it }, { set(withColor(style, TitleStyle.withOpacity(current, o)).copy(presetId = null)) })
@@ -594,6 +593,7 @@ private fun SpeakersDialog(vm: EditorViewModel, doc: ProjectDocument, onDismiss:
                                     .clickable { looks[i].value = look.copy(color = c) },
                             )
                         }
+                        PickerSwatch(look.color, 28) { looks[i].value = look.copy(color = it) }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("S" to 0.8f, "M" to 1f, "L" to 1.25f).forEach { (n, k) ->

@@ -109,6 +109,7 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         .clickable { onChange(style.copy(highlightColor = c, presetId = null)) },
                 )
             }
+            PickerSwatch(style.highlightColor, 28) { onChange(style.copy(highlightColor = it, presetId = null)) }
         }
         if (style.wordFx == WordFx.GLOW || style.wordFx == WordFx.FLICKER) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Glow", style = MaterialTheme.typography.labelLarge)
@@ -119,6 +120,7 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         .clickable { onChange(style.copy(glowColor = c, presetId = null)) },
                 )
             }
+            PickerSwatch(style.glowColor, 28) { onChange(style.copy(glowColor = it, presetId = null)) }
         }
         if (style.wordFx != WordFx.NONE) {
             AdjustSlider("Speed", style.fxSpeed, 0.25f..3f, "${"%.1f".format(style.fxSpeed)}x") { onChange(style.copy(fxSpeed = it, presetId = null)) }
