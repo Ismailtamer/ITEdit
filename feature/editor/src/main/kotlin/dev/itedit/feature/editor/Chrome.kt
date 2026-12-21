@@ -19,6 +19,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -113,7 +117,7 @@ internal fun ProgressLine(label: String, percent: Int?, modifier: Modifier = Mod
 /** Frame-shape picker: one orange pill showing the active ratio; the menu names each social format. */
 @Composable
 internal fun RatioMenu(active: dev.itedit.core.project.AspectRatio, hasOriginal: Boolean, onPick: (dev.itedit.core.project.AspectRatio) -> Unit) {
-    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box {
         ToolPill(active.label, { open = true }, selected = true)
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
