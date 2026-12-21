@@ -54,6 +54,7 @@ import dev.itedit.core.project.VizStyle
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.project.font.OpenFont
+import dev.itedit.core.project.font.WebFont
 import dev.itedit.core.storage.FontAddResult
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.storage.MediaLocator
@@ -1066,6 +1067,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadOpenFont(font: OpenFont) {
         if (font.family in _state.value.fontsBusy) return
         fontJob(font.family) { fonts.downloadOpen(font) }
+    }
+
+    fun downloadWebFont(font: WebFont) {
+        if (font.url in _state.value.fontsBusy) return
+        fontJob(font.url) { fonts.downloadWeb(font) }
     }
 
     private fun fontJob(busyKey: String, work: suspend () -> FontAddResult) {
