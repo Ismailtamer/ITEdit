@@ -1685,7 +1685,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Downloads an open-source template and opens it as a new project. */
     fun useOnlineTemplate(entry: TemplateCatalog.Entry) = launchBusy {
         busyProgress("Downloading ${entry.name}")
-        val file = File(app.cacheDir, "template-${FontLibrary.sha1(entry.id)}.zip")
+        val file = File(getApplication<Application>().cacheDir, "template-${FontLibrary.sha1(entry.id)}.zip")
         try {
             withContext(Dispatchers.IO) { file.writeBytes(FontLibrary.httpBytes(entry.url)) }
             val parent = store.projectsFolder
