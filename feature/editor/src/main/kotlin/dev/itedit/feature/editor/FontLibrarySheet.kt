@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,13 +136,43 @@ private fun NoticeBanner(notice: FontNotice, onDismiss: () -> Unit) {
 @Composable
 private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> Unit) {
     val fonts by vm.fonts.fonts.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var scriptFilter by rememberSaveable { mutableStateOf<FontScript?>(null) }
     val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) vm.setAssetsFolder(uri)
     }
-    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val shown = remember(fonts, query, scriptFilter) {
+        val q = query.trim()
+        fonts.filter { f ->
+            (scriptFilter == null || vm.fonts.scriptOf(f) == scriptFilter) &&
+                (q.isEmpty() || f.family.contains(q, ignoreCase = true) || f.style.contains(q, ignoreCase = true))
+        }
+    }
+    val scripts = remember(fonts) {
+        fonts.mapNotNull { vm.fonts.scriptOf(it) }.distinct().sortedBy { it.label }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onImport) { Text("Import font files") }
         OutlinedButton(onClick = { chooseFolder.launch(vm.fonts.assetsFolder) }) {
             Text(if (vm.fonts.assetsFolder == null) "Link a folder" else "Change folder")
+        }
+    }
+    if (fonts.isNotEmpty()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+            placeholder = { Text("Search ${fonts.size} fonts…") },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        if (scripts.size > 1) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item(key = "__my_all__") { FilterChip(selected = scriptFilter == null, onClick = { scriptFilter = null }, label = { Text("All") }) }
+                items(scripts, key = { it.name }) { s ->
+                    FilterChip(selected = scriptFilter == s, onClick = { scriptFilter = if (scriptFilter == s) null else s }, label = { Text(s.label) })
+                }
+            }
         }
     }
     if (EditorViewModel.IMPORTING in state.fontsBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -151,12 +182,14 @@ private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> U
                 item {
                     Text(
                         "No fonts yet. Import .ttf, .otf, .ttc, .woff or .woff2 files from your phone, " +
-                            "get free fonts in the Google Fonts tab, or link a folder that has a fonts/ subfolder.",
+                            "get free fonts in the Google Fonts tab, or link a folder (subfolders & .zip packs are scanned automatically).",
                         Modifier.padding(16.dp),
                     )
                 }
+            } else if (shown.isEmpty() && !state.fontsRefreshing) {
+                item { Text("No matching fonts.", Modifier.padding(16.dp)) }
             }
-            fonts.groupBy { it.source }.toSortedMap().forEach { (source, list) ->
+            shown.groupBy { it.source }.toSortedMap().forEach { (source, list) ->
                 item(key = "h-$source") {
                     Text(
                         "${source.label} · ${list.size}",
