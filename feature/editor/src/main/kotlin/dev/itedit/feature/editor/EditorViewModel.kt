@@ -109,6 +109,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -202,6 +203,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var locateJob: Job? = null
 
     init {
+        // There is no recycle bin any more: projects trashed by an older version come back to the list, where they can be deleted.
+        viewModelScope.launch {
+            val old = store.recents.first().filter { it.trashedAtMs != null }.map { it.projectId }
+            if (old.isNotEmpty()) store.restore(old)
+        }
         // Preview swaps heavy sources for their proxies as each one finishes.
         viewModelScope.launch { ProxyManager.ready.collect { preview.proxies = it } }
         // Reverse / stabilize / smooth slow-mo results swap the clip's media in one undo step (P2-18).
@@ -1780,6 +1786,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (!ok && _templateCatalog.value == null) toast("Couldn't load templates. Check the connection and try again.")
         }
+    }
+
+    /** The still of a template, downloaded once into the cache (null offline or when the entry has none). */
+    suspend fun templateThumb(entry: TemplateCatalog.Entry): ImageBitmap? = withContext(Dispatchers.IO) {
+        if (entry.thumb.isBlank()) return@withContext null
+        val dir = File(getApplication<Application>().cacheDir, "template-thumbs").apply { mkdirs() }
+        val file = File(dir, FontLibrary.sha1(entry.thumb) + ".jpg")
+        runCatching {
+            if (!file.exists()) File(file.path + ".tmp").apply { writeBytes(FontLibrary.httpBytes(entry.thumb)) }.renameTo(file)
+            BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+        }.getOrNull()
     }
 
     /** Downloads an open-source template and opens it as a new project. */
