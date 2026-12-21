@@ -22,6 +22,7 @@ import dev.itedit.core.media.BurnInCaptionLayer
 import dev.itedit.core.media.BurnInCaptions
 import dev.itedit.core.media.CoverPainter
 import dev.itedit.core.media.Exporter
+import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.media.StickerFrames
 import dev.itedit.core.ffmpeg.Ffmpeg
 import dev.itedit.core.project.BilingualMode
@@ -222,6 +223,9 @@ class ExportService : Service() {
                 }
                 val titleStickers = titles.takeIf { t -> t.any { it.style.sticker != null } }
                     ?.let { StickerFrames(File(filesDir, "stickers")) }
+                // Visualizer layers need their audio analysed before the first frame is drawn.
+                titles.mapNotNull { it.style.viz }.distinctBy { it.sourceKey }
+                    .forEach { SpectrumStore.ensure(this, it.sourceKey, it.sourceUri) }
                 val format = request.settings.format
                 val converted = format != ExportFormat.MP4
                 val removeVideo = !format.video

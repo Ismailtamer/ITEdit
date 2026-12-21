@@ -23,15 +23,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.itedit.feature.editor.ITEditRoot
+import dev.itedit.feature.editor.IncomingShare
 import dev.itedit.feature.editor.ITEditTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        IncomingShare.handle(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        if (savedInstanceState == null) IncomingShare.handle(intent)
         val crash = if (savedInstanceState == null) CrashReport.take(this) else null
         setContent {
             ITEditTheme {

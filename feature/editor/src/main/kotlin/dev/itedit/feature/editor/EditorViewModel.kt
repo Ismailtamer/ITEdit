@@ -13,6 +13,7 @@ import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
+import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.project.ElementCatalog
 import dev.itedit.core.project.VideoCover
 import dev.itedit.core.project.AspectRatio
@@ -49,10 +50,14 @@ import dev.itedit.core.project.RoughCut
 import dev.itedit.core.project.Silences
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
+import dev.itedit.core.project.TitleAnim
+import dev.itedit.core.project.TemplateCatalog
 import dev.itedit.core.project.Titles
+import dev.itedit.core.project.VizStyle
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.project.font.GoogleFamily
 import dev.itedit.core.project.font.OpenFont
+import dev.itedit.core.project.font.WebFont
 import dev.itedit.core.storage.FontAddResult
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.storage.MediaLocator
@@ -104,6 +109,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -197,6 +203,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var locateJob: Job? = null
 
     init {
+        // There is no recycle bin any more: projects trashed by an older version come back to the list, where they can be deleted.
+        viewModelScope.launch {
+            val old = store.recents.first().filter { it.trashedAtMs != null }.map { it.projectId }
+            if (old.isNotEmpty()) store.restore(old)
+        }
         // Preview swaps heavy sources for their proxies as each one finishes.
         viewModelScope.launch { ProxyManager.ready.collect { preview.proxies = it } }
         // Reverse / stabilize / smooth slow-mo results swap the clip's media in one undo step (P2-18).
@@ -651,6 +662,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (skipped > 0) toast("$skipped on locked lanes were kept")
     }
 
+    /** One-tap link toggle for the selected clip: unlinks its group, or links it with every clip it overlaps on other unlocked lanes. */
+    fun toggleLinkSelected() {
+        val id = _state.value.selectedClipId ?: return
+        val tl = currentDoc()?.timeline ?: return
+        val clip = runCatching { tl.findClip(id).second }.getOrNull() ?: return
+        if (clip.linkId != null) {
+            edit { Links.unlink(it, setOf(id)) }
+            toast("Unlinked")
+            return
+        }
+        val others = tl.tracks.filter { !it.locked }.flatMap { it.clips }
+            .filter { it.id != id && it.startUs < clip.endUs && it.endUs > clip.startUs }.map { it.id }
+        if (others.isEmpty()) { toast("No overlapping clip on another lane to link"); return }
+        edit { Links.link(it, others.toSet() + id, newId()) }
+        toast("Linked: split and delete act together")
+    }
+
     /** Links the picked clips so split and delete act on all of them; picking already linked clips unlinks them. */
     fun linkMulti() {
         val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
@@ -804,8 +832,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addClipEffect(clipId: String, kind: EffectKind) = edit { Edits.addEffect(it, clipId, kind) }
 
-    fun updateClipEffect(clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null) =
-        edit { Edits.updateEffect(it, clipId, index, intensity, enabled) }
+    fun updateClipEffect(
+        clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null,
+        speed: Float? = null, size: Float? = null, angle: Float? = null, color: Int? = null,
+    ) = edit { Edits.updateEffect(it, clipId, index, intensity, enabled, speed, size, angle, color) }
 
     fun removeClipEffect(clipId: String, index: Int) = edit { Edits.removeEffect(it, clipId, index) }
 
@@ -1064,6 +1094,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         fontJob(IMPORTING) { fonts.importFiles(uris) }
     }
 
+    /** Imports every font (and .zip pack) found in a picked folder and its subfolders. */
+    fun importFontFolder(tree: Uri) = fontJob(IMPORTING) { fonts.importTree(tree) }
+
     fun downloadGoogleFont(family: GoogleFamily) {
         if (family.family in _state.value.fontsBusy) return
         fontJob(family.family) { fonts.downloadGoogle(family) }
@@ -1072,6 +1105,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadOpenFont(font: OpenFont) {
         if (font.family in _state.value.fontsBusy) return
         fontJob(font.family) { fonts.downloadOpen(font) }
+    }
+
+    fun downloadWebFont(font: WebFont) {
+        if (font.url in _state.value.fontsBusy) return
+        fontJob(font.url) { fonts.downloadWeb(font) }
     }
 
     private fun fontJob(busyKey: String, work: suspend () -> FontAddResult) {
@@ -1143,6 +1181,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addTitle(style: TitleStyle = TitleStyle(), trackId: String? = null) = docEdit { doc ->
         val (next, clipId) = Titles.add(doc, _state.value.playheadUs, style, ::newId, trackId)
         _state.update { it.copy(selectedClipId = clipId) }
+        next
+    }
+
+    /**
+     * Adds an audio visualizer at the playhead (a title layer that draws the spectrum of the sound there): the audio
+     * clip or video under the playhead, else the first one on the timeline. Its length follows that clip.
+     */
+    fun addVisualizer() = docEdit { doc ->
+        val at = _state.value.playheadUs
+        val clips = doc.timeline.tracks.filter { !it.muted }.flatMap { it.clips }.filter { c ->
+            doc.mediaById(c.mediaId)?.let { it.kind == MediaKind.AUDIO || (it.kind == MediaKind.VIDEO && it.audioSampleRate > 0) } == true
+        }
+        val clip = clips.firstOrNull { at in it } ?: clips.minByOrNull { it.startUs } ?: throw EditException("Add a video or audio clip first")
+        val media = doc.mediaById(clip.mediaId)!!
+        val start = if (at in clip) at else clip.startUs
+        val viz = VizStyle(
+            sourceKey = "${media.id}-${media.sizeBytes}", sourceUri = media.bundledPath ?: media.originalUri,
+            offsetUs = clip.sourceAt(start),
+        )
+        val style = TitleStyle(
+            text = "", sizeFraction = 0.18f, color = 0xFF4DD2FF.toInt(), gradientColor = 0xFFFF4FA3.toInt(), shadow = false,
+            animIn = TitleAnim.FADE, animOut = TitleAnim.FADE, viz = viz,
+        )
+        val (next, clipId) = Titles.add(doc, start, style, ::newId, durationUs = (clip.endUs - start).coerceAtLeast(Titles.DEFAULT_DURATION_US))
+        _state.update { it.copy(selectedClipId = clipId) }
+        SpectrumStore.prepare(getApplication<Application>(), viz.sourceKey, viz.sourceUri)
         next
     }
 
@@ -1490,6 +1554,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         clipIds: Set<String> = emptySet(),
         formalArabic: Boolean = false,
         wizardPlan: AutoCaptionWizardPlan? = null,
+        /** Script text to sync to the sound of one clip instead of using the words the engine heard. */
+        script: String? = null,
     ) {
         if (AutoCaptions.isRunning) return
         val doc = currentDoc() ?: return
@@ -1507,13 +1573,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             toast(if (clipIds.isEmpty()) "Add a video or voice clip first" else "Pick a video or voice clip to caption")
             return
         }
+        if (script != null && items.size > 1) {
+            toast("To sync a script, pick one clip: tap Select on the timeline first")
+            return
+        }
         if (wizardPlan != null && !wizardPlan.isEmpty) {
             pendingWizardPlans[doc.id] = wizardPlan
         } else {
             pendingWizardPlans.remove(doc.id)
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic, script = script))
     }
 
     fun cancelAutoCaptions() {
@@ -1694,6 +1764,55 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         busyProgress("Unpacking archive")
         val (uri, doc) = store.importArchive(parent, archive)
         openLoaded(uri, doc, "Imported ${doc.name}")
+    }
+
+    // ---- Open-source templates (home) -----------------------------------------------------------------------
+
+    private val templateCacheFile = File(app.filesDir, "catalog/templates.json")
+    private val _templateCatalog = MutableStateFlow<TemplateCatalog?>(null)
+    val templateCatalog: StateFlow<TemplateCatalog?> = _templateCatalog.asStateFlow()
+
+    /** Shows the cached template list at once, then refreshes it from the network. False when offline and nothing is cached. */
+    fun loadTemplateCatalog() {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { TemplateCatalog.parse(templateCacheFile.readText()) }.getOrNull()?.let { _templateCatalog.value = it }
+                runCatching {
+                    val text = FontLibrary.httpText(TemplateCatalog.URL)
+                    _templateCatalog.value = TemplateCatalog.parse(text) // only text that parses is kept
+                    templateCacheFile.parentFile?.mkdirs()
+                    templateCacheFile.writeText(text)
+                }.isSuccess
+            }
+            if (!ok && _templateCatalog.value == null) toast("Couldn't load templates. Check the connection and try again.")
+        }
+    }
+
+    /** The still of a template, downloaded once into the cache (null offline or when the entry has none). */
+    suspend fun templateThumb(entry: TemplateCatalog.Entry): ImageBitmap? = withContext(Dispatchers.IO) {
+        if (entry.thumb.isBlank()) return@withContext null
+        val dir = File(getApplication<Application>().cacheDir, "template-thumbs").apply { mkdirs() }
+        val file = File(dir, FontLibrary.sha1(entry.thumb) + ".jpg")
+        runCatching {
+            if (!file.exists()) File(file.path + ".tmp").apply { writeBytes(FontLibrary.httpBytes(entry.thumb)) }.renameTo(file)
+            BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+        }.getOrNull()
+    }
+
+    /** Downloads an open-source template and opens it as a new project. */
+    fun useOnlineTemplate(entry: TemplateCatalog.Entry) = launchBusy {
+        busyProgress("Downloading ${entry.name}")
+        val file = File(getApplication<Application>().cacheDir, "template-${FontLibrary.sha1(entry.id)}.zip")
+        try {
+            withContext(Dispatchers.IO) { file.writeBytes(FontLibrary.httpBytes(entry.url)) }
+            val parent = store.projectsFolder
+                ?: throw IllegalStateException("Choose where projects are saved first (Change where new projects are saved).")
+            val taken = recents.value.mapTo(HashSet()) { it.name }
+            val (uri, doc) = store.importArchive(parent, Uri.fromFile(file), ProjectStore.uniqueName(entry.name) { it in taken })
+            openLoaded(uri, doc, "Started from ${entry.name}")
+        } finally {
+            file.delete()
+        }
     }
 
     // ---- Home library ---------------------------------------------------------------------------------------

@@ -224,11 +224,18 @@ object Edits {
         updateEffects(timeline, clipId) { it + ClipEffect(kind, intensity.coerceIn(0f, 1f)) }
 
     /** Changes the effect at [index]; null arguments keep the current value. */
-    fun updateEffect(timeline: Timeline, clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null): Timeline =
+    fun updateEffect(
+        timeline: Timeline, clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null,
+        speed: Float? = null, size: Float? = null, angle: Float? = null, color: Int? = null,
+    ): Timeline =
         updateEffects(timeline, clipId) { list ->
             val e = list.getOrNull(index) ?: throw EditException("No effect $index")
             list.toMutableList().also {
-                it[index] = e.copy(intensity = intensity?.coerceIn(0f, 1f) ?: e.intensity, enabled = enabled ?: e.enabled)
+                it[index] = e.copy(
+                    intensity = intensity?.coerceIn(0f, 1f) ?: e.intensity, enabled = enabled ?: e.enabled,
+                    speed = speed?.coerceIn(0.1f, 5f) ?: e.speed, size = size?.coerceIn(0f, 1f) ?: e.size,
+                    angle = angle?.coerceIn(-360f, 360f) ?: e.angle, color = color ?: e.color,
+                )
             }
         }
 

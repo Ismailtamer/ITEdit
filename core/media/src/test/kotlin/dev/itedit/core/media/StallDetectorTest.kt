@@ -46,4 +46,15 @@ class StallDetectorTest {
         d.tick(t + 16, true, pos, duration)
         assertEquals(Action.Reseek(pos + 100_000), d.tick(t + 1_016, true, pos, duration))
     }
+
+    @Test
+    fun slowBufferingGetsLongerGraceThanAFrozenClock() {
+        val d = StallDetector(stallAfterMs = 1_000, bufferingStallAfterMs = 8_000)
+        d.tick(0, true, 5_000_000, duration, buffering = true)
+        assertEquals(Action.None, d.tick(7_000, true, 5_000_000, duration, buffering = true))
+        assertEquals(Action.Reseek(5_100_000), d.tick(8_000, true, 5_000_000, duration, buffering = true))
+        val f = StallDetector(stallAfterMs = 1_000, bufferingStallAfterMs = 8_000)
+        f.tick(0, true, 5_000_000, duration)
+        assertEquals(Action.Reseek(5_100_000), f.tick(1_000, true, 5_000_000, duration))
+    }
 }

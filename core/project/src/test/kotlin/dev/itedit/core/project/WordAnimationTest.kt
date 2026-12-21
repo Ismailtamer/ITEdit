@@ -50,4 +50,19 @@ class WordAnimationTest {
         assertEquals(WordFx.CLOUD, out.wordFx)
         assertEquals(CaptionPresets.ALL.size, CaptionPresets.ALL.map { it.id }.toSet().size)
     }
+
+    @Test fun speedStrengthAndDirectionAdjustTheEffect() {
+        val t = 1_000_000L + 100_000
+        val slow = WordAnimation.frame(WordFx.SLIDE_UP, words, 1, t, 5_000_000, speed = 0.5f)
+        val fast = WordAnimation.frame(WordFx.SLIDE_UP, words, 1, t, 5_000_000, speed = 2f)
+        assertTrue(slow.alpha < fast.alpha, "faster speed gets further in the same time")
+        val soft = WordAnimation.frame(WordFx.POP, words, 1, 1_120_000, 5_000_000, strength = 0.5f)
+        val hard = WordAnimation.frame(WordFx.POP, words, 1, 1_120_000, 5_000_000, strength = 2f)
+        assertTrue(hard.scale > soft.scale && soft.scale > 1f)
+        val left = WordAnimation.frame(WordFx.SLIDE_UP, words, 1, t, 5_000_000, direction = WordAnimation.DIR_LEFT)
+        assertEquals(0f, left.dy)
+        assertTrue(left.dx < 0f)
+        val plain = WordAnimation.frame(WordFx.KARAOKE, words, 1, 1_400_000, 5_000_000, direction = WordAnimation.DIR_LEFT)
+        assertEquals(0f, plain.dx)
+    }
 }

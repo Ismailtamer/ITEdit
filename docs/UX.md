@@ -4,16 +4,16 @@ Goal: feel as fast and direct as the best mobile editors (CapCut, VN, KineMaster
 keeping our own look. Copy interaction patterns, never branding, icons, layouts pixel-for-pixel, or asset styles.
 
 ## Home (project library, H-01)
-- "Your projects" with a full-width **New project** button. Chips switch Projects / Templates / Trash (with counts);
+- "Your projects" with a full-width **New project** button. Chips switch Projects / Templates (with counts); an **Open-source templates** chip opens a sheet of free starter projects, each with a picture of its titles (search; sort Popular / Newest / Oldest / A–Z; Use downloads and opens one). Catalog and archives live in `catalog/templates` (add one by PR; rebuild packs with `ITEDIT_GENERATE_TEMPLATES=1`, see TemplateCatalogTest);
   a second chip row filters by folder once any folder exists. Folders are labels in the app database only.
 - Sorted by last edit, projects are grouped **Today / Past 30 days / Older**; other sorts (created, name, length)
   are one list. Grid or list, remembered. Search ignores case, accents and Arabic tashkeel/letter forms.
 - Each project: cover (custom photo, else a frame ~1 s into the first visual clip, cached in `files/covers`),
   duration badge, name (bidi-safe, Arabic aligns right), date and folder. Tap opens; long-press starts multi-select
-  (Move to folder, Move to trash; in Trash: Restore, Delete forever).
+  (Move to folder, Delete).
 - ⋯ sheet: Move to folder, Share / export project (.itedit.zip, never paywalled), Rename, Save as template,
-  Duplicate, Change cover / Automatic cover, Move to trash. Trash is never emptied automatically; Delete forever
-  asks first and removes only the `.itedit` folder, never the original media.
+  Duplicate, Change cover / Automatic cover, Delete. There is no recycle bin: Delete asks first and removes only
+  the `.itedit` folder, never the original media. Projects an older version trashed are restored to the list on start.
 - **Video cover (VN-style):** "🖼 Cover" in the transport row or the Export sheet. Pick any moment (slider, or
   Use playhead) or import a photo (cropped to the frame), plus optional text (top/middle/bottom, 6 colours,
   outlined so it stays crisp). Saved in `project.json` (`cover`), photo in `files/covers/<id>-source.jpg`. It

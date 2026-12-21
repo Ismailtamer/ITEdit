@@ -57,6 +57,8 @@ data class TitleStyle(
     val animIn: TitleAnim = TitleAnim.FADE,
     val animOut: TitleAnim = TitleAnim.FADE,
     val animDurationUs: Long = 400_000,
+    /** How far the animation moves, scales and spins: 1 = as designed, 0 = barely, 2 = double. */
+    val animStrength: Float = 1f,
     /** Extra text and shape layers (P2-20), drawn behind the main text in list order. */
     val blocks: List<TitleBlock> = emptyList(),
     // Text panel (P3-06a). Sizes below are fractions of the text size unless noted.
@@ -94,6 +96,8 @@ data class TitleStyle(
     val opacity: Float = 1f,
     // Catalog stickers (P3-06e): a downloaded picture or Lottie animation drawn like a logo (same size, plate,
     // opacity and spot fields). Key is `<source>/<path>` from [ElementCatalog].
+    /** Audio visualizer settings; with this set the layer draws the spectrum of that audio instead of text. */
+    val viz: VizStyle? = null,
     /** Catalog sticker key, or null. */
     val sticker: String? = null,
     /** Paint a one-colour icon in [color] instead of its own colours. */
@@ -113,9 +117,9 @@ data class TitleStyle(
      */
     fun withLook(look: TitleStyle): TitleStyle = look.copy(
         text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
-        animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, blocks = blocks,
+        animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, animStrength = animStrength, blocks = blocks,
         logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin,
-        sticker = sticker, stickerTint = stickerTint,
+        sticker = sticker, stickerTint = stickerTint, viz = viz,
     )
 
     companion object {
@@ -212,8 +216,15 @@ object TitleAnimation {
             localUs < d -> shape(style.animIn, localUs.toFloat() / d)
             localUs > durationUs - d -> shape(style.animOut, (durationUs - localUs).coerceAtLeast(0).toFloat() / d)
             else -> TitleFrame()
-        }
+        }.strengthened(style.animStrength)
     }
+
+    /** Scales how far the frame departs from the settled title; fades and typewriter timing are unchanged. */
+    private fun TitleFrame.strengthened(k: Float): TitleFrame =
+        if (k == 1f) this else copy(
+            scale = (1f + (scale - 1f) * k).coerceAtLeast(0.02f), scaleX = (1f + (scaleX - 1f) * k).coerceAtLeast(0.02f),
+            dx = dx * k, dy = dy * k, rotation = rotation * k,
+        )
 
     /** [p] goes 0 (hidden) to 1 (settled); out-animations play it backwards. */
     fun shape(anim: TitleAnim, p: Float): TitleFrame {

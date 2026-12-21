@@ -33,6 +33,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -119,18 +123,18 @@ internal fun ToolPill(
     val isSelected = selected
     Row(
         Modifier.minimumInteractiveComponentSize()
-            .height(34.dp)
+            .height(36.dp)
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
             .semantics { this.selected = isSelected }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (leading != null) CompositionLocalProvider(LocalContentColor provides fg, content = leading)
-        Text(label, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -259,7 +263,15 @@ internal fun SheetActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+        Box(
+            Modifier.size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (destructive) DeleteRed.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, (if (destructive) DeleteRed else MaterialTheme.colorScheme.outlineVariant).copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+        }
         Column(Modifier.weight(1f)) {
             Text(label, color = tint, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
@@ -267,4 +279,30 @@ internal fun SheetActionRow(
             }
         }
     }
+}
+
+/** Frame-shape picker: one orange pill showing the active ratio; the menu names each social format. */
+@Composable
+internal fun RatioMenu(active: dev.itedit.core.project.AspectRatio, hasOriginal: Boolean, onPick: (dev.itedit.core.project.AspectRatio) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        ToolPill(active.label, { open = true }, selected = true)
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (a in dev.itedit.core.project.AspectRatio.entries.filter { it != dev.itedit.core.project.AspectRatio.ORIGINAL || hasOriginal }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (a == active) "✓ ${a.label} · ${ratioName(a)}" else "${a.label} · ${ratioName(a)}") },
+                    onClick = { open = false; onPick(a) },
+                )
+            }
+        }
+    }
+}
+
+private fun ratioName(a: dev.itedit.core.project.AspectRatio) = when (a) {
+    dev.itedit.core.project.AspectRatio.LANDSCAPE_16_9 -> "YouTube, Facebook"
+    dev.itedit.core.project.AspectRatio.PORTRAIT_9_16 -> "Reel, TikTok, Shorts"
+    dev.itedit.core.project.AspectRatio.SQUARE_1_1 -> "Instagram, Facebook post"
+    dev.itedit.core.project.AspectRatio.PORTRAIT_4_5 -> "Instagram portrait"
+    dev.itedit.core.project.AspectRatio.CINEMA_235 -> "Cinema"
+    dev.itedit.core.project.AspectRatio.ORIGINAL -> "Source clip"
 }
