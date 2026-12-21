@@ -126,13 +126,23 @@ private fun StickerGrid(vm: EditorViewModel, catalog: ElementCatalog, items: Lis
 
 @Composable
 private fun StickerThumb(lib: ElementLibrary, key: String, tint: Boolean) {
-    val ready by produceState(lib.isReady(key), key) { value = lib.ensure(key) }
-    val bitmap = remember(key, ready) { if (ready) lib.frames.frame(key, 600_000)?.copy(Bitmap.Config.ARGB_8888, false) else null }
+    val bitmap by produceState<Bitmap?>(null, key) {
+        val ready = lib.isReady(key) || lib.ensure(key)
+        if (ready) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                lib.frames.frame(key, 600_000)?.copy(Bitmap.Config.ARGB_8888, false)
+            }
+        }
+    }
     if (bitmap == null) Text("…", color = Color(0x88FFFFFF))
-    else Image(
-        bitmap.asImageBitmap(), null, Modifier.size(48.dp), contentScale = ContentScale.Fit,
-        colorFilter = if (tint) ColorFilter.tint(Color.White) else null,
-    )
+    else {
+        val bmp = bitmap!!
+        val img = remember(bmp) { bmp.asImageBitmap() }
+        Image(
+            img, null, Modifier.size(48.dp), contentScale = ContentScale.Fit,
+            colorFilter = if (tint) ColorFilter.tint(Color.White) else null,
+        )
+    }
     if (ElementCatalog.isAnimated(key)) Box(Modifier.fillMaxSize().padding(3.dp), contentAlignment = Alignment.TopEnd) {
         Text("▶", fontSize = 8.sp, color = Color(0xCCFFFFFF))
     }

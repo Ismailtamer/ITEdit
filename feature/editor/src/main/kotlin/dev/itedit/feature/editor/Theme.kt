@@ -1,6 +1,8 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -20,8 +22,17 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun ITEditTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, typography = Type, content = content)
+    MaterialTheme(colorScheme = Colors, typography = Type, shapes = StudioShapes, content = content)
 }
+
+/** Consistent corner geometry across buttons, cards, sheets, dialogs and chips. */
+private val StudioShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
 
 /** The red used for every delete action. */
 internal val DeleteRed = Color(0xFFFF4D4F)
@@ -47,6 +58,9 @@ internal object StudioRadii {
 @Composable
 internal fun bidiTextStyle(base: TextStyle = MaterialTheme.typography.bodyMedium): TextStyle =
     base.copy(textDirection = TextDirection.Content)
+
+/** Tabular numerals so timecodes, percentages and slider readouts never jitter horizontally. */
+internal fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 private val Colors = darkColorScheme(
     primary = Color(0xFFFFC247),

@@ -32,9 +32,7 @@ import kotlin.math.roundToInt
 internal fun AudioSheet(vm: EditorViewModel, clip: Clip, canDuck: Boolean, onDismiss: () -> Unit) {
     val fx = clip.audio
     val set = { f: AudioFx -> vm.setClipAudioFx(clip.id, f) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Audio", style = MaterialTheme.typography.titleLarge)
+    StudioSheetFrame(title = "Audio", onDismiss = onDismiss, onReset = { set(AudioFx()) }) {
             FadeRow("Fade in", fx.fadeInUs) { set(fx.copy(fadeInUs = it)) }
             FadeRow("Fade out", fx.fadeOutUs) { set(fx.copy(fadeOutUs = it)) }
             Text("Equalizer", style = MaterialTheme.typography.titleSmall)
@@ -81,7 +79,6 @@ internal fun AudioSheet(vm: EditorViewModel, clip: Clip, canDuck: Boolean, onDis
                 }
                 Switch(checked = fx.compress, onCheckedChange = { set(fx.copy(compress = it)) })
             }
-        }
     }
 }
 
@@ -114,7 +111,11 @@ private fun PanSlider(pan: Float, key: String, onCommit: (Float) -> Unit) {
             modifier = Modifier.weight(1f),
         )
         val pct = (drag * 100).roundToInt()
-        Text(if (pct == 0) "Centre" else if (pct < 0) "L ${-pct}" else "R $pct", Modifier.width(56.dp))
+        Text(
+            if (pct == 0) "Centre" else if (pct < 0) "L ${-pct}" else "R $pct",
+            Modifier.width(56.dp),
+            style = MaterialTheme.typography.labelMedium.tabular(),
+        )
     }
 }
 

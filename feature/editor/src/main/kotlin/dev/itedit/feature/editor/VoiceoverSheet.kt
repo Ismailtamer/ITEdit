@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -33,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -123,9 +127,10 @@ internal fun VoiceoverSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: ()
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Voiceover", style = MaterialTheme.typography.titleMedium)
+    StudioSheetFrame(
+        title = "Voiceover",
+        onDismiss = { if (phase != VoPhase.RECORDING) onDismiss() },
+    ) {
             when (phase) {
                 VoPhase.IDLE -> {
                     Text(
@@ -133,7 +138,7 @@ internal fun VoiceoverSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: ()
                             "overlapping takes get their own lane.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = playVideo, onClick = { playVideo = !playVideo }, label = { Text("Play video while recording") })
                         if (playVideo) {
                             FilterChip(selected = muteVideo, onClick = { muteVideo = !muteVideo }, label = { Text("Mute video sound") })
@@ -153,20 +158,21 @@ internal fun VoiceoverSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: ()
                     if (!granted) Text("Needs microphone permission.", style = MaterialTheme.typography.bodySmall)
                 }
                 VoPhase.COUNTDOWN -> {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text("$count", fontSize = 56.sp) }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("$count", fontSize = 56.sp, style = MaterialTheme.typography.displayLarge.tabular())
+                    }
                     OutlinedButton(onClick = { phase = VoPhase.IDLE }) { Text("Cancel") }
                 }
                 VoPhase.RECORDING -> {
-                    Text("● Recording  ${formatTime(elapsedMs * 1_000)}", color = Color(0xFFE53935))
-                    Box(Modifier.fillMaxWidth().height(12.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    Text("● Recording  ${formatTime(elapsedMs * 1_000)}", color = DeleteRed, style = MaterialTheme.typography.titleSmall.tabular())
+                    Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
                         Box(
                             Modifier.fillMaxWidth(level).fillMaxHeight()
-                                .background(if (level > 0.95f) Color(0xFFE53935) else Color(0xFF43A047)),
+                                .background(if (level > 0.95f) DeleteRed else Color(0xFF43A047)),
                         )
                     }
-                    Button(onClick = { stop() }) { Text("■ Stop") }
+                    Button(onClick = { stop() }, modifier = Modifier.fillMaxWidth()) { Text("■ Stop & save take") }
                 }
             }
-        }
     }
 }

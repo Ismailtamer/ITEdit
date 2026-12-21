@@ -1,6 +1,10 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +73,9 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
     // A small arrow folds the bubble down to itself; the toolbar below keeps the full list of tools.
     var collapsed by rememberSaveable { mutableStateOf(false) }
     Row(
-        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary)
+        modifier.clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.primary)
+            .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             .then(if (collapsed) Modifier else Modifier.horizontalScroll(rememberScrollState()))
             .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -77,16 +83,16 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
     ) {
         Text(
             if (collapsed) "▴" else "▾", color = BubbleInk, style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { collapsed = !collapsed }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { collapsed = !collapsed }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         )
         if (!collapsed) for (a in actions) {
             Column(
-                Modifier.width(62.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = a.run).padding(vertical = 6.dp),
+                Modifier.width(62.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = a.run).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ToolGlyph(a.glyph, a.label, 26.dp, BubbleInk)
+                ToolGlyph(a.glyph, a.label, 24.dp, BubbleInk)
                 Text(
                     a.label, color = BubbleInk, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -113,14 +119,17 @@ internal fun MultiSelectBar(
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            Modifier.clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 if (count == 0) "Tap clips to select" else "$count selected",
-                Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge,
+                Modifier.padding(horizontal = 8.dp),
+                style = MaterialTheme.typography.labelLarge.tabular(),
             )
             TextButton(onClick = onAll) { Text("All in lane") }
             TextButton(onClick = onAllCaptions) { Text("All captions") }
@@ -134,30 +143,25 @@ internal fun MultiSelectBar(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickActionSheet(title: String, groups: List<Pair<String, List<QuickAction>>>, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.padding(horizontal = 12.dp).padding(bottom = 20.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    StudioSheetFrame(title = title, onDismiss = onDismiss) {
             for ((name, actions) in groups) {
                 if (actions.isEmpty()) continue
                 Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (a in actions) {
                         Column(
-                            Modifier.width(80.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.width(80.dp).clip(RoundedCornerShape(14.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .clickable { onDismiss(); a.run() }.padding(vertical = 8.dp),
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .clickable { onDismiss(); a.run() }.padding(vertical = 10.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            ToolGlyph(a.glyph, a.label, 30.dp)
+                            ToolGlyph(a.glyph, a.label, 28.dp)
                             Text(a.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
                 }
             }
-        }
     }
 }

@@ -133,12 +133,14 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> 
             if (cached != null) player.setDataSource(cached.absolutePath) else player.setDataSource(t.url)
             player.setOnPreparedListener { it.start() }
             player.setOnCompletionListener { playing = null }
+            player.setOnErrorListener { _, _, _ -> playing = null; error = "Couldn't play the preview"; true }
             player.prepareAsync()
             playing = t.id
         }.onFailure { error = "Couldn't play the preview" }
     }
 
     fun add(t: LibraryTrack) {
+        if (busy) return
         busy = true
         error = null
         player.reset()

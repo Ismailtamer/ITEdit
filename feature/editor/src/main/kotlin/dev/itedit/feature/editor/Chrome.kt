@@ -1,5 +1,8 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -75,30 +79,57 @@ internal fun ToolPill(
     onClick: () -> Unit,
     selected: Boolean = false,
     enabled: Boolean = true,
+    destructive: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
-    val fg = when {
-        !enabled -> c.onSurface.copy(alpha = 0.38f)
-        selected -> c.onPrimary
-        else -> c.onSurface
-    }
+    val shape = CircleShape
+    val springSpec = spring<Color>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+    val bg by animateColorAsState(
+        when {
+            !enabled -> c.surfaceContainerHigh.copy(alpha = 0.6f)
+            selected -> c.primary
+            destructive -> DeleteRed.copy(alpha = 0.14f)
+            else -> c.surfaceContainerHigh
+        },
+        animationSpec = springSpec,
+        label = "pillBg",
+    )
+    val border by animateColorAsState(
+        when {
+            !enabled -> c.outlineVariant.copy(alpha = 0.4f)
+            selected -> c.primary
+            destructive -> DeleteRed.copy(alpha = 0.55f)
+            else -> c.outlineVariant.copy(alpha = 0.85f)
+        },
+        animationSpec = springSpec,
+        label = "pillBorder",
+    )
+    val fg by animateColorAsState(
+        when {
+            !enabled -> c.onSurface.copy(alpha = 0.38f)
+            selected -> c.onPrimary
+            destructive -> DeleteRed
+            else -> c.onSurface
+        },
+        animationSpec = springSpec,
+        label = "pillFg",
+    )
     val isSelected = selected
     Row(
         Modifier.minimumInteractiveComponentSize()
-            .height(32.dp)
+            .height(34.dp)
             .clip(shape)
-            .background(if (isSelected) c.primary else c.surfaceContainerHigh)
-            .border(1.dp, if (isSelected) c.primary else c.outlineVariant, shape)
+            .background(bg)
+            .border(1.dp, border, shape)
             .semantics { this.selected = isSelected }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (leading != null) CompositionLocalProvider(LocalContentColor provides fg, content = leading)
-        Text(label, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(label, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -126,9 +157,16 @@ internal fun ProgressLine(label: String, percent: Int?, modifier: Modifier = Mod
             }
         }
         if (percent != null) {
-            LinearProgressIndicator(progress = { percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                progress = { percent.coerceIn(0, 100) / 100f },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                strokeCap = StrokeCap.Round,
+            )
         } else {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                strokeCap = StrokeCap.Round,
+            )
         }
     }
 }

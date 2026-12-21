@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -328,13 +329,24 @@ internal fun FontRow(name: String, key: String?, selected: Boolean, text: String
     val face by produceState<Typeface?>(null, key) { value = key?.let { vm.fonts.typeface(it) } }
     val family = remember(face) { face?.let { FontFamily(it) } }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+        Modifier.fillMaxWidth()
+            .heightIn(min = StudioSpacing.TouchTarget)
+            .clip(RoundedCornerShape(StudioRadii.Card))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(name, Modifier.width(120.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(text.ifBlank { SAMPLE }, fontFamily = family, fontWeight = if (family == null) FontWeight.Bold else null, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text.ifBlank { SAMPLE },
+            fontFamily = family,
+            fontWeight = if (family == null) FontWeight.Bold else null,
+            fontSize = 18.sp,
+            style = bidiTextStyle(MaterialTheme.typography.bodyLarge),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -342,14 +354,9 @@ internal fun FontRow(name: String, key: String?, selected: Boolean, text: String
 private fun ColorTab(style: TitleStyle, targets: List<ColorTarget>, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
     var chosen by rememberSaveable { mutableStateOf(ColorTarget.TEXT) }
     val target = chosen.takeIf { it in targets } ?: targets.first()
-    if (targets.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    if (targets.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (t in targets) {
-            Text(
-                t.label,
-                color = if (t == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clickable { chosen = t }.padding(vertical = 4.dp),
-            )
+            ToolPill(t.label, onClick = { chosen = t }, selected = t == target)
         }
     }
     val current: Int? = when (target) {
