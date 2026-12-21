@@ -1766,7 +1766,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun trash(ids: List<String>) = launchBusy {
         store.trash(ids)
-        toast(if (ids.size == 1) "Moved to trash. Restore it from Trash" else "Moved ${ids.size} projects to trash")
+        toast(if (ids.size == 1) "Deleted. You can restore it from Recently deleted for 30 days" else "Deleted ${ids.size} projects. You can restore them from Recently deleted for 30 days")
     }
 
     fun restore(ids: List<String>) = launchBusy {

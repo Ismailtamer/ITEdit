@@ -80,7 +80,7 @@ import java.time.ZoneId
 
 /**
  * Home: the project library. Projects grouped Today / Past 30 days / Older with covers, search, sort, grid or
- * list, folders, templates, a restorable trash and multi-select. Every action, archive export included, is free.
+ * list, folders, templates, a 30-day Recently deleted list and multi-select. Every action, archive export included, is free.
  */
 @Composable
 internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
@@ -157,7 +157,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                     when (view) {
                         LibraryView.PROJECTS -> "Your projects"
                         LibraryView.TEMPLATES -> "Templates"
-                        LibraryView.TRASH -> "Trash"
+                        LibraryView.TRASH -> "Recently deleted"
                     },
                     style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f),
                 )
@@ -204,7 +204,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                 val label = when (v) {
                     LibraryView.PROJECTS -> "Projects"
                     LibraryView.TEMPLATES -> "Templates"
-                    LibraryView.TRASH -> "Trash"
+                    LibraryView.TRASH -> "Recently deleted"
                 }
                 FilterChip(selected = view == v, onClick = { view = v; selected = emptyList() }, label = { Text("$label ${count(v)}") })
             }
@@ -227,7 +227,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
         }
         if (view == LibraryView.TRASH && groups.isNotEmpty() && !selecting) {
             Text(
-                "Projects stay here for ${ProjectLibrary.TRASH_DAYS} days, then are deleted for good. Restore puts them back where they were.",
+                "Deleted projects stay here for ${ProjectLibrary.TRASH_DAYS} days, then are removed for good. Restore puts them back where they were.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
@@ -276,7 +276,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
                     DeleteButton("Delete forever") { confirmDelete = selection }
                 } else {
                     if (view == LibraryView.PROJECTS) TextButton(onClick = { moving = selection }) { Text("Move to folder") }
-                    DeleteButton("Move to trash") { vm.trash(selection); selected = emptyList() }
+                    DeleteButton("Delete") { vm.trash(selection); selected = emptyList() }
                 }
             }
         }
@@ -444,7 +444,7 @@ private fun EmptyLibrary(view: LibraryView, searched: Boolean, modifier: Modifie
         when {
             searched -> "No projects match that search."
             view == LibraryView.TEMPLATES -> "No templates yet. Open ⋯ on a project and choose Save as template."
-            view == LibraryView.TRASH -> "Trash is empty."
+            view == LibraryView.TRASH -> "Nothing was deleted recently."
             else -> "No projects yet. Tap New project to start, or import an .itedit archive from ⋮."
         },
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -546,7 +546,7 @@ private fun ProjectSheet(item: LibraryItem, now: Long, zone: ZoneId, onDismiss: 
                     row(HomeIcons.Image, "Change cover", SheetAction.COVER, hint = "Pick a photo")
                     row(HomeIcons.Restore, "Automatic cover", SheetAction.AUTO_COVER, hint = "A frame from the first clip")
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    row(HomeIcons.Close, "Move to trash", SheetAction.TRASH, danger = true)
+                    row(HomeIcons.Close, "Delete", SheetAction.TRASH, danger = true)
                 }
             }
         }
