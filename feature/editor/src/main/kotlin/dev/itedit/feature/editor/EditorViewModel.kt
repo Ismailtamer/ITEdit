@@ -49,6 +49,7 @@ import dev.itedit.core.project.Silences
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.TitleAnim
+import dev.itedit.core.project.TemplateCatalog
 import dev.itedit.core.project.Titles
 import dev.itedit.core.project.VizStyle
 import dev.itedit.core.project.Transcripts
@@ -1674,6 +1675,44 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         busyProgress("Unpacking archive")
         val (uri, doc) = store.importArchive(parent, archive)
         openLoaded(uri, doc, "Imported ${doc.name}")
+    }
+
+    // ---- Open-source templates (home) -----------------------------------------------------------------------
+
+    private val templateCacheFile = File(app.filesDir, "catalog/templates.json")
+    private val _templateCatalog = MutableStateFlow<TemplateCatalog?>(null)
+    val templateCatalog: StateFlow<TemplateCatalog?> = _templateCatalog.asStateFlow()
+
+    /** Shows the cached template list at once, then refreshes it from the network. False when offline and nothing is cached. */
+    fun loadTemplateCatalog() {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { TemplateCatalog.parse(templateCacheFile.readText()) }.getOrNull()?.let { _templateCatalog.value = it }
+                runCatching {
+                    val text = FontLibrary.httpText(TemplateCatalog.URL)
+                    _templateCatalog.value = TemplateCatalog.parse(text) // only text that parses is kept
+                    templateCacheFile.parentFile?.mkdirs()
+                    templateCacheFile.writeText(text)
+                }.isSuccess
+            }
+            if (!ok && _templateCatalog.value == null) toast("Couldn't load templates. Check the connection and try again.")
+        }
+    }
+
+    /** Downloads an open-source template and opens it as a new project. */
+    fun useOnlineTemplate(entry: TemplateCatalog.Entry) = launchBusy {
+        busyProgress("Downloading ${entry.name}")
+        val file = File(getApplication<Application>().cacheDir, "template-${FontLibrary.sha1(entry.id)}.zip")
+        try {
+            withContext(Dispatchers.IO) { file.writeBytes(FontLibrary.httpBytes(entry.url)) }
+            val parent = store.projectsFolder
+                ?: throw IllegalStateException("Choose where projects are saved first (Change where new projects are saved).")
+            val taken = recents.value.mapTo(HashSet()) { it.name }
+            val (uri, doc) = store.importArchive(parent, Uri.fromFile(file), ProjectStore.uniqueName(entry.name) { it in taken })
+            openLoaded(uri, doc, "Started from ${entry.name}")
+        } finally {
+            file.delete()
+        }
     }
 
     // ---- Home library ---------------------------------------------------------------------------------------
