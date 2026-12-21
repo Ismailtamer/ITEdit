@@ -22,6 +22,16 @@
         <package android:name="com.google.android.apps.photos" />
         <!-- "Open Claude" in the AI clipboard bridge. -->
         <package android:name="com.anthropic.claude" />
+        <!-- Link downloader hand-off: apps that can take a link, and editors that can take a file. -->
+        <package android:name="com.junkfood.seal" />
+        <package android:name="com.deniscerri.ytdl" />
+        <package android:name="com.snaptube.premium" />
+        <package android:name="videodownloader.downloadvideo.freevideodownloader" />
+        <package android:name="com.canva.editor" />
+        <package android:name="com.adobe.spark.post" />
+        <package android:name="com.adobe.psmobile" />
+        <package android:name="com.lemon.lvoverseas" />
+        <package android:name="com.niksoftware.snapseed" />
         <!-- Text to speech (N-04): Android 11+ hides TTS engines unless declared. -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -46,12 +56,37 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Share to ITEdit: files from Canva, Adobe Express, galleries; or a web link for the downloader. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
+        </provider>
     </application>
 </manifest>

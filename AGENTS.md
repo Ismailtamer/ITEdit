@@ -21,7 +21,7 @@ Details live in `docs/`; read only the doc your task needs.
 2. **Offline core.** Import, edit, preview, render, normalize audio: all on-device. Network is allowed only in
    the AI router, Google Fonts (catalog and font downloads), the free Arabic font list (raw GitHub TTFs), the font finder (fetches a web page the user pasted and downloads the fonts they pick), the free music/SFX library (Openverse, plus Jamendo and Freesound with the user's own key, and
    user-added GitHub catalogs; search and downloads), the element/template catalog and its sticker downloads (`ElementLibrary`, cached for offline use)
-   and optional model downloads, behind explicit user action.
+   and optional model downloads and the link downloader (`LinkDownload.kt`: files and Cobalt servers the user chooses), behind explicit user action.
 3. **No legacy FFmpegKit** (`com.arthenica:ffmpeg-kit-*`). FFmpeg is the LGPL `dev.ffmpegkit-maintained` build,
    used only inside `core:ffmpeg` (ARCHITECTURE.md). No GPL builds.
 4. **No `EncryptedSharedPreferences`** (deprecated). Secrets: Tink AEAD keyed by Android Keystore + DataStore.

@@ -101,6 +101,8 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
     }
     // The media picker covers the whole screen: for a new project from home, or "Media" in the editor.
     var picker by rememberSaveable { mutableStateOf(false) }
+    // Link downloader (null = closed, "" = open and empty, else a link from the share sheet).
+    var linkSheet by rememberSaveable { mutableStateOf<String?>(null) }
     // Survives rotation / process death while the folder picker is open (stored as strings).
     var pendingNew by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val chooseProjectsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -119,6 +121,16 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
             chooseProjectsFolder.launch(null)
         }
     }
+    val incoming by IncomingShare.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(incoming) {
+        val item = incoming ?: return@LaunchedEffect
+        IncomingShare.consume()
+        picker = false
+        when {
+            item.uris.isNotEmpty() -> if (state.document == null) startProject(item.uris) else vm.import(item.uris)
+            item.link != null -> linkSheet = item.link
+        }
+    }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             val doc = state.document
@@ -130,14 +142,23 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
                         onDismiss = { picker = false },
                         onPicked = ::startProject,
                         onSkip = { startProject(emptyList()) },
+                        onLink = { picker = false; linkSheet = "" },
                     )
                 } else {
                     MediaPicker(
                         title = "Add media",
                         onDismiss = { picker = false },
                         onPicked = { picker = false; vm.import(it) },
+                        onLink = { picker = false; linkSheet = "" },
                     )
                 }
+            }
+            linkSheet?.let { link ->
+                LinkSheet(
+                    initialLink = link,
+                    onDismiss = { linkSheet = null },
+                    onFiles = { uris -> linkSheet = null; if (doc == null) startProject(uris) else vm.import(uris) },
+                )
             }
             JobStrip(state, Modifier.align(Alignment.TopCenter))
         }

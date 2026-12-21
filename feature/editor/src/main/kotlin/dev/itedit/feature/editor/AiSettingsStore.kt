@@ -185,6 +185,11 @@ internal class AiSettingsStore(context: Context) {
         app.aiStore.edit { if (k.isEmpty()) it.remove(musicSecret(source)) else it[musicSecret(source)] = encrypt("music:$source", k) }
     }
 
+    /** A link-downloader plugin setting (instance address, key), stored encrypted next to the music keys. */
+    suspend fun pluginSetting(pluginId: String, fieldId: String): String = musicKey("plugin_${pluginId}_$fieldId")
+
+    suspend fun savePluginSetting(pluginId: String, fieldId: String, value: String) = saveMusicKey("plugin_${pluginId}_$fieldId", value)
+
     /** Added music catalog links, one per line. */
     val musicCatalogs: Flow<List<String>> = app.aiStore.data.map { it[musicCatalogsKey].orEmpty().lines().filter(String::isNotBlank) }
 
