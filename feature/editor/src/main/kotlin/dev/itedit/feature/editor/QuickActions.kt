@@ -75,9 +75,10 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
     Row(
         modifier.clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.primary)
+            .border(1.dp, Color(0x33000000), RoundedCornerShape(18.dp))
             .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             .then(if (collapsed) Modifier else Modifier.horizontalScroll(rememberScrollState()))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -88,13 +89,13 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
         )
         if (!collapsed) for (a in actions) {
             Column(
-                Modifier.width(62.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = a.run).padding(vertical = 6.dp),
+                Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = a.run).padding(vertical = 6.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                ToolGlyph(a.glyph, a.label, 24.dp, BubbleInk)
+                ToolGlyph(a.glyph, a.label, 22.dp, BubbleInk)
                 Text(
-                    a.label, color = BubbleInk, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    a.label, color = BubbleInk, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -150,15 +151,21 @@ internal fun QuickActionSheet(title: String, groups: List<Pair<String, List<Quic
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (a in actions) {
                         Column(
-                            Modifier.width(80.dp).clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            Modifier.width(82.dp).clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
                                 .clickable { onDismiss(); a.run() }.padding(vertical = 10.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            ToolGlyph(a.glyph, a.label, 28.dp)
-                            Text(a.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
+                            Box(
+                                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ToolGlyph(a.glyph, a.label, 22.dp)
+                            }
+                            Text(a.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

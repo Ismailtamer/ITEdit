@@ -123,18 +123,18 @@ internal fun ToolPill(
     val isSelected = selected
     Row(
         Modifier.minimumInteractiveComponentSize()
-            .height(34.dp)
+            .height(36.dp)
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
             .semantics { this.selected = isSelected }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (leading != null) CompositionLocalProvider(LocalContentColor provides fg, content = leading)
-        Text(label, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -263,7 +263,15 @@ internal fun SheetActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+        Box(
+            Modifier.size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (destructive) DeleteRed.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, (if (destructive) DeleteRed else MaterialTheme.colorScheme.outlineVariant).copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+        }
         Column(Modifier.weight(1f)) {
             Text(label, color = tint, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
