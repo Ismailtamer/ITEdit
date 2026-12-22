@@ -323,5 +323,9 @@ internal fun describe(e: Throwable): String {
         if (parts.lastOrNull() != text) parts += text
         t = t.cause
     }
-    return parts.joinToString("\nCaused by: ")
+    // A bare NullPointerException says nothing without where it happened: add the first frames of the root cause.
+    var root: Throwable = e
+    while (root.cause != null && root.cause !== root) root = root.cause!!
+    val where = root.stackTrace.take(5).joinToString("\n") { "at ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    return parts.joinToString("\nCaused by: ") + if (where.isNotEmpty()) "\n$where" else ""
 }
