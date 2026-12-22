@@ -12,6 +12,7 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import dev.itedit.core.project.Erasing
+import dev.itedit.core.project.RenderPlan.Segment
 import dev.itedit.core.timeline.Erase
 import java.nio.ByteBuffer
 
@@ -21,10 +22,10 @@ import java.nio.ByteBuffer
  * once per input size.
  */
 @OptIn(UnstableApi::class)
-internal class EraseEffect(private val erase: Erase) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(erase, useHdr)
+internal class EraseEffect(private val erase: Erase, private val item: Segment.Item) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(erase, SourceClock(item), useHdr)
 
-    private class Program(private val erase: Erase, useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+    private class Program(private val erase: Erase, private val clock: SourceClock, useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
         private val program: GlProgram = try {
             GlProgram(VERTEX, FRAGMENT)
         } catch (e: GlUtil.GlException) {
@@ -62,6 +63,10 @@ internal class EraseEffect(private val erase: Erase) : GlEffect {
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
                 program.use()
+                // Tracked watermark: the mask is read where the mark has moved to (texture y runs up, drift runs down).
+                val (dx, dy) = erase.offsetAt(clock.sourceUs(presentationTimeUs))
+                program.setFloatsUniform("uOff", floatArrayOf(dx, -dy))
+                program.setFloatsUniform("uSeed", floatArrayOf((presentationTimeUs / 1000 % 997).toFloat()))
                 program.setSamplerTexIdUniform("uTex", inputTexId, 0)
                 program.setSamplerTexIdUniform("uMask", maskTex, 1)
                 program.bindAttributesAndUniforms()
@@ -100,14 +105,19 @@ precision highp float;
 uniform sampler2D uTex;
 uniform sampler2D uMask;
 uniform vec2 uStep;
+uniform vec2 uOff;
+uniform float uSeed;
 varying vec2 vUv;
-float maskAt(vec2 p) { return texture2D(uMask, vec2(p.x, 1.0 - p.y)).r; }
+float maskAt(vec2 p) { p -= uOff; return texture2D(uMask, vec2(p.x, 1.0 - p.y)).r; }
+float hash(vec2 p) { return fract(sin(dot(p + uSeed * 0.013, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec4 c = texture2D(uTex, vUv);
   float m = maskAt(vUv);
   if (m < 0.002) { gl_FragColor = c; return; }
   vec3 sum = vec3(0.0);
   float ws = 0.0;
+  float l1 = 0.0;
+  float l2 = 0.0;
   for (int d = 0; d < ${Erasing.DIRECTIONS}; d++) {
     float a = float(d) * 6.2831853 / ${Erasing.DIRECTIONS}.0;
     vec2 dir = vec2(cos(a), sin(a)) * uStep;
@@ -116,13 +126,22 @@ void main() {
       if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) break;
       if (maskAt(p) < 0.01) {
         float w = 1.0 / float(i);
-        sum += texture2D(uTex, p).rgb * w;
+        vec3 s = texture2D(uTex, p).rgb;
+        float l = dot(s, vec3(0.299, 0.587, 0.114));
+        sum += s * w;
+        l1 += l * w;
+        l2 += l * l * w;
         ws += w;
         break;
       }
     }
   }
-  if (ws > 0.0) c.rgb = mix(c.rgb, sum / ws, m);
+  if (ws > 0.0) {
+    // Grain from the surroundings so a flat fill does not look like a smudge on noisy footage.
+    float sd = sqrt(max(l2 / ws - (l1 / ws) * (l1 / ws), 0.0));
+    vec3 fillRgb = sum / ws + (hash(vUv * 1000.0) - 0.5) * 1.6 * min(sd, 0.03);
+    c.rgb = mix(c.rgb, fillRgb, m);
+  }
   gl_FragColor = c;
 }
 """

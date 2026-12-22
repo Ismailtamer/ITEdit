@@ -58,10 +58,17 @@ import dev.itedit.core.project.MediaRef
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Erase
 import dev.itedit.core.timeline.EraseArea
+import dev.itedit.core.timeline.EraseKey
+import dev.itedit.core.timeline.LumaFrame
+import dev.itedit.core.timeline.PatchTracker
+import dev.itedit.core.timeline.TrackSample
+import dev.itedit.core.timeline.Tracking
 import dev.itedit.core.timeline.EraseStroke
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -74,7 +81,9 @@ private enum class EraseTool(val label: String) { BOX("▭ Box"), OVAL("◯ Oval
  * Tap an area to remove it.
  */
 @Composable
-internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, sourceUs: Long, onDismiss: () -> Unit) {
+internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playheadUs: Long, onDismiss: () -> Unit) {
+    // A tracked watermark was drawn on its origin frame, so reopen on that frame.
+    val sourceUs = clip.erase?.takeIf { it.track.isNotEmpty() }?.trackOriginUs ?: playheadUs
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val frame by produceState<Bitmap?>(null, media.id, sourceUs) {
@@ -87,6 +96,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, sourc
     var brush by remember { mutableStateOf(0.025f) }
     var preview by remember { mutableStateOf(false) }
     var detecting by remember { mutableStateOf(false) }
+    var tracking by remember { mutableStateOf(false) }
     val filled by produceState<Bitmap?>(null, frame, erase, preview) {
         val src = frame
         value = if (!preview || src == null || erase.isEmpty) null else withContext(Dispatchers.Default) { fillPreview(src, erase) }
@@ -121,6 +131,23 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, sourc
                         }
                     },
                     label = { Text(if (detecting) "Finding…" else "✦ Auto-detect") },
+                )
+                FilterChip(
+                    selected = erase.track.isNotEmpty(),
+                    enabled = !tracking && (erase.track.isNotEmpty() || !erase.isEmpty),
+                    onClick = {
+                        if (erase.track.isNotEmpty()) change(erase.copy(track = emptyList(), trackOriginUs = 0L))
+                        else {
+                            tracking = true
+                            scope.launch {
+                                val keys = withContext(Dispatchers.Default) { trackErase(context, clip, media, erase, sourceUs) }
+                                tracking = false
+                                if (keys.size < 2) vm.say("Could not follow it. Box a clear, high-contrast logo and try again.")
+                                else change(erase.copy(track = keys, trackOriginUs = sourceUs))
+                            }
+                        }
+                    },
+                    label = { Text(if (tracking) "Following…" else if (erase.track.isNotEmpty()) "⤳ Following ✕" else "⤳ Follow movement") },
                 )
                 FilterChip(selected = preview, onClick = { preview = !preview }, label = { Text("👁 Preview") })
             }
@@ -248,4 +275,49 @@ internal fun eraseSamples(context: Context, clip: Clip, media: MediaRef): Triple
         Erasing.luma(px)
     }
     return Triple(frames, size.first, size.second)
+}
+
+private const val FOLLOW_STEP_US = 83_333L
+private const val FOLLOW_MAX_STEPS = 720
+private const val FOLLOW_LOST_IN_A_ROW = 4
+
+/**
+ * Follows the largest marked area of [erase], drawn on the frame at [originUs], forward to the end and back to the
+ * start of [clip]'s source range with [PatchTracker]. Returns drift keys (0 at the origin), or fewer than two when
+ * nothing could be followed. Call off the main thread.
+ */
+private suspend fun trackErase(context: Context, clip: Clip, media: MediaRef, erase: Erase, originUs: Long): List<EraseKey> {
+    val a = erase.areas.maxByOrNull { it.w * it.h }
+    val cx = a?.let { it.x + it.w / 2 } ?: erase.strokes.firstOrNull()?.points?.let { p -> p.filterIndexed { i, _ -> i % 2 == 0 }.average().toFloat() } ?: return emptyList()
+    val cy = a?.let { it.y + it.h / 2 } ?: erase.strokes.first().points.let { p -> p.filterIndexed { i, _ -> i % 2 == 1 }.average().toFloat() }
+    val size = a?.let { maxOf(it.w, it.h) } ?: 0.1f
+    val uri = uriOf(media)
+    fun luma(t: Long): LumaFrame? {
+        val bmp = FrameGrabber.still(context, media, uri, t, 320) ?: return null
+        val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+        return LumaFrame(bmp.width, bmp.height, Erasing.luma(px)).also { bmp.recycle() }
+    }
+    val first = luma(originUs) ?: return emptyList()
+    val half = (size * first.w / 2).toInt().coerceIn(6, 28)
+    fun run(dir: Long): List<TrackSample> {
+        val tracker = PatchTracker(first, cx * first.w, cy * first.h, half, search = (half * 2).coerceIn(24, 40))
+        val out = mutableListOf<TrackSample>()
+        var lost = 0
+        var t = originUs + dir * FOLLOW_STEP_US
+        var n = 0
+        while (t in clip.sourceStartUs..clip.sourceEndUs && n++ < FOLLOW_MAX_STEPS) {
+            val f = luma(t)?.takeIf { it.w == first.w && it.h == first.h } ?: break
+            val s = tracker.next(f)
+            if (s.lost) { if (++lost >= FOLLOW_LOST_IN_A_ROW) break } else { lost = 0; out += TrackSample(t, s.x / first.w, s.y / first.h) }
+            t += dir * FOLLOW_STEP_US
+        }
+        return out
+    }
+    coroutineContext.ensureActive()
+    val back = run(-1).reversed()
+    coroutineContext.ensureActive()
+    val fwd = run(1)
+    val all = back + TrackSample(originUs, cx, cy) + fwd
+    val pts = Tracking.simplify(Tracking.smooth(all)).distinctBy { it.timelineUs }
+    return pts.map { EraseKey(it.timelineUs, it.x - cx, it.y - cy) }
 }

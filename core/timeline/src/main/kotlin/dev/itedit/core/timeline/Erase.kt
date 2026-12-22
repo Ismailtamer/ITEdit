@@ -22,16 +22,36 @@ data class EraseStroke(val points: List<Float>, val radius: Float) {
     }
 }
 
+/** Where a tracked watermark is at [sourceUs]: [dx], [dy] are how far it moved from where it was drawn (fractions of the frame, y down). */
+@Serializable
+data class EraseKey(val sourceUs: Long, val dx: Float, val dy: Float)
+
 /**
  * Text and watermark removal (P3-08b): the marked areas are filled from the picture around them on every frame,
  * live in preview and export. Non-destructive: the source file is never touched. [feather] softens the edge,
  * as a fraction of the frame height.
+ *
+ * A moving watermark (P3-08c): [track] holds how far the marked areas drift from where they were drawn, at the
+ * source frame [trackOriginUs], so the fill follows them.
  */
 @Serializable
 data class Erase(
     val areas: List<EraseArea> = emptyList(),
     val strokes: List<EraseStroke> = emptyList(),
     val feather: Float = 0.008f,
+    val track: List<EraseKey> = emptyList(),
+    val trackOriginUs: Long = 0L,
 ) {
     val isEmpty: Boolean get() = areas.isEmpty() && strokes.isEmpty()
+
+    /** Drift (dx, dy) of the marked areas at [sourceUs]: linear between keys, held before the first and after the last. */
+    fun offsetAt(sourceUs: Long): Pair<Float, Float> {
+        if (track.isEmpty()) return 0f to 0f
+        val i = track.indexOfFirst { it.sourceUs >= sourceUs }
+        if (i == 0) return track[0].dx to track[0].dy
+        if (i < 0) return track.last().let { it.dx to it.dy }
+        val a = track[i - 1]; val b = track[i]
+        val t = (sourceUs - a.sourceUs).toFloat() / (b.sourceUs - a.sourceUs).coerceAtLeast(1)
+        return (a.dx + (b.dx - a.dx) * t) to (a.dy + (b.dy - a.dy) * t)
+    }
 }
