@@ -208,7 +208,7 @@ class ExportService : Service() {
             ExportManager.update(ExportManager.Status.Idle)
         } catch (e: Exception) {
             deleteDestination(request.destination)
-            ExportManager.update(ExportManager.Status.Failed(e.message ?: e.javaClass.simpleName))
+            ExportManager.update(ExportManager.Status.Failed(describe(e)))
         } finally {
             temp.delete()
             converting?.delete()
@@ -310,4 +310,18 @@ class ExportService : Service() {
         private const val COVER_MAX_SIDE = 1920
         private const val HOME_COVER_PX = 480
     }
+}
+
+/** Message plus the root cause chain (e.g. the GL error behind "Video frame processing error"), so failures are diagnosable. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun describe(e: Throwable): String {
+    val parts = mutableListOf<String>()
+    var t: Throwable? = e
+    while (t != null && parts.size < 4) {
+        val code = (t as? androidx.media3.transformer.ExportException)?.errorCodeName?.let { " [$it]" }.orEmpty()
+        val text = (t.message ?: t.javaClass.simpleName) + code
+        if (parts.lastOrNull() != text) parts += text
+        t = t.cause
+    }
+    return parts.joinToString("\nCaused by: ")
 }
