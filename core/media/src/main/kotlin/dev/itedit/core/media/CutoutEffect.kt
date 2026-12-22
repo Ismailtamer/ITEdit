@@ -47,6 +47,15 @@ internal class CutoutEffect(private val cutout: Cutout, private val item: Segmen
             program.setFloatUniform("uInvert", if (cutout.invert) 1f else 0f)
             program.setFloatUniform("uToBlack", if (toBlack) 1f else 0f)
             program.setFloatUniform("uHas", if (matte != null) 1f else 0f)
+            val gain = cutout.matchGain.takeIf { it.size >= 3 } ?: listOf(1f, 1f, 1f)
+            val bias = cutout.matchBias.takeIf { it.size >= 3 } ?: listOf(0f, 0f, 0f)
+            program.setFloatsUniform("uGain", floatArrayOf(gain[0], gain[1], gain[2]))
+            program.setFloatsUniform("uBias", floatArrayOf(bias[0], bias[1], bias[2]))
+            program.setFloatUniform("uMatch", cutout.match.coerceIn(0f, 1f))
+            // Nothing is underneath on the main track, so a shadow there would only darken the black.
+            program.setFloatUniform("uShadow", if (toBlack || matte == null) 0f else cutout.shadow.coerceIn(0f, 1f))
+            program.setFloatsUniform("uShadowOff", floatArrayOf(cutout.shadowDx, cutout.shadowDy))
+            program.setFloatUniform("uShadowR", 0.002f + cutout.shadowSoft.coerceIn(0f, 1f) * 0.03f)
         }
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size = Size(inputWidth, inputHeight)
@@ -116,7 +125,8 @@ void main() {
   vUv = aFramePosition.xy * 0.5 + 0.5;
 }
 """
-        // Matte rows start at the top of the frame, so it is read at (x, 1 - y).
+        // Matte rows start at the top of the frame, so it is read at (x, 1 - y). The shadow is the subject's opacity,
+        // moved by uShadowOff (down is +y on screen) and blurred with two rings of taps; same maths as CutoutMath.
         const val FRAGMENT = """
 precision highp float;
 uniform sampler2D uTex;
@@ -126,14 +136,37 @@ uniform float uHi;
 uniform float uInvert;
 uniform float uToBlack;
 uniform float uHas;
+uniform vec3 uGain;
+uniform vec3 uBias;
+uniform float uMatch;
+uniform float uShadow;
+uniform vec2 uShadowOff;
+uniform float uShadowR;
 varying vec2 vUv;
+float alphaAt(vec2 uv) {
+  float p = texture2D(uMatte, vec2(uv.x, 1.0 - uv.y)).r;
+  float a = smoothstep(uLo, uHi, p);
+  return uInvert > 0.5 ? 1.0 - a : a;
+}
 void main() {
   vec4 c = texture2D(uTex, vUv);
-  float p = texture2D(uMatte, vec2(vUv.x, 1.0 - vUv.y)).r;
-  float a = smoothstep(uLo, uHi, p);
-  if (uInvert > 0.5) a = 1.0 - a;
-  a = mix(1.0, a, uHas);
-  gl_FragColor = mix(vec4(c.rgb, c.a * a), vec4(c.rgb * a, 1.0), uToBlack);
+  float a = mix(1.0, alphaAt(vUv), uHas);
+  vec3 rgb = mix(c.rgb, clamp(c.rgb * uGain + uBias, 0.0, 1.0), uMatch);
+  float alpha = c.a * a;
+  vec4 outc = vec4(rgb, alpha);
+  if (uShadow > 0.0) {
+    vec2 s = vUv + vec2(-uShadowOff.x, uShadowOff.y);
+    float acc = alphaAt(s);
+    for (int i = 0; i < 8; i++) {
+      float t = float(i) * 0.785398;
+      vec2 d = vec2(cos(t), sin(t));
+      acc += alphaAt(s + d * uShadowR) + alphaAt(s + d * uShadowR * 0.5);
+    }
+    float sh = acc / 17.0 * uShadow;
+    float outA = alpha + sh * (1.0 - alpha);
+    outc = outA > 0.00001 ? vec4(rgb * alpha / outA, outA) : vec4(0.0);
+  }
+  gl_FragColor = mix(outc, vec4(c.rgb * a, 1.0), uToBlack);
 }
 """
     }

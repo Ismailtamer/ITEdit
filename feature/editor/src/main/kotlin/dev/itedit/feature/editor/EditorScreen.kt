@@ -287,7 +287,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showCutout by remember { mutableStateOf(false) }
     if (showCutout && colorClip != null && erasePlayable != null) {
-        CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showCutout = false }
+        val blendBase = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { state.playheadUs in it }
+            ?.takeIf { it.id != colorClip.id }?.let { b -> state.playable?.mediaById(b.mediaId)?.let { b to it } }
+        CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), keyClip != null, blendBase?.first?.let { b -> blendBase.second to b.sourceAt(state.playheadUs) }) { showCutout = false }
     }
     var showTrack by remember { mutableStateOf(false) }
     val trackBase = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { state.playheadUs in it }
@@ -501,7 +503,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("◯", "Mask") { showMask = true })
             if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
-            add(QuickAction("✂", "Cutout") { showCutout = true })
+            add(QuickAction("✂", "Cutout & blend") { showCutout = true })
             add(QuickAction("☺", "Retouch face") { showRetouch = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })

@@ -1254,6 +1254,45 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCutout(clipId: String, cutout: dev.itedit.core.timeline.Cutout?) = edit { Edits.setCutout(it, clipId, cutout) }
 
+    /** Smart cutout: finds the object in [prompt] (box or tap) at source time [pickUs] and follows it through the clip. */
+    fun pickCutout(clip: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt) {
+        if (_cutoutBusy.value != null) return
+        _cutoutBusy.value = 0
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.Default) {
+                    CutoutMattes.buildPicked(
+                        getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri),
+                        clip.sourceStartUs, clip.sourceEndUs, pickUs, prompt,
+                    ) { _cutoutBusy.value = it }
+                }
+                setCutout(clip.id, (clip.cutout ?: dev.itedit.core.timeline.Cutout(id)).copy(matteId = id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Select failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _cutoutBusy.value = null
+            }
+        }
+    }
+
+    /** Aims the cutout's colour match at the picture [base] shows at [baseUs] (the shot the subject is dropped into). */
+    fun matchCutoutColors(clip: Clip, media: MediaRef, layerUs: Long, base: MediaRef, baseUs: Long) {
+        val cutout = clip.cutout ?: return
+        viewModelScope.launch {
+            val matched = withContext(Dispatchers.Default) {
+                runCatching {
+                    dev.itedit.core.media.CutoutBlend.matchTo(
+                        getApplication(), cutout, media, Uri.parse(media.bundledPath ?: media.originalUri), layerUs,
+                        base, Uri.parse(base.bundledPath ?: base.originalUri), baseUs,
+                    )
+                }.getOrNull()
+            }
+            if (matched != null) setCutout(clip.id, matched) else toast("Could not read the video below")
+        }
+    }
+
     /** Segments the clip's source range on the device, then sets the cutout (keeping the old edge settings on a redo). */
     fun buildCutout(clip: Clip, media: MediaRef) {
         if (_cutoutBusy.value != null) return
