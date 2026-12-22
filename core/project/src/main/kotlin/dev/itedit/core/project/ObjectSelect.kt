@@ -194,6 +194,6 @@ object ObjectSelect {
     private const val BINS = 4096
     private const val ROUNDS = 4
     private const val CORE = 5
-    private const val REACH = 12
+    private const val REACH = 20
     private const val MIN_SEEDS = 12
 }

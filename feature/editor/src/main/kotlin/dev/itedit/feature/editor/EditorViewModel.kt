@@ -1287,7 +1287,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         getApplication(), cutout, media, Uri.parse(media.bundledPath ?: media.originalUri), layerUs,
                         base, Uri.parse(base.bundledPath ?: base.originalUri), baseUs,
                     )
-                }.getOrNull()
+                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
             if (matched != null) setCutout(clip.id, matched) else toast("Could not read the video below")
         }

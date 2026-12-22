@@ -173,6 +173,9 @@ private fun PickFrame(media: MediaRef, sourceUs: Long, onPrompt: (ObjectSelect.P
                         drag?.let { (a, b) ->
                             if (kotlin.math.abs(a.x - b.x) > 24f && kotlin.math.abs(a.y - b.y) > 24f) {
                                 onPrompt(ObjectSelect.Prompt.Box(a.x / size.width, a.y / size.height, b.x / size.width, b.y / size.height))
+                            } else {
+                                // A short or thin drag is a tap where it started.
+                                onPrompt(ObjectSelect.Prompt.Tap(a.x / size.width, a.y / size.height))
                             }
                         }
                         drag = null

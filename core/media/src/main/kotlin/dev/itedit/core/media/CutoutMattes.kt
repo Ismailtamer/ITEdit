@@ -96,7 +96,10 @@ object CutoutMattes {
         val count = if (image) 1 else CutoutMath.sampleCount(toUs - fromUs, step)
         val at = if (image) 0 else ((pickUs - fromUs + step / 2) / step).toInt().coerceIn(0, count - 1)
         val retriever = if (image) null else MediaMetadataRetriever().apply { setDataSource(context, uri) }
-        val masks = arrayOfNulls<FloatArray>(count)
+        val data = ByteArray(count * SIZE * SIZE)
+        fun store(i: Int, p: FloatArray) {
+            for (j in p.indices) data[i * SIZE * SIZE + j] = (p[j] * 255f + 0.5f).toInt().toByte()
+        }
         try {
             fun rgb(i: Int): IntArray {
                 val us = minOf(fromUs + i * step, maxOf(fromUs, toUs - 1))
@@ -105,25 +108,29 @@ object CutoutMattes {
                     ?: throw IllegalStateException("Could not read the picture")
                 return pixels(frame)
             }
-            masks[at] = ObjectSelect.pick(rgb(at), SIZE, prompt)
-            if (masks[at]!!.none { it > 0.5f }) throw IllegalStateException("Nothing found there. Draw the box tighter around it.")
+            val first = ObjectSelect.pick(rgb(at), SIZE, prompt)
+            if (first.none { it > 0.5f }) throw IllegalStateException("Nothing found there. Draw the box tighter around it.")
+            store(at, first)
             var done = 1
             progress(done * 100 / count)
+            // Only the previous mask is needed. If the object is lost (hidden, or too fast), the last good mask is kept
+            // so it can be found again, instead of every later frame going empty.
+            var prev = first
             for (i in at + 1 until count) {
-                masks[i] = ObjectSelect.follow(rgb(i), SIZE, masks[i - 1]!!)
+                val m = ObjectSelect.follow(rgb(i), SIZE, prev)
+                prev = if (m.any { it > 0.5f }) m else prev
+                store(i, prev)
                 progress(++done * 100 / count)
             }
+            prev = first
             for (i in at - 1 downTo 0) {
-                masks[i] = ObjectSelect.follow(rgb(i), SIZE, masks[i + 1]!!)
+                val m = ObjectSelect.follow(rgb(i), SIZE, prev)
+                prev = if (m.any { it > 0.5f }) m else prev
+                store(i, prev)
                 progress(++done * 100 / count)
             }
         } finally {
             retriever?.release()
-        }
-        val data = ByteArray(count * SIZE * SIZE)
-        for (i in 0 until count) {
-            val p = masks[i]!!
-            for (j in p.indices) data[i * SIZE * SIZE + j] = (p[j] * 255f + 0.5f).toInt().toByte()
         }
         val id = UUID.randomUUID().toString()
         save(context, id, Matte(fromUs, step, count, data))
