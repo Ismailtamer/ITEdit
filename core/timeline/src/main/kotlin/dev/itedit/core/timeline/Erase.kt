@@ -33,6 +33,10 @@ data class EraseKey(val sourceUs: Long, val dx: Float, val dy: Float)
  *
  * A moving watermark (P3-08c): [track] holds how far the marked areas drift from where they were drawn, at the
  * source frame [trackOriginUs], so the fill follows them.
+ *
+ * AI fill (P3-08c): [patch] names a picture in app storage `files/erase/<patch>.png` (the frame with the marked areas
+ * rebuilt by the inpainting model). It is used instead of the ray fill while nothing is tracked, so it suits photos
+ * and still shots; without the file the ray fill runs.
  */
 @Serializable
 data class Erase(
@@ -41,6 +45,7 @@ data class Erase(
     val feather: Float = 0.008f,
     val track: List<EraseKey> = emptyList(),
     val trackOriginUs: Long = 0L,
+    val patch: String? = null,
 ) {
     val isEmpty: Boolean get() = areas.isEmpty() && strokes.isEmpty()
 

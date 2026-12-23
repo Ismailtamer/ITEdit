@@ -2,6 +2,7 @@ package dev.itedit.feature.editor
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -52,10 +53,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.itedit.core.media.FrameGrabber
+import dev.itedit.core.media.Inpainter
 import dev.itedit.core.project.Erasing
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.timeline.Clip
+import dev.itedit.core.whisper.WhisperModels
 import dev.itedit.core.timeline.Erase
 import dev.itedit.core.timeline.EraseArea
 import dev.itedit.core.timeline.EraseKey
@@ -91,15 +94,19 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
     }
     var erase by remember(clip.id) { mutableStateOf(clip.erase ?: Erase()) }
     val undo = remember(clip.id) { mutableStateListOf<Erase>() }
-    fun change(next: Erase) { undo += erase; erase = next }
+    // Marks that moved make the AI picture stale.
+    fun change(next: Erase) { undo += erase; erase = if (next.areas != erase.areas || next.strokes != erase.strokes) next.copy(patch = null) else next }
     var tool by remember { mutableStateOf(EraseTool.BOX) }
     var brush by remember { mutableStateOf(0.025f) }
     var preview by remember { mutableStateOf(false) }
     var detecting by remember { mutableStateOf(false) }
     var tracking by remember { mutableStateOf(false) }
+    var aiStatus by remember { mutableStateOf<String?>(null) }
     val filled by produceState<Bitmap?>(null, frame, erase, preview) {
         val src = frame
-        value = if (!preview || src == null || erase.isEmpty) null else withContext(Dispatchers.Default) { fillPreview(src, erase) }
+        value = if (!preview || src == null || erase.isEmpty) null else withContext(Dispatchers.Default) {
+            erase.patch?.let { BitmapFactory.decodeFile(Inpainter.patchFile(context, it).path) } ?: fillPreview(src, erase)
+        }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -148,6 +155,23 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                         }
                     },
                     label = { Text(if (tracking) "Following…" else if (erase.track.isNotEmpty()) "⤳ Following ✕" else "⤳ Follow movement") },
+                )
+                FilterChip(
+                    selected = erase.patch != null,
+                    enabled = aiStatus == null && frame != null && (erase.patch != null || !erase.isEmpty),
+                    onClick = {
+                        val src = frame
+                        if (erase.patch != null) change(erase.copy(patch = null))
+                        else if (src != null) {
+                            scope.launch {
+                                val key = runCatching { aiFill(context, src, erase) { aiStatus = it } }
+                                    .onFailure { vm.say("AI fill failed (${it.message}). The normal fill stays on.") }.getOrNull()
+                                aiStatus = null
+                                if (key != null) { undo += erase; erase = erase.copy(patch = key); preview = true }
+                            }
+                        }
+                    },
+                    label = { Text(aiStatus ?: if (erase.patch != null) "✨ AI fill ✕" else "✨ AI fill") },
                 )
                 FilterChip(selected = preview, onClick = { preview = !preview }, label = { Text("👁 Preview") })
             }
@@ -275,6 +299,27 @@ internal fun eraseSamples(context: Context, clip: Clip, media: MediaRef): Triple
         Erasing.luma(px)
     }
     return Triple(frames, size.first, size.second)
+}
+
+/**
+ * AI fill (P3-08c) of the marked areas on [src]: downloads the model once (about ${Inpainter.APPROX_MB} MB), paints a
+ * picture at most 1024 px long and saves it. Returns the key for `Erase.patch`.
+ */
+private suspend fun aiFill(context: Context, src: Bitmap, erase: Erase, status: (String) -> Unit): String {
+    if (!Inpainter.installed(context)) {
+        status("Downloading…")
+        WhisperModels.downloadTo(Inpainter.URL, Inpainter.modelFile(context), Inpainter.MIN_BYTES) { status("Downloading $it%") }
+    }
+    status("Filling…")
+    return withContext(Dispatchers.Default) {
+        val (w, h) = Erasing.fit(src.width, src.height, 1024)
+        val small = Bitmap.createScaledBitmap(src, w, h, true)
+        val filled = Inpainter.open(context).use { it.fill(small, Erasing.mask(erase, w, h)) }
+        val key = java.util.UUID.randomUUID().toString()
+        val file = Inpainter.patchFile(context, key).also { it.parentFile?.mkdirs() }
+        file.outputStream().use { filled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        key
+    }
 }
 
 private const val FOLLOW_STEP_US = 83_333L
