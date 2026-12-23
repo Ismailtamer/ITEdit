@@ -1365,8 +1365,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addGifSticker(uri: Uri) {
         viewModelScope.launch {
             val item = elements.importGif(uri)
-            val catalog = elements.catalog.value ?: return@launch
-            if (item == null) toast("That file isn't a readable GIF.") else addTitle(catalog.stickerStyle(item))
+            val catalog = elements.catalog.value ?: run { elements.load(); elements.catalog.value }
+            if (catalog == null) toast("Elements aren't loaded yet. Open the Elements sheet once and try again.")
+            else if (item == null) toast("That file isn't a readable GIF.") else addTitle(catalog.stickerStyle(item))
         }
     }
 

@@ -20,7 +20,7 @@ class GifDecoder(bytes: ByteArray) {
 
     val frameCount: Int get() = frames.size
 
-    /** Display time of frame [i] in ms (at least 20, as browsers do for the 0 and 10 ms some encoders write). */
+    /** Display time of frame [i] in ms (0 and 10 ms become 100 ms, as browsers do). */
     fun delayMs(i: Int): Int = frames[i].delayMs
 
     val durationMs: Long get() = frames.sumOf { it.delayMs.toLong() }
@@ -59,7 +59,7 @@ class GifDecoder(bytes: ByteArray) {
                         data.write(bytes, p, minOf(n, bytes.size - p)); p += n
                     }
                     if (w > 0 && h > 0 && frames.size < MAX_FRAMES) {
-                        frames.add(Frame(l, t, w, h, fp and 0x40 != 0, pal, transparent, delay.let { if (it < 20) 100 else it }, disposal, minCode, data.toByteArray()))
+                        frames.add(Frame(l, t, w, h, fp and 0x40 != 0, pal, transparent, delay.let { if (it <= 10) 100 else it }, disposal, minCode, data.toByteArray()))
                     }
                     delay = 100; disposal = 0; transparent = -1
                 }
