@@ -212,22 +212,25 @@ object Erasing {
         val iw = w + 1
         val sq = DoubleArray(iw * (h + 1))
         for (y in 0 until h) { var row = 0.0; for (x in 0 until w) { val v = hp[y * w + x].toDouble(); row += v * v; sq[(y + 1) * iw + x + 1] = sq[y * iw + x + 1] + row } }
+        fun ncc(x: Int, y: Int): Double {
+            val e = sq[(y + th) * iw + x + tw] - sq[y * iw + x + tw] - sq[(y + th) * iw + x] + sq[y * iw + x]
+            if (e <= 1e-3) return 0.0
+            var dot = 0.0
+            for (j in 0 until th) { val a = (y + j) * w + x; val b = (ty + j) * w + tx; for (i in 0 until tw) dot += hp[a + i] * hp[b + i] }
+            return abs(dot) / (tNorm * Math.sqrt(e))
+        }
+        // Coarse pass every other pixel (thin strokes need near-exact alignment), then each candidate is nudged to its best pixel.
         val hits = mutableListOf<Pair<Float, IntArray>>()
-        val step = max(1, min(tw, th) / 8)
-        var y = 0
-        while (y <= h - th) {
-            var x = 0
-            while (x <= w - tw) {
-                val e = sq[(y + th) * iw + x + tw] - sq[y * iw + x + tw] - sq[(y + th) * iw + x] + sq[y * iw + x]
-                if (e > 1e-3) {
-                    var dot = 0.0
-                    for (j in 0 until th) { val a = (y + j) * w + x; val b = (ty + j) * w + tx; for (i in 0 until tw) dot += hp[a + i] * hp[b + i] }
-                    val ncc = abs(dot) / (tNorm * Math.sqrt(e))
-                    if (ncc >= COPY_NCC) hits += ncc.toFloat() to intArrayOf(x, y)
-                }
-                x += step
+        for (y in 0..h - th step 2) for (x in 0..w - tw step 2) {
+            if (ncc(x, y) < COPY_NCC / 2) continue
+            var best = 0.0; var bx = x; var by = y
+            for (dy in -1..1) for (dx in -1..1) {
+                val nx = x + dx; val ny = y + dy
+                if (nx !in 0..w - tw || ny !in 0..h - th) continue
+                val v = ncc(nx, ny)
+                if (v > best) { best = v; bx = nx; by = ny }
             }
-            y += step
+            if (best >= COPY_NCC) hits += best.toFloat() to intArrayOf(bx, by)
         }
         val taken = existing.map { Rect(it.x * w, it.y * h, (it.x + it.w) * w, (it.y + it.h) * h) }.toMutableList()
         val out = mutableListOf<EraseArea>()
