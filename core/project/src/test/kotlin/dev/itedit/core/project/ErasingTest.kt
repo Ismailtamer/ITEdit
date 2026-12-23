@@ -60,4 +60,36 @@ class ErasingTest {
         val a = found.first()
         assertTrue(a.y < 70f / h && a.y + a.h > 78f / h && a.w > 0.5f, "$a")
     }
+
+    // A smooth background with the same sparse, irregular glyph (2 x 2 ink blocks) stamped at each of [at] (top-left corners).
+    private fun tiled(at: List<Pair<Int, Int>>, gw: Int, gh: Int, bw: Int = 320, bh: Int = 200): IntArray {
+        val rnd = Random(7)
+        val ink = BooleanArray(gw * gh)
+        for (by in 0 until gh / 2) for (bx in 0 until gw / 2) if (rnd.nextFloat() < 0.15f) for (j in 0..1) for (i in 0..1) ink[(by * 2 + j) * gw + bx * 2 + i] = true
+        val img = IntArray(bw * bh) { i -> 150 + (i % bw) * 40 / bw }
+        for ((px, py) in at) for (y in 0 until gh) for (x in 0 until gw) if (ink[y * gw + x]) img[(py + y) * bw + px + x] -= 60
+        return img
+    }
+
+    @Test fun findsTheOtherCopiesOfATiledMark() {
+        val spots = listOf(20 to 20, 150 to 30, 40 to 110, 200 to 120, 260 to 20)
+        val luma = tiled(spots, 50, 24)
+        val found = Erasing.findCopies(luma, 320, 200, EraseArea(20f / 320, 20f / 200, 50f / 320, 24f / 200), listOf(EraseArea(20f / 320, 20f / 200, 50f / 320, 24f / 200)))
+        assertEquals(4, found.size, "found $found")
+        for ((sx, sy) in spots.drop(1)) assertTrue(found.any { kotlin.math.abs(it.x * 320 - sx) < 6 && kotlin.math.abs(it.y * 200 - sy) < 6 }, "missing $sx,$sy in $found")
+    }
+
+    @Test fun tightMaskCoversTheLettersNotTheWholeBox() {
+        val luma = tiled(listOf(20 to 20), 50, 24)
+        val box = EraseArea(16f / 320, 16f / 200, 58f / 320, 32f / 200)
+        val m = Erasing.tightMask(Erase(areas = listOf(box)), luma, 320, 200)
+        val painted = m.count { it > 0f }
+        assertTrue(painted < 58 * 32 * 0.9f, "painted $painted")
+        assertTrue(m.slice(20 * 320 + 20..20 * 320 + 69).any { it == 1f }) // some of the glyph is painted
+        assertEquals(0f, m[100 * 320 + 100]) // outside the box
+        // Nothing stands out: the whole box is painted.
+        val flat = IntArray(320 * 200) { 128 }
+        val whole = Erasing.tightMask(Erase(areas = listOf(box)), flat, 320, 200)
+        assertEquals(1f, whole[30 * 320 + 40])
+    }
 }
