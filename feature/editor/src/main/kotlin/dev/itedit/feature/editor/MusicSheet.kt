@@ -64,10 +64,10 @@ import java.util.UUID
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Unit) {
+internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, initialQuery: String = "", onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     var kind by rememberSaveable { mutableStateOf(MusicLibrary.Kind.MUSIC) }
     var results by remember { mutableStateOf(MusicCache.list(context)) }
     var showingCache by remember { mutableStateOf(true) }
@@ -111,6 +111,7 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> 
     }
 
     LaunchedEffect(source) { hasKey = source.keyPage == null || store.musicKey(source.name).isNotBlank() }
+    LaunchedEffect(Unit) { if (initialQuery.isNotBlank()) search() } // arrives from Scenes & match with the mood's search words
 
     fun openCatalog(link: String) {
         busy = true

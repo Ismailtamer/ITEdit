@@ -369,8 +369,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showVoiceover by remember { mutableStateOf(false) }
     var showTts by remember { mutableStateOf(false) }
     var showMusic by remember { mutableStateOf(false) }
+    var musicQuery by remember { mutableStateOf("") }
+    var showMatch by remember { mutableStateOf(false) }
+    val matchClip = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
+    if (showMatch && matchClip != null) {
+        MatchSheet(vm, matchClip, onMusic = { q -> musicQuery = q; showMatch = false; showMusic = true }, onDismiss = { showMatch = false })
+    }
     if (showMusic) {
-        MusicSheet(vm, state.playheadUs, onDismiss = { showMusic = false })
+        MusicSheet(vm, state.playheadUs, initialQuery = musicQuery, onDismiss = { showMusic = false; musicQuery = "" })
     }
     if (showTts) {
         TtsSheet(vm, state.playheadUs, onDismiss = { showTts = false })
@@ -520,6 +526,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
+        if (matchClip != null) add(QuickAction("⚡", "Scenes & match") { showMatch = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
         if (audioClip != null) add(QuickAction("🔇", "Noise cancel") { vm.processClip(audioClip.id, ClipProcess.NOISE_CANCEL) })

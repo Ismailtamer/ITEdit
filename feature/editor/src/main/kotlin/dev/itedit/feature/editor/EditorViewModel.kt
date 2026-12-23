@@ -457,6 +457,46 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearBeats() = edit(Beats::clear)
 
+    /** Scene scan (N-41): sudden changes and camera moves of a video clip, marked on the ruler; result kept for the sheet. */
+    data class SceneScanUi(val progress: Float? = null, val clipId: String? = null, val result: dev.itedit.core.project.SceneChanges.Result? = null)
+
+    val sceneScan = MutableStateFlow(SceneScanUi())
+
+    fun scanScenes(clipId: String, sensitivity: Float) {
+        val doc = currentDoc() ?: return
+        val clip = runCatching { doc.timeline.findClip(clipId).second }.getOrNull() ?: return
+        val media = _state.value.playable?.mediaById(clip.mediaId)?.takeIf { it.kind == MediaKind.VIDEO } ?: return toast("Scene scan works on video clips")
+        sceneScan.value = SceneScanUi(0f, clipId)
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.Default) {
+                    val sigs = dev.itedit.core.media.SceneScanner.scan(getApplication(), Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs) { p ->
+                        sceneScan.update { it.copy(progress = p) }
+                    }
+                    dev.itedit.core.project.SceneChanges.analyze(sigs, sensitivity)
+                }
+            }.onSuccess { r ->
+                sceneScan.value = SceneScanUi(null, clipId, r)
+                val marks = r.changes.map { clip.timelineAt(it.timeUs) to "${dev.itedit.core.project.SceneMarks.CHANGE} ${it.kind.label}" }
+                edit { dev.itedit.core.project.SceneMarks.set(it, dev.itedit.core.project.SceneMarks.CHANGE, clip.startUs, clip.endUs, marks, ::newId) }
+                toast("${r.changes.size} sudden changes · ${r.scenes.size} scenes")
+            }.onFailure {
+                sceneScan.value = SceneScanUi()
+                toast("Couldn't scan this clip: ${it.message ?: "unreadable video"}")
+            }
+        }
+    }
+
+    /** Marks B-roll cutaway spots (timeline time) with their picture keywords. */
+    fun markBroll(clipId: String, slots: List<dev.itedit.core.project.Matching.BrollSlot>) {
+        val clip = currentDoc()?.let { d -> runCatching { d.timeline.findClip(clipId).second }.getOrNull() } ?: return
+        val marks = slots.map { clip.startUs + it.startUs to "${dev.itedit.core.project.SceneMarks.BROLL} ${it.query}" }
+        edit { dev.itedit.core.project.SceneMarks.set(it, dev.itedit.core.project.SceneMarks.BROLL, clip.startUs, clip.endUs, marks, ::newId) }
+        toast("${slots.size} B-roll spots marked")
+    }
+
+    fun clearSceneMarks() = edit(dev.itedit.core.project.SceneMarks::clear)
+
     /** Voiceover (N-01): a finished take goes on a free audio lane at [atUs] and is copied into the project. */
     fun addVoiceover(ref: MediaRef, atUs: Long) = launchBusy {
         val doc = currentDoc() ?: return@launchBusy
