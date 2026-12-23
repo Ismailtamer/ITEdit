@@ -205,30 +205,42 @@ object Erasing {
         if (tw < 8 || th < 6 || tw >= w || th >= h) return emptyList()
         val hp = highPass(luma, w, h)
         val tx = (template.x * w).roundToInt().coerceIn(0, w - tw); val ty = (template.y * h).roundToInt().coerceIn(0, h - th)
-        var tNorm = 0.0
-        for (y in 0 until th) for (x in 0 until tw) { val v = hp[(ty + y) * w + tx + x].toDouble(); tNorm += v * v }
-        tNorm = Math.sqrt(tNorm)
-        if (tNorm < 1e-3) return emptyList()
-        // Integral image of squares for the window energy.
-        val iw = w + 1
-        val sq = DoubleArray(iw * (h + 1))
-        for (y in 0 until h) { var row = 0.0; for (x in 0 until w) { val v = hp[y * w + x].toDouble(); row += v * v; sq[(y + 1) * iw + x + 1] = sq[y * iw + x + 1] + row } }
-        fun ncc(x: Int, y: Int): Double {
-            val e = sq[(y + th) * iw + x + tw] - sq[y * iw + x + tw] - sq[(y + th) * iw + x] + sq[y * iw + x]
-            if (e <= 1e-3) return 0.0
-            var dot = 0.0
-            for (j in 0 until th) { val a = (y + j) * w + x; val b = (ty + j) * w + tx; for (i in 0 until tw) dot += hp[a + i] * hp[b + i] }
-            return abs(dot) / (tNorm * Math.sqrt(e))
+        // Scores a window against the template on one plane of fine detail.
+        class Scorer(val plane: FloatArray) {
+            val iw = w + 1
+            val sq = DoubleArray(iw * (h + 1))
+            var tNorm = 0.0
+            init {
+                for (y in 0 until th) for (x in 0 until tw) { val v = plane[(ty + y) * w + tx + x].toDouble(); tNorm += v * v }
+                tNorm = Math.sqrt(tNorm)
+                for (y in 0 until h) { var row = 0.0; for (x in 0 until w) { val v = plane[y * w + x].toDouble(); row += v * v; sq[(y + 1) * iw + x + 1] = sq[y * iw + x + 1] + row } }
+            }
+            fun ncc(x: Int, y: Int): Double {
+                val e = sq[(y + th) * iw + x + tw] - sq[y * iw + x + tw] - sq[(y + th) * iw + x] + sq[y * iw + x]
+                if (e <= 1e-3 || tNorm < 1e-3) return 0.0
+                var dot = 0.0
+                for (j in 0 until th) { val a = (y + j) * w + x; val b = (ty + j) * w + tx; for (i in 0 until tw) dot += plane[a + i] * plane[b + i] }
+                return abs(dot) / (tNorm * Math.sqrt(e))
+            }
         }
-        // Coarse pass every other pixel (thin strokes need near-exact alignment), then each candidate is nudged to its best pixel.
+        val fine = Scorer(hp)
+        if (fine.tNorm < 1e-3) return emptyList()
+        // Thin strokes need near-exact alignment, so the coarse pass (every other pixel) reads a 3 x 3 smoothed copy
+        // whose peaks are wider; each candidate is then nudged to its best pixel on the sharp detail.
+        val soft = Scorer(FloatArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            var sum = 0f; var n = 0
+            for (dy in -1..1) for (dx in -1..1) { val sx = x + dx; val sy = y + dy; if (sx in 0 until w && sy in 0 until h) { sum += hp[sy * w + sx]; n++ } }
+            sum / n
+        })
         val hits = mutableListOf<Pair<Float, IntArray>>()
         for (y in 0..h - th step 2) for (x in 0..w - tw step 2) {
-            if (ncc(x, y) < COPY_NCC / 2) continue
+            if (soft.ncc(x, y) < COPY_NCC * 0.75) continue
             var best = 0.0; var bx = x; var by = y
             for (dy in -1..1) for (dx in -1..1) {
                 val nx = x + dx; val ny = y + dy
                 if (nx !in 0..w - tw || ny !in 0..h - th) continue
-                val v = ncc(nx, ny)
+                val v = fine.ncc(nx, ny)
                 if (v > best) { best = v; bx = nx; by = ny }
             }
             if (best >= COPY_NCC) hits += best.toFloat() to intArrayOf(bx, by)
@@ -413,7 +425,12 @@ object Erasing {
                 var on = false
                 if (inside) for (o in -1..1) {
                     val sx = (x + o * cosA[ba]).roundToInt(); val sy = (y + o * sinA[ba]).roundToInt()
-                    if (sx in 0 until w && sy in 0 until h && absv[sy * w + sx] >= thr * 0.6f) { on = true; break }
+                    if (sx !in 0 until w || sy !in 0 until h || absv[sy * w + sx] < thr * 0.6f) continue
+                    // A thin line looks the same on both sides; the edge of an object has a different picture behind each side.
+                    val ax = (x + SIDE * cosA[ba]).roundToInt(); val ay = (y + SIDE * sinA[ba]).roundToInt()
+                    val bx = (x - SIDE * cosA[ba]).roundToInt(); val by = (y - SIDE * sinA[ba]).roundToInt()
+                    if (ax !in 0 until w || ay !in 0 until h || bx !in 0 until w || by !in 0 until h) continue
+                    if (abs(luma[ay * w + ax] - luma[by * w + bx]) <= 0.5f * absv[sy * w + sx] + 6f) { on = true; break }
                 }
                 if (on) { if (start < 0) start = t; lastOn = t }
                 else if (start >= 0 && t - lastOn > 4) { runs += start to lastOn; start = -1 }
@@ -462,6 +479,7 @@ object Erasing {
     private const val MAX_FOUND = 8
     private const val MAX_COPIES = 40
     private const val ALIGN = 4
+    private const val SIDE = 5
     private const val ANGLES = 180
     private const val MAX_LINES = 12
     private const val MAX_LINE_TRIES = 30
