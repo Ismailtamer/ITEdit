@@ -194,6 +194,114 @@ object Erasing {
         return out.sortedByDescending { it.w * it.h }.take(MAX_FOUND)
     }
 
+    /**
+     * Other copies of the mark inside [template] (a tiled watermark): normalised cross-correlation of the picture's
+     * fine detail ([luma], [w] x [h]) against the detail under the template, either polarity (dark text on light
+     * paper, light on dark). Returns boxes the size of the template that do not overlap [existing] or each other.
+     */
+    fun findCopies(luma: IntArray, w: Int, h: Int, template: EraseArea, existing: List<EraseArea> = emptyList()): List<EraseArea> {
+        val tw = (template.w * w).roundToInt(); val th = (template.h * h).roundToInt()
+        if (tw < 8 || th < 6 || tw >= w || th >= h) return emptyList()
+        val hp = highPass(luma, w, h)
+        val tx = (template.x * w).roundToInt().coerceIn(0, w - tw); val ty = (template.y * h).roundToInt().coerceIn(0, h - th)
+        var tNorm = 0.0
+        for (y in 0 until th) for (x in 0 until tw) { val v = hp[(ty + y) * w + tx + x].toDouble(); tNorm += v * v }
+        tNorm = Math.sqrt(tNorm)
+        if (tNorm < 1e-3) return emptyList()
+        // Integral image of squares for the window energy.
+        val iw = w + 1
+        val sq = DoubleArray(iw * (h + 1))
+        for (y in 0 until h) { var row = 0.0; for (x in 0 until w) { val v = hp[y * w + x].toDouble(); row += v * v; sq[(y + 1) * iw + x + 1] = sq[y * iw + x + 1] + row } }
+        val hits = mutableListOf<Pair<Float, IntArray>>()
+        val step = max(1, min(tw, th) / 8)
+        var y = 0
+        while (y <= h - th) {
+            var x = 0
+            while (x <= w - tw) {
+                val e = sq[(y + th) * iw + x + tw] - sq[y * iw + x + tw] - sq[(y + th) * iw + x] + sq[y * iw + x]
+                if (e > 1e-3) {
+                    var dot = 0.0
+                    for (j in 0 until th) { val a = (y + j) * w + x; val b = (ty + j) * w + tx; for (i in 0 until tw) dot += hp[a + i] * hp[b + i] }
+                    val ncc = abs(dot) / (tNorm * Math.sqrt(e))
+                    if (ncc >= COPY_NCC) hits += ncc.toFloat() to intArrayOf(x, y)
+                }
+                x += step
+            }
+            y += step
+        }
+        val taken = existing.map { Rect(it.x * w, it.y * h, (it.x + it.w) * w, (it.y + it.h) * h) }.toMutableList()
+        val out = mutableListOf<EraseArea>()
+        for ((_, p) in hits.sortedByDescending { it.first }) {
+            val r = Rect(p[0].toFloat(), p[1].toFloat(), (p[0] + tw).toFloat(), (p[1] + th).toFloat())
+            if (taken.any { it.overlap(r) > 0.3f }) continue
+            taken += r
+            out += EraseArea(r.x0 / w, r.y0 / h, tw.toFloat() / w, th.toFloat() / h)
+            if (out.size >= MAX_COPIES) break
+        }
+        return out
+    }
+
+    private class Rect(val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
+        /** Intersection over the smaller box. */
+        fun overlap(o: Rect): Float {
+            val iw = min(x1, o.x1) - max(x0, o.x0); val ih = min(y1, o.y1) - max(y0, o.y0)
+            if (iw <= 0f || ih <= 0f) return 0f
+            return iw * ih / min((x1 - x0) * (y1 - y0), (o.x1 - o.x0) * (o.y1 - o.y0))
+        }
+    }
+
+    /** Luma minus its 7 x 7 average: what is left is fine detail (letters, lines). */
+    private fun highPass(luma: IntArray, w: Int, h: Int): FloatArray {
+        val r = 3
+        val iw = w + 1
+        val sum = LongArray(iw * (h + 1))
+        for (y in 0 until h) { var row = 0L; for (x in 0 until w) { row += luma[y * w + x]; sum[(y + 1) * iw + x + 1] = sum[y * iw + x + 1] + row } }
+        return FloatArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val x0 = max(0, x - r); val x1 = min(w, x + r + 1); val y0 = max(0, y - r); val y1 = min(h, y + r + 1)
+            val s = sum[y1 * iw + x1] - sum[y0 * iw + x1] - sum[y1 * iw + x0] + sum[y0 * iw + x0]
+            luma[i] - s.toFloat() / ((x1 - x0) * (y1 - y0))
+        }
+    }
+
+    /**
+     * What to paint for [erase] on a [w] x [h] picture ([luma] of it): brush strokes in full, but inside each box or
+     * oval only the pixels that differ from the local background (the letters of a watermark, grown by a few pixels),
+     * so the fill rebuilds thin strokes from untouched neighbours instead of a whole rectangle. A box where nothing
+     * stands out is painted whole.
+     */
+    fun tightMask(erase: Erase, luma: IntArray, w: Int, h: Int): FloatArray {
+        val out = mask(erase.copy(areas = emptyList(), feather = SHARP), w, h)
+        val r = max(3, min(w, h) / 150)
+        for (a in erase.areas) {
+            val inside = mask(Erase(areas = listOf(a), feather = SHARP), w, h)
+            val x0 = max(0, (a.x * w).toInt() - 1); val x1 = min(w - 1, ((a.x + a.w) * w).toInt() + 1)
+            val y0 = max(0, (a.y * h).toInt() - 1); val y1 = min(h - 1, ((a.y + a.h) * h).toInt() + 1)
+            val ink = BooleanArray(w * h)
+            var n = 0; var total = 0
+            val win = IntArray((2 * r + 1) * (2 * r + 1))
+            for (y in y0..y1) for (x in x0..x1) {
+                if (inside[y * w + x] < 0.5f) continue
+                total++
+                var k = 0
+                for (dy in -r..r) for (dx in -r..r) win[k++] = luma[(y + dy).coerceIn(0, h - 1) * w + (x + dx).coerceIn(0, w - 1)]
+                win.sort()
+                if (abs(luma[y * w + x] - win[win.size / 2]) >= INK_DELTA) { ink[y * w + x] = true; n++ }
+            }
+            if (total == 0) continue
+            if (n < total * MIN_INK) { for (i in out.indices) if (inside[i] >= 0.5f) out[i] = 1f; continue }
+            val g = 2
+            for (y in max(0, y0 - g)..min(h - 1, y1 + g)) for (x in max(0, x0 - g)..min(w - 1, x1 + g)) {
+                if (!ink[y * w + x]) continue
+                for (dy in -g..g) for (dx in -g..g) {
+                    val sx = x + dx; val sy = y + dy
+                    if (sx in 0 until w && sy in 0 until h && inside[sy * w + sx] >= 0.5f) out[sy * w + sx] = 1f
+                }
+            }
+        }
+        return out
+    }
+
     /** Sizes a [w] x [h] picture down so its long side is at most [maxSide]. */
     fun fit(w: Int, h: Int, maxSide: Int): Pair<Int, Int> {
         val s = min(1f, maxSide.toFloat() / max(w, h))
@@ -204,4 +312,9 @@ object Erasing {
     private const val STILL_RANGE = 24
     private const val TEXT_EDGE = 80
     private const val MAX_FOUND = 8
+    private const val MAX_COPIES = 40
+    private const val COPY_NCC = 0.4
+    private const val INK_DELTA = 12
+    private const val MIN_INK = 0.02f
+    private const val SHARP = 0.0001f
 }

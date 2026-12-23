@@ -140,6 +140,24 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                     label = { Text(if (detecting) "Finding…" else "✦ Auto-detect") },
                 )
                 FilterChip(
+                    selected = false,
+                    enabled = !detecting && frame != null && erase.areas.isNotEmpty(),
+                    onClick = {
+                        val src = frame
+                        val template = erase.areas.last()
+                        if (src != null) {
+                            detecting = true
+                            scope.launch {
+                                val found = withContext(Dispatchers.Default) { findCopies(src, template, erase.areas) }
+                                detecting = false
+                                if (found.isEmpty()) vm.say("No more copies found. Box one clear copy of the mark and try again.")
+                                else { change(erase.copy(areas = erase.areas + found)); vm.say("Found ${found.size} more copies.") }
+                            }
+                        }
+                    },
+                    label = { Text("⧉ Find copies") },
+                )
+                FilterChip(
                     selected = erase.track.isNotEmpty(),
                     enabled = !tracking && (erase.track.isNotEmpty() || !erase.isEmpty),
                     onClick = {
@@ -313,13 +331,32 @@ private suspend fun aiFill(context: Context, src: Bitmap, erase: Erase, status: 
     status("Filling…")
     return withContext(Dispatchers.Default) {
         val (w, h) = Erasing.fit(src.width, src.height, 1024)
-        val small = Bitmap.createScaledBitmap(src, w, h, true)
-        val filled = Inpainter.open(context).use { it.fill(small, Erasing.mask(erase, w, h)) }
+        var cur = Bitmap.createScaledBitmap(src, w, h, true)
+        val px = IntArray(w * h).also { cur.getPixels(it, 0, w, 0, 0, w, h) }
+        // Only the strokes of the mark are painted (not whole boxes), one mark at a time so the model sees each
+        // one up close instead of the whole picture squeezed into 512 px.
+        val luma = Erasing.luma(px)
+        val parts = erase.areas.map { erase.copy(areas = listOf(it), strokes = emptyList()) } +
+            listOfNotNull(erase.takeIf { it.strokes.isNotEmpty() }?.copy(areas = emptyList()))
+        Inpainter.open(context).use { model ->
+            parts.forEachIndexed { i, part ->
+                status("Filling ${i + 1}/${parts.size}…")
+                cur = model.fill(cur, Erasing.tightMask(part, luma, w, h))
+            }
+        }
         val key = java.util.UUID.randomUUID().toString()
         val file = Inpainter.patchFile(context, key).also { it.parentFile?.mkdirs() }
-        file.outputStream().use { filled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        file.outputStream().use { cur.compress(Bitmap.CompressFormat.PNG, 100, it) }
         key
     }
+}
+
+/** Other copies of [template] on [src] (a tiled watermark), found on a picture of at most 480 px. */
+private fun findCopies(src: Bitmap, template: EraseArea, existing: List<EraseArea>): List<EraseArea> {
+    val (w, h) = Erasing.fit(src.width, src.height, 480)
+    val small = Bitmap.createScaledBitmap(src, w, h, true)
+    val px = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+    return Erasing.findCopies(Erasing.luma(px), w, h, template, existing)
 }
 
 private const val FOLLOW_STEP_US = 83_333L
