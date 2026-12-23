@@ -13,15 +13,15 @@ import kotlin.test.assertTrue
 class SceneChangesTest {
     private fun scene(seed: Long, dx: Float = 0f, dy: Float = 0f, zoom: Float = 1f, gain: Float = 1f): ByteArray {
         val r = Random(seed)
-        // Smooth blobs so shifts and zooms are measurable.
-        val cx = DoubleArray(6) { r.nextDouble() * 60 - 14 }
-        val cy = DoubleArray(6) { r.nextDouble() * 40 - 11 }
-        val amp = DoubleArray(6) { 60 + r.nextDouble() * 120 }
+        // Smooth, high-contrast texture (sum of sines) so shifts and zooms are measurable and different seeds differ a lot.
+        val fx = DoubleArray(8) { (r.nextDouble() - 0.5) * 1.0 }
+        val fy = DoubleArray(8) { (r.nextDouble() - 0.5) * 1.0 }
+        val ph = DoubleArray(8) { r.nextDouble() * 6.28 }
         return ByteArray(W * H) { i ->
             val x = (i % W - (W - 1) / 2.0) / zoom + (W - 1) / 2.0 + dx
             val y = (i / W - (H - 1) / 2.0) / zoom + (H - 1) / 2.0 + dy
-            var v = 20.0
-            for (k in 0 until 6) v += amp[k] * Math.exp(-((x - cx[k]) * (x - cx[k]) + (y - cy[k]) * (y - cy[k])) / 30.0)
+            var v = 128.0
+            for (k in 0 until 8) v += 22 * Math.sin(fx[k] * x + fy[k] * y + ph[k])
             (v * gain).coerceIn(0.0, 255.0).toInt().toByte()
         }
     }
