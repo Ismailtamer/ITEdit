@@ -54,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.Inpainter
+import dev.itedit.core.project.CleanPlate
 import dev.itedit.core.project.Erasing
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
@@ -89,6 +90,8 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
     val sourceUs = clip.erase?.takeIf { it.track.isNotEmpty() }?.trackOriginUs ?: playheadUs
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var cleaning by remember { mutableStateOf<String?>(null) }
+    var plateKey by remember { mutableStateOf<String?>(null) }
     val frame by produceState<Bitmap?>(null, media.id, sourceUs) {
         value = withContext(Dispatchers.IO) { FrameGrabber.still(context, media, uriOf(media), sourceUs, 1280) }
     }
@@ -215,6 +218,21 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                         }
                     },
                     label = { Text(aiStatus ?: if (erase.patch != null) "✨ AI fill ✕" else "✨ AI fill") },
+                )
+                FilterChip(
+                    selected = erase.patch != null && cleaning == null && erase.track.isEmpty() && plateKey == erase.patch,
+                    enabled = cleaning == null && (plateKey != null && plateKey == erase.patch || !erase.isEmpty),
+                    onClick = {
+                        if (plateKey != null && plateKey == erase.patch) { change(erase.copy(patch = null)); plateKey = null }
+                        else scope.launch {
+                            cleaning = "Reading frames…"
+                            val key = runCatching { cleanPlate(context, media, clip) { cleaning = it } }
+                                .onFailure { vm.say("Clean plate failed (${it.message}).") }.getOrNull()
+                            cleaning = null
+                            if (key != null) { undo += erase; erase = erase.copy(patch = key, track = emptyList()); plateKey = key; preview = true }
+                        }
+                    },
+                    label = { Text(cleaning ?: if (plateKey != null && plateKey == erase.patch) "🧹 Clean plate ✕" else "🧹 Clean plate (moving object, locked camera)") },
                 )
                 FilterChip(selected = preview, onClick = { preview = !preview }, label = { Text("👁 Preview") })
             }
@@ -383,6 +401,32 @@ private suspend fun aiFill(context: Context, src: Bitmap, erase: Erase, status: 
         file.outputStream().use { cur.compress(Bitmap.CompressFormat.PNG, 100, it) }
         key
     }
+}
+
+/**
+ * Clean plate (moving object on a locked-off shot): the median of 9 frames spread over [clip], saved as the fill
+ * picture for the marked areas. Returns the key for `Erase.patch`.
+ */
+private suspend fun cleanPlate(context: Context, media: MediaRef, clip: Clip, status: (String) -> Unit): String = withContext(Dispatchers.Default) {
+    val times = CleanPlate.sampleTimes(clip.sourceStartUs, clip.sourceEndUs)
+    var w = 0; var h = 0
+    val frames = times.mapIndexed { i, us ->
+        status("Reading frames ${i + 1}/${times.size}…")
+        val b = FrameGrabber.still(context, media, uriOf(media), us, 1024) ?: throw IllegalStateException("could not read a frame")
+        try {
+            if (w == 0) { w = b.width; h = b.height }
+            if (b.width != w || b.height != h) throw IllegalStateException("frame sizes differ")
+            IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
+        } finally {
+            b.recycle()
+        }
+    }
+    status("Building the background…")
+    val plate = Bitmap.createBitmap(CleanPlate.median(frames), w, h, Bitmap.Config.ARGB_8888)
+    val key = java.util.UUID.randomUUID().toString()
+    val file = Inpainter.patchFile(context, key).also { it.parentFile?.mkdirs() }
+    file.outputStream().use { plate.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    key
 }
 
 /** Tiled watermark text and the thin straight lines across [src], found on a picture of at most 640 px. */
