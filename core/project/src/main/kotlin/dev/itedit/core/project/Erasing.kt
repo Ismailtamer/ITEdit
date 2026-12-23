@@ -2,6 +2,7 @@ package dev.itedit.core.project
 
 import dev.itedit.core.timeline.Erase
 import dev.itedit.core.timeline.EraseArea
+import dev.itedit.core.timeline.EraseStroke
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -147,7 +148,7 @@ object Erasing {
      * with [wideOnly], at most 70%, as text has gaps), cells joined to touching neighbours; tiny groups and groups
      * over a quarter of the frame are dropped. With [wideOnly], groups must be at least twice as wide as tall.
      */
-    private fun regions(marked: BooleanArray, w: Int, h: Int, minDensity: Float, wideOnly: Boolean): List<EraseArea> {
+    private fun regions(marked: BooleanArray, w: Int, h: Int, minDensity: Float, wideOnly: Boolean, maxFound: Int = MAX_FOUND): List<EraseArea> {
         val cell = max(4, max(w, h) / 64)
         val gw = (w + cell - 1) / cell; val gh = (h + cell - 1) / cell
         val on = BooleanArray(gw * gh)
@@ -191,7 +192,7 @@ object Erasing {
             val px1 = ((x1 + 1.5f) * cell).coerceAtMost(w.toFloat()); val py1 = ((y1 + 1.5f) * cell).coerceAtMost(h.toFloat())
             out += EraseArea(px0 / w, py0 / h, (px1 - px0) / w, (py1 - py0) / h)
         }
-        return out.sortedByDescending { it.w * it.h }.take(MAX_FOUND)
+        return out.sortedByDescending { it.w * it.h }.take(maxFound)
     }
 
     /**
@@ -276,7 +277,9 @@ object Erasing {
     fun tightMask(erase: Erase, luma: IntArray, w: Int, h: Int): FloatArray {
         val out = mask(erase.copy(areas = emptyList(), feather = SHARP), w, h)
         val r = max(3, min(w, h) / 150)
-        for (a in erase.areas) {
+        val grouped = consensus(luma, w, h, erase.areas, out)
+        for ((index, a) in erase.areas.withIndex()) {
+            if (index in grouped) continue
             val inside = mask(Erase(areas = listOf(a), feather = SHARP), w, h)
             val x0 = max(0, (a.x * w).toInt() - 1); val x1 = min(w - 1, ((a.x + a.w) * w).toInt() + 1)
             val y0 = max(0, (a.y * h).toInt() - 1); val y1 = min(h - 1, ((a.y + a.h) * h).toInt() + 1)
@@ -305,6 +308,148 @@ object Erasing {
         return out
     }
 
+    /**
+     * Repeated copies of one watermark (boxes of the same size, at least three): each copy is lined up with the first
+     * (a few pixels either way), and what they share, found as the median of the fine detail's size across copies
+     * (the picture under each copy differs, the mark does not), is the mark itself. Paints exactly those pixels, grown
+     * by 2, into [out]; returns the indexes of the boxes it handled.
+     */
+    private fun consensus(luma: IntArray, w: Int, h: Int, areas: List<EraseArea>, out: FloatArray): Set<Int> {
+        if (areas.size < 3) return emptySet()
+        fun same(a: EraseArea, b: EraseArea) = abs((a.w - b.w) * w) <= 2f && abs((a.h - b.h) * h) <= 2f
+        // The size most boxes share is the mark's.
+        val ref = areas.maxByOrNull { a -> areas.count { same(a, it) } } ?: return emptySet()
+        val rw = (ref.w * w).roundToInt(); val rh = (ref.h * h).roundToInt()
+        if (rw < 8 || rh < 6 || rw >= w || rh >= h) return emptySet()
+        val members = areas.indices.filter { same(ref, areas[it]) }
+        if (members.size < 3) return emptySet()
+        val hp = highPass(luma, w, h)
+        fun px(a: EraseArea) = (a.x * w).roundToInt().coerceIn(0, w - rw) to (a.y * h).roundToInt().coerceIn(0, h - rh)
+        val (rx, ry) = px(areas[members[0]])
+        var refNorm = 0.0
+        for (j in 0 until rh) for (i in 0 until rw) { val v = hp[(ry + j) * w + rx + i].toDouble(); refNorm += v * v }
+        if (refNorm < 1e-3) return emptySet()
+        val pos = members.map { m ->
+            val (ox, oy) = px(areas[m])
+            var best = -1.0; var bx = ox; var by = oy
+            for (dy in -ALIGN..ALIGN) for (dx in -ALIGN..ALIGN) {
+                val x = ox + dx; val y = oy + dy
+                if (x !in 0..w - rw || y !in 0..h - rh) continue
+                var dot = 0.0; var e = 0.0
+                for (j in 0 until rh) for (i in 0 until rw) { val v = hp[(y + j) * w + x + i].toDouble(); dot += v * hp[(ry + j) * w + rx + i]; e += v * v }
+                val n = abs(dot) / Math.sqrt(refNorm * max(e, 1e-6))
+                if (n > best) { best = n; bx = x; by = y }
+            }
+            bx to by
+        }
+        val k = pos.size
+        val med = FloatArray(rw * rh)
+        val vals = FloatArray(k)
+        for (j in 0 until rh) for (i in 0 until rw) {
+            for (c in 0 until k) vals[c] = abs(hp[(pos[c].second + j) * w + pos[c].first + i])
+            vals.sort()
+            med[j * rw + i] = vals[k / 2]
+        }
+        val sorted = med.sortedArray()
+        val thr = max(3f, 0.35f * sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)])
+        val core = BooleanArray(rw * rh) { med[it] >= thr }
+        if (core.none { it }) return emptySet()
+        fun grow(src: BooleanArray, g: Int) = BooleanArray(rw * rh) { idx ->
+            val i = idx % rw; val j = idx / rw
+            var on = false
+            loop@ for (dy in -g..g) for (dx in -g..g) { val x = i + dx; val y = j + dy; if (x in 0 until rw && y in 0 until rh && src[y * rw + x]) { on = true; break@loop } }
+            on
+        }
+        val near = grow(core, 1)
+        for (c in 0 until k) {
+            val (x0, y0) = pos[c]
+            val ink = BooleanArray(rw * rh) { idx -> near[idx] && abs(hp[(y0 + idx / rw) * w + x0 + idx % rw]) >= max(2.5f, 0.3f * thr) }
+            val use = if (ink.count { it } >= core.count { it } / 4) ink else near
+            val painted = grow(use, 2)
+            for (idx in painted.indices) if (painted[idx]) out[(y0 + idx / rw) * w + x0 + idx % rw] = 1f
+        }
+        return members.toSet()
+    }
+
+    /**
+     * Straight thin lines that run across the picture (the diagonals of a stock-photo watermark), found with a Hough
+     * transform over the fine detail. A line counts only where thin marks really run unbroken for most of it (random
+     * texture lines up by chance but never for tens of pixels in a row). Returns one thin stroke per unbroken run.
+     */
+    fun detectLines(luma: IntArray, w: Int, h: Int): List<EraseStroke> {
+        val hp = highPass(luma, w, h)
+        val absv = FloatArray(hp.size) { abs(hp[it]) }
+        val med = absv.sortedArray()[absv.size / 2]
+        val thr = max(6f, 3f * med)
+        val diag = hypot(w.toFloat(), h.toFloat())
+        val rhoMax = diag.toInt() + 1
+        val rows = 2 * rhoMax + 1
+        val cosA = FloatArray(ANGLES) { cos(it * Math.PI / ANGLES).toFloat() }
+        val sinA = FloatArray(ANGLES) { sin(it * Math.PI / ANGLES).toFloat() }
+        val acc = IntArray(ANGLES * rows)
+        for (i in hp.indices) {
+            if (absv[i] < thr) continue
+            val x = (i % w).toFloat(); val y = (i / w).toFloat()
+            for (a in 0 until ANGLES) acc[a * rows + (x * cosA[a] + y * sinA[a]).roundToInt() + rhoMax]++
+        }
+        fun score(a: Int, r: Int) = acc[a * rows + r - 1] + acc[a * rows + r] + acc[a * rows + r + 1]
+        val minVotes = (0.2f * diag).toInt()
+        val out = mutableListOf<EraseStroke>()
+        var lines = 0
+        repeat(MAX_LINE_TRIES) {
+            var best = 0; var ba = 0; var br = 0
+            for (a in 0 until ANGLES) for (r in 1 until rows - 1) { val v = score(a, r); if (v > best) { best = v; ba = a; br = r } }
+            if (best < minVotes || lines >= MAX_LINES) return@repeat
+            for (a in max(0, ba - 3)..min(ANGLES - 1, ba + 3)) for (r in max(1, br - 5)..min(rows - 2, br + 5)) acc[a * rows + r] = 0
+            val rho = (br - rhoMax).toFloat()
+            val dx = -sinA[ba]; val dy = cosA[ba]
+            val px0 = rho * cosA[ba]; val py0 = rho * sinA[ba]
+            val runs = mutableListOf<Pair<Int, Int>>()
+            var start = -1; var lastOn = -1000
+            val tMax = diag.toInt()
+            for (t in -tMax..tMax) {
+                val x = px0 + dx * t; val y = py0 + dy * t
+                val inside = x >= 0 && y >= 0 && x < w && y < h
+                var on = false
+                if (inside) for (o in -1..1) {
+                    val sx = (x + o * cosA[ba]).roundToInt(); val sy = (y + o * sinA[ba]).roundToInt()
+                    if (sx in 0 until w && sy in 0 until h && absv[sy * w + sx] >= thr * 0.6f) { on = true; break }
+                }
+                if (on) { if (start < 0) start = t; lastOn = t }
+                else if (start >= 0 && t - lastOn > 4) { runs += start to lastOn; start = -1 }
+            }
+            if (start >= 0) runs += start to lastOn
+            val good = runs.filter { it.second - it.first >= 10 }
+            if (good.sumOf { it.second - it.first } < 0.15f * diag) return@repeat
+            lines++
+            for ((t0, t1) in good) out += EraseStroke(
+                listOf((px0 + dx * t0) / w, (py0 + dy * t0) / h, (px0 + dx * t1) / w, (py0 + dy * t1) / h).map { it.coerceIn(0f, 1f) },
+                LINE_RADIUS_PX / h,
+            )
+        }
+        return out
+    }
+
+    /**
+     * A watermark tiled over one still picture, with no box drawn: strong fine-detail blobs are tried as the mark,
+     * and the one that turns up again most often (at least twice more) wins. Returns that mark and its copies.
+     */
+    fun detectTiled(luma: IntArray, w: Int, h: Int): List<EraseArea> {
+        val hp = highPass(luma, w, h)
+        val absv = FloatArray(hp.size) { abs(hp[it]) }
+        val sorted = absv.sortedArray()
+        val thr = max(6f, sorted[sorted.size * 93 / 100])
+        val strong = BooleanArray(absv.size) { absv[it] >= thr }
+        val candidates = regions(strong, w, h, minDensity = 0.08f, wideOnly = false, maxFound = 60)
+            .filter { it.w * it.h in 0.003f..0.08f }.take(CANDIDATES)
+        var best: List<EraseArea> = emptyList()
+        for (c in candidates) {
+            val copies = findCopies(luma, w, h, c, listOf(c))
+            if (copies.size >= 2 && copies.size + 1 > best.size) best = listOf(c) + copies
+        }
+        return best
+    }
+
     /** Sizes a [w] x [h] picture down so its long side is at most [maxSide]. */
     fun fit(w: Int, h: Int, maxSide: Int): Pair<Int, Int> {
         val s = min(1f, maxSide.toFloat() / max(w, h))
@@ -316,6 +461,12 @@ object Erasing {
     private const val TEXT_EDGE = 80
     private const val MAX_FOUND = 8
     private const val MAX_COPIES = 40
+    private const val ALIGN = 4
+    private const val ANGLES = 180
+    private const val MAX_LINES = 12
+    private const val MAX_LINE_TRIES = 30
+    private const val LINE_RADIUS_PX = 1.5f
+    private const val CANDIDATES = 12
     private const val COPY_NCC = 0.4
     private const val INK_DELTA = 12
     private const val MIN_INK = 0.02f
