@@ -7,6 +7,7 @@ import android.net.Uri
 import dev.itedit.core.project.CutoutMath
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
+import dev.itedit.core.project.ObjectSelect
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -79,6 +80,70 @@ object CutoutMattes {
         val id = UUID.randomUUID().toString()
         save(context, id, Matte(fromUs, step, count, data))
         return id
+    }
+
+    /**
+     * Smart cutout: the object named by [prompt] on the picture at source time [pickUs] (box or tap, 0..1 of the
+     * frame) is found by [ObjectSelect] and followed through the rest of [fromUs, toUs), both ways from [pickUs].
+     * Stored like [build]; returns the new id. Slow: call off the main thread.
+     */
+    fun buildPicked(
+        context: Context, media: MediaRef, uri: Uri, fromUs: Long, toUs: Long, pickUs: Long, prompt: ObjectSelect.Prompt,
+        progress: (Int) -> Unit = {},
+    ): String {
+        val image = media.kind == MediaKind.IMAGE
+        val step = if (image) 1_000_000L else CutoutMath.stepUs(toUs - fromUs)
+        val count = if (image) 1 else CutoutMath.sampleCount(toUs - fromUs, step)
+        val at = if (image) 0 else ((pickUs - fromUs + step / 2) / step).toInt().coerceIn(0, count - 1)
+        val retriever = if (image) null else MediaMetadataRetriever().apply { setDataSource(context, uri) }
+        val data = ByteArray(count * SIZE * SIZE)
+        fun store(i: Int, p: FloatArray) {
+            for (j in p.indices) data[i * SIZE * SIZE + j] = (p[j] * 255f + 0.5f).toInt().toByte()
+        }
+        try {
+            fun rgb(i: Int): IntArray {
+                val us = minOf(fromUs + i * step, maxOf(fromUs, toUs - 1))
+                val frame = (if (image) FrameGrabber.still(context, media, uri, 0, SIZE)
+                else retriever!!.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, SIZE, SIZE))
+                    ?: throw IllegalStateException("Could not read the picture")
+                return pixels(frame)
+            }
+            val first = ObjectSelect.pick(rgb(at), SIZE, prompt)
+            if (first.none { it > 0.5f }) throw IllegalStateException("Nothing found there. Draw the box tighter around it.")
+            store(at, first)
+            var done = 1
+            progress(done * 100 / count)
+            // Only the previous mask is needed. If the object is lost (hidden, or too fast), the last good mask is kept
+            // so it can be found again, instead of every later frame going empty.
+            var prev = first
+            for (i in at + 1 until count) {
+                val m = ObjectSelect.follow(rgb(i), SIZE, prev)
+                prev = if (m.any { it > 0.5f }) m else prev
+                store(i, prev)
+                progress(++done * 100 / count)
+            }
+            prev = first
+            for (i in at - 1 downTo 0) {
+                val m = ObjectSelect.follow(rgb(i), SIZE, prev)
+                prev = if (m.any { it > 0.5f }) m else prev
+                store(i, prev)
+                progress(++done * 100 / count)
+            }
+        } finally {
+            retriever?.release()
+        }
+        val id = UUID.randomUUID().toString()
+        save(context, id, Matte(fromUs, step, count, data))
+        return id
+    }
+
+    /** The frame stretched to [SIZE] x [SIZE] as packed colours, the space the mattes live in. */
+    internal fun pixels(frame: Bitmap): IntArray {
+        val scaled = if (frame.width == SIZE && frame.height == SIZE) frame else Bitmap.createScaledBitmap(frame, SIZE, SIZE, true)
+        val px = IntArray(SIZE * SIZE).also { scaled.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
+        if (scaled !== frame) scaled.recycle()
+        frame.recycle()
+        return px
     }
 
     private const val SIZE = SelfieSegmenter.SIDE

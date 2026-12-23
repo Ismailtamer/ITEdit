@@ -1,0 +1,83 @@
+package dev.itedit.core.project
+
+import dev.itedit.core.timeline.Cutout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ObjectSelectTest {
+    private val side = 64
+    private val red = 0xCC3322
+    private val blue = 0x2244AA
+
+    /** A red square on blue, with a second red square far away that must not be picked. */
+    private fun scene(x0: Int, y0: Int, size: Int = 20): IntArray = IntArray(side * side) { i ->
+        val x = i % side
+        val y = i / side
+        when {
+            x in x0 until x0 + size && y in y0 until y0 + size -> red
+            x in 2..8 && y in 50..58 -> red
+            else -> blue
+        }
+    }
+
+    private fun FloatArray.at(x: Int, y: Int) = this[y * side + x]
+
+    @Test fun boxPicksTheObjectInsideIt() {
+        val p = ObjectSelect.pick(scene(20, 20), side, ObjectSelect.Prompt.Box(0.25f, 0.25f, 0.7f, 0.7f))
+        assertTrue(p.at(30, 30) > 0.9f)
+        assertTrue(p.at(10, 10) < 0.1f)
+        assertTrue(p.at(5, 54) < 0.1f, "the other red square is outside the box")
+    }
+
+    @Test fun tapGrowsToTheWholeObjectOnly() {
+        val p = ObjectSelect.pick(scene(20, 20), side, ObjectSelect.Prompt.Tap(30f / side, 30f / side))
+        assertTrue(p.at(22, 22) > 0.8f && p.at(37, 37) > 0.8f)
+        assertTrue(p.at(60, 5) < 0.1f)
+        assertTrue(p.at(5, 54) < 0.1f, "not connected to the tap")
+    }
+
+    @Test fun followCarriesTheMaskToTheNextPicture() {
+        val first = ObjectSelect.pick(scene(20, 20), side, ObjectSelect.Prompt.Box(0.25f, 0.25f, 0.7f, 0.7f))
+        val next = ObjectSelect.follow(scene(24, 23), side, first)
+        assertTrue(next.at(40, 36) > 0.8f, "moved edge is now inside")
+        assertTrue(next.at(18, 20) < 0.2f, "old edge is now outside")
+    }
+
+    @Test fun followReturnsEmptyWhenTheMaskIsEmpty() {
+        val empty = ObjectSelect.follow(scene(20, 20), side, FloatArray(side * side))
+        assertTrue(empty.all { it == 0f })
+    }
+
+    @Test fun statsAreWeightedByTheMask() {
+        val img = scene(20, 20)
+        val mask = FloatArray(side * side) { if (img[it] == red) 1f else 0f }
+        val s = ObjectSelect.weightedStats(img, mask)
+        assertEquals(0xCC / 255f, s[0], 0.01f)
+        assertEquals(0f, s[3], 0.01f)
+    }
+
+    @Test fun colourMatchMovesTheSubjectTowardsTheScene() {
+        val c = Cutout("m")
+        val (gain, bias) = CutoutMath.matchGainBias(floatArrayOf(0.8f, 0.2f, 0.1f, 0.1f, 0.1f, 0.1f), floatArrayOf(0.2f, 0.3f, 0.6f, 0.1f, 0.1f, 0.1f))
+        val on = c.copy(match = 1f, matchGain = gain, matchBias = bias)
+        assertEquals(0.2f, CutoutMath.matched(0.8f, 0, on), 0.001f)
+        assertEquals(0.6f, CutoutMath.matched(0.1f, 2, on), 0.001f)
+        assertEquals(0.8f, CutoutMath.matched(0.8f, 0, c), 0f)
+        assertEquals(0.5f, CutoutMath.matched(0.8f, 0, on.copy(match = 0.5f)), 0.001f)
+    }
+
+    @Test fun gainStaysInRange() {
+        val (gain, _) = CutoutMath.matchGainBias(floatArrayOf(0.5f, 0.5f, 0.5f, 0.001f, 0.5f, 0.1f), floatArrayOf(0.5f, 0.5f, 0.5f, 0.5f, 0.01f, 0.1f))
+        assertEquals(1.6f, gain[0]); assertEquals(0.6f, gain[1]); assertEquals(1f, gain[2], 0.001f)
+    }
+
+    @Test fun shadowShowsOnlyWhereTheSubjectIsNot() {
+        val c = Cutout("m", shadow = 0.5f)
+        val under = CutoutMath.withShadow(floatArrayOf(1f, 0f, 0f), 0f, CutoutMath.shadowAlpha(1f, c))
+        assertEquals(0.5f, under[3], 0.001f); assertEquals(0f, under[0], 0.001f)
+        val solid = CutoutMath.withShadow(floatArrayOf(1f, 0f, 0f), 1f, CutoutMath.shadowAlpha(1f, c))
+        assertEquals(1f, solid[3], 0.001f); assertEquals(1f, solid[0], 0.001f)
+        assertEquals(0f, CutoutMath.withShadow(floatArrayOf(1f, 1f, 1f), 0f, 0f)[3])
+    }
+}
