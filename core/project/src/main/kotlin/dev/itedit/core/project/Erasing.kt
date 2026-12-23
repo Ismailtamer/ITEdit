@@ -412,7 +412,7 @@ object Erasing {
             var best = 0; var ba = 0; var br = 0
             for (a in 0 until ANGLES) for (r in 1 until rows - 1) { val v = score(a, r); if (v > best) { best = v; ba = a; br = r } }
             if (best < minVotes || lines >= MAX_LINES) return@repeat
-            for (a in max(0, ba - 3)..min(ANGLES - 1, ba + 3)) for (r in max(1, br - 5)..min(rows - 2, br + 5)) acc[a * rows + r] = 0
+            for (a in max(0, ba - 6)..min(ANGLES - 1, ba + 6)) for (r in max(1, br - 14)..min(rows - 2, br + 14)) acc[a * rows + r] = 0
             val rho = (br - rhoMax).toFloat()
             val dx = -sinA[ba]; val dy = cosA[ba]
             val px0 = rho * cosA[ba]; val py0 = rho * sinA[ba]
