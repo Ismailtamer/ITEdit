@@ -165,3 +165,4 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [~] N-27 Upscale done (Upscale quick action HD/UHD for photos+video: Fast = FFmpeg Lanczos+unsharp, AI = EDSR x4 LiteRT tiles; export "Sharpen detail"). Open: denoise, RAW/DNG import, BYOK generative fill hook.
 
 Low priority / out of scope for $0 offline: AI avatars, dubbing with voice clone, image-to-video, Vulkan renderer.
+- [x] N-45 Colour match: Filters sheet "Match the look of another clip" (per-channel histogram match of a frame to a reference clip frame, baked to an imported-style .cube LUT; `ColorMatch` in core:project).

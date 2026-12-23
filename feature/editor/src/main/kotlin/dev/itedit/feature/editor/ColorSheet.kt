@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ColorSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
+internal fun ColorSheet(vm: EditorViewModel, clip: Clip, playheadUs: Long, onDismiss: () -> Unit) {
     val color = clip.color
     val set = { c: ColorAdjust -> vm.setClipColor(clip.id, c) }
     val looks = remember(clip.color.lut) { vm.luts.list() }
@@ -74,6 +74,17 @@ internal fun ColorSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) 
                     }
                 }
                 AssistChip(onClick = { importCube.launch(arrayOf("*/*")) }, label = { Text("Import .cube") })
+            }
+            val doc = vm.state.value.playable
+            val refs = remember(doc, clip.id) {
+                doc?.timeline?.tracks?.filter { it.kind == dev.itedit.core.timeline.TrackKind.VIDEO }?.flatMap { it.clips }.orEmpty()
+                    .filter { it.id != clip.id }.mapNotNull { c -> doc?.mediaById(c.mediaId)?.takeIf { it.kind != dev.itedit.core.project.MediaKind.AUDIO }?.let { c to it } }
+            }
+            if (refs.isNotEmpty()) {
+                Text("Match the look of another clip", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((c, m) in refs) AssistChip(onClick = { vm.matchColor(clip, c.id, playheadUs) }, label = { Text(m.displayName.take(18)) })
+                }
             }
             if (color.lut != null) {
                 ColorSlider("Strength", color.lutIntensity, 0f..1f, clip.id) { set(color.copy(lutIntensity = it)) }

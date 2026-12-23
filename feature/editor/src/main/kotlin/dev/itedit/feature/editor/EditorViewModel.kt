@@ -915,6 +915,39 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Matches [clip]'s frame at the playhead to a frame of [refClipId] (histogram match baked into a LUT), one undo step. */
+    fun matchColor(clip: Clip, refClipId: String, playheadUs: Long) {
+        val playable = _state.value.playable ?: return
+        val ref = playable.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == refClipId } ?: return
+        val srcMedia = playable.mediaById(clip.mediaId) ?: return
+        val refMedia = playable.mediaById(ref.mediaId) ?: return
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.Default) {
+                    fun grab(m: MediaRef, us: Long): IntArray {
+                        val b = dev.itedit.core.media.FrameGrabber.still(getApplication(), m, Uri.parse(m.bundledPath ?: m.originalUri), us, 256)
+                            ?: throw IllegalStateException("Could not read a frame")
+                        try {
+                            return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+                        } finally {
+                            b.recycle()
+                        }
+                    }
+                    val curves = dev.itedit.core.project.ColorMatch.curves(
+                        dev.itedit.core.project.ColorMatch.histograms(grab(srcMedia, clip.sourceAt(playheadUs))),
+                        dev.itedit.core.project.ColorMatch.histograms(grab(refMedia, ref.sourceAt((ref.startUs + ref.endUs) / 2))),
+                    )
+                    luts.save("Match ${refMedia.displayName}", dev.itedit.core.project.ColorMatch.toCube(curves, title = "Match ${refMedia.displayName}"))
+                }
+                edit { t -> Edits.setColor(t, clip.id, t.findClip(clip.id).second.color.copy(lut = id, lutIntensity = 1f)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Colour match failed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
     fun splitAtPlayhead() {
         val id = _state.value.selectedClipId ?: return
         edit { Links.split(it, id, _state.value.playheadUs, ::newId, ::newId) }
