@@ -3,6 +3,7 @@ package dev.itedit.core.project
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Marker
 import dev.itedit.core.timeline.Timeline
+import dev.itedit.core.timeline.TrackKind
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -105,6 +106,44 @@ object Beats {
         val taken = kept.map { it.timeUs }.toMutableSet()
         val added = timesUs.map { timeline.frameRate.snap(it) }.filter { taken.add(it) }.map { Marker(newId(), it, LABEL, COLOR) }
         return timeline.copy(markers = (kept + added).sortedBy { it.timeUs })
+    }
+
+    /**
+     * Cut to beats: moves each cut between touching main-track clips to the nearest beat marker within [toleranceUs].
+     * The left clip's tail and the right clip's head trade the same time, so the total length stays put. A cut is
+     * left alone when a clip would run past its media ([availableUs]) or before its start. Returns the new timeline
+     * and how many cuts moved.
+     */
+    fun snapCuts(
+        timeline: Timeline,
+        toleranceUs: Long,
+        availableUs: (mediaId: String) -> Long = { Long.MAX_VALUE },
+    ): Pair<Timeline, Int> {
+        val track = timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO && !it.locked } ?: return timeline to 0
+        val beats = timeline.markers.filter(::isBeat).map { it.timeUs }.sorted()
+        if (beats.isEmpty()) return timeline to 0
+        val clips = track.sortedClips.toMutableList()
+        var moved = 0
+        for (i in 0 until clips.size - 1) {
+            val a = clips[i]
+            val b = clips[i + 1]
+            if (a.endUs != b.startUs || a.mediaId.isEmpty() || b.mediaId.isEmpty()) continue
+            val cut = a.endUs
+            val beat = beats.minBy { abs(it - cut) }.let { timeline.frameRate.snap(it) }
+            if (beat == cut || abs(beat - cut) > toleranceUs) continue
+            if (beat <= a.startUs || beat >= b.endUs) continue
+            val aEnd = a.sourceFor(beat)
+            val bStart = b.sourceFor(beat)
+            if (aEnd <= a.sourceStartUs || aEnd > availableUs(a.mediaId)) continue
+            if (bStart < 0 || bStart >= b.sourceEndUs) continue
+            clips[i] = a.copy(sourceEndUs = aEnd)
+            clips[i + 1] = b.copy(startUs = beat, sourceStartUs = bStart)
+            moved++
+        }
+        if (moved == 0) return timeline to 0
+        val byId = clips.associateBy { it.id }
+        val newTrack = track.copy(clips = track.clips.map { byId[it.id] ?: it })
+        return timeline.copy(tracks = timeline.tracks.map { if (it.id == track.id) newTrack else it }) to moved
     }
 
     fun clear(timeline: Timeline): Timeline = timeline.copy(markers = timeline.markers.filterNot(::isBeat))

@@ -69,6 +69,7 @@ import kotlinx.coroutines.launch
 internal fun AiSheet(
     ai: CaptionAiController,
     onSilences: () -> Unit,
+    onHighlights: () -> Unit,
     onFillers: () -> Unit,
     onReframe: () -> Unit,
     onScript: () -> Unit,
@@ -139,6 +140,7 @@ internal fun AiSheet(
                     OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
                     OutlinedButton(onClick = onImageGen, modifier = Modifier.fillMaxWidth()) { Text("Generate image or sticker") }
                     OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
+                    OutlinedButton(onClick = onHighlights, modifier = Modifier.fillMaxWidth()) { Text("Auto highlights from long footage (on this phone)") }
                     OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
                     OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
                     Text(

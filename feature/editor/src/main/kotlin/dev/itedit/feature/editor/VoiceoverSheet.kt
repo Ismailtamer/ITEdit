@@ -54,6 +54,7 @@ private enum class VoPhase { IDLE, COUNTDOWN, RECORDING }
 internal fun VoiceoverSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val recorder = remember { VoiceRecorder(context.applicationContext) }
+    var cleanup by rememberSaveable { mutableStateOf(true) }
     var phase by remember { mutableStateOf(VoPhase.IDLE) }
     var count by remember { mutableIntStateOf(Voiceover.COUNTDOWN_S) }
     var level by remember { mutableFloatStateOf(0f) }
@@ -88,7 +89,7 @@ internal fun VoiceoverSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: ()
                 startUs = playheadUs
                 for (n in Voiceover.COUNTDOWN_S downTo 1) { count = n; delay(1_000) }
                 try {
-                    recorder.start()
+                    recorder.start(cleanup)
                 } catch (e: Exception) {
                     error = "Couldn't start the microphone: ${e.message}"
                     phase = VoPhase.IDLE
@@ -132,6 +133,11 @@ internal fun VoiceoverSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: ()
                         "Records from the playhead (${formatTime(playheadUs)}). Each take lands on an audio lane; " +
                             "overlapping takes get their own lane.",
                         style = MaterialTheme.typography.bodySmall,
+                    )
+                    FilterChip(
+                        selected = cleanup,
+                        onClick = { cleanup = !cleanup },
+                        label = { Text("Live noise cleanup (phone's voice filter)") },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = playVideo, onClick = { playVideo = !playVideo }, label = { Text("Play video while recording") })
