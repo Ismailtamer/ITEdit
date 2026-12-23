@@ -46,7 +46,8 @@ internal fun BeatSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, wavefor
                 Button(enabled = wf != null, onClick = { wf?.let { vm.markBeats(clip.id, it, every) }; onDismiss() }) {
                     Text(if (wf == null) "Reading audio…" else "Mark beats")
                 }
-                OutlinedButton(onClick = { vm.clearBeats(); onDismiss() }) { Text("Clear all beat marks") }
+                OutlinedButton(onClick = { vm.snapCutsToBeats(); onDismiss() }) { Text("Cut to beats") }
+                OutlinedButton(onClick = { vm.clearBeats(); onDismiss() }) { Text("Clear marks") }
             }
         }
     }

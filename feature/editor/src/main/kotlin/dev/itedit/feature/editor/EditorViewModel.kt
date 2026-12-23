@@ -457,6 +457,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearBeats() = edit(Beats::clear)
 
+    /** Cut to beats: main-track cuts within half a second of a beat mark move onto it (one undo step). */
+    fun snapCutsToBeats() {
+        val media = currentDoc()?.media.orEmpty().associateBy { it.id }
+        val available = { mediaId: String ->
+            media[mediaId]?.takeIf { it.kind != MediaKind.IMAGE && it.durationUs > 0 }?.durationUs ?: Long.MAX_VALUE
+        }
+        var moved = 0
+        edit { t -> Beats.snapCuts(t, 500_000, available).let { moved = it.second; it.first } }
+        toast(if (moved > 0) "$moved cuts moved onto the beat" else "No cut is near a beat mark. Mark beats first.")
+    }
+
     /** Voiceover (N-01): a finished take goes on a free audio lane at [atUs] and is copied into the project. */
     fun addVoiceover(ref: MediaRef, atUs: Long) = launchBusy {
         val doc = currentDoc() ?: return@launchBusy

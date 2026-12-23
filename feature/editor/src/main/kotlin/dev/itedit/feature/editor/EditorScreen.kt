@@ -320,6 +320,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
     var showAi by remember { mutableStateOf(false) }
     var showSilences by remember { mutableStateOf(false) }
+    var showHighlights by remember { mutableStateOf(false) }
     var showFillers by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
     var showScript by remember { mutableStateOf(false) }
@@ -328,6 +329,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         AiSheet(
             vm.captionAi,
             onSilences = { showAi = false; showSilences = true },
+            onHighlights = { showAi = false; showHighlights = true },
             onFillers = { showAi = false; showFillers = true },
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
@@ -341,6 +343,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showReframe) {
         val videoId = selectedMediaClip?.takeIf { selectedMedia?.kind == MediaKind.VIDEO }?.id
         ReframeSheet(vm, state.exportSettings.aspect, videoId, onDismiss = { showReframe = false })
+    }
+    if (showHighlights) {
+        HighlightsSheet(vm, doc, state.playable ?: doc, waveforms, thumbVersion, onDismiss = { showHighlights = false })
     }
     if (showSilences) {
         SilenceSheet(vm, doc, state.playable ?: doc, waveforms, thumbVersion, onDismiss = { showSilences = false })
