@@ -128,7 +128,7 @@ object ClipProcessing {
 
     /** Pulls a video range as numbered PNG frames ([fps] per second, scaled to [w] x [h]) for the AI upscaler. */
     fun framesOutArgs(input: String, pattern: String, fromUs: Long, toUs: Long, fps: Int, w: Int, h: Int): List<String> =
-        range(input, fromUs, toUs) + listOf("-an", "-vf", "fps=$fps,scale=$w:$h:flags=lanczos", pattern)
+        range(input, fromUs, toUs) + listOf("-an", "-vf", "fps=$fps,scale=$w:$h:flags=lanczos,hqdn3d=1.5:1.5:6:6", pattern)
 
     /** Joins upscaled PNG frames back into a video, with the sound of the same range of [source]. */
     fun framesInArgs(pattern: String, source: String, output: String, fromUs: Long, toUs: Long, fps: Int, w: Int, h: Int, bitrateBps: Int): List<String> =

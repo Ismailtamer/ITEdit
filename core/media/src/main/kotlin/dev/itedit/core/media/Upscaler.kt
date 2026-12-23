@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
+import dev.itedit.core.project.FaithfulSr
 import dev.itedit.core.project.Upscaling
 import java.io.Closeable
 import java.io.File
@@ -53,6 +54,10 @@ class Upscaler private constructor(private val model: CompiledModel) : Closeable
             inputs.forEach { it.close() }
             outputs.forEach { it.close() }
         }
+        // Faithful step: the result must shrink back to the source, so faces and colours stay true to the original.
+        val big = IntArray(w * S * h * S).also { out.getPixels(it, 0, w * S, 0, 0, w * S, h * S) }
+        FaithfulSr.backProject(big, px, w, h, S)
+        out.setPixels(big, 0, w * S, 0, 0, w * S, h * S)
         return out
     }
 
