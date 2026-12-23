@@ -200,7 +200,27 @@ object Erasing {
      * fine detail ([luma], [w] x [h]) against the detail under the template, either polarity (dark text on light
      * paper, light on dark). Returns boxes the size of the template that do not overlap [existing] or each other.
      */
-    fun findCopies(luma: IntArray, w: Int, h: Int, template: EraseArea, existing: List<EraseArea> = emptyList()): List<EraseArea> {
+    fun findCopies(luma: IntArray, w: Int, h: Int, template: EraseArea, existing: List<EraseArea> = emptyList()): List<EraseArea> =
+        findCopiesScored(luma, w, h, template, existing).map { it.first }
+
+    /**
+     * [findCopies] with each box's correlation (0..1). The picture is padded by a third of the mark on every side so
+     * a copy cut off by the frame edge is found too; its box is clipped to the frame.
+     */
+    private fun findCopiesScored(luma: IntArray, w: Int, h: Int, template: EraseArea, existing: List<EraseArea>): List<Pair<EraseArea, Float>> {
+        val mw = (template.w * w).roundToInt(); val mh = (template.h * h).roundToInt()
+        val px = mw / 3; val py = mh / 3
+        val pw = w + 2 * px; val ph = h + 2 * py
+        val padded = IntArray(pw * ph) { i -> luma[(i / pw - py).coerceIn(0, h - 1) * w + (i % pw - px).coerceIn(0, w - 1)] }
+        fun shift(a: EraseArea) = EraseArea((a.x * w + px) / pw, (a.y * h + py) / ph, a.w * w / pw, a.h * h / ph)
+        return findCopiesPadded(padded, pw, ph, shift(template), existing.map(::shift)).mapNotNull { (a, score) ->
+            val x0 = max(0f, a.x * pw - px); val y0 = max(0f, a.y * ph - py)
+            val x1 = min(w.toFloat(), a.x * pw - px + a.w * pw); val y1 = min(h.toFloat(), a.y * ph - py + a.h * ph)
+            if (x1 - x0 < 0.6f * mw || y1 - y0 < 0.6f * mh) null else EraseArea(x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h) to score
+        }
+    }
+
+    private fun findCopiesPadded(luma: IntArray, w: Int, h: Int, template: EraseArea, existing: List<EraseArea>): List<Pair<EraseArea, Float>> {
         val tw = (template.w * w).roundToInt(); val th = (template.h * h).roundToInt()
         if (tw < 8 || th < 6 || tw >= w || th >= h) return emptyList()
         val hp = highPass(luma, w, h)
@@ -235,7 +255,7 @@ object Erasing {
         })
         val hits = mutableListOf<Pair<Float, IntArray>>()
         for (y in 0..h - th step 2) for (x in 0..w - tw step 2) {
-            if (soft.ncc(x, y) < COPY_NCC * 0.75) continue
+            if (soft.ncc(x, y) < COPY_NCC * 0.5) continue
             var best = 0.0; var bx = x; var by = y
             for (dy in -1..1) for (dx in -1..1) {
                 val nx = x + dx; val ny = y + dy
@@ -246,12 +266,12 @@ object Erasing {
             if (best >= COPY_NCC) hits += best.toFloat() to intArrayOf(bx, by)
         }
         val taken = existing.map { Rect(it.x * w, it.y * h, (it.x + it.w) * w, (it.y + it.h) * h) }.toMutableList()
-        val out = mutableListOf<EraseArea>()
-        for ((_, p) in hits.sortedByDescending { it.first }) {
+        val out = mutableListOf<Pair<EraseArea, Float>>()
+        for ((score, p) in hits.sortedByDescending { it.first }) {
             val r = Rect(p[0].toFloat(), p[1].toFloat(), (p[0] + tw).toFloat(), (p[1] + th).toFloat())
             if (taken.any { it.overlap(r) > 0.3f }) continue
             taken += r
-            out += EraseArea(r.x0 / w, r.y0 / h, tw.toFloat() / w, th.toFloat() / h)
+            out += EraseArea(r.x0 / w, r.y0 / h, tw.toFloat() / w, th.toFloat() / h) to score
             if (out.size >= MAX_COPIES) break
         }
         return out
@@ -497,11 +517,22 @@ object Erasing {
         val thr = max(6f, sorted[sorted.size * 93 / 100])
         val strong = BooleanArray(absv.size) { absv[it] >= thr }
         val candidates = regions(strong, w, h, minDensity = 0.08f, wideOnly = false, maxFound = 60)
-            .filter { it.w * it.h in 0.003f..0.08f }.take(CANDIDATES)
+            .filter { it.w * it.h in 0.012f..0.08f }.take(CANDIDATES)
         var best: List<EraseArea> = emptyList()
+        var bestScore = 0f
         for (c in candidates) {
-            val copies = findCopies(luma, w, h, c, listOf(c))
-            if (copies.size >= 2 && copies.size + 1 > best.size) best = listOf(c) + copies
+            val copies = findCopiesScored(luma, w, h, c, listOf(c))
+            // The mark turns up again clearly (its best three copies correlate strongly); texture only matches weakly and everywhere.
+            val top = copies.map { it.second }.sortedDescending().take(3)
+            val score = if (top.size < 2) 0f else top.sum() / top.size
+            if (score >= MARK_SCORE && copies.size <= MAX_COPIES && score > bestScore) { best = listOf(c) + copies.map { it.first }; bestScore = score }
+        }
+        // Copies on a very different background (a dark corner) match the first mark poorly but match each other:
+        // search again from every copy found, so the whole tiling is covered.
+        if (best.isNotEmpty()) {
+            val all = best.toMutableList()
+            for (t in best.drop(1).take(MAX_RESEARCH)) all += findCopies(luma, w, h, t, all)
+            best = all
         }
         return best
     }
@@ -525,7 +556,9 @@ object Erasing {
     private const val MAX_LINE_TRIES = 30
     private const val LINE_RADIUS_PX = 1.5f
     private const val CANDIDATES = 12
-    private const val COPY_NCC = 0.4
+    private const val COPY_NCC = 0.27
+    private const val MARK_SCORE = 0.65f
+    private const val MAX_RESEARCH = 6
     private const val INK_DELTA = 12
     private const val MIN_INK = 0.02f
     private const val SHARP = 0.0001f
