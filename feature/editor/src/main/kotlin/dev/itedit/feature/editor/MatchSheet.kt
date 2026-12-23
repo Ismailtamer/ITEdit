@@ -40,7 +40,7 @@ import dev.itedit.core.timeline.Clip
 @Composable
 internal fun MatchSheet(vm: EditorViewModel, clip: Clip, onMusic: (String) -> Unit, onDismiss: () -> Unit) {
     val scan by vm.sceneScan.collectAsStateWithLifecycle()
-    var sensitivity by rememberSaveable { mutableFloatStateOf(0.85f) }
+    var sensitivity by rememberSaveable { mutableFloatStateOf(0.75f) }
     var script by rememberSaveable { mutableStateOf("") }
     val result = scan.result?.takeIf { scan.clipId == clip.id }
     val footage = result?.let { Matching.Footage(it.scenes, it.changes) }
@@ -58,7 +58,7 @@ internal fun MatchSheet(vm: EditorViewModel, clip: Clip, onMusic: (String) -> Un
             Text("Finds sudden changes and camera moves in this clip, marks them on the ruler (⚡), then suggests music and B-roll that fit.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0.5f to "Normal", 0.75f to "High", 0.95f to "Max").forEach { (v, label) ->
-                    FilterChip(selected = sensitivity == v || (v == 0.75f && sensitivity == 0.85f), onClick = { sensitivity = v }, label = { Text(label) })
+                    FilterChip(selected = sensitivity == v, onClick = { sensitivity = v }, label = { Text(label) })
                 }
             }
             val progress = scan.progress
