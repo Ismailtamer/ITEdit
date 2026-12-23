@@ -14,14 +14,14 @@ class SceneChangesTest {
     private fun scene(seed: Long, dx: Float = 0f, dy: Float = 0f, zoom: Float = 1f, gain: Float = 1f): ByteArray {
         val r = Random(seed)
         // Smooth, high-contrast texture (sum of sines) so shifts and zooms are measurable and different seeds differ a lot.
-        val fx = DoubleArray(8) { (r.nextDouble() - 0.5) * 1.0 }
-        val fy = DoubleArray(8) { (r.nextDouble() - 0.5) * 1.0 }
+        val fx = DoubleArray(8) { (r.nextDouble() - 0.5) * 2.4 }
+        val fy = DoubleArray(8) { (r.nextDouble() - 0.5) * 2.4 }
         val ph = DoubleArray(8) { r.nextDouble() * 6.28 }
         return ByteArray(W * H) { i ->
             val x = (i % W - (W - 1) / 2.0) / zoom + (W - 1) / 2.0 + dx
             val y = (i / W - (H - 1) / 2.0) / zoom + (H - 1) / 2.0 + dy
             var v = 128.0
-            for (k in 0 until 8) v += 22 * Math.sin(fx[k] * x + fy[k] * y + ph[k])
+            for (k in 0 until 8) v += 28 * Math.sin(fx[k] * x + fy[k] * y + ph[k])
             (v * gain).coerceIn(0.0, 255.0).toInt().toByte()
         }
     }

@@ -33,6 +33,8 @@ object SceneChanges {
     data class Result(val changes: List<Change>, val scenes: List<Scene>)
 
     private const val SHIFT = 3
+    private const val STRIDE = 3 // camera moves are measured over this many samples: a slow zoom is invisible between neighbours
+    private val ZOOMS = floatArrayOf(1.04f, 1.08f, 1.14f, 1.22f, 0.96f, 0.92f, 0.88f, 0.82f)
     private const val EDGE = 3
 
     private fun px(a: ByteArray, i: Int) = a[i].toInt() and 0xFF
@@ -83,7 +85,7 @@ object SceneChanges {
         }
         var bestZoom = 1f
         var zoomSad = Float.MAX_VALUE
-        for (z in floatArrayOf(1.06f, 1.12f, 0.94f, 0.88f)) {
+        for (z in ZOOMS) {
             val cx = (W - 1) / 2f
             val cy = (H - 1) / 2f
             val s = sad(cur) { x, y ->
@@ -94,7 +96,7 @@ object SceneChanges {
             if (s < zoomSad) { zoomSad = s; bestZoom = z }
         }
         val transBetter = best < zero * 0.65f && (bdx != 0 || bdy != 0)
-        val zoomBetter = zoomSad < zero * 0.65f && zoomSad < best
+        val zoomBetter = zoomSad < zero * 0.8f && zoomSad < best
         val residual = if (zoomBetter) zoomSad else if (transBetter) best else zero
         return Cmp(hd, zero, residual, if (transBetter && !zoomBetter) bdx else 0, if (transBetter && !zoomBetter) bdy else 0, if (zoomBetter) bestZoom else 1f, transBetter || zoomBetter)
     }
@@ -108,10 +110,11 @@ object SceneChanges {
     fun analyze(sigs: List<FrameSig>, sensitivity: Float = 0.75f): Result {
         if (sigs.size < 2) return Result(emptyList(), sigs.firstOrNull()?.let { listOf(Scene(it.timeUs, it.timeUs, Move.STATIC, 0f, mean(it.luma))) } ?: emptyList())
         val s = sensitivity.coerceIn(0f, 1f)
-        val floor = 0.40f - 0.28f * s // 0.40 .. 0.12
+        val floor = 0.30f - 0.22f * s // 0.30 .. 0.08
         val ratio = 6f - 3f * s // spike must beat the local background by this factor
         val pairs = (1 until sigs.size).map { compare(sigs[it - 1], sigs[it]) }
         val lum = sigs.map { mean(it.luma) }
+        val movePairs = (STRIDE until sigs.size).map { it to compare(sigs[it - STRIDE], sigs[it]) }
         val score = pairs.map { 0.6f * it.residual + 0.4f * it.hist }
 
         val changes = mutableListOf<Change>()
@@ -153,7 +156,8 @@ object SceneChanges {
         val scenes = starts.mapIndexed { n, st ->
             val en = if (n + 1 < starts.size) starts[n + 1] else sigs.last().timeUs
             val idx = (1 until sigs.size).filter { sigs[it].timeUs > st && sigs[it].timeUs < en }
-            Scene(st, en, moveOf(idx.map { pairs[it - 1] }), idx.map { pairs[it - 1].zero }.average().toFloat().takeIf { !it.isNaN() } ?: 0f,
+            val inScene = movePairs.filter { (i, _) -> sigs[i - STRIDE].timeUs >= st && sigs[i].timeUs < en }.map { it.second }
+            Scene(st, en, moveOf(inScene), idx.map { pairs[it - 1].zero }.average().toFloat().takeIf { !it.isNaN() } ?: 0f,
                 idx.map { lum[it] }.average().toFloat().takeIf { !it.isNaN() } ?: lum[0])
         }.filter { it.endUs > it.startUs }
         return Result(changes, scenes)
