@@ -54,6 +54,16 @@ class LutLibrary(context: Context) {
         return "$FILE$safe.cube"
     }
 
+    /** Stores generated `.cube` [text] (for example a colour match) under [name] and returns its id. */
+    fun save(name: String, text: String): String {
+        CubeLut.parse(text)
+        dir.mkdirs()
+        val safe = name.replace(Regex("[^A-Za-z0-9 _-]"), "_").take(60).ifBlank { "look" }
+        File(dir, "$safe.cube").writeText(text)
+        synchronized(cache) { cache.remove("$FILE$safe.cube") }
+        return "$FILE$safe.cube"
+    }
+
     companion object {
         private const val ASSET_DIR = "luts"
         const val ASSET = "asset:"

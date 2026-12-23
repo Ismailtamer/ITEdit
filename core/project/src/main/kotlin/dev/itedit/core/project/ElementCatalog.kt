@@ -128,14 +128,16 @@ data class ElementCatalog(
 
         fun encode(catalog: ElementCatalog): String = json.encodeToString(serializer(), catalog)
 
-        /** Lottie animations are stored as JSON; everything else as a picture. */
-        fun isAnimated(key: String): Boolean = key.endsWith(".json", ignoreCase = true)
+        /** Lottie animations are stored as JSON, animated GIFs as GIF; everything else as a still picture. */
+        fun isAnimated(key: String): Boolean = key.endsWith(".json", ignoreCase = true) || isGif(key)
+
+        fun isGif(key: String): Boolean = key.endsWith(".gif", ignoreCase = true)
 
         /** Cache file name for a key. SVGs are rasterised on download, so they are kept as PNG. */
         fun fileName(key: String): String {
             val hash = MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
             val ext = key.substringAfterLast('.', "").lowercase()
-            return hash + "." + when (ext) { "json" -> "json"; "webp" -> "webp"; "jpg", "jpeg" -> "jpg"; else -> "png" }
+            return hash + "." + when (ext) { "json" -> "json"; "gif" -> "gif"; "webp" -> "webp"; "jpg", "jpeg" -> "jpg"; else -> "png" }
         }
 
         /**

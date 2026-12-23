@@ -251,7 +251,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val selectedMedia = selectedMediaClip?.let { doc.mediaById(it.mediaId) }
     val colorClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.AUDIO }
     if (showColor && colorClip != null) {
-        ColorSheet(vm, colorClip, onDismiss = { showColor = false })
+        ColorSheet(vm, colorClip, state.playheadUs, onDismiss = { showColor = false })
     }
     var showEffects by remember { mutableStateOf(false) }
     if (showEffects && colorClip != null) {

@@ -85,6 +85,18 @@ internal class ElementLibrary(private val context: Context) {
         }
     }
 
+    /** Copies a user-picked animated GIF into the sticker cache and returns it as an item (null when it isn't a readable GIF). */
+    suspend fun importGif(uri: android.net.Uri): ElementCatalog.Item? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            val gif = dev.itedit.core.project.GifDecoder(bytes) // reject anything that isn't a GIF
+            val key = "user/" + FontLibrary.sha1(bytes.contentHashCode().toString() + bytes.size) + ".gif"
+            File(dir, ElementCatalog.fileName(key)).writeBytes(bytes)
+            _version.update { v -> v + 1 }
+            ElementCatalog.Item("user", key.removePrefix("user/"), "GIF", emptyList(), emptyList(), gif.width.toFloat() / gif.height)
+        }.getOrNull()
+    }
+
     suspend fun ensureAll(keys: Collection<String>) {
         for (k in keys) ensure(k)
     }
