@@ -822,7 +822,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val matte = CutoutMattes.buildPicked(
                         getApplication(), media, uri, clip.sourceStartUs, clip.sourceEndUs, clip.sourceStartUs, prompt,
                     ) { _cutoutBusy.value = it }
-                    dev.itedit.core.media.SubjectZoomLayers.build(getApplication(), media, uri, matte)
+                    try {
+                        dev.itedit.core.media.SubjectZoomLayers.build(getApplication(), media, uri, matte)
+                    } catch (e: Exception) {
+                        CutoutMattes.delete(getApplication(), matte)
+                        throw e
+                    }
                     matte
                 }
                 setClipMotion(clip.id, null, null, (clip.subjectZoom ?: dev.itedit.core.timeline.SubjectZoom(id)).copy(matteId = id))

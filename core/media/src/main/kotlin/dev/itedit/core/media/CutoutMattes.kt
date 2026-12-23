@@ -37,6 +37,11 @@ object CutoutMattes {
         }
     }.getOrNull()
 
+    /** Removes a matte that ended up unused. */
+    fun delete(context: Context, id: String) {
+        file(context, id).delete()
+    }
+
     private fun save(context: Context, id: String, m: Matte) {
         val f = file(context, id).also { it.parentFile?.mkdirs() }
         DataOutputStream(f.outputStream().buffered()).use { out ->

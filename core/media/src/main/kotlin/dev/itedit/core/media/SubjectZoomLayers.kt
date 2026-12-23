@@ -42,8 +42,12 @@ object SubjectZoomLayers {
     fun build(context: Context, media: MediaRef, uri: Uri, matteId: String) {
         if (ready(context, matteId)) return
         val matte = CutoutMattes.load(context, matteId) ?: error("Subject not found. Pick it again.")
-        val photo = FrameGrabber.still(context, media, uri, 0, MAX_SIDE)?.let {
-            if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false).also { _ -> it.recycle() }
+        val photo = FrameGrabber.still(context, media, uri, 0, MAX_SIDE)?.let { raw ->
+            // The grabber only subsamples by powers of two, so bring big photos down to MAX_SIDE to bound memory.
+            val k = MAX_SIDE.toFloat() / maxOf(raw.width, raw.height)
+            val sized = if (k < 1f) Bitmap.createScaledBitmap(raw, (raw.width * k).toInt().coerceAtLeast(1), (raw.height * k).toInt().coerceAtLeast(1), true) else raw
+            if (sized !== raw) raw.recycle()
+            if (sized.config == Bitmap.Config.ARGB_8888) sized else sized.copy(Bitmap.Config.ARGB_8888, false).also { sized.recycle() }
         } ?: error("Couldn't read the photo")
         val w = photo.width
         val h = photo.height
