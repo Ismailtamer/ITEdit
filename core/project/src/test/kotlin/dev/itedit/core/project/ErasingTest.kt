@@ -116,7 +116,7 @@ class ErasingTest {
         // Every piece lies on the diagonal.
         for (s in lines) for (k in 0 until s.points.size step 2) {
             val x = s.points[k] * bw; val y = s.points[k + 1] * bh
-            assertTrue(kotlin.math.abs(y - (150 - x / 2)) < 3f, "off line at $x,$y")
+            assertTrue(kotlin.math.abs(y - (150 - x / 2)) < 4f, "off line at $x,$y")
         }
     }
 

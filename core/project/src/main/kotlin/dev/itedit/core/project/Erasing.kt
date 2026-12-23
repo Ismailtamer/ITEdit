@@ -441,22 +441,43 @@ object Erasing {
             if (best < minVotes || lines >= MAX_LINES) return@repeat
             for (a in max(0, ba - 6)..min(ANGLES - 1, ba + 6)) for (r in max(1, br - 14)..min(rows - 2, br + 14)) acc[a * rows + r] = 0
             // The vote grid is coarse (1 degree): the exact line is the nearby one with the most unbroken support.
-            var bestRuns = emptyList<IntArray>(); var bestTotal = 0; var bestAng = 0.0; var bestRho = 0f
-            for (da in -4..4) for (dr in -2..2) {
-                val ang = (ba + da * 0.25) * Math.PI / ANGLES
-                val rho = (br - rhoMax + dr).toFloat()
-                val runs = scan(ang, rho)
-                val total = runs.sumOf { it[1] - it[0] }
-                if (total > bestTotal) { bestTotal = total; bestRuns = runs; bestAng = ang; bestRho = rho }
+            // Sum of the fine detail right on the line: a line one pixel beside the real one only catches its faint skirt.
+            fun strength(ang: Double, rho: Float): Float {
+                val c = cos(ang).toFloat(); val sn = sin(ang).toFloat()
+                var sum = 0f
+                for (t in -tMax..tMax) {
+                    val sx = (rho * c - sn * t).roundToInt(); val sy = (rho * sn + c * t).roundToInt()
+                    if (sx in 0 until w && sy in 0 until h && !taken[sy * w + sx]) sum += absv[sy * w + sx]
+                }
+                return sum
             }
+            var bestAng = 0.0; var bestRho = 0f; var bestStrength = -1f
+            for (da in -4..4) for (dr in -4..4) {
+                val ang = (ba + da * 0.25) * Math.PI / ANGLES
+                val rho = br - rhoMax + dr * 0.5f
+                val st = strength(ang, rho)
+                if (st > bestStrength) { bestStrength = st; bestAng = ang; bestRho = rho }
+            }
+            val bestRuns = scan(bestAng, bestRho)
+            val bestTotal = bestRuns.sumOf { it[1] - it[0] }
             if (bestTotal < 0.15f * diag) return@repeat
+            // Right on the pixels the line must be clearly stronger than the faint skirt of one already taken.
+            run {
+                val c = cos(bestAng).toFloat(); val sn = sin(bestAng).toFloat()
+                var sum = 0f; var n = 0
+                for ((t0, t1) in bestRuns.map { it[0] to it[1] }) for (t in t0..t1) {
+                    val sx = (bestRho * c - sn * t).roundToInt(); val sy = (bestRho * sn + c * t).roundToInt()
+                    if (sx in 0 until w && sy in 0 until h) { sum += absv[sy * w + sx]; n++ }
+                }
+                if (n == 0 || sum / n < 2f * thr) return@repeat
+            }
             lines++
             val c = cos(bestAng).toFloat(); val sn = sin(bestAng).toFloat()
             for ((t0, t1) in bestRuns) {
                 val x0 = bestRho * c - sn * t0; val y0 = bestRho * sn + c * t0
                 val x1 = bestRho * c - sn * t1; val y1 = bestRho * sn + c * t1
                 out += EraseStroke(listOf(x0 / w, y0 / h, x1 / w, y1 / h).map { it.coerceIn(0f, 1f) }, LINE_RADIUS_PX / h)
-                for (t in t0..t1) for (o in -3..3) {
+                for (t in t0..t1) for (o in -4..4) {
                     val sx = (bestRho * c - sn * t + o * c).roundToInt(); val sy = (bestRho * sn + c * t + o * sn).roundToInt()
                     if (sx in 0 until w && sy in 0 until h) taken[sy * w + sx] = true
                 }
