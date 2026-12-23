@@ -19,6 +19,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +76,7 @@ internal fun ColorSheet(vm: EditorViewModel, clip: Clip, playheadUs: Long, onDis
                 }
                 AssistChip(onClick = { importCube.launch(arrayOf("*/*")) }, label = { Text("Import .cube") })
             }
-            val doc = vm.state.value.playable
+            val doc = vm.state.collectAsState().value.playable
             val refs = remember(doc, clip.id) {
                 doc?.timeline?.tracks?.filter { it.kind == dev.itedit.core.timeline.TrackKind.VIDEO }?.flatMap { it.clips }.orEmpty()
                     .filter { it.id != clip.id }.mapNotNull { c -> doc?.mediaById(c.mediaId)?.takeIf { it.kind != dev.itedit.core.project.MediaKind.AUDIO }?.let { c to it } }
