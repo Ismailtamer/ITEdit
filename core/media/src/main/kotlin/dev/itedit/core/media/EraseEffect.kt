@@ -1,7 +1,9 @@
 package dev.itedit.core.media
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.opengl.GLES20
+import android.opengl.GLUtils
 import androidx.annotation.OptIn
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlProgram
@@ -23,15 +25,16 @@ import java.nio.ByteBuffer
  */
 @OptIn(UnstableApi::class)
 internal class EraseEffect(private val erase: Erase, private val item: Segment.Item) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(erase, SourceClock(item), useHdr)
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(context, erase, SourceClock(item), useHdr)
 
-    private class Program(private val erase: Erase, private val clock: SourceClock, useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+    private class Program(private val context: Context, private val erase: Erase, private val clock: SourceClock, useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
         private val program: GlProgram = try {
             GlProgram(VERTEX, FRAGMENT)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
         private var maskTex = 0
+        private var patchTex = 0
 
         init {
             program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
@@ -57,7 +60,25 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             program.setFloatsUniform("uStep", floatArrayOf(1f / w, 1f / h))
+            if (patchTex == 0) patchTex = loadPatch()
             return Size(inputWidth, inputHeight)
+        }
+
+        /** The AI fill picture (P3-08c) as a texture, or 0 when there is none or the file is gone. */
+        private fun loadPatch(): Int {
+            val key = erase.patch ?: return 0
+            val bmp = BitmapFactory.decodeFile(Inpainter.patchFile(context, key).path) ?: return 0
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+            bmp.recycle()
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            return ids[0]
         }
 
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
@@ -69,6 +90,10 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
                 program.setFloatsUniform("uSeed", floatArrayOf((presentationTimeUs / 1000 % 997).toFloat()))
                 program.setSamplerTexIdUniform("uTex", inputTexId, 0)
                 program.setSamplerTexIdUniform("uMask", maskTex, 1)
+                // A moving mark reveals different background, so the single AI picture only serves still marks.
+                val usePatch = patchTex != 0 && erase.track.isEmpty()
+                program.setSamplerTexIdUniform("uPatch", if (usePatch) patchTex else maskTex, 2)
+                program.setFloatsUniform("uUsePatch", floatArrayOf(if (usePatch) 1f else 0f))
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             } catch (e: GlUtil.GlException) {
@@ -80,6 +105,7 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
             super.release()
             try {
                 if (maskTex != 0) GLES20.glDeleteTextures(1, intArrayOf(maskTex), 0)
+                if (patchTex != 0) GLES20.glDeleteTextures(1, intArrayOf(patchTex), 0)
                 program.delete()
             } catch (e: GlUtil.GlException) {
                 throw VideoFrameProcessingException(e)
@@ -104,6 +130,8 @@ void main() {
 precision highp float;
 uniform sampler2D uTex;
 uniform sampler2D uMask;
+uniform sampler2D uPatch;
+uniform float uUsePatch;
 uniform vec2 uStep;
 uniform vec2 uOff;
 uniform float uSeed;
@@ -114,6 +142,11 @@ void main() {
   vec4 c = texture2D(uTex, vUv);
   float m = maskAt(vUv);
   if (m < 0.002) { gl_FragColor = c; return; }
+  if (uUsePatch > 0.5) {
+    c.rgb = mix(c.rgb, texture2D(uPatch, vec2(vUv.x, 1.0 - vUv.y)).rgb, m);
+    gl_FragColor = c;
+    return;
+  }
   vec3 sum = vec3(0.0);
   float ws = 0.0;
   float l1 = 0.0;
