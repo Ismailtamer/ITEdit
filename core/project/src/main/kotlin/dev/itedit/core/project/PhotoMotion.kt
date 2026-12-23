@@ -3,6 +3,7 @@ package dev.itedit.core.project
 import dev.itedit.core.timeline.CameraMove
 import dev.itedit.core.timeline.KenBurns
 import dev.itedit.core.timeline.Parallax
+import dev.itedit.core.timeline.SubjectZoom
 import dev.itedit.core.timeline.ViewRect
 import kotlin.math.PI
 import kotlin.math.abs
@@ -122,6 +123,18 @@ object PhotoMotionMath {
             }
             LayerTransform(scale.coerceAtLeast(0.2f), -cam.x * s * SHIFT * d, -cam.y * s * SHIFT * d)
         }
+    }
+
+    /**
+     * Subject zoom (P3-07b): transforms for [background, subject] at clip [progress]. The background stays; the subject
+     * scales about its own center ([cx], [cy], 0..1, y down), which therefore doesn't move.
+     */
+    fun subjectTransforms(z: SubjectZoom, cx: Float, cy: Float, progress: Float): List<LayerTransform> {
+        val e = z.easing.apply(progress.coerceIn(0f, 1f))
+        val a = if (z.reverse) z.zoom else 1f
+        val b = if (z.reverse) 1f else z.zoom
+        val s = exp(ln(a) + (ln(b) - ln(a)) * e)
+        return listOf(LayerTransform(1f, 0f, 0f), LayerTransform(s, (cx - 0.5f) * (1 - s), (cy - 0.5f) * (1 - s)))
     }
 
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t

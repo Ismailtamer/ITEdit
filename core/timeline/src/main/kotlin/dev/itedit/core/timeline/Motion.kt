@@ -63,3 +63,24 @@ data class Parallax(
         const val MAX_LAYERS = 4
     }
 }
+
+/**
+ * Subject-only zoom (P3-07b): the subject picked by the smart-cutout matte [matteId] grows from 1x to [zoom] (or shrinks
+ * back, with [reverse]) about its own center while the rest of the photo stays put. Nothing is generated: the subject's
+ * own pixels are only scaled, over the photo with the subject area filled from its surroundings.
+ */
+@Serializable
+data class SubjectZoom(
+    val matteId: String,
+    val zoom: Float = 1.5f,
+    val reverse: Boolean = false,
+    val easing: Easing = Easing.EASE_IN_OUT,
+) {
+    init {
+        require(zoom in 1f..MAX_ZOOM) { "Subject zoom out of range" }
+    }
+
+    companion object {
+        const val MAX_ZOOM = 3f
+    }
+}

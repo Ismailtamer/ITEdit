@@ -714,7 +714,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
             if (motionPhoto != null) {
                 // Photo selected: make Ken Burns and 3D parallax impossible to miss.
-                val moving = colorClip?.let { it.kenBurns != null || it.parallax != null } == true
+                val moving = colorClip?.let { it.kenBurns != null || it.parallax != null || it.subjectZoom != null } == true
                 Button(
                     onClick = { showMotion = true },
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp),

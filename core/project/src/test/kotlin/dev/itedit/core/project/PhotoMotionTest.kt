@@ -5,6 +5,7 @@ import dev.itedit.core.timeline.CameraMove
 import dev.itedit.core.timeline.Easing
 import dev.itedit.core.timeline.KenBurns
 import dev.itedit.core.timeline.Parallax
+import dev.itedit.core.timeline.SubjectZoom
 import dev.itedit.core.timeline.ViewRect
 import kotlin.math.abs
 import kotlin.test.Test
@@ -73,4 +74,32 @@ class PhotoMotionTest {
         val end = PhotoMotionMath.layerTransforms(p, listOf(0f, 1f), 1f)
         assertTrue(end[1].scale / start[1].scale > end[0].scale / start[0].scale)
     }
+
+    @Test fun subjectZoomKeepsBackgroundAndSubjectCenter() {
+        val z = SubjectZoom("m", zoom = 2f, easing = Easing.LINEAR)
+        val start = PhotoMotionMath.subjectTransforms(z, 0.3f, 0.6f, 0f)
+        close(start[1].scale, 1f)
+        val end = PhotoMotionMath.subjectTransforms(z, 0.3f, 0.6f, 1f)
+        close(end[1].scale, 2f)
+        assertEquals(LayerTransformId, end[0])
+        // The subject's center stays where it was.
+        val (sx, sy) = end[1].sample(0.3f, 0.6f)
+        close(sx, 0.3f); close(sy, 0.6f)
+        close(PhotoMotionMath.subjectTransforms(z.copy(reverse = true), 0.3f, 0.6f, 0f)[1].scale, 2f)
+    }
+
+    @Test fun subjectSplitCutsSubjectAndFillsBackground() {
+        val w = 40; val h = 40
+        val photo = IntArray(w * h) { i -> if (i % w in 10..19 && i / w in 10..19) 0xFFFF0000.toInt() else 0xFF0000FF.toInt() }
+        val alpha = FloatArray(w * h) { i -> if (i % w in 10..19 && i / w in 10..19) 1f else 0f }
+        val s = SubjectLayers.split(photo, alpha, w, h)!!
+        close(s.cx, 0.375f); close(s.cy, 0.375f)
+        assertEquals(0xFF, s.subject[15 * w + 15] ushr 24)
+        assertEquals(0, s.subject[30 * w + 30] ushr 24)
+        // Where the subject was, the background is the blue around it, not red.
+        assertEquals(0x0000FF, s.background[15 * w + 15] and 0xFFFFFF)
+        assertEquals(null, SubjectLayers.split(photo, FloatArray(w * h), w, h))
+    }
+
+    private val LayerTransformId = PhotoMotionMath.LayerTransform(1f, 0f, 0f)
 }

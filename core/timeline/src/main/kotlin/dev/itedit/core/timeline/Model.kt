@@ -47,6 +47,8 @@ data class Clip(
     val kenBurns: KenBurns? = null,
     /** 2.5D parallax from a depth map (P3-07); never set together with [kenBurns]. */
     val parallax: Parallax? = null,
+    /** Zoom of one picked subject only (P3-07b); never set together with [kenBurns] or [parallax]. */
+    val subjectZoom: SubjectZoom? = null,
     /** Background canvas behind a main-track clip (N-07); null = black bars. */
     val canvas: Canvas? = null,
     /** Text/watermark removal areas (P3-08b); null = none. */

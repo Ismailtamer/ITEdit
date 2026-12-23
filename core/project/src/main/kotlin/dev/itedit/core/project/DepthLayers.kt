@@ -214,3 +214,36 @@ object DepthLayers {
     /** Half-width of the soft edge between layers, in nearness units. */
     private const val FEATHER = 0.03f
 }
+
+/**
+ * Splits a photo into a background and one subject layer from a subject matte (P3-07b). The subject keeps its own pixels
+ * (soft edge); the background is the photo with the subject area filled in from its surroundings, so
+ * nothing new is invented, it only matters where the subject moves off its old spot.
+ */
+object SubjectLayers {
+    class Split(val background: IntArray, val subject: IntArray, val cx: Float, val cy: Float)
+
+    /** [alpha] is the matte already resampled to [w] x [h]; null when it holds no subject. */
+    fun split(argb: IntArray, alpha: FloatArray, w: Int, h: Int): Split? {
+        var minX = w; var minY = h; var maxX = -1; var maxY = -1
+        for (i in alpha.indices) if (alpha[i] > 0.5f) {
+            val x = i % w; val y = i / w
+            if (x < minX) minX = x; if (x > maxX) maxX = x
+            if (y < minY) minY = y; if (y > maxY) maxY = y
+        }
+        if (maxX < 0) return null
+        val soft = DepthLayers.boxBlur(alpha, w, h, maxOf(1, maxOf(w, h) / 400))
+        val a = FloatArray(soft.size) { smooth(soft[it]) }
+        // Fill under a slightly grown mask so the subject's old edge pixels don't bleed into the background.
+        val grown = DepthLayers.dilate(BooleanArray(a.size) { a[it] > 0.02f }, w, h, maxOf(2, maxOf(w, h) / 150))
+        val bg = DepthLayers.fill(argb, BooleanArray(a.size) { !grown[it] }, w, h)
+        // Straight (unpremultiplied) colour, like the depth layers; Android premultiplies on load.
+        val subject = IntArray(argb.size) { i -> ((a[i] * 255 + 0.5f).toInt().coerceIn(0, 255) shl 24) or (argb[i] and 0xFFFFFF) }
+        return Split(bg, subject, (minX + maxX + 1) / 2f / w, (minY + maxY + 1) / 2f / h)
+    }
+
+    private fun smooth(x: Float): Float {
+        val t = ((x - 0.3f) / 0.4f).coerceIn(0f, 1f)
+        return t * t * (3 - 2 * t)
+    }
+}

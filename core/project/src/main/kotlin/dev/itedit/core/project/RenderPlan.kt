@@ -56,6 +56,7 @@ data class RenderPlan(
             /** Photo motion (P3-07). */
             val kenBurns: dev.itedit.core.timeline.KenBurns? = null,
             val parallax: dev.itedit.core.timeline.Parallax? = null,
+            val subjectZoom: dev.itedit.core.timeline.SubjectZoom? = null,
             /** Background canvas (N-07), main track only. */
             val canvas: dev.itedit.core.timeline.Canvas? = null,
             /** Text/watermark removal (P3-08b). */
@@ -159,6 +160,7 @@ data class RenderPlan(
                     blend = clip.blend,
                     kenBurns = clip.kenBurns,
                     parallax = clip.parallax,
+                    subjectZoom = clip.subjectZoom,
                     canvas = clip.canvas,
                 )
                 cursor = clip.endUs

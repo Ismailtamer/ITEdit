@@ -150,7 +150,7 @@ private val BLEND_CHOICES = listOf(BlendMode.NORMAL, BlendMode.SCREEN, BlendMode
 
 /** The frame at [sourceUs]: a tap picks a point, a drag draws a box; both come back as 0..1 of the frame, y down. */
 @Composable
-private fun PickFrame(media: MediaRef, sourceUs: Long, onPrompt: (ObjectSelect.Prompt) -> Unit) {
+internal fun PickFrame(media: MediaRef, sourceUs: Long, onPrompt: (ObjectSelect.Prompt) -> Unit) {
     val context = LocalContext.current
     val still by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, sourceUs) {
         value = withContext(Dispatchers.Default) {

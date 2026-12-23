@@ -63,6 +63,7 @@ import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Easing
 import dev.itedit.core.timeline.KenBurns
 import dev.itedit.core.timeline.Parallax
+import dev.itedit.core.timeline.SubjectZoom
 import dev.itedit.core.timeline.ViewRect
 import kotlin.math.roundToInt
 
@@ -75,7 +76,7 @@ private val EASINGS = listOf(Easing.LINEAR to "Linear", Easing.EASE_IN_OUT to "S
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MotionSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, onDismiss: () -> Unit) {
-    var tab by remember { mutableIntStateOf(if (clip.parallax != null) 1 else 0) }
+    var tab by remember { mutableIntStateOf(if (clip.subjectZoom != null) 2 else if (clip.parallax != null) 1 else 0) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
@@ -83,13 +84,18 @@ internal fun MotionSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, onDis
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Photo motion", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (clip.kenBurns != null || clip.parallax != null) DeleteButton("Remove") { vm.setClipMotion(clip.id, null, null) }
+                if (clip.kenBurns != null || clip.parallax != null || clip.subjectZoom != null) DeleteButton("Remove") { vm.setClipMotion(clip.id, null, null) }
             }
             SecondaryTabRow(selectedTabIndex = tab) {
                 Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Ken Burns") })
                 Tab(tab == 1, onClick = { tab = 1 }, text = { Text("3D parallax") })
+                Tab(tab == 2, onClick = { tab = 2 }, text = { Text("Subject") })
             }
-            if (tab == 0) KenBurnsPanel(vm, clip, media) else ParallaxPanel(vm, clip, media)
+            when (tab) {
+                0 -> KenBurnsPanel(vm, clip, media)
+                1 -> ParallaxPanel(vm, clip, media)
+                else -> SubjectZoomPanel(vm, clip, media)
+            }
         }
     }
 }
@@ -185,6 +191,36 @@ private fun ParallaxPanel(vm: EditorViewModel, clip: Clip, media: MediaRef) {
         }
         Switch(current.flipDepth, onCheckedChange = { vm.applyParallax(clip.id, current.copy(flipDepth = it)) })
     }
+}
+
+/** Subject zoom (P3-07b): tap or box a person or thing; only it grows, the rest of the photo stays. */
+@Composable
+private fun SubjectZoomPanel(vm: EditorViewModel, clip: Clip, media: MediaRef) {
+    val busy by vm.cutoutBusy.collectAsStateWithLifecycle()
+    val z = clip.subjectZoom
+    var repick by remember(z?.matteId) { mutableStateOf(false) }
+    val progress = busy
+    if (progress != null) {
+        Text("Finding the subject… $progress%", style = MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        return
+    }
+    if (z == null || repick) {
+        Text(
+            "Tap the person or thing, or drag a box around it. Only that subject zooms smoothly; the rest of the photo stays. " +
+                "Nothing is invented: its own pixels are just scaled. Found on your phone, offline.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        PickFrame(media, clip.sourceStartUs) { prompt -> repick = false; vm.pickSubjectZoom(clip, media, prompt) }
+        return
+    }
+    EasingRow(z.easing) { vm.setClipMotion(clip.id, null, null, z.copy(easing = it)) }
+    ValueSlider("Subject zoom", z.zoom, 1f..SubjectZoom.MAX_ZOOM, key = z) { vm.setClipMotion(clip.id, null, null, z.copy(zoom = it)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Zoom out instead", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        Switch(z.reverse, onCheckedChange = { vm.setClipMotion(clip.id, null, null, z.copy(reverse = it)) })
+    }
+    TextButton(onClick = { repick = true }) { Text("Pick another subject") }
 }
 
 /** Tile layers only carry pictures, so their depths are spread evenly; close enough for a preview. */
