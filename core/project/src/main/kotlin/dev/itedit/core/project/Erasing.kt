@@ -430,7 +430,7 @@ object Erasing {
         val tMax = diag.toInt()
 
         /** Unbroken stretches (as t ranges along the line) of thin marks on the line at [ang] radians, [rho] from the origin. */
-        fun scan(ang: Double, rho: Float): List<IntArray> {
+        fun scan(ang: Double, rho: Float, relax: Float = 1f): List<IntArray> {
             val c = cos(ang).toFloat(); val sn = sin(ang).toFloat()
             val runs = mutableListOf<IntArray>()
             var start = NONE; var lastOn = NONE
@@ -439,7 +439,7 @@ object Erasing {
                 var on = false
                 if (x >= 0 && y >= 0 && x < w && y < h) for (o in -1..1) {
                     val sx = (x + o * c).roundToInt(); val sy = (y + o * sn).roundToInt()
-                    if (sx !in 0 until w || sy !in 0 until h || taken[sy * w + sx] || absv[sy * w + sx] < thr * 0.6f) continue
+                    if (sx !in 0 until w || sy !in 0 until h || taken[sy * w + sx] || absv[sy * w + sx] < thr * 0.6f * relax) continue
                     // A thin line looks the same on both sides; the edge of an object has a different picture behind each side.
                     val ax = (x + SIDE * c).roundToInt(); val ay = (y + SIDE * sn).roundToInt()
                     val bx = (x - SIDE * c).roundToInt(); val by = (y - SIDE * sn).roundToInt()
@@ -453,24 +453,49 @@ object Erasing {
             return runs.filter { it[1] - it[0] >= 10 }
         }
 
-        val out = mutableListOf<EraseStroke>()
-        var lines = 0
+        // Sum of the fine detail right on the line: a line one pixel beside the real one only catches its faint skirt.
+        fun strength(ang: Double, rho: Float): Float {
+            val c = cos(ang).toFloat(); val sn = sin(ang).toFloat()
+            var sum = 0f
+            for (t in -tMax..tMax) {
+                val sx = (rho * c - sn * t).roundToInt(); val sy = (rho * sn + c * t).roundToInt()
+                if (sx in 0 until w && sy in 0 until h && !taken[sy * w + sx]) sum += absv[sy * w + sx]
+            }
+            return sum
+        }
+        /** Mean fine-detail size right on [runs] of the line at [ang], [rho]. */
+        fun centreMean(ang: Double, rho: Float, runs: List<IntArray>): Float {
+            val c = cos(ang).toFloat(); val sn = sin(ang).toFloat()
+            var sum = 0f; var n = 0
+            for (r in runs) for (t in r[0]..r[1]) {
+                val sx = (rho * c - sn * t).roundToInt(); val sy = (rho * sn + c * t).roundToInt()
+                if (sx in 0 until w && sy in 0 until h) { sum += absv[sy * w + sx]; n++ }
+            }
+            return if (n == 0) 0f else sum / n
+        }
+        class Found(val ang: Double, val total: Int, val strokes: List<EraseStroke>)
+        /** Turns [runs] into thin strokes and marks their pixels taken so no later line reuses them. */
+        fun commit(ang: Double, rho: Float, runs: List<IntArray>): Found {
+            val c = cos(ang).toFloat(); val sn = sin(ang).toFloat()
+            val strokes = runs.map { r ->
+                val x0 = rho * c - sn * r[0]; val y0 = rho * sn + c * r[0]
+                val x1 = rho * c - sn * r[1]; val y1 = rho * sn + c * r[1]
+                for (t in r[0]..r[1]) for (o in -4..4) {
+                    val sx = (rho * c - sn * t + o * c).roundToInt(); val sy = (rho * sn + c * t + o * sn).roundToInt()
+                    if (sx in 0 until w && sy in 0 until h) taken[sy * w + sx] = true
+                }
+                EraseStroke(listOf(x0 / w, y0 / h, x1 / w, y1 / h).map { it.coerceIn(0f, 1f) }, LINE_RADIUS_PX / h)
+            }
+            return Found(ang, runs.sumOf { it[1] - it[0] }, strokes)
+        }
+
+        val found = mutableListOf<Found>()
         repeat(MAX_LINE_TRIES) {
             var best = 0; var ba = 0; var br = 0
             for (a in 0 until ANGLES) for (r in 1 until rows - 1) { val v = score(a, r); if (v > best) { best = v; ba = a; br = r } }
-            if (best < minVotes || lines >= MAX_LINES) return@repeat
+            if (best < minVotes || found.size >= MAX_LINES) return@repeat
             for (a in max(0, ba - 6)..min(ANGLES - 1, ba + 6)) for (r in max(1, br - 14)..min(rows - 2, br + 14)) acc[a * rows + r] = 0
-            // The vote grid is coarse (1 degree): the exact line is the nearby one with the most unbroken support.
-            // Sum of the fine detail right on the line: a line one pixel beside the real one only catches its faint skirt.
-            fun strength(ang: Double, rho: Float): Float {
-                val c = cos(ang).toFloat(); val sn = sin(ang).toFloat()
-                var sum = 0f
-                for (t in -tMax..tMax) {
-                    val sx = (rho * c - sn * t).roundToInt(); val sy = (rho * sn + c * t).roundToInt()
-                    if (sx in 0 until w && sy in 0 until h && !taken[sy * w + sx]) sum += absv[sy * w + sx]
-                }
-                return sum
-            }
+            // The vote grid is coarse (1 degree): the exact line is the nearby one strongest on its own pixels.
             var bestAng = 0.0; var bestRho = 0f; var bestStrength = -1f
             for (da in -4..4) for (dr in -4..4) {
                 val ang = (ba + da * 0.25) * Math.PI / ANGLES
@@ -478,32 +503,35 @@ object Erasing {
                 val st = strength(ang, rho)
                 if (st > bestStrength) { bestStrength = st; bestAng = ang; bestRho = rho }
             }
-            val bestRuns = scan(bestAng, bestRho)
-            val bestTotal = bestRuns.sumOf { it[1] - it[0] }
-            if (bestTotal < 0.15f * diag) return@repeat
+            val runs = scan(bestAng, bestRho)
+            if (runs.sumOf { it[1] - it[0] } < 0.15f * diag) return@repeat
             // Right on the pixels the line must be clearly stronger than the faint skirt of one already taken.
-            run {
-                val c = cos(bestAng).toFloat(); val sn = sin(bestAng).toFloat()
-                var sum = 0f; var n = 0
-                for ((t0, t1) in bestRuns.map { it[0] to it[1] }) for (t in t0..t1) {
-                    val sx = (bestRho * c - sn * t).roundToInt(); val sy = (bestRho * sn + c * t).roundToInt()
-                    if (sx in 0 until w && sy in 0 until h) { sum += absv[sy * w + sx]; n++ }
-                }
-                if (n == 0 || sum / n < 2f * thr) return@repeat
-            }
-            lines++
-            val c = cos(bestAng).toFloat(); val sn = sin(bestAng).toFloat()
-            for ((t0, t1) in bestRuns) {
-                val x0 = bestRho * c - sn * t0; val y0 = bestRho * sn + c * t0
-                val x1 = bestRho * c - sn * t1; val y1 = bestRho * sn + c * t1
-                out += EraseStroke(listOf(x0 / w, y0 / h, x1 / w, y1 / h).map { it.coerceIn(0f, 1f) }, LINE_RADIUS_PX / h)
-                for (t in t0..t1) for (o in -4..4) {
-                    val sx = (bestRho * c - sn * t + o * c).roundToInt(); val sy = (bestRho * sn + c * t + o * sn).roundToInt()
-                    if (sx in 0 until w && sy in 0 until h) taken[sy * w + sx] = true
-                }
-            }
+            if (centreMean(bestAng, bestRho, runs) < 2f * thr) return@repeat
+            found += commit(bestAng, bestRho, runs)
         }
-        return out
+        if (found.isEmpty()) return emptyList()
+        // A watermark's lines are parallel: the angle with most support is theirs. Crossing lines of other angles are
+        // objects in the picture unless they are long.
+        val family = found.maxByOrNull { f -> found.filter { abs(it.ang - f.ang) < Math.toRadians(2.0) }.sumOf { it.total } }!!.ang
+        val keep = found.filter { abs(it.ang - family) < Math.toRadians(2.5) || it.total >= 0.35f * diag }.toMutableList()
+        // Fainter members of the family: walk every offset at that angle and take the ones that still show a line.
+        val rhos = (-rhoMax..rhoMax).map { r -> r.toFloat() to strength(family, r.toFloat()) }
+        val peaks = rhos.filter { (r, v) -> v > 0f && rhos.none { (r2, v2) -> abs(r2 - r) <= 6f && (v2 > v || (v2 == v && r2 < r)) } }
+            .sortedByDescending { it.second }.take(MAX_FAINT)
+        for ((r0, _) in peaks) {
+            var bAng = family; var bRho = r0; var bSt = -1f
+            for (da in -2..2) for (dr in -2..2) {
+                val ang = family + da * 0.25 * Math.PI / ANGLES
+                val rho = r0 + dr * 0.5f
+                val st = strength(ang, rho)
+                if (st > bSt) { bSt = st; bAng = ang; bRho = rho }
+            }
+            val runs = scan(bAng, bRho, relax = FAINT_RELAX)
+            if (runs.sumOf { it[1] - it[0] } < 0.12f * diag) continue
+            if (centreMean(bAng, bRho, runs) < FAINT_CENTRE * thr) continue
+            keep += commit(bAng, bRho, runs)
+        }
+        return keep.flatMap { it.strokes }
     }
 
     /**
@@ -551,6 +579,9 @@ object Erasing {
     private const val ALIGN = 4
     private const val SIDE = 5
     private const val NONE = Int.MIN_VALUE
+    private const val MAX_FAINT = 12
+    private const val FAINT_RELAX = 0.6f
+    private const val FAINT_CENTRE = 1.6f
     private const val ANGLES = 180
     private const val MAX_LINES = 12
     private const val MAX_LINE_TRIES = 30
