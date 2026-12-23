@@ -13,6 +13,8 @@ data class FaceMarks(
     val eyeLx: Float, val eyeLy: Float, val eyeRx: Float, val eyeRy: Float, val eyeR: Float,
     val mouthX: Float, val mouthY: Float, val mouthHalfW: Float, val mouthHalfH: Float, val mouthInnerHalfH: Float,
     val cheekLx: Float, val cheekLy: Float, val cheekRx: Float, val cheekRy: Float,
+    /** Middle of each eye opening (eye-corner midpoints); negative = unknown (marks saved before eye contact existed). */
+    val sockLx: Float = -1f, val sockLy: Float = -1f, val sockRx: Float = -1f, val sockRy: Float = -1f,
 )
 
 /**
@@ -27,8 +29,10 @@ data class Retouch(
     val lips: Float = 0f,
     val blush: Float = 0f,
     val teeth: Float = 0f,
+    /** Eye contact: moves each iris toward the middle of its eye opening, 0..1 (needs marks with eye-socket centres). */
+    val gaze: Float = 0f,
 ) {
     init {
-        require(listOf(slim, eyes, lips, blush, teeth).all { it in 0f..1f }) { "Retouch amounts must be 0..1" }
+        require(listOf(slim, eyes, lips, blush, teeth, gaze).all { it in 0f..1f }) { "Retouch amounts must be 0..1" }
     }
 }
