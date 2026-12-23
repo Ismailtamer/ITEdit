@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import dev.itedit.core.project.ElementCatalog
+import dev.itedit.core.project.GifDecoder
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -18,6 +19,11 @@ import kotlin.math.roundToInt
 class StickerFrames(private val dir: File, private val maxSide: Int = 512) {
     private val stills = HashMap<String, Bitmap>()
     private val anims = HashMap<String, Anim>()
+    private val gifs = HashMap<String, Gif>()
+
+    private class Gif(val decoder: GifDecoder, val bitmap: Bitmap) {
+        var shown = -1
+    }
 
     private class Anim(val drawable: LottieDrawable, val bitmap: Bitmap, val durationUs: Long) {
         val canvas = Canvas(bitmap)
@@ -33,6 +39,7 @@ class StickerFrames(private val dir: File, private val maxSide: Int = 512) {
             if (!file.exists()) return null
             return BitmapFactory.decodeFile(file.path)?.also { stills[key] = it }
         }
+        if (ElementCatalog.isGif(key)) return gifFrame(key, file, layerTimeUs)
         val anim = anims[key] ?: load(file)?.also { anims[key] = it } ?: return null
         val frame = (layerTimeUs.coerceAtLeast(0) % anim.durationUs) / FRAME_US
         if (frame != anim.shownFrame) {
@@ -42,6 +49,24 @@ class StickerFrames(private val dir: File, private val maxSide: Int = 512) {
             anim.shownFrame = frame
         }
         return anim.bitmap
+    }
+
+    private fun gifFrame(key: String, file: File, layerTimeUs: Long): Bitmap? {
+        val gif = gifs[key] ?: run {
+            if (!file.exists()) return null
+            val d = runCatching { GifDecoder(file.readBytes()) }.getOrNull() ?: return null
+            Gif(d, Bitmap.createBitmap(d.width, d.height, Bitmap.Config.ARGB_8888)).also { gifs[key] = it }
+        }
+        val d = gif.decoder
+        var t = (layerTimeUs.coerceAtLeast(0) / 1000) % d.durationMs
+        var i = 0
+        while (i < d.frameCount - 1 && t >= d.delayMs(i)) { t -= d.delayMs(i); i++ }
+        if (i != gif.shown) {
+            val px = d.render(i)
+            gif.bitmap.setPixels(px, 0, d.width, 0, 0, d.width, d.height)
+            gif.shown = i
+        }
+        return gif.bitmap
     }
 
     private fun load(file: File): Anim? {

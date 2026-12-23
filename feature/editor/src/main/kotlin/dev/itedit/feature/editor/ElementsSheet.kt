@@ -79,6 +79,10 @@ internal fun ElementsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 Text("Elements", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (offline) Text("Offline: showing saved items", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val pickGif = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) { vm.addGifSticker(uri); onDismiss() }
+            }
+            TextButton(onClick = { pickGif.launch("image/gif") }) { Text("🎞 Add your own animated GIF") }
             TextButton(onClick = { vm.addVisualizer(); onDismiss() }) { Text("🎚 Audio visualizer: bars, wave, circle that move with the sound") }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),

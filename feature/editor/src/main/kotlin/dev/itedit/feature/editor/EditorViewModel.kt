@@ -1361,6 +1361,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Adds a user's own animated GIF as a sticker layer at the playhead. */
+    fun addGifSticker(uri: Uri) {
+        viewModelScope.launch {
+            val item = elements.importGif(uri)
+            val catalog = elements.catalog.value ?: return@launch
+            if (item == null) toast("That file isn't a readable GIF.") else addTitle(catalog.stickerStyle(item))
+        }
+    }
+
     /** Adds a text template, first fetching its Google font into the font library if it isn't there yet. */
     fun addTemplate(t: ElementCatalog.Template) {
         viewModelScope.launch {
