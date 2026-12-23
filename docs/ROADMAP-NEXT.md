@@ -162,7 +162,12 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-24 Cutout with stroke and shadow, background replace, save as sticker (reuses N-09).
 - [ ] N-25 Selective masks, crop/straighten/perspective, healing brush (shares the watermark-removal inpaint).
 - [ ] N-26 Collage grids, carousel splitter, batch preset apply, beat-synced slideshow (reuses N-03).
+- [x] N-43 Smart audio edit: Cut to beats (snaps main-track cuts to beat marks), Auto highlights (keeps liveliest parts to a target length), voiceover live noise cleanup (voice-recognition mic path).
 - [~] N-27 Upscale done (Upscale quick action HD/UHD for photos+video: Fast = FFmpeg Lanczos+unsharp, AI = EDSR x4 LiteRT tiles; export "Sharpen detail"). Open: denoise, RAW/DNG import, BYOK generative fill hook.
 - [x] N-41 Scenes & match: sensitive scene-change scan (cut/flash/fade/sudden motion, camera moves), mood from script+footage -> free music search, B-roll spots with picture keywords. Open: stock B-roll download (needs a free Pexels/Pixabay key), face-aware upscale is N-27 (EDSR, faithful, not generative).
 
 Low priority / out of scope for $0 offline: AI avatars, dubbing with voice clone, image-to-video, Vulkan renderer.
+- [x] N-45 Colour match: Filters sheet "Match the look of another clip" (per-channel histogram match of a frame to a reference clip frame, baked to an imported-style .cube LUT; `ColorMatch` in core:project).
+- [x] N-46 Animated GIF stickers: Elements sheet "Add your own animated GIF" (SAF pick, copied to the sticker cache, own `GifDecoder` in core:project, frames drawn by `StickerFrames` in preview and export). Catalog keys ending in .gif also play, so a user-added GitHub catalog can list GIFs. Open: APNG/animated WebP, optional GIPHY/Tenor key search.
+- [x] N-47 Eye contact: Retouch face slider "Eye contact" moves each iris to the middle of its eye opening (shader, FaceMarks gets eye-socket centres; old saved faces need "Find face again"). Static: one face position and one gaze for the whole clip, no per-frame gaze tracking.
+- [x] N-48 Clean plate: EraseEditor chip "Clean plate" removes a moving person/object from a locked-off shot (median of 9 frames over the clip saved as the fill picture; `CleanPlate` in core:project). Static camera only; for a moving camera use Follow movement + AI fill per still.

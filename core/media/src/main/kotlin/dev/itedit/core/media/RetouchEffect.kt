@@ -40,6 +40,9 @@ internal class RetouchEffect(private val retouch: Retouch) : GlEffect {
             program.setFloatUniform("uMouthIn", f.mouthInnerHalfH)
             program.setFloatsUniform("uCheekL", floatArrayOf(f.cheekLx, 1f - f.cheekLy))
             program.setFloatsUniform("uCheekR", floatArrayOf(f.cheekRx, 1f - f.cheekRy))
+            program.setFloatsUniform("uSockL", floatArrayOf(f.sockLx, 1f - f.sockLy))
+            program.setFloatsUniform("uSockR", floatArrayOf(f.sockRx, 1f - f.sockRy))
+            program.setFloatUniform("uGaze", if (f.sockLx >= 0f) r.gaze else 0f)
             program.setFloatUniform("uSlim", r.slim)
             program.setFloatUniform("uEyes", r.eyes)
             program.setFloatUniform("uLips", r.lips)
@@ -94,6 +97,9 @@ uniform vec4 uMouth;
 uniform float uMouthIn;
 uniform vec2 uCheekL;
 uniform vec2 uCheekR;
+uniform vec2 uSockL;
+uniform vec2 uSockR;
+uniform float uGaze;
 uniform float uSlim;
 uniform float uEyes;
 uniform float uLips;
@@ -107,6 +113,18 @@ vec2 bulge(vec2 uv, vec2 e, float rad, float k) {
   return q < 1.0 ? e + (uv - e) * (1.0 - k * (1.0 - q * q)) : uv;
 }
 
+// Eye contact: draws the iris at [iris] where the middle of the eye opening [sock] is, and fills its old spot with the
+// white of the eye, inside the opening only.
+vec2 gazeFix(vec2 uv, vec2 iris, vec2 sock, float hw, float k) {
+  vec2 A = vec2(uAspect, 1.0);
+  vec2 d = (sock - iris) * k;
+  float ri = hw * 0.5;
+  float inEye = 1.0 - smoothstep(0.8, 1.0, length((uv - sock) * A / vec2(hw, hw * 0.45)));
+  float toNew = 1.0 - smoothstep(ri * 0.8, ri * 1.15, length((uv - (iris + d)) * A));
+  float toOld = 1.0 - smoothstep(ri * 0.8, ri * 1.15, length((uv - iris) * A));
+  return uv + (d * toOld * (1.0 - toNew) - d * toNew) * inEye;
+}
+
 void main() {
   vec2 A = vec2(uAspect, 1.0);
   vec2 uv = vUv;
@@ -116,6 +134,12 @@ void main() {
   float inside = 1.0 - smoothstep(0.75, 1.15, length(f));
   float jaw = smoothstep(eyeY, eyeY - uFace.w * 0.6, uv.y);
   uv.x = uFace.x + (uv.x - uFace.x) * (1.0 + 0.2 * uSlim * jaw * inside);
+  // Eye contact.
+  if (uGaze > 0.0) {
+    float hw = uEyeRad / 1.8;
+    uv = gazeFix(uv, uEyeL, uSockL, hw, uGaze);
+    uv = gazeFix(uv, uEyeR, uSockR, hw, uGaze);
+  }
   // Bigger eyes.
   uv = bulge(uv, uEyeL, uEyeRad * 1.8, 0.45 * uEyes);
   uv = bulge(uv, uEyeR, uEyeRad * 1.8, 0.45 * uEyes);

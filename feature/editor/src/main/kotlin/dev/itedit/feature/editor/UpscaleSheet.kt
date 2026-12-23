@@ -37,7 +37,7 @@ internal fun UpscaleSheet(video: Boolean, onPick: (ClipProcess, UpscaleTarget) -
                 }
             }
             Button({ onPick(ClipProcess.UPSCALE_FAST, target); onDismiss() }, Modifier.fillMaxWidth()) { Text("Fast: sharp and quick") }
-            OutlinedButton({ onPick(ClipProcess.UPSCALE_AI, target); onDismiss() }, Modifier.fillMaxWidth()) { Text("AI: more detail, slower") }
+            OutlinedButton({ onPick(ClipProcess.UPSCALE_AI, target); onDismiss() }, Modifier.fillMaxWidth()) { Text("AI: more detail, faces stay true") }
             Text(
                 if (video) {
                     "AI works frame by frame, so it takes minutes: clips up to ${Upscaling.maxAiVideoUs(target) / 1_000_000} s at ${target.label}. " +

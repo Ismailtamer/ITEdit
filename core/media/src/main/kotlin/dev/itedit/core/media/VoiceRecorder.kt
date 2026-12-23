@@ -25,14 +25,18 @@ class VoiceRecorder(private val context: Context) {
     /** Peak since the last call (0..32767), for the level meter. */
     fun maxAmplitude(): Int = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
 
-    fun start() {
+    /**
+     * [cleanup] records through the phone's voice-recognition path, which applies the device's own noise suppression
+     * and gain control live; off uses the raw microphone.
+     */
+    fun start(cleanup: Boolean = true) {
         check(recorder == null) { "Already recording" }
         val dir = File(context.filesDir, "voiceover").apply { mkdirs() }
         val out = File(dir, "${UUID.randomUUID()}.m4a")
         @Suppress("DEPRECATION")
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
         try {
-            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setAudioSource(if (cleanup) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.MIC)
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioSamplingRate(48_000)
