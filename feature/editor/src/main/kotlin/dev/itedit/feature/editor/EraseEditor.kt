@@ -91,7 +91,6 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cleaning by remember { mutableStateOf<String?>(null) }
-    var plateKey by remember { mutableStateOf<String?>(null) }
     val frame by produceState<Bitmap?>(null, media.id, sourceUs) {
         value = withContext(Dispatchers.IO) { FrameGrabber.still(context, media, uriOf(media), sourceUs, 1280) }
     }
@@ -203,7 +202,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                     label = { Text(if (tracking) "Following…" else if (erase.track.isNotEmpty()) "⤳ Following ✕" else "⤳ Follow movement") },
                 )
                 FilterChip(
-                    selected = erase.patch != null,
+                    selected = erase.patch != null && erase.patch?.startsWith(PLATE_PREFIX) != true,
                     enabled = aiStatus == null && frame != null && (erase.patch != null || !erase.isEmpty),
                     onClick = {
                         val src = frame
@@ -219,20 +218,27 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                     },
                     label = { Text(aiStatus ?: if (erase.patch != null) "✨ AI fill ✕" else "✨ AI fill") },
                 )
+                val isPlate = erase.patch?.startsWith(PLATE_PREFIX) == true
                 FilterChip(
-                    selected = erase.patch != null && cleaning == null && erase.track.isEmpty() && plateKey == erase.patch,
-                    enabled = cleaning == null && (plateKey != null && plateKey == erase.patch || !erase.isEmpty),
+                    selected = isPlate,
+                    enabled = cleaning == null && (isPlate || (!erase.isEmpty && erase.track.isEmpty())),
                     onClick = {
-                        if (plateKey != null && plateKey == erase.patch) { change(erase.copy(patch = null)); plateKey = null }
+                        if (isPlate) change(erase.copy(patch = null))
                         else scope.launch {
                             cleaning = "Reading frames…"
-                            val key = runCatching { cleanPlate(context, media, clip) { cleaning = it } }
-                                .onFailure { vm.say("Clean plate failed (${it.message}).") }.getOrNull()
+                            val key = try {
+                                cleanPlate(context, media, clip) { cleaning = it }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                vm.say("Clean plate failed (${e.message}).")
+                                null
+                            }
                             cleaning = null
-                            if (key != null) { undo += erase; erase = erase.copy(patch = key, track = emptyList()); plateKey = key; preview = true }
+                            if (key != null) { undo += erase; erase = erase.copy(patch = key); preview = true }
                         }
                     },
-                    label = { Text(cleaning ?: if (plateKey != null && plateKey == erase.patch) "🧹 Clean plate ✕" else "🧹 Clean plate (moving object, locked camera)") },
+                    label = { Text(cleaning ?: if (isPlate) "🧹 Clean plate ✕" else "🧹 Clean plate (moving object, locked camera)") },
                 )
                 FilterChip(selected = preview, onClick = { preview = !preview }, label = { Text("👁 Preview") })
             }
@@ -403,6 +409,9 @@ private suspend fun aiFill(context: Context, src: Bitmap, erase: Erase, status: 
     }
 }
 
+/** Keys of clean-plate pictures start with this, so they can be told from AI fills when the editor reopens. */
+private const val PLATE_PREFIX = "plate-"
+
 /**
  * Clean plate (moving object on a locked-off shot): the median of 9 frames spread over [clip], saved as the fill
  * picture for the marked areas. Returns the key for `Erase.patch`.
@@ -423,7 +432,7 @@ private suspend fun cleanPlate(context: Context, media: MediaRef, clip: Clip, st
     }
     status("Building the background…")
     val plate = Bitmap.createBitmap(CleanPlate.median(frames), w, h, Bitmap.Config.ARGB_8888)
-    val key = java.util.UUID.randomUUID().toString()
+    val key = PLATE_PREFIX + java.util.UUID.randomUUID().toString()
     val file = Inpainter.patchFile(context, key).also { it.parentFile?.mkdirs() }
     file.outputStream().use { plate.compress(Bitmap.CompressFormat.PNG, 100, it) }
     key
