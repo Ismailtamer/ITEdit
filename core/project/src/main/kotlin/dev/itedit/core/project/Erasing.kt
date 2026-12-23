@@ -406,6 +406,33 @@ object Erasing {
         }
         fun score(a: Int, r: Int) = acc[a * rows + r - 1] + acc[a * rows + r] + acc[a * rows + r + 1]
         val minVotes = (0.2f * diag).toInt()
+        val taken = BooleanArray(w * h)
+        val tMax = diag.toInt()
+
+        /** Unbroken stretches (as t ranges along the line) of thin marks on the line at [ang] radians, [rho] from the origin. */
+        fun scan(ang: Double, rho: Float): List<IntArray> {
+            val c = cos(ang).toFloat(); val sn = sin(ang).toFloat()
+            val runs = mutableListOf<IntArray>()
+            var start = NONE; var lastOn = NONE
+            for (t in -tMax..tMax) {
+                val x = rho * c - sn * t; val y = rho * sn + c * t
+                var on = false
+                if (x >= 0 && y >= 0 && x < w && y < h) for (o in -1..1) {
+                    val sx = (x + o * c).roundToInt(); val sy = (y + o * sn).roundToInt()
+                    if (sx !in 0 until w || sy !in 0 until h || taken[sy * w + sx] || absv[sy * w + sx] < thr * 0.6f) continue
+                    // A thin line looks the same on both sides; the edge of an object has a different picture behind each side.
+                    val ax = (x + SIDE * c).roundToInt(); val ay = (y + SIDE * sn).roundToInt()
+                    val bx = (x - SIDE * c).roundToInt(); val by = (y - SIDE * sn).roundToInt()
+                    if (ax !in 0 until w || ay !in 0 until h || bx !in 0 until w || by !in 0 until h) continue
+                    if (abs(luma[ay * w + ax] - luma[by * w + bx]) <= 0.5f * absv[sy * w + sx] + 6f) { on = true; break }
+                }
+                if (on) { if (start == NONE) start = t; lastOn = t }
+                else if (start != NONE && t - lastOn > 4) { runs += intArrayOf(start, lastOn); start = NONE }
+            }
+            if (start != NONE) runs += intArrayOf(start, lastOn)
+            return runs.filter { it[1] - it[0] >= 10 }
+        }
+
         val out = mutableListOf<EraseStroke>()
         var lines = 0
         repeat(MAX_LINE_TRIES) {
@@ -413,36 +440,27 @@ object Erasing {
             for (a in 0 until ANGLES) for (r in 1 until rows - 1) { val v = score(a, r); if (v > best) { best = v; ba = a; br = r } }
             if (best < minVotes || lines >= MAX_LINES) return@repeat
             for (a in max(0, ba - 6)..min(ANGLES - 1, ba + 6)) for (r in max(1, br - 14)..min(rows - 2, br + 14)) acc[a * rows + r] = 0
-            val rho = (br - rhoMax).toFloat()
-            val dx = -sinA[ba]; val dy = cosA[ba]
-            val px0 = rho * cosA[ba]; val py0 = rho * sinA[ba]
-            val runs = mutableListOf<Pair<Int, Int>>()
-            var start = -1; var lastOn = -1000
-            val tMax = diag.toInt()
-            for (t in -tMax..tMax) {
-                val x = px0 + dx * t; val y = py0 + dy * t
-                val inside = x >= 0 && y >= 0 && x < w && y < h
-                var on = false
-                if (inside) for (o in -1..1) {
-                    val sx = (x + o * cosA[ba]).roundToInt(); val sy = (y + o * sinA[ba]).roundToInt()
-                    if (sx !in 0 until w || sy !in 0 until h || absv[sy * w + sx] < thr * 0.6f) continue
-                    // A thin line looks the same on both sides; the edge of an object has a different picture behind each side.
-                    val ax = (x + SIDE * cosA[ba]).roundToInt(); val ay = (y + SIDE * sinA[ba]).roundToInt()
-                    val bx = (x - SIDE * cosA[ba]).roundToInt(); val by = (y - SIDE * sinA[ba]).roundToInt()
-                    if (ax !in 0 until w || ay !in 0 until h || bx !in 0 until w || by !in 0 until h) continue
-                    if (abs(luma[ay * w + ax] - luma[by * w + bx]) <= 0.5f * absv[sy * w + sx] + 6f) { on = true; break }
-                }
-                if (on) { if (start < 0) start = t; lastOn = t }
-                else if (start >= 0 && t - lastOn > 4) { runs += start to lastOn; start = -1 }
+            // The vote grid is coarse (1 degree): the exact line is the nearby one with the most unbroken support.
+            var bestRuns = emptyList<IntArray>(); var bestTotal = 0; var bestAng = 0.0; var bestRho = 0f
+            for (da in -4..4) for (dr in -2..2) {
+                val ang = (ba + da * 0.25) * Math.PI / ANGLES
+                val rho = (br - rhoMax + dr).toFloat()
+                val runs = scan(ang, rho)
+                val total = runs.sumOf { it[1] - it[0] }
+                if (total > bestTotal) { bestTotal = total; bestRuns = runs; bestAng = ang; bestRho = rho }
             }
-            if (start >= 0) runs += start to lastOn
-            val good = runs.filter { it.second - it.first >= 10 }
-            if (good.sumOf { it.second - it.first } < 0.15f * diag) return@repeat
+            if (bestTotal < 0.15f * diag) return@repeat
             lines++
-            for ((t0, t1) in good) out += EraseStroke(
-                listOf((px0 + dx * t0) / w, (py0 + dy * t0) / h, (px0 + dx * t1) / w, (py0 + dy * t1) / h).map { it.coerceIn(0f, 1f) },
-                LINE_RADIUS_PX / h,
-            )
+            val c = cos(bestAng).toFloat(); val sn = sin(bestAng).toFloat()
+            for ((t0, t1) in bestRuns) {
+                val x0 = bestRho * c - sn * t0; val y0 = bestRho * sn + c * t0
+                val x1 = bestRho * c - sn * t1; val y1 = bestRho * sn + c * t1
+                out += EraseStroke(listOf(x0 / w, y0 / h, x1 / w, y1 / h).map { it.coerceIn(0f, 1f) }, LINE_RADIUS_PX / h)
+                for (t in t0..t1) for (o in -3..3) {
+                    val sx = (bestRho * c - sn * t + o * c).roundToInt(); val sy = (bestRho * sn + c * t + o * sn).roundToInt()
+                    if (sx in 0 until w && sy in 0 until h) taken[sy * w + sx] = true
+                }
+            }
         }
         return out
     }
@@ -480,6 +498,7 @@ object Erasing {
     private const val MAX_COPIES = 40
     private const val ALIGN = 4
     private const val SIDE = 5
+    private const val NONE = Int.MIN_VALUE
     private const val ANGLES = 180
     private const val MAX_LINES = 12
     private const val MAX_LINE_TRIES = 30
