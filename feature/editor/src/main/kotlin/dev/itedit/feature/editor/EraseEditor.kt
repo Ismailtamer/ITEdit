@@ -141,6 +141,31 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                 )
                 FilterChip(
                     selected = false,
+                    enabled = !detecting && aiStatus == null && frame != null,
+                    onClick = {
+                        val src = frame
+                        if (src != null) {
+                            detecting = true
+                            scope.launch {
+                                val (areas, lines) = withContext(Dispatchers.Default) { smartDetect(src) }
+                                detecting = false
+                                if (areas.isEmpty() && lines.isEmpty()) vm.say("Nothing found. Box one copy of the mark, then tap Find copies.")
+                                else {
+                                    val next = erase.copy(areas = erase.areas + areas, strokes = erase.strokes + lines)
+                                    change(next)
+                                    val key = runCatching { aiFill(context, src, next) { aiStatus = it } }
+                                        .onFailure { vm.say("AI fill failed (${it.message}). The normal fill stays on.") }.getOrNull()
+                                    aiStatus = null
+                                    if (key != null) { undo += erase; erase = erase.copy(patch = key); preview = true }
+                                    vm.say("Found ${areas.size} marks and ${lines.size} line pieces.")
+                                }
+                            }
+                        }
+                    },
+                    label = { Text(if (detecting) "Finding…" else "⚡ Smart remove") },
+                )
+                FilterChip(
+                    selected = false,
                     enabled = !detecting && frame != null && erase.areas.isNotEmpty(),
                     onClick = {
                         val src = frame
@@ -333,22 +358,39 @@ private suspend fun aiFill(context: Context, src: Bitmap, erase: Erase, status: 
         val (w, h) = Erasing.fit(src.width, src.height, 1024)
         var cur = Bitmap.createScaledBitmap(src, w, h, true)
         val px = IntArray(w * h).also { cur.getPixels(it, 0, w, 0, 0, w, h) }
-        // Only the strokes of the mark are painted (not whole boxes), one mark at a time so the model sees each
-        // one up close instead of the whole picture squeezed into 512 px.
+        // Only the strokes of the mark are painted (not whole boxes), one copy at a time so the model sees each one up
+        // close instead of the whole picture squeezed into 512 px. Thin lines are rebuilt from their neighbours.
         val luma = Erasing.luma(px)
-        val parts = erase.areas.map { erase.copy(areas = listOf(it), strokes = emptyList()) } +
-            listOfNotNull(erase.takeIf { it.strokes.isNotEmpty() }?.copy(areas = emptyList()))
+        val letters = erase.copy(strokes = emptyList())
+        val tight = Erasing.tightMask(letters, luma, w, h)
+        val parts = erase.areas.map { a ->
+            val inside = Erasing.mask(Erase(areas = listOf(a), feather = 0.0001f), w, h)
+            FloatArray(w * h) { if (inside[it] > 0.5f) tight[it] else 0f }
+        }.filter { m -> m.any { it > 0f } }
         Inpainter.open(context).use { model ->
-            parts.forEachIndexed { i, part ->
+            parts.forEachIndexed { i, mask ->
                 status("Filling ${i + 1}/${parts.size}…")
-                cur = model.fill(cur, Erasing.tightMask(part, luma, w, h))
+                cur = model.fill(cur, mask)
             }
+        }
+        if (erase.strokes.isNotEmpty()) {
+            val lineMask = Erasing.mask(erase.copy(areas = emptyList(), feather = 0.0001f), w, h)
+            val now = IntArray(w * h).also { cur.getPixels(it, 0, w, 0, 0, w, h) }
+            cur = Bitmap.createBitmap(Erasing.fill(now, w, h, lineMask), w, h, Bitmap.Config.ARGB_8888)
         }
         val key = java.util.UUID.randomUUID().toString()
         val file = Inpainter.patchFile(context, key).also { it.parentFile?.mkdirs() }
         file.outputStream().use { cur.compress(Bitmap.CompressFormat.PNG, 100, it) }
         key
     }
+}
+
+/** Tiled watermark text and the thin straight lines across [src], found on a picture of at most 640 px. */
+private fun smartDetect(src: Bitmap): Pair<List<EraseArea>, List<EraseStroke>> {
+    val (w, h) = Erasing.fit(src.width, src.height, 640)
+    val small = Bitmap.createScaledBitmap(src, w, h, true)
+    val luma = Erasing.luma(IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) })
+    return Erasing.detectTiled(luma, w, h) to Erasing.detectLines(luma, w, h)
 }
 
 /** Other copies of [template] on [src] (a tiled watermark), found on a picture of at most 480 px. */

@@ -92,4 +92,38 @@ class ErasingTest {
         val whole = Erasing.tightMask(Erase(areas = listOf(box)), flat, 320, 200)
         assertEquals(1f, whole[30 * 320 + 40])
     }
+
+    @Test fun consensusPaintsTheSharedGlyphOnEveryCopyEvenWhenTheBackgroundDiffers() {
+        val spots = listOf(20 to 20, 150 to 30, 40 to 110, 200 to 120)
+        val img = tiled(spots, 50, 24)
+        val rnd = Random(3)
+        for (i in img.indices) img[i] += rnd.nextInt(-3, 4) // plaster-like noise
+        val areas = spots.map { (x, y) -> EraseArea((x - 3) / 320f, (y - 2) / 200f, 50f / 320, 24f / 200) }
+        val m = Erasing.tightMask(Erase(areas = areas), img, 320, 200)
+        for ((x, y) in spots) {
+            val painted = (y until y + 24).sumOf { yy -> (x until x + 50).count { xx -> m[yy * 320 + xx] > 0f } }
+            assertTrue(painted in 100..1000, "painted $painted at $x,$y")
+        }
+    }
+
+    @Test fun findsLongThinLinesAndIgnoresBlobs() {
+        val bw = 320; val bh = 200
+        val img = IntArray(bw * bh) { 180 }
+        for (x in 0 until bw) { val y = 150 - x / 2; if (y in 0 until bh) img[y * bw + x] = 120 } // one diagonal
+        for (y in 90..130) for (x in 150..200) img[y * bw + x] = 60 // a dark blob
+        val lines = Erasing.detectLines(img, bw, bh)
+        assertTrue(lines.isNotEmpty(), "no line found")
+        // Every piece lies on the diagonal.
+        for (s in lines) for (k in 0 until s.points.size step 2) {
+            val x = s.points[k] * bw; val y = s.points[k + 1] * bh
+            assertTrue(kotlin.math.abs(y - (150 - x / 2)) < 4f, "off line at $x,$y")
+        }
+    }
+
+    @Test fun detectsATiledMarkWithoutBeingTold() {
+        val spots = listOf(20 to 20, 150 to 30, 40 to 110, 200 to 120, 260 to 20)
+        val img = tiled(spots, 50, 24)
+        val found = Erasing.detectTiled(img, 320, 200)
+        assertTrue(found.size >= 4, "found $found")
+    }
 }
