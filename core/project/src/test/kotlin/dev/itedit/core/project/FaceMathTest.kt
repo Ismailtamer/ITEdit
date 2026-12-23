@@ -47,6 +47,7 @@ class FaceMathTest {
         assertEquals(0.02f, m.mouthHalfH, 1e-5f)
         assertEquals(0.01f, m.mouthInnerHalfH, 1e-5f)
         assertTrue(m.eyeR in 0.05f..0.09f)
+        assertEquals(0.42f, m.sockLx, 1e-5f); assertEquals(0.58f, m.sockRx, 1e-5f); assertEquals(0.25f, m.sockLy, 1e-5f)
         // Same face in a frame twice as wide: x distances double in frame-heights.
         assertEquals(0.4f, FaceMath.marks(p, aspect = 2f).halfW, 1e-5f)
     }

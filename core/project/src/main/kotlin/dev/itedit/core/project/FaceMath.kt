@@ -69,6 +69,7 @@ object FaceMath {
             mouthX = (x(61) + x(291)) / 2f, mouthY = my, mouthHalfW = dist(61, 291) / 2f, mouthHalfH = dist(0, 17) / 2f,
             mouthInnerHalfH = dist(13, 14) / 2f,
             cheekLx = x(205), cheekLy = y(205), cheekRx = x(425), cheekRy = y(425),
+            sockLx = mid(33, 133).first, sockLy = mid(33, 133).second, sockRx = mid(362, 263).first, sockRy = mid(362, 263).second,
         ).also { check(cx.isFinite() && mx.isFinite()) }
     }
 }

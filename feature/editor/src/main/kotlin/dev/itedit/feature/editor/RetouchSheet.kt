@@ -38,7 +38,7 @@ internal fun RetouchSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, sour
             if (r == null) {
                 Text(
                     "Finds the face on the frame at the playhead, on your phone, free and offline. Then slim the face, enlarge the eyes, " +
-                        "tint the lips, add blush and whiten teeth. Works for one upright face that stays roughly in place.",
+                        "tint the lips, add blush and whiten teeth. Works for one upright face that stays roughly in place. Eye contact fixes a steady look away from the lens (reading a script); it moves each iris to the middle of the eye.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
@@ -46,6 +46,7 @@ internal fun RetouchSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, sour
                 RetouchSlider("Bigger eyes", r.eyes) { vm.setRetouch(clip.id, r.copy(eyes = it)) }
                 RetouchSlider("Lip colour", r.lips) { vm.setRetouch(clip.id, r.copy(lips = it)) }
                 RetouchSlider("Blush", r.blush) { vm.setRetouch(clip.id, r.copy(blush = it)) }
+                if (r.face.sockLx >= 0f) RetouchSlider("Eye contact", r.gaze) { vm.setRetouch(clip.id, r.copy(gaze = it)) }
                 RetouchSlider("Whiten teeth", r.teeth) { vm.setRetouch(clip.id, r.copy(teeth = it)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
