@@ -165,12 +165,12 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(blend = mode))
     }
 
-    /** Sets a clip's photo motion (P3-07): Ken Burns or parallax, at most one; both null clears it. */
-    fun setMotion(timeline: Timeline, clipId: String, kenBurns: KenBurns?, parallax: Parallax?): Timeline {
-        require(kenBurns == null || parallax == null) { "Ken Burns and parallax can't be combined" }
+    /** Sets a clip's photo motion (P3-07): Ken Burns, parallax or subject zoom, at most one; all null clears it. */
+    fun setMotion(timeline: Timeline, clipId: String, kenBurns: KenBurns?, parallax: Parallax?, subjectZoom: SubjectZoom? = null): Timeline {
+        require(listOfNotNull(kenBurns, parallax, subjectZoom).size <= 1) { "Photo motions can't be combined" }
         val (track, clip) = timeline.findClip(clipId)
         requireUnlocked(track)
-        return timeline.replaceClip(track, clip.copy(kenBurns = kenBurns, parallax = parallax))
+        return timeline.replaceClip(track, clip.copy(kenBurns = kenBurns, parallax = parallax, subjectZoom = subjectZoom))
     }
 
     /**

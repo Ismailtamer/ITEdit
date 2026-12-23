@@ -847,8 +847,40 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     internal val photoMotion = PhotoMotionController(app, viewModelScope, ::toast)
 
-    fun setClipMotion(clipId: String, kenBurns: dev.itedit.core.timeline.KenBurns?, parallax: dev.itedit.core.timeline.Parallax?) =
-        edit { Edits.setMotion(it, clipId, kenBurns, parallax) }
+    fun setClipMotion(
+        clipId: String, kenBurns: dev.itedit.core.timeline.KenBurns?, parallax: dev.itedit.core.timeline.Parallax?,
+        subjectZoom: dev.itedit.core.timeline.SubjectZoom? = null,
+    ) = edit { Edits.setMotion(it, clipId, kenBurns, parallax, subjectZoom) }
+
+    /** Subject zoom (P3-07b): finds the picked subject in the photo, splits it from the background, then sets the zoom. */
+    fun pickSubjectZoom(clip: Clip, media: MediaRef, prompt: dev.itedit.core.project.ObjectSelect.Prompt) {
+        if (_cutoutBusy.value != null) return
+        _cutoutBusy.value = 0
+        viewModelScope.launch {
+            try {
+                val uri = Uri.parse(media.bundledPath ?: media.originalUri)
+                val id = withContext(Dispatchers.Default) {
+                    val matte = CutoutMattes.buildPicked(
+                        getApplication(), media, uri, clip.sourceStartUs, clip.sourceEndUs, clip.sourceStartUs, prompt,
+                    ) { _cutoutBusy.value = it }
+                    try {
+                        dev.itedit.core.media.SubjectZoomLayers.build(getApplication(), media, uri, matte)
+                    } catch (e: Exception) {
+                        CutoutMattes.delete(getApplication(), matte)
+                        throw e
+                    }
+                    matte
+                }
+                setClipMotion(clip.id, null, null, (clip.subjectZoom ?: dev.itedit.core.timeline.SubjectZoom(id)).copy(matteId = id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Subject zoom failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _cutoutBusy.value = null
+            }
+        }
+    }
 
     /** The playable photo behind [clip], or null. */
     fun photoOf(clip: Clip): MediaRef? = _state.value.playable?.mediaById(clip.mediaId)?.takeIf { it.kind == MediaKind.IMAGE }

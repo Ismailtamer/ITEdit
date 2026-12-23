@@ -140,3 +140,6 @@ free-tier keys (BYOK) stored with Tink + DataStore.
 - Motion panel ("Motion" quick action on a photo): preset tiles play each move on the clip's own photo.
 - Follow-ups: split keeps the full move on both halves; parallax layers are not in project archives (rebuilt on
   another phone with one tap; until then the photo moves as one layer).
+
+### [x] P3-07b Subject-only zoom (requested by Ismail 2026-12-23)
+Photo motion "Subject" tab: tap or box one subject (smart-cutout matte); only it scales about its center over a background filled from its surroundings. No generated detail. Layers cached per matte in `files/subject/<matteId>/`; missing layers play the photo unchanged.

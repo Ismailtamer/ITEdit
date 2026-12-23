@@ -20,7 +20,8 @@ object ParallaxLayers {
     /** Longest side of the layer pictures: sharp in 1080p/4K exports without using much memory. */
     private const val MAX_SIDE = 1920
 
-    class Loaded(val depths: List<Float>, val bitmaps: List<Bitmap>)
+    /** [center] is set for subject-zoom layers only (the subject's center, 0..1, y down). */
+    class Loaded(val depths: List<Float>, val bitmaps: List<Bitmap>, val center: Pair<Float, Float>? = null)
 
     private fun root(context: Context, mediaId: String) =
         File(context.filesDir, "parallax/" + mediaId.replace(Regex("[^A-Za-z0-9._-]"), "_"))

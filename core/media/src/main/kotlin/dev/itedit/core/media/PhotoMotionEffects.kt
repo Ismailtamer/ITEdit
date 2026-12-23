@@ -29,7 +29,17 @@ internal object PhotoMotionEffects {
         val clock = SourceClock(item)
         val progress = { t: Long -> if (item.durationUs <= 0) 0f else clock.localUs(t).toFloat() / item.durationUs }
         item.kenBurns?.let { kb -> return listOf(MatrixTransformation { t -> ndc(PhotoMotionMath.kenBurnsTransform(kb, progress(t))) }) }
-        item.parallax?.let { p -> return listOf(ParallaxEffect(item.media.id, p, progress)) }
+        item.parallax?.let { p ->
+            return listOf(ParallaxEffect({ ParallaxLayers.load(it, item.media.id, p) }) { stored, t ->
+                PhotoMotionMath.layerTransforms(p, stored?.depths ?: listOf(0.5f), progress(t))
+            })
+        }
+        item.subjectZoom?.let { z ->
+            return listOf(ParallaxEffect({ SubjectZoomLayers.load(it, z.matteId) }) { stored, t ->
+                val c = stored?.center ?: (0.5f to 0.5f)
+                if (stored == null) listOf(LayerTransform(1f, 0f, 0f)) else PhotoMotionMath.subjectTransforms(z, c.first, c.second, progress(t))
+            })
+        }
         return emptyList()
     }
 
@@ -41,20 +51,22 @@ internal object PhotoMotionEffects {
 }
 
 /**
- * Draws the depth layers made by [ParallaxLayers] in place of the picture, back to front, each moved by
- * [PhotoMotionMath.layerTransforms]. Without layers on this device (e.g. a project moved from another phone before
+ * Draws stored layers (depth layers from [ParallaxLayers] or the subject split from [SubjectZoomLayers]) in place of
+ * the picture, back to front, each moved by [transforms]. Without layers on this device (e.g. a project moved from another phone before
  * it was analyzed again) the picture moves as one layer, like a Ken Burns.
  */
 @OptIn(UnstableApi::class)
-internal class ParallaxEffect(private val mediaId: String, private val parallax: Parallax, private val progress: (Long) -> Float) : GlEffect {
+internal class ParallaxEffect(
+    private val load: (Context) -> ParallaxLayers.Loaded?,
+    private val transforms: (ParallaxLayers.Loaded?, Long) -> List<LayerTransform>,
+) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
-        val stored = ParallaxLayers.load(context, mediaId, parallax)
-        return Program(stored, parallax, progress, useHdr)
+        val stored = load(context)
+        return Program(stored, { transforms(stored, it) }, useHdr)
     }
 
-    private class Program(stored: ParallaxLayers.Loaded?, private val parallax: Parallax, private val progress: (Long) -> Float, useHdr: Boolean) :
+    private class Program(stored: ParallaxLayers.Loaded?, private val transforms: (Long) -> List<LayerTransform>, useHdr: Boolean) :
         BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
-        private val depths = stored?.depths ?: listOf(0.5f)
         private val textures: IntArray = stored?.bitmaps?.let { upload(it) } ?: IntArray(0)
 
         private val program: GlProgram = try {
@@ -92,7 +104,7 @@ internal class ParallaxEffect(private val mediaId: String, private val parallax:
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
                 program.use()
-                val xf = PhotoMotionMath.layerTransforms(parallax, depths, progress(presentationTimeUs))
+                val xf = transforms(presentationTimeUs)
                 program.setSamplerTexIdUniform("uTex", inputTexId, 0)
                 for (i in 0 until MAX) {
                     // Unused slots point at a real texture so every sampler is valid.

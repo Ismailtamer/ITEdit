@@ -205,6 +205,10 @@ class MotionEditsTest {
         assertEquals(null, withPx.findClip("a").second.kenBurns)
         assertEquals(Parallax(), withPx.findClip("a").second.parallax)
         assertFailsWith<IllegalArgumentException> { Edits.setMotion(t, "a", kb, Parallax()) }
+        val sz = Edits.setMotion(withPx, "a", null, null, SubjectZoom("m"))
+        assertEquals(null, sz.findClip("a").second.parallax)
+        assertEquals(SubjectZoom("m"), sz.findClip("a").second.subjectZoom)
+        assertFailsWith<IllegalArgumentException> { Edits.setMotion(t, "a", null, Parallax(), SubjectZoom("m")) }
         assertFailsWith<IllegalArgumentException> { ViewRect(zoom = 0.5f) }
     }
 
