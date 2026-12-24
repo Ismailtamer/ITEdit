@@ -102,7 +102,7 @@ internal fun Modifier.cornerGestures(vm: EditorViewModel, doc: () -> ProjectDocu
                     c.id,
                     mapOf(
                         Prop.SCALE to (scale0 * d / d0).coerceIn(Prop.SCALE.min, Prop.SCALE.max),
-                        Prop.ROTATION to (rot0 + angle(ch.position) - a0).coerceIn(Prop.ROTATION.min, Prop.ROTATION.max),
+                        Prop.ROTATION to (rot0 + ((angle(ch.position) - a0 + 540f) % 360f - 180f)).coerceIn(Prop.ROTATION.min, Prop.ROTATION.max),
                     ),
                 )
                 e.changes.forEach { it.consume() }
