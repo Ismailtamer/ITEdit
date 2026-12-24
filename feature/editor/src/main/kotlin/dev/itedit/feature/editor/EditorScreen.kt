@@ -319,6 +319,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showScopes by remember { mutableStateOf(false) }
     if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
     var showAi by remember { mutableStateOf(false) }
+    var aiStartTab by remember { mutableIntStateOf(0) }
     var showSilences by remember { mutableStateOf(false) }
     var showHighlights by remember { mutableStateOf(false) }
     var showFillers by remember { mutableStateOf(false) }
@@ -328,13 +329,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showAi) {
         AiSheet(
             vm.captionAi,
+            startTab = aiStartTab,
             onSilences = { showAi = false; showSilences = true },
             onHighlights = { showAi = false; showHighlights = true },
             onFillers = { showAi = false; showFillers = true },
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
             onImageGen = { showAi = false; showImageGen = true },
-            onDismiss = { showAi = false },
+            onDismiss = { showAi = false; aiStartTab = 0 },
         )
     }
     if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
@@ -433,7 +435,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
     var showAutoCaptions by remember { mutableStateOf(false) }
     if (showAutoCaptions) {
-        AutoCaptionSheet(vm, onKeys = { showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() })
+        AutoCaptionSheet(vm, onKeys = { aiStartTab = 1; showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() })
     }
     if (showSubtitles) {
         SubtitlesMenu(
