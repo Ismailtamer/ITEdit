@@ -146,6 +146,83 @@ object ObjectSelect {
         return refine(rgb, side, fg, bg, allowed, seeds, false, 3, forceSeeds = false, 0.5f)
     }
 
+    /**
+     * Makes a pick of people whole. Colour alone loses faces and hair on old grey photos, so a person-shaped prior
+     * ([person]: probability 0..1 per pixel from a person segmenter) is merged in: every person blob in the area the
+     * user marked that mostly overlaps the pick joins it, then holes inside are filled and small gaps closed. A pick
+     * that is not a person (no blob overlaps it) only gets the hole fill.
+     */
+    fun withPeople(pick: FloatArray, person: FloatArray, side: Int, prompt: Prompt): FloatArray {
+        val n = side * side
+        if (pick.none { it > 0.5f }) return pick
+        val region = BooleanArray(n)
+        when (prompt) {
+            is Prompt.Box -> {
+                val x0 = (minOf(prompt.x0, prompt.x1) * side).toInt(); val x1 = (maxOf(prompt.x0, prompt.x1) * side).toInt()
+                val y0 = (minOf(prompt.y0, prompt.y1) * side).toInt(); val y1 = (maxOf(prompt.y0, prompt.y1) * side).toInt()
+                for (i in 0 until n) region[i] = i % side in x0..x1 && i / side in y0..y1
+            }
+            is Prompt.Lasso -> insideLine(prompt.points, side).copyInto(region)
+            is Prompt.Tap -> {
+                var x0 = side; var x1 = 0; var y0 = side; var y1 = 0
+                for (i in 0 until n) if (pick[i] > 0.5f) { x0 = minOf(x0, i % side); x1 = maxOf(x1, i % side); y0 = minOf(y0, i / side); y1 = maxOf(y1, i / side) }
+                val mx = (x1 - x0) / 4; val my = (y1 - y0) / 4
+                for (i in 0 until n) region[i] = i % side in (x0 - mx)..(x1 + mx) && i / side in (y0 - my)..(y1 + my)
+            }
+        }
+        val out = FloatArray(n) { if (region[it] || pick[it] > 0.5f) pick[it] else 0f }
+        val seen = BooleanArray(n)
+        val queue = IntArray(n)
+        for (start in 0 until n) {
+            if (seen[start] || person[start] <= 0.5f || !region[start]) continue
+            var head = 0; var tail = 0
+            queue[tail++] = start; seen[start] = true
+            var overlap = 0
+            while (head < tail) {
+                val i = queue[head++]
+                if (pick[i] > 0.5f) overlap++
+                val x = i % side; val y = i / side
+                for (j in intArrayOf(if (x > 0) i - 1 else -1, if (x < side - 1) i + 1 else -1, if (y > 0) i - side else -1, if (y < side - 1) i + side else -1)) {
+                    if (j >= 0 && !seen[j] && person[j] > 0.5f && region[j]) { seen[j] = true; queue[tail++] = j }
+                }
+            }
+            if (overlap >= 0.3f * tail) for (k in 0 until tail) out[queue[k]] = maxOf(out[queue[k]], person[queue[k]])
+        }
+        // Close small gaps (grow then shrink), then fill whatever is fully enclosed.
+        val on = FloatArray(n) { if (out[it] > 0.5f) 1f else 0f }
+        val grown = boxBlur(on, side, 2)
+        val closed = boxBlur(FloatArray(n) { if (grown[it] > 0.05f) 1f else 0f }, side, 2)
+        val solid = BooleanArray(n) { out[it] > 0.5f || (closed[it] > 0.95f && region[it]) }
+        val outside = BooleanArray(n)
+        var head = 0; var tail = 0
+        for (i in 0 until n) if ((i % side == 0 || i % side == side - 1 || i / side == 0 || i / side == side - 1) && !solid[i]) { outside[i] = true; queue[tail++] = i }
+        while (head < tail) {
+            val i = queue[head++]
+            val x = i % side; val y = i / side
+            for (j in intArrayOf(if (x > 0) i - 1 else -1, if (x < side - 1) i + 1 else -1, if (y > 0) i - side else -1, if (y < side - 1) i + side else -1)) {
+                if (j >= 0 && !outside[j] && !solid[j]) { outside[j] = true; queue[tail++] = j }
+            }
+        }
+        // Enclosed holes are filled only while small: a big one is the gap between an arm and a body, not a face.
+        val limit = (0.06 * solid.count { it }).toInt()
+        val fill = BooleanArray(n) { solid[it] }
+        val visited = BooleanArray(n) { solid[it] || outside[it] }
+        for (start in 0 until n) {
+            if (visited[start]) continue
+            head = 0; tail = 0
+            queue[tail++] = start; fill[start] = true; visited[start] = true
+            while (head < tail) {
+                val i = queue[head++]
+                val x = i % side; val y = i / side
+                for (j in intArrayOf(if (x > 0) i - 1 else -1, if (x < side - 1) i + 1 else -1, if (y > 0) i - side else -1, if (y < side - 1) i + side else -1)) {
+                    if (j >= 0 && !visited[j]) { fill[j] = true; visited[j] = true; queue[tail++] = j }
+                }
+            }
+            if (tail > limit) for (k in 0 until tail) fill[queue[k]] = false
+        }
+        return boxBlur(FloatArray(n) { if (fill[it]) 1f else 0f }, side, 1)
+    }
+
     /** Mean and standard deviation (0..1) of each colour channel, weighted by [weight]: [mr, mg, mb, sr, sg, sb]. */
     fun weightedStats(rgb: IntArray, weight: FloatArray?): FloatArray {
         val sum = DoubleArray(3)
