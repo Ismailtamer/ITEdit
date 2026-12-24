@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import kotlinx.coroutines.launch
+import dev.itedit.core.ai.UrlConnectionTransport
+import dev.itedit.core.ai.SubjectFinderAi
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -89,11 +93,11 @@ internal fun CutoutSheet(
                 }
             } else if (cutout == null || repick) {
                 Text(
-                    "Tap the thing you want to keep, or drag a box around it. It is found on your phone, free and offline, and followed " +
+                    "Draw a line around the thing you want to keep, tap it, or let the AI find it. It is found on your phone, free and offline, and followed " +
                         "through the clip. On the main track the rest turns black; put the clip on an overlay lane to blend it into another shot.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                PickFrame(media, sourceUs) { prompt -> repick = false; vm.pickCutout(clip, media, sourceUs, prompt) }
+                PickFrame(media, sourceUs) { prompt, sens -> repick = false; vm.pickCutout(clip, media, sourceUs, prompt, sens) }
                 Button(onClick = { repick = false; vm.buildCutout(clip, media) }) { Text("Pick people automatically") }
             } else {
                 val live = cutout.copy(softness = softness, grow = grow, invert = invert, match = match, shadow = shadow, shadowSoft = shadowSoft)
@@ -148,46 +152,113 @@ internal fun CutoutSheet(
 
 private val BLEND_CHOICES = listOf(BlendMode.NORMAL, BlendMode.SCREEN, BlendMode.MULTIPLY, BlendMode.OVERLAY, BlendMode.SOFT_LIGHT)
 
-/** The frame at [sourceUs]: a tap picks a point, a drag draws a box; both come back as 0..1 of the frame, y down. */
+/** A thing the AI found in the picture, with its outline from the on-device selector (grid indices, [SIDE] wide). */
+private class Found(val label: String, val box: ObjectSelect.Prompt.Box, val mask: FloatArray, val outline: IntArray, val color: Color)
+
+private const val SIDE = 256
+private val FOUND_COLORS = listOf(Color(0xFFFFD60A), Color(0xFF30D5C8), Color(0xFFFF6B6B), Color(0xFF7CFC00), Color(0xFFB388FF), Color(0xFFFFA726))
+
+/**
+ * The frame at [sourceUs]. Draw a line around the thing, tap it, or tap one of the outlined things the AI found
+ * ("Find with AI", needs a Gemini key from AI tools). Everything comes back as 0..1 of the frame, y down, plus the
+ * sensitivity (0..1) of the slider: higher grabs more of soft edges and shadows, lower keeps to the clear core.
+ */
 @Composable
-internal fun PickFrame(media: MediaRef, sourceUs: Long, onPrompt: (ObjectSelect.Prompt) -> Unit) {
+internal fun PickFrame(media: MediaRef, sourceUs: Long, onPrompt: (ObjectSelect.Prompt, Float) -> Unit) {
     val context = LocalContext.current
-    val still by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, sourceUs) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val bitmap by produceState<android.graphics.Bitmap?>(null, sourceUs) {
         value = withContext(Dispatchers.Default) {
-            FrameGrabber.still(context, media, Uri.parse(media.bundledPath ?: media.originalUri), sourceUs, 720)?.asImageBitmap()
+            FrameGrabber.still(context, media, Uri.parse(media.bundledPath ?: media.originalUri), sourceUs, 720)
         }
     }
-    val img = still ?: return
+    val bmp = bitmap ?: return
+    val img = remember(bmp) { bmp.asImageBitmap() }
     var size by remember { mutableStateOf(IntSize(1, 1)) }
-    var drag by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
-    Box(
-        Modifier.fillMaxWidth().aspectRatio(img.width.toFloat() / img.height).onSizeChanged { size = it }
-            .pointerInput(Unit) {
-                detectTapGestures { p -> onPrompt(ObjectSelect.Prompt.Tap(p.x / size.width, p.y / size.height)) }
-            }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { drag = it to it },
-                    onDrag = { change, _ -> drag = drag?.copy(second = change.position) },
-                    onDragEnd = {
-                        drag?.let { (a, b) ->
-                            if (kotlin.math.abs(a.x - b.x) > 24f && kotlin.math.abs(a.y - b.y) > 24f) {
-                                onPrompt(ObjectSelect.Prompt.Box(a.x / size.width, a.y / size.height, b.x / size.width, b.y / size.height))
-                            } else {
-                                // A short or thin drag is a tap where it started.
-                                onPrompt(ObjectSelect.Prompt.Tap(a.x / size.width, a.y / size.height))
-                            }
-                        }
-                        drag = null
-                    },
-                    onDragCancel = { drag = null },
-                )
-            },
-    ) {
-        Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-        drag?.let { (a, b) ->
+    var line by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var sensitivity by remember { mutableFloatStateOf(0.5f) }
+    var found by remember(bmp) { mutableStateOf<List<Found>>(emptyList()) }
+    var finding by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val send = { p: ObjectSelect.Prompt -> onPrompt(p, sensitivity) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(img.width.toFloat() / img.height).onSizeChanged { size = it }
+                .pointerInput(found) {
+                    detectTapGestures { p ->
+                        val fx = p.x / size.width
+                        val fy = p.y / size.height
+                        val hit = found.lastOrNull { it.mask[(fy * SIDE).toInt().coerceIn(0, SIDE - 1) * SIDE + (fx * SIDE).toInt().coerceIn(0, SIDE - 1)] > 0.5f }
+                        send(hit?.box ?: ObjectSelect.Prompt.Tap(fx, fy))
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { line = listOf(it) },
+                        onDrag = { change, _ -> line = line + change.position },
+                        onDragEnd = {
+                            val pts = line
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            val spanX = (pts.maxOfOrNull { it.x } ?: 0f) - (pts.minOfOrNull { it.x } ?: 0f)
+                            val spanY = (pts.maxOfOrNull { it.y } ?: 0f) - (pts.minOfOrNull { it.y } ?: 0f)
+                            if (pts.size >= 8 && spanX > 24f && spanY > 24f) {
+                                val step = maxOf(1, pts.size / 80)
+                                send(ObjectSelect.Prompt.Lasso(pts.filterIndexed { i, _ -> i % step == 0 }.map { (it.x / w).coerceIn(0f, 1f) to (it.y / h).coerceIn(0f, 1f) }))
+                            } else pts.firstOrNull()?.let { send(ObjectSelect.Prompt.Tap(it.x / w, it.y / h)) }
+                            line = emptyList()
+                        },
+                        onDragCancel = { line = emptyList() },
+                    )
+                },
+        ) {
+            Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             Canvas(Modifier.fillMaxSize()) {
-                drawRect(Color.White, Offset(minOf(a.x, b.x), minOf(a.y, b.y)), Size(kotlin.math.abs(a.x - b.x), kotlin.math.abs(a.y - b.y)), style = Stroke(3f))
+                found.forEach { f ->
+                    val pts = f.outline.map { Offset(((it % SIDE) + 0.5f) / SIDE * this.size.width, ((it / SIDE) + 0.5f) / SIDE * this.size.height) }
+                    drawPoints(pts, androidx.compose.ui.graphics.PointMode.Points, f.color, 4f, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                if (line.size > 1) {
+                    val path = androidx.compose.ui.graphics.Path().apply { moveTo(line[0].x, line[0].y); line.drop(1).forEach { lineTo(it.x, it.y) } }
+                    drawPath(path, Color.White, style = Stroke(4f))
+                    drawLine(Color.White.copy(alpha = 0.5f), line.last(), line[0], 2f)
+                }
+            }
+        }
+        Text("Sensitivity: higher takes in soft edges and shadows, lower keeps to the clear core. Try higher on old, soft photos.", style = MaterialTheme.typography.labelMedium)
+        Slider(sensitivity, { sensitivity = it }, valueRange = 0f..1f)
+        if (finding) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Finding people and objects…", style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            TextButton(onClick = {
+                finding = true
+                note = null
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val jpeg = java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+                            val cands = SubjectFinderAi.find(UrlConnectionTransport(), AiSettingsStore(context).configs(), jpeg)
+                            val small = android.graphics.Bitmap.createScaledBitmap(bmp, SIDE, SIDE, true)
+                            val px = IntArray(SIDE * SIDE).also { small.getPixels(it, 0, SIDE, 0, 0, SIDE, SIDE) }
+                            cands.mapIndexed { i, c ->
+                                val box = ObjectSelect.Prompt.Box(c.x0, c.y0, c.x1, c.y1)
+                                val mask = ObjectSelect.pick(px, SIDE, box, sensitivity)
+                                Found(c.label, box, mask, ObjectSelect.outline(mask, SIDE), FOUND_COLORS[i % FOUND_COLORS.size])
+                            }.filter { it.outline.isNotEmpty() }
+                        }
+                    }.onSuccess { found = it; note = if (it.isEmpty()) "Nothing clear found. Draw a line around it instead." else null }
+                        .onFailure { note = it.message ?: "Could not ask the AI" }
+                    finding = false
+                }
+            }) { Text("Find people & objects with AI") }
+        }
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (found.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                found.forEach { f -> FilterChip(false, { send(f.box) }, label = { Text(f.label, color = f.color) }) }
             }
         }
     }

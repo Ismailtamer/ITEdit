@@ -88,13 +88,13 @@ object CutoutMattes {
     }
 
     /**
-     * Smart cutout: the object named by [prompt] on the picture at source time [pickUs] (box or tap, 0..1 of the
+     * Smart cutout: the object named by [prompt] on the picture at source time [pickUs] (box, line around it or tap, 0..1 of the
      * frame) is found by [ObjectSelect] and followed through the rest of [fromUs, toUs), both ways from [pickUs].
      * Stored like [build]; returns the new id. Slow: call off the main thread.
      */
     fun buildPicked(
         context: Context, media: MediaRef, uri: Uri, fromUs: Long, toUs: Long, pickUs: Long, prompt: ObjectSelect.Prompt,
-        progress: (Int) -> Unit = {},
+        sensitivity: Float = 0.5f, progress: (Int) -> Unit = {},
     ): String {
         val image = media.kind == MediaKind.IMAGE
         val step = if (image) 1_000_000L else CutoutMath.stepUs(toUs - fromUs)
@@ -113,8 +113,8 @@ object CutoutMattes {
                     ?: throw IllegalStateException("Could not read the picture")
                 return pixels(frame)
             }
-            val first = ObjectSelect.pick(rgb(at), SIZE, prompt)
-            if (first.none { it > 0.5f }) throw IllegalStateException("Nothing found there. Draw the box tighter around it.")
+            val first = ObjectSelect.pick(rgb(at), SIZE, prompt, sensitivity)
+            if (first.none { it > 0.5f }) throw IllegalStateException("Nothing found there. Draw the line tighter around it, or raise the sensitivity.")
             store(at, first)
             var done = 1
             progress(done * 100 / count)

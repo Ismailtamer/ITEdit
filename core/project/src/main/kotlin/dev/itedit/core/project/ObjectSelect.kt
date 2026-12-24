@@ -12,10 +12,53 @@ object ObjectSelect {
     sealed interface Prompt {
         data class Box(val x0: Float, val y0: Float, val x1: Float, val y1: Float) : Prompt
         data class Tap(val x: Float, val y: Float) : Prompt
+
+        /** A line drawn around the thing: corner points 0..1 of the picture, y down, closed automatically. */
+        data class Lasso(val points: List<Pair<Float, Float>>) : Prompt
+    }
+
+    /**
+     * How readily the pick grabs pixels that only look a bit like the thing, 0..1: low keeps to the clear core, high
+     * takes in shadows and blurry edges. 0.5 is the neutral setting.
+     */
+    internal fun threshold(sensitivity: Float): Float = 0.8f - 0.6f * sensitivity.coerceIn(0f, 1f)
+
+    /** Edge pixels (indices) of the 0.5-level of [mask]: where an outline around the thing is drawn. */
+    fun outline(mask: FloatArray, side: Int): IntArray {
+        val out = ArrayList<Int>()
+        for (y in 0 until side) for (x in 0 until side) {
+            val i = y * side + x
+            if (mask[i] <= 0.5f) continue
+            if (x == 0 || y == 0 || x == side - 1 || y == side - 1 || mask[i - 1] <= 0.5f || mask[i + 1] <= 0.5f ||
+                mask[i - side] <= 0.5f || mask[i + side] <= 0.5f) out += i
+        }
+        return out.toIntArray()
+    }
+
+    /** Pixels of a [side] x [side] grid inside the closed line through [points] (0..1, even-odd rule). */
+    internal fun insideLine(points: List<Pair<Float, Float>>, side: Int): BooleanArray {
+        val inside = BooleanArray(side * side)
+        if (points.size < 3) return inside
+        for (y in 0 until side) {
+            val py = (y + 0.5f) / side
+            for (x in 0 until side) {
+                val px = (x + 0.5f) / side
+                var odd = false
+                var j = points.size - 1
+                for (i in points.indices) {
+                    val (xi, yi) = points[i]
+                    val (xj, yj) = points[j]
+                    if ((yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) odd = !odd
+                    j = i
+                }
+                inside[y * side + x] = odd
+            }
+        }
+        return inside
     }
 
     /** Picks the object named by [prompt] in [rgb] (packed 0xRRGGBB or ARGB ints, [side] x [side]). */
-    fun pick(rgb: IntArray, side: Int, prompt: Prompt): FloatArray {
+    fun pick(rgb: IntArray, side: Int, prompt: Prompt, sensitivity: Float = 0.5f): FloatArray {
         require(rgb.size == side * side) { "Picture must be square" }
         val n = side * side
         val fg = BooleanArray(n)
@@ -45,6 +88,26 @@ object ObjectSelect {
                 seeds = list.toIntArray()
                 wholePictureAsBackground = false
             }
+            is Prompt.Lasso -> {
+                val inside = insideLine(prompt.points, side)
+                var x0 = side; var x1 = 0; var y0 = side; var y1 = 0
+                for (i in 0 until n) if (inside[i]) {
+                    x0 = minOf(x0, i % side); x1 = maxOf(x1, i % side); y0 = minOf(y0, i / side); y1 = maxOf(y1, i / side)
+                }
+                if (x1 < x0) return FloatArray(n)
+                // The solid middle of the loop names the thing; its rim, where the line was drawn loosely, is for colour to decide.
+                val core = boxBlur(FloatArray(n) { if (inside[it]) 1f else 0f }, side, maxOf(1, minOf(x1 - x0, y1 - y0) / 6))
+                val list = ArrayList<Int>()
+                for (i in 0 until n) {
+                    allowed[i] = inside[i]
+                    bg[i] = !inside[i]
+                    fg[i] = inside[i] && core[i] >= 0.999f
+                    if (fg[i]) list += i
+                }
+                if (list.isEmpty()) for (i in 0 until n) if (inside[i]) { fg[i] = true; list += i }
+                seeds = list.toIntArray()
+                wholePictureAsBackground = false
+            }
             is Prompt.Tap -> {
                 val cx = (prompt.x * side).toInt().coerceIn(0, side - 1)
                 val cy = (prompt.y * side).toInt().coerceIn(0, side - 1)
@@ -60,7 +123,7 @@ object ObjectSelect {
                 wholePictureAsBackground = true
             }
         }
-        val p = refine(rgb, side, fg, bg, allowed, seeds, wholePictureAsBackground, ROUNDS, forceSeeds = true)
+        val p = refine(rgb, side, fg, bg, allowed, seeds, wholePictureAsBackground, ROUNDS, forceSeeds = true, threshold(sensitivity))
         return if (seeds.isEmpty()) FloatArray(n) else p
     }
 
@@ -80,7 +143,7 @@ object ObjectSelect {
         val allowed = BooleanArray(n) { reach[it] > 0.001f }
         val bg = BooleanArray(n) { !allowed[it] }
         // Seeds only teach the colour model here: after movement some of them may no longer be on the object.
-        return refine(rgb, side, fg, bg, allowed, seeds, false, 3, forceSeeds = false)
+        return refine(rgb, side, fg, bg, allowed, seeds, false, 3, forceSeeds = false, 0.5f)
     }
 
     /** Mean and standard deviation (0..1) of each colour channel, weighted by [weight]: [mr, mg, mb, sr, sg, sb]. */
@@ -110,7 +173,7 @@ object ObjectSelect {
 
     private fun refine(
         rgb: IntArray, side: Int, fgSeed: BooleanArray, bgSeed: BooleanArray, allowed: BooleanArray, seeds: IntArray,
-        wholePictureAsBackground: Boolean, rounds: Int, forceSeeds: Boolean,
+        wholePictureAsBackground: Boolean, rounds: Int, forceSeeds: Boolean, thr: Float,
     ): FloatArray {
         val n = side * side
         val bin = IntArray(n) { val c = rgb[it]; ((c shr 20 and 15) shl 8) or ((c shr 12 and 15) shl 4) or (c shr 4 and 15) }
@@ -137,11 +200,12 @@ object ObjectSelect {
                 raw[i] = (pf / (pf + pb)).toFloat()
             }
             val smooth = boxBlur(boxBlur(raw, side, 1), side, 1)
+            val shift = 0.5f - thr
             for (i in 0 until n) {
                 smooth[i] = when {
                     forceSeeds && fgSeed[i] -> 1f
                     !allowed[i] || bgSeed[i] -> 0f
-                    else -> smooth[i]
+                    else -> (smooth[i] + shift).coerceIn(0f, 1f)
                 }
             }
             p = connected(smooth, side, seeds)
