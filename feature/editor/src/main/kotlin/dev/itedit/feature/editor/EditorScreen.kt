@@ -630,6 +630,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             override fun moveToEdge(clipId: String, toEnd: Boolean) = vm.moveClipToEdge(clipId, toEnd)
             override fun more(clipId: String) { showMore = true }
             override fun edit(clipId: String) = editClip(clipId)
+            override fun togglePlay() = vm.togglePlay()
             override fun snapshot(): ProjectDocument? = vm.state.value.document
             override fun previewEdit(edit: (Timeline) -> Timeline) = vm.previewEdit(edit)
             override fun commitDrag(before: ProjectDocument) = vm.commitDrag(before)
@@ -709,7 +710,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     onSelect = vm::select, onEdit = editClip, onMore = { showMore = true },
                     onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
                     onGuide = { rotationGuide = it },
-                ),
+                )
+                .cornerGestures(vm, { doc }, { gestureClip }, { gesturePlayhead }),
             contentAlignment = Alignment.Center,
         ) {
             if (onExternal) {
@@ -722,6 +724,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag)
             CaptionHandlesOverlay(activeCaption, state.playheadUs, selectedCaption?.id == activeCaption?.clipId, Modifier.fillMaxSize())
+            ClipSelectionOverlay(doc, selectedMediaClip, state.playheadUs, Modifier.fillMaxSize())
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
             if (motionPhoto != null) {
                 // Photo selected: make Motion impossible to miss.
@@ -771,7 +774,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             TextButton(onClick = vm::togglePlay) { Text(if (state.isPlaying) "❚❚" else "▶", fontSize = 18.sp) }
             TextButton(onClick = { vm.stepFrames(1) }) { Text("|▶") }
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (doc.timeline.durationUs > 0) ToolPill("🖼 Cover", { showCover = true }, selected = doc.cover != null)
                 RatioMenu(state.exportSettings.aspect, state.exportSettings.originalW > 0) { vm.setExportSettings(state.exportSettings.copy(aspect = it)) }
                 if (externalDisplay != null) ToolPill("📺 TV", { useExternal = !useExternal }, selected = useExternal)

@@ -117,6 +117,8 @@ interface TimelineActions {
     fun moveToEdge(clipId: String, toEnd: Boolean) {}
     /** Double-tap on a clip's body: open its editor. */
     fun edit(clipId: String) {}
+    /** Tap on a clip: pause when playing, resume when paused (a long press leaves playback alone). */
+    fun togglePlay() {}
 }
 
 private val SELECT_AMBER = Color(0xFFE0A526)
@@ -325,10 +327,12 @@ fun TimelineView(
                                         down.uptimeMillis - body.second <= viewConfiguration.doubleTapTimeoutMillis
                                     ) {
                                         lastBodyTap = null
+                                        actions.togglePlay() // undo the first tap's play/pause
                                         actions.edit(hit.clip.id)
                                     } else {
                                         lastBodyTap = hit?.takeIf { edge == null }?.let { it.clip.id to down.uptimeMillis }
                                         actions.select(hit?.clip?.id)
+                                        if (hit != null && edge == null) actions.togglePlay()
                                     }
                                 }
                             }
@@ -451,8 +455,34 @@ fun TimelineView(
                                     return@awaitEachGesture
                                 }
                                 actions.select(hit.clip.id)
-                                // Lanes: long-press opens quick actions. Main track: drag to reorder, or let go
-                                // without moving for quick actions.
+                                // Lanes: drag to move the clip in time and onto other lanes of its kind (snapping to clip
+                                // edges and the lane's start/end); let go without moving for quick actions.
+                                if (!hit.isMain && !hit.track.locked) {
+                                    val before = actions.snapshot() ?: return@awaitEachGesture
+                                    val targets = Snapping.targets(before.timeline, playhead0, hit.clip.id)
+                                    val threshold = pxToUs(snapPx)
+                                    val grabUs = xToUs(down.position.x) - hit.clip.startUs
+                                    val dur = hit.clip.durationUs
+                                    var moved = false
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!c.pressed) break
+                                        c.consume()
+                                        if (!moved && (c.position - down.position).getDistance() <= slop) continue
+                                        val raw = (xToUs(c.position.x) - grabUs).coerceAtLeast(0L)
+                                        val start = Snapping.snap(raw, targets, threshold) ?: Snapping.snap(raw + dur, targets, threshold)?.let { it - dur } ?: raw
+                                        val y = c.position.y + view.scrollY
+                                        val lane = before.timeline.tracks.withIndex().firstOrNull { (i, t) ->
+                                            y in tops[i].first..(tops[i].first + tops[i].second) && t.kind == hit.track.kind && !t.locked
+                                        }?.value ?: hit.track
+                                        moved = true
+                                        actions.previewEdit { Edits.move(before.timeline, hit.clip.id, start.coerceAtLeast(0L), lane.id) }
+                                    }
+                                    actions.commitDrag(before)
+                                    if (!moved) actions.more(hit.clip.id)
+                                    return@awaitEachGesture
+                                }
                                 if (!hit.isMain || hit.track.locked) {
                                     actions.more(hit.clip.id)
                                     return@awaitEachGesture
