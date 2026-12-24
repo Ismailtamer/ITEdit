@@ -206,15 +206,16 @@ object ObjectSelect {
         // Enclosed holes are filled only while small: a big one is the gap between an arm and a body, not a face.
         val limit = (0.06 * solid.count { it }).toInt()
         val fill = BooleanArray(n) { solid[it] }
+        val visited = BooleanArray(n) { solid[it] || outside[it] }
         for (start in 0 until n) {
-            if (solid[start] || outside[start] || fill[start]) continue
+            if (visited[start]) continue
             head = 0; tail = 0
-            queue[tail++] = start; fill[start] = true
+            queue[tail++] = start; fill[start] = true; visited[start] = true
             while (head < tail) {
                 val i = queue[head++]
                 val x = i % side; val y = i / side
                 for (j in intArrayOf(if (x > 0) i - 1 else -1, if (x < side - 1) i + 1 else -1, if (y > 0) i - side else -1, if (y < side - 1) i + side else -1)) {
-                    if (j >= 0 && !fill[j] && !solid[j] && !outside[j]) { fill[j] = true; queue[tail++] = j }
+                    if (j >= 0 && !visited[j]) { fill[j] = true; visited[j] = true; queue[tail++] = j }
                 }
             }
             if (tail > limit) for (k in 0 until tail) fill[queue[k]] = false

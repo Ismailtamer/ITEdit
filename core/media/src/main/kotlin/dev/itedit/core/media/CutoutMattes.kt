@@ -117,7 +117,7 @@ object CutoutMattes {
             var first = ObjectSelect.pick(firstPixels, SIZE, prompt, sensitivity)
             // Colour alone loses faces and hair on old grey photos: merge in the person segmenter's shape where it agrees.
             runCatching {
-                val person = open().use { it.segment(Bitmap.createBitmap(firstPixels, SIZE, SIZE, Bitmap.Config.ARGB_8888)) }
+                val person = open().use { it.segment(Bitmap.createBitmap(IntArray(firstPixels.size) { firstPixels[it] or 0xFF000000.toInt() }, SIZE, SIZE, Bitmap.Config.ARGB_8888)) }
                 first = ObjectSelect.withPeople(first, person, SIZE, prompt)
             }
             if (first.none { it > 0.5f }) throw IllegalStateException("Nothing found there. Draw the line tighter around it, or raise the sensitivity.")
