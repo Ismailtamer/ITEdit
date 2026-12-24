@@ -207,11 +207,11 @@ private fun SubjectZoomPanel(vm: EditorViewModel, clip: Clip, media: MediaRef) {
     }
     if (z == null || repick) {
         Text(
-            "Tap the person or thing, or drag a box around it. Only that subject zooms smoothly; the rest of the photo stays. " +
+            "Draw a line around the person or thing, tap it, or let the AI find it. Only that subject zooms smoothly; the rest of the photo stays. " +
                 "Nothing is invented: its own pixels are just scaled. Found on your phone, offline.",
             style = MaterialTheme.typography.bodySmall,
         )
-        PickFrame(media, clip.sourceStartUs) { prompt -> repick = false; vm.pickSubjectZoom(clip, media, prompt) }
+        PickFrame(media, clip.sourceStartUs) { prompt, sens -> repick = false; vm.pickSubjectZoom(clip, media, prompt, sens) }
         return
     }
     EasingRow(z.easing) { vm.setClipMotion(clip.id, null, null, z.copy(easing = it)) }

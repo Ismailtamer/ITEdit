@@ -853,7 +853,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     ) = edit { Edits.setMotion(it, clipId, kenBurns, parallax, subjectZoom) }
 
     /** Subject zoom (P3-07b): finds the picked subject in the photo, splits it from the background, then sets the zoom. */
-    fun pickSubjectZoom(clip: Clip, media: MediaRef, prompt: dev.itedit.core.project.ObjectSelect.Prompt) {
+    fun pickSubjectZoom(clip: Clip, media: MediaRef, prompt: dev.itedit.core.project.ObjectSelect.Prompt, sensitivity: Float = 0.5f) {
         if (_cutoutBusy.value != null) return
         _cutoutBusy.value = 0
         viewModelScope.launch {
@@ -861,7 +861,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val uri = Uri.parse(media.bundledPath ?: media.originalUri)
                 val id = withContext(Dispatchers.Default) {
                     val matte = CutoutMattes.buildPicked(
-                        getApplication(), media, uri, clip.sourceStartUs, clip.sourceEndUs, clip.sourceStartUs, prompt,
+                        getApplication(), media, uri, clip.sourceStartUs, clip.sourceEndUs, clip.sourceStartUs, prompt, sensitivity,
                     ) { _cutoutBusy.value = it }
                     try {
                         dev.itedit.core.media.SubjectZoomLayers.build(getApplication(), media, uri, matte)
@@ -1372,7 +1372,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setCutout(clipId: String, cutout: dev.itedit.core.timeline.Cutout?) = edit { Edits.setCutout(it, clipId, cutout) }
 
     /** Smart cutout: finds the object in [prompt] (box or tap) at source time [pickUs] and follows it through the clip. */
-    fun pickCutout(clip: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt) {
+    fun pickCutout(clip: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt, sensitivity: Float = 0.5f) {
         if (_cutoutBusy.value != null) return
         _cutoutBusy.value = 0
         viewModelScope.launch {
@@ -1380,7 +1380,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val id = withContext(Dispatchers.Default) {
                     CutoutMattes.buildPicked(
                         getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri),
-                        clip.sourceStartUs, clip.sourceEndUs, pickUs, prompt,
+                        clip.sourceStartUs, clip.sourceEndUs, pickUs, prompt, sensitivity,
                     ) { _cutoutBusy.value = it }
                 }
                 setCutout(clip.id, (clip.cutout ?: dev.itedit.core.timeline.Cutout(id)).copy(matteId = id))

@@ -37,6 +37,35 @@ class ObjectSelectTest {
         assertTrue(p.at(5, 54) < 0.1f, "not connected to the tap")
     }
 
+    @Test fun lassoPicksWhatIsInsideTheLine() {
+        val loop = listOf(0.25f to 0.25f, 0.7f to 0.2f, 0.75f to 0.7f, 0.2f to 0.75f)
+        val p = ObjectSelect.pick(scene(20, 20), side, ObjectSelect.Prompt.Lasso(loop))
+        assertTrue(p.at(30, 30) > 0.9f)
+        assertTrue(p.at(10, 10) < 0.1f)
+        assertTrue(p.at(5, 54) < 0.1f)
+        assertTrue(ObjectSelect.pick(scene(20, 20), side, ObjectSelect.Prompt.Lasso(listOf(0.1f to 0.1f))).all { it == 0f })
+    }
+
+    @Test fun sensitivityGrabsMoreOrLess() {
+        // A soft-edged blob: a bright core fading to the background.
+        val rgb = IntArray(side * side) { i ->
+            val d = kotlin.math.hypot((i % side - 32).toDouble(), (i / side - 32).toDouble())
+            val t = ((d - 8) / 10).coerceIn(0.0, 1.0)
+            val r = (0xCC + (0x22 - 0xCC) * t).toInt(); val b = (0x22 + (0xAA - 0x22) * t).toInt()
+            (r shl 16) or (0x33 shl 8) or b
+        }
+        val tap = ObjectSelect.Prompt.Tap(0.5f, 0.5f)
+        fun area(s: Float) = ObjectSelect.pick(rgb, side, tap, s).count { it > 0.5f }
+        assertTrue(area(1f) >= area(0.5f) && area(0.5f) >= area(0f))
+        assertTrue(area(1f) > area(0f))
+    }
+
+    @Test fun outlineIsTheEdgeOfTheMask() {
+        val m = FloatArray(side * side) { if (it % side in 10..19 && it / side in 10..19) 1f else 0f }
+        val o = ObjectSelect.outline(m, side)
+        assertEquals(36, o.size)
+    }
+
     @Test fun followCarriesTheMaskToTheNextPicture() {
         val first = ObjectSelect.pick(scene(20, 20), side, ObjectSelect.Prompt.Box(0.25f, 0.25f, 0.7f, 0.7f))
         val next = ObjectSelect.follow(scene(24, 23), side, first)
