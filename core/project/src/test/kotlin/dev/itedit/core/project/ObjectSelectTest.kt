@@ -60,6 +60,25 @@ class ObjectSelectTest {
         assertTrue(area(1f) > area(0f))
     }
 
+    @Test fun personShapeRestoresFaceAndSkipsOthers() {
+        // A colour pick that lost a "face" at the top, and a person prior that has the whole body plus a stranger.
+        val pick = FloatArray(side * side) { i -> val x = i % side; val y = i / side; if (x in 20..39 && y in 20..49 && !(x in 26..33 && y in 20..27)) 1f else 0f }
+        val person = FloatArray(side * side) { i -> val x = i % side; val y = i / side; if ((x in 20..39 && y in 20..49) || (x in 50..60 && y in 20..49)) 1f else 0f }
+        val out = ObjectSelect.withPeople(pick, person, side, ObjectSelect.Prompt.Box(0.25f, 0.25f, 0.7f, 0.8f))
+        assertTrue(out.at(30, 23) > 0.5f, "face restored")
+        assertTrue(out.at(55, 30) < 0.1f, "stranger outside the box stays out")
+    }
+
+    @Test fun withoutAPersonOnlySmallHolesAreFilled() {
+        val ring = FloatArray(side * side) { i -> val x = i % side; val y = i / side
+            if (x in 10..50 && y in 10..50 && !(x in 22..38 && y in 22..38)) 1f else 0f }
+        val out = ObjectSelect.withPeople(ring, FloatArray(side * side), side, ObjectSelect.Prompt.Box(0.1f, 0.1f, 0.85f, 0.85f))
+        assertTrue(out.at(30, 30) < 0.5f, "a big gap is left alone")
+        val dot = FloatArray(side * side) { i -> val x = i % side; val y = i / side
+            if (x in 10..50 && y in 10..50 && !(x in 29..31 && y in 29..31)) 1f else 0f }
+        assertTrue(ObjectSelect.withPeople(dot, FloatArray(side * side), side, ObjectSelect.Prompt.Box(0.1f, 0.1f, 0.85f, 0.85f)).at(30, 30) > 0.5f)
+    }
+
     @Test fun outlineIsTheEdgeOfTheMask() {
         val m = FloatArray(side * side) { if (it % side in 10..19 && it / side in 10..19) 1f else 0f }
         val o = ObjectSelect.outline(m, side)

@@ -94,7 +94,7 @@ object CutoutMattes {
      */
     fun buildPicked(
         context: Context, media: MediaRef, uri: Uri, fromUs: Long, toUs: Long, pickUs: Long, prompt: ObjectSelect.Prompt,
-        sensitivity: Float = 0.5f, progress: (Int) -> Unit = {},
+        sensitivity: Float = 0.5f, open: () -> SelfieSegmenter = { SelfieSegmenter.open(context) }, progress: (Int) -> Unit = {},
     ): String {
         val image = media.kind == MediaKind.IMAGE
         val step = if (image) 1_000_000L else CutoutMath.stepUs(toUs - fromUs)
@@ -113,7 +113,13 @@ object CutoutMattes {
                     ?: throw IllegalStateException("Could not read the picture")
                 return pixels(frame)
             }
-            val first = ObjectSelect.pick(rgb(at), SIZE, prompt, sensitivity)
+            val firstPixels = rgb(at)
+            var first = ObjectSelect.pick(firstPixels, SIZE, prompt, sensitivity)
+            // Colour alone loses faces and hair on old grey photos: merge in the person segmenter's shape where it agrees.
+            runCatching {
+                val person = open().use { it.segment(Bitmap.createBitmap(firstPixels, SIZE, SIZE, Bitmap.Config.ARGB_8888)) }
+                first = ObjectSelect.withPeople(first, person, SIZE, prompt)
+            }
             if (first.none { it > 0.5f }) throw IllegalStateException("Nothing found there. Draw the line tighter around it, or raise the sensitivity.")
             store(at, first)
             var done = 1
