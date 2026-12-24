@@ -83,7 +83,7 @@ internal fun MotionSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, onDis
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Photo motion", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("Motion", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (clip.kenBurns != null || clip.parallax != null || clip.subjectZoom != null) DeleteButton("Remove") { vm.setClipMotion(clip.id, null, null) }
             }
             SecondaryTabRow(selectedTabIndex = tab) {

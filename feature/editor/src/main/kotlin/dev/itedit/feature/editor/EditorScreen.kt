@@ -474,6 +474,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val pickReplaceAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::replaceSelected) }
     val anyClip = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == state.selectedClipId }
     val anyTrack = anyClip?.let { c -> doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == c.id } } }
+    val quickUsage = remember { QuickUsage(context) }
     val editActions = buildList {
         when {
             selectedCaption != null -> {
@@ -486,7 +487,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         add(QuickAction("◆", "Keyframe", vm::quickKeyframe))
         add(QuickAction("✂", "Split", vm::splitAtPlayhead))
         add(QuickAction("⧉", "Duplicate", vm::duplicateSelected))
-        add(QuickAction("☑", "Select more", vm::startMultiSelect))
+        add(QuickAction("☑", "Select", vm::startMultiSelect))
         add(QuickAction("⌫", "Delete", vm::deleteSelected))
         add(QuickAction("⇤✕", "Delete left") { vm.trimSelectedToPlayhead(keepRight = true) })
         add(QuickAction("✕⇥", "Delete right") { vm.trimSelectedToPlayhead(keepRight = false) })
@@ -512,7 +513,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("◉", "Spot blur/zoom") { showSpot = true })
             if (canvasClip != null) add(QuickAction("▦", "Canvas") { showCanvas = true })
             add(QuickAction("◯", "Mask") { showMask = true })
-            if (motionPhoto != null) add(QuickAction("🎞", "Ken Burns & 3D") { showMotion = true })
+            if (motionPhoto != null) add(QuickAction("🎞", "Motion") { showMotion = true })
             add(QuickAction("⌧", "Remove text") { showErase = true })
             add(QuickAction("✂", "Cutout & blend") { showCutout = true })
             add(QuickAction("☺", "Retouch face") { showRetouch = true })
@@ -583,7 +584,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
         QuickActionSheet(
             name,
-            listOf("Edit" to editActions, "Style" to styleActions, "Video & audio" to videoActions, "Arrange" to arrangeActions),
+            listOf("Edit" to editActions, "Style" to styleActions, "Video & audio" to videoActions, "Arrange" to arrangeActions)
+                .map { (g, list) -> g to list.map(quickUsage::counted) },
             onDismiss = { showMore = false },
         )
     }
@@ -720,13 +722,13 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             CaptionHandlesOverlay(activeCaption, state.playheadUs, selectedCaption?.id == activeCaption?.clipId, Modifier.fillMaxSize())
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
             if (motionPhoto != null) {
-                // Photo selected: make Ken Burns and 3D parallax impossible to miss.
+                // Photo selected: make Motion impossible to miss.
                 val moving = colorClip?.let { it.kenBurns != null || it.parallax != null || it.subjectZoom != null } == true
                 Button(
                     onClick = { showMotion = true },
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                ) { Text(if (moving) "🎞 Motion on" else "🎞 Ken Burns & 3D", fontSize = 12.sp) }
+                ) { Text(if (moving) "🎞 Motion on" else "🎞 Motion", fontSize = 12.sp) }
             }
             if (rotationGuide != GUIDE_NONE) {
                 // Dotted horizontal + vertical guides while twisting; bright amber once locked to 0/90/180/270 degrees.
@@ -823,14 +825,19 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             )
             if (anyClip != null) {
                 QuickBubble(
-                    editActions.take(if (selectedCaption != null) 2 else 1) + listOfNotNull(
-                        if (motionPhoto != null) QuickAction("🎞", "Motion") { showMotion = true } else null,
-                        QuickAction("◆", "Keyframe", vm::quickKeyframe),
-                        QuickAction("✂", "Split", vm::splitAtPlayhead),
-                        QuickAction("⧉", "Duplicate", vm::duplicateSelected),
-                        QuickAction("⌫", "Delete", vm::deleteSelected),
-                        QuickAction("☑", "Select", vm::startMultiSelect),
-                        QuickAction("⋯", "More") { showMore = true },
+                    quickUsage.order(
+                        defaults = editActions.take(if (selectedCaption != null) 2 else 1) + listOfNotNull(
+                            if (motionPhoto != null) QuickAction("🎞", "Motion") { showMotion = true } else null,
+                            QuickAction("◆", "Keyframe", vm::quickKeyframe),
+                            QuickAction("✂", "Split", vm::splitAtPlayhead),
+                            QuickAction("⧉", "Duplicate", vm::duplicateSelected),
+                        ),
+                        extras = styleActions + videoActions + editActions + arrangeActions,
+                        pinned = listOf(
+                            QuickAction("⌫", "Delete", vm::deleteSelected),
+                            QuickAction("☑", "Select", vm::startMultiSelect),
+                            QuickAction("⋯", "More") { showMore = true },
+                        ),
                     ),
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                 )
@@ -1032,7 +1039,7 @@ private fun ToolRail(
             RailItem("‹", "Back", onDeselect)
             if (captionSelected) RailItem("✎", "Edit caption", onEditCaption) else RailItem("◐", "Adjust", onAdjust)
             if (titleSelected) RailItem(if (logoSelected) "★" else "T", if (logoSelected) "Edit logo" else "Edit text", onEditTitle)
-            if (motionAvailable) RailItem("🎞", "Ken Burns & 3D", onMotion)
+            if (motionAvailable) RailItem("🎞", "Motion", onMotion)
             if (speedAvailable) RailItem("⏩", "Speed", onSpeed)
             if (colorAvailable) RailItem("🎨", "Filters", onColor)
             if (colorAvailable) RailItem("✨", "Effects", onEffects)

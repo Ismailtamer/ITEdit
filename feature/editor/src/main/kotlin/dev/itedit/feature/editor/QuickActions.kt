@@ -1,5 +1,6 @@
 package dev.itedit.feature.editor
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,6 +42,38 @@ import androidx.compose.ui.unit.sp
 
 /** One quick action on a clip (P3-06b). */
 internal data class QuickAction(val glyph: String, val label: String, val run: () -> Unit)
+
+/**
+ * How often each quick action is used (by label), kept on the device so the bubble puts the tools the user reaches
+ * for most first. Counts only; nothing leaves the phone.
+ */
+internal class QuickUsage(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("quick_usage", Context.MODE_PRIVATE)
+    private val counts = mutableStateMapOf<String, Int>().apply { prefs.all.forEach { (k, v) -> if (v is Int) put(k, v) } }
+
+    fun count(label: String): Int = counts[label] ?: 0
+
+    fun hit(label: String) {
+        val n = count(label) + 1
+        counts[label] = n
+        prefs.edit().putInt(label, n).apply()
+    }
+
+    /** [action] that counts a use when run. */
+    fun counted(action: QuickAction): QuickAction = action.copy(run = { hit(action.label); action.run() })
+
+    /**
+     * The bubble's tools: [defaults] keep their slots on a new install; a tool from [extras] that was used more
+     * displaces the least used default. Ties keep the default order. [pinned] (Delete, Select, More) stay last.
+     */
+    fun order(defaults: List<QuickAction>, extras: List<QuickAction>, pinned: List<QuickAction>): List<QuickAction> {
+        val known = defaults.map { it.label }.toSet() + pinned.map { it.label }
+        val pool = defaults + extras.filter { it.label !in known && count(it.label) > 0 }.distinctBy { it.label }
+        val top = pool.withIndex().sortedWith(compareByDescending<IndexedValue<QuickAction>> { count(it.value.label) }.thenBy { it.index })
+            .take(defaults.size).map { it.value }
+        return top.map(::counted) + pinned
+    }
+}
 
 /** Glyph that marks a delete action; it is drawn as the red X ([DeleteMark]). */
 internal const val DELETE_GLYPH = "⌫"
