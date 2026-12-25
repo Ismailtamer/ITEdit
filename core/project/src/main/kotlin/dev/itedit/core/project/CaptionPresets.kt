@@ -82,7 +82,10 @@ object CaptionPresets {
     fun fromTitleLook(look: TitleStyle): SubtitleStyle = base.copy(
         color = look.color, outlineColor = look.outlineColor, outlineFraction = look.outlineFraction,
         shadow = look.shadow, boxColor = look.boxColor, glowColor = look.glowColor, gradientColor = look.gradientColor,
-        uppercase = look.uppercase,
+        uppercase = look.uppercase, shadowColor = look.shadowColor,
+        // A text look sizes shadow in frame heights, captions in text sizes.
+        shadowBlur = look.shadowBlur / base.sizeFraction, shadowDx = look.shadowDx / base.sizeFraction, shadowDy = look.shadowDy / base.sizeFraction,
+        boxRadius = look.boxRadius, boxPadX = look.boxPadX, boxPadY = look.boxPadY,
     )
 
     /** Every text-panel look and effect preset, so captions offer what titles do. */

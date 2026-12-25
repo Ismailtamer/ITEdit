@@ -136,11 +136,13 @@ class CaptionRenderer {
 
         style.boxColor?.let { box ->
             val a = frames.maxOf { it.alpha.coerceIn(0f, 1f) * (if (it.visible) 1f else 0f) }
-            val pad = size * 0.3f
+            val padX = size * style.boxPadX
+            val padY = size * style.boxPadY
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(box, a) }
             for (line in 0 until layout.lineCount) {
-                rect.set(layout.getLineLeft(line) - pad, layout.getLineTop(line) - pad * 0.3f, layout.getLineRight(line) + pad, layout.getLineBottom(line) + pad * 0.3f)
-                canvas.drawRoundRect(rect, pad, pad, paint)
+                rect.set(layout.getLineLeft(line) - padX, layout.getLineTop(line) - padY, layout.getLineRight(line) + padX, layout.getLineBottom(line) + padY)
+                val r = (size * style.boxRadius).coerceAtMost(rect.height() / 2f)
+                canvas.drawRoundRect(rect, r, r, paint)
             }
         }
         val reveal = fx?.takeIf { it.reveal != TextReveal.NONE }
@@ -254,7 +256,7 @@ class CaptionRenderer {
         val fill = TextPaint(base).apply {
             color = withAlpha(top, alpha)
             maskFilter = blur
-            if (style.shadow) setShadowLayer(size * 0.09f, 0f, size * 0.05f, withAlpha(0xFF000000.toInt(), alpha * 0.65f))
+            if (style.shadow) setShadowLayer((size * style.shadowBlur).coerceAtLeast(0.5f), size * style.shadowDx, size * style.shadowDy, withAlpha(style.shadowColor, alpha))
             style.gradientColor?.let { bottom ->
                 shader = LinearGradient(0f, lineTop, 0f, lineBottom, withAlpha(top, alpha), withAlpha(mix(bottom, style.highlightColor, f.highlight), alpha), Shader.TileMode.CLAMP)
             }

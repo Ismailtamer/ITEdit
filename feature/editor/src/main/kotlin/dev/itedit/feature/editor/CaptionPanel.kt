@@ -499,6 +499,13 @@ private fun CaptionFontTab(vm: EditorViewModel, style: SubtitleStyle, sample: St
 private enum class CaptionColorTarget(val label: String) { TEXT("Text"), STROKE("Stroke"), SHADOW("Shadow"), BACKGROUND("Background"), GLOW("Glow"), GRADIENT("Gradient") }
 
 /** Swatches, custom color picker and opacity for text, stroke, shadow, background, glow and gradient (as in the text editor). */
+/** A percent slider that saves when the finger lifts. */
+@Composable
+private fun StyleSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onDone: (Float) -> Unit) {
+    var v by remember(value) { mutableFloatStateOf(value) }
+    ValueSlider(label, v, range, ::percent, { v = it }, { onDone(v) })
+}
+
 @Composable
 private fun CaptionColorTab(style: SubtitleStyle, set: (SubtitleStyle) -> Unit) {
     var target by rememberSaveable { mutableStateOf(CaptionColorTarget.TEXT) }
@@ -515,7 +522,7 @@ private fun CaptionColorTab(style: SubtitleStyle, set: (SubtitleStyle) -> Unit) 
     val current: Int? = when (target) {
         CaptionColorTarget.TEXT -> style.color
         CaptionColorTarget.STROKE -> style.outlineColor.takeIf { style.outlineFraction > 0f }
-        CaptionColorTarget.SHADOW -> if (style.shadow) style.outlineColor else null
+        CaptionColorTarget.SHADOW -> style.shadowColor.takeIf { style.shadow }
         CaptionColorTarget.BACKGROUND -> style.boxColor
         CaptionColorTarget.GLOW -> style.glowColor
         CaptionColorTarget.GRADIENT -> style.gradientColor
@@ -523,25 +530,28 @@ private fun CaptionColorTab(style: SubtitleStyle, set: (SubtitleStyle) -> Unit) 
     fun withColor(s: SubtitleStyle, c: Int?): SubtitleStyle = when (target) {
         CaptionColorTarget.TEXT -> s.copy(color = c ?: s.color)
         CaptionColorTarget.STROKE -> if (c == null) s.copy(outlineFraction = 0f) else s.copy(outlineColor = c, outlineFraction = s.outlineFraction.takeIf { it > 0f } ?: SubtitleStyle().outlineFraction)
-        CaptionColorTarget.SHADOW -> s.copy(shadow = c != null)
+        CaptionColorTarget.SHADOW -> if (c == null) s.copy(shadow = false) else s.copy(shadowColor = c, shadow = true)
         CaptionColorTarget.BACKGROUND -> s.copy(boxColor = c)
         CaptionColorTarget.GLOW -> s.copy(glowColor = c)
         CaptionColorTarget.GRADIENT -> s.copy(gradientColor = c)
     }
     val keepOpacity = current?.let(TitleStyle::opacity) ?: if (target == CaptionColorTarget.BACKGROUND) 0.8f else 1f
-    if (target == CaptionColorTarget.SHADOW) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Shadow")
-            Switch(checked = style.shadow, onCheckedChange = { set(style.copy(shadow = it, presetId = null)) })
-        }
-        return
-    }
     Swatches(SubtitleStyle.COLORS + TitleStyle.PALETTE, current, allowNone = target != CaptionColorTarget.TEXT) { c ->
         set(withColor(style, c?.let { TitleStyle.withOpacity(it, keepOpacity) }).copy(presetId = null))
     }
-    if (current != null && target == CaptionColorTarget.BACKGROUND) {
+    if (current != null && (target == CaptionColorTarget.BACKGROUND || target == CaptionColorTarget.SHADOW)) {
         var o by remember(current) { mutableFloatStateOf(TitleStyle.opacity(current)) }
         ValueSlider("Opacity", o, 0f..1f, ::percent, { o = it }, { set(withColor(style, TitleStyle.withOpacity(current, o)).copy(presetId = null)) })
+    }
+    if (target == CaptionColorTarget.SHADOW && style.shadow) {
+        StyleSlider("Blur", style.shadowBlur, 0f..0.3f) { set(style.copy(shadowBlur = it, presetId = null)) }
+        StyleSlider("X offset", style.shadowDx, -0.2f..0.2f) { set(style.copy(shadowDx = it, presetId = null)) }
+        StyleSlider("Y offset", style.shadowDy, -0.2f..0.2f) { set(style.copy(shadowDy = it, presetId = null)) }
+    }
+    if (target == CaptionColorTarget.BACKGROUND && style.boxColor != null) {
+        StyleSlider("Radius", style.boxRadius, 0f..1f) { set(style.copy(boxRadius = it, presetId = null)) }
+        StyleSlider("X padding", style.boxPadX, 0f..1.2f) { set(style.copy(boxPadX = it, presetId = null)) }
+        StyleSlider("Y padding", style.boxPadY, 0f..1f) { set(style.copy(boxPadY = it, presetId = null)) }
     }
     if (target == CaptionColorTarget.STROKE && style.outlineFraction > 0f) {
         var w by remember(style.outlineFraction) { mutableFloatStateOf(style.outlineFraction) }
