@@ -31,7 +31,7 @@ enum class AiProvider(
         "https://openrouter.ai/api/v1", "https://openrouter.ai/keys",
     ),
     GROQ(
-        "Groq (free tier)", true, "llama-3.3-70b-versatile",
+        "Groq (free tier)", true, "openai/gpt-oss-120b",
         "https://api.groq.com/openai/v1", "https://console.groq.com/keys",
     ),
     /** Alibaba Model Studio (international): new accounts get a free token quota, then it bills. */
