@@ -1,0 +1,48 @@
+package dev.itedit.core.project
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class TextFxTest {
+    @Test fun revealSpeedShortensAndIsCappedToClip() {
+        assertEquals(1_400_000, TextFxMath.revealDurationUs(1f, 10_000_000))
+        assertEquals(700_000, TextFxMath.revealDurationUs(2f, 10_000_000))
+        assertEquals(800_000, TextFxMath.revealDurationUs(0.2f, 1_000_000))
+    }
+
+    @Test fun piecesStaggerAndAllFinishTogetherAtEnd() {
+        assertEquals(1f, TextFxMath.pieceProgress(1f, 4, 5))
+        assertTrue(TextFxMath.pieceProgress(0.3f, 0, 5) > TextFxMath.pieceProgress(0.3f, 3, 5))
+        assertEquals(0f, TextFxMath.pieceProgress(0.1f, 4, 5))
+        assertEquals(0.4f, TextFxMath.pieceProgress(0.4f, 0, 1))
+    }
+
+    @Test fun fillAppearsOnlyAtTheEnd() {
+        assertEquals(0f, TextFxMath.fillAlpha(0.7f))
+        assertEquals(1f, TextFxMath.fillAlpha(1f))
+    }
+
+    @Test fun cameraStartsSmallOrBigAndSettlesAtOne() {
+        val push = TextFx(camera = TextCamera.PUSH_IN, cameraAmount = 1f)
+        assertTrue(TextFxMath.cameraScale(push, 0, 3_000_000) < 0.2f)
+        assertEquals(1f, TextFxMath.cameraScale(push, 3_000_000, 3_000_000))
+        val pull = TextFx(camera = TextCamera.PULL_OUT)
+        assertTrue(TextFxMath.cameraScale(pull, 0, 3_000_000) > 1.5f)
+        assertEquals(1f, TextFxMath.cameraScale(TextFx(), 0, 3_000_000))
+        val fast = TextFx(camera = TextCamera.PUSH_IN, cameraSpeed = 4f)
+        assertEquals(1f, TextFxMath.cameraScale(fast, 1_000_000, 4_000_000))
+    }
+
+    @Test fun sparksAreDeterministicAndInsideTheBox() {
+        val a = TextFxMath.sparks(14)
+        assertEquals(a, TextFxMath.sparks(14))
+        assertTrue(a.all { it.u in 0f..1f && it.v in 0f..1f })
+        assertEquals(0, TextFxMath.sparkCount(0f))
+    }
+
+    @Test fun offFxIsOff() {
+        assertTrue(!TextFx().isOn)
+        assertTrue(TextFx.PRESETS.all { it.second.isOn })
+    }
+}

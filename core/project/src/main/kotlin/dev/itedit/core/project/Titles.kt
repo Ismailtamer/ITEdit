@@ -102,6 +102,8 @@ data class TitleStyle(
     val sticker: String? = null,
     /** Paint a one-colour icon in [color] instead of its own colours. */
     val stickerTint: Boolean = false,
+    /** Special effects tab: outline reveal, camera move, glitter/shimmer/glow (null = none). */
+    val fx: TextFx? = null,
 ) {
     val isLogo: Boolean get() = logo != null
 
@@ -119,7 +121,7 @@ data class TitleStyle(
         text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
         animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, animStrength = animStrength, blocks = blocks,
         logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin,
-        sticker = sticker, stickerTint = stickerTint, viz = viz,
+        sticker = sticker, stickerTint = stickerTint, viz = viz, fx = fx,
     )
 
     companion object {

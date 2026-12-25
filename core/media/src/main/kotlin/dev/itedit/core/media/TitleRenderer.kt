@@ -7,6 +7,8 @@ import android.graphics.Shader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
@@ -20,12 +22,17 @@ import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.TextureOverlay
 import dev.itedit.core.project.ElementCatalog
+import dev.itedit.core.project.TextFx
+import dev.itedit.core.project.TextFxMath
+import dev.itedit.core.project.TextReveal
+import dev.itedit.core.project.TextSparkle
 import dev.itedit.core.project.TitleAlign
 import dev.itedit.core.project.TitleBlock
 import dev.itedit.core.project.TitleShape
 import dev.itedit.core.project.TitleAnimation
 import dev.itedit.core.project.TitleLayer
 import kotlin.math.ceil
+import kotlin.math.min
 
 /**
  * Draws text titles (P2-09) onto an Android canvas the size of the video frame. The editor preview and the export
@@ -127,6 +134,8 @@ object TitleRenderer {
             l.props.x.at(src), l.props.y.at(src), l.props.scale.at(src), l.props.rotation.at(src), l.props.opacity.at(src),
             // Animated stickers change every frame (30 fps is plenty for Lottie emoji).
             if (l.style.sticker?.let(ElementCatalog::isAnimated) == true || l.style.viz != null) (timeUs - l.startUs) / 33_333 else 0L,
+            // Special effects move every frame.
+            if (l.style.fx?.isAnimated == true) timeUs - l.startUs else 0L,
             // New analysis data changes what a visualizer draws.
             if (l.style.viz != null && SpectrumStore.track(l.style.viz!!.sourceKey) != null) 1 else 0,
         )
@@ -208,7 +217,9 @@ object TitleRenderer {
         val save = canvas.saveLayerAlpha(null, (alpha * 255).toInt())
         canvas.translate(w / 2f + (props.x.at(src) + anim.dx * 2f) * w / 2f, h / 2f + (props.y.at(src) + anim.dy * 2f) * h / 2f)
         canvas.rotate(props.rotation.at(src) + anim.rotation)
-        val s = props.scale.at(src) * anim.scale
+        val fx = style.fx?.takeIf { it.isOn }
+        val local = timeUs - layer.startUs
+        val s = props.scale.at(src) * anim.scale * (fx?.let { TextFxMath.cameraScale(it, local, layer.durationUs) } ?: 1f)
         canvas.scale(s * anim.scaleX, s)
         for (b in style.blocks) drawBlock(canvas, w, h, b, paint.typeface)
         if (!hasText) {
@@ -223,42 +234,168 @@ object TitleRenderer {
             val r = (style.boxRadius * size).coerceAtMost(rect.height() / 2f)
             canvas.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = box })
         }
-        style.glowColor?.let { glow ->
-            val p = TextPaint(paint).apply {
-                color = glow
-                maskFilter = BlurMaskFilter(size * 0.22f, BlurMaskFilter.Blur.NORMAL)
+        val reveal = fx?.takeIf { it.reveal != TextReveal.NONE }
+        val p = if (reveal != null) TextFxMath.revealProgress(reveal, local, layer.durationUs) else 1f
+        val pulse = if (fx?.sparkle == TextSparkle.PULSE) TextFxMath.pulse(local / 1e6f, fx.sparkleSpeed) else null
+        fun letters() {
+            (style.glowColor ?: fx?.takeIf { pulse != null }?.sparkleColor)?.let { glow ->
+                val gp = TextPaint(paint).apply {
+                    color = glow
+                    maskFilter = BlurMaskFilter(size * 0.22f * (0.6f + 0.8f * (pulse ?: 0.5f)), BlurMaskFilter.Blur.NORMAL)
+                    if (pulse != null) this.alpha = (255 * (0.35f + 0.65f * pulse)).toInt().coerceIn(0, 255) * Color.alpha(glow) / 255
+                }
+                layout(gp).draw(canvas)
+                layout(gp).draw(canvas)
             }
-            layout(p).draw(canvas)
-            layout(p).draw(canvas)
-        }
-        val shadowOn = style.shadow && Color.alpha(style.shadowColor) > 0
-        if (shadowOn && style.shadowBlur <= 0f) {
-            // Hard shadow: a solid copy of the letters, offset.
-            canvas.save()
-            canvas.translate(style.shadowDx * h, style.shadowDy * h)
-            layout(TextPaint(paint).apply { color = style.shadowColor }).draw(canvas)
-            canvas.restore()
-        }
-        if (style.outlineFraction > 0f) {
-            layout(TextPaint(paint).apply {
-                color = style.outlineColor
-                this.style = Paint.Style.STROKE
-                strokeWidth = style.outlineFraction * h * 2
-                strokeJoin = Paint.Join.ROUND
-                if (shadowOn && style.shadowBlur > 0f) setShadowLayer(style.shadowBlur * h, style.shadowDx * h, style.shadowDy * h, style.shadowColor)
-            }).draw(canvas)
-        }
-        val fill = layout(TextPaint(paint).apply {
-            color = style.color
-            style.gradientColor?.let { bottom ->
-                shader = LinearGradient(0f, 0f, 0f, measure.height.toFloat(), style.color, bottom, Shader.TileMode.CLAMP)
+            val shadowOn = style.shadow && Color.alpha(style.shadowColor) > 0
+            if (shadowOn && style.shadowBlur <= 0f) {
+                // Hard shadow: a solid copy of the letters, offset.
+                canvas.save()
+                canvas.translate(style.shadowDx * h, style.shadowDy * h)
+                layout(TextPaint(paint).apply { color = style.shadowColor }).draw(canvas)
+                canvas.restore()
             }
-            if (shadowOn && style.shadowBlur > 0f && style.outlineFraction <= 0f) {
-                setShadowLayer(style.shadowBlur * h, style.shadowDx * h, style.shadowDy * h, style.shadowColor)
+            if (style.outlineFraction > 0f) {
+                layout(TextPaint(paint).apply {
+                    color = style.outlineColor
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = style.outlineFraction * h * 2
+                    strokeJoin = Paint.Join.ROUND
+                    if (shadowOn && style.shadowBlur > 0f) setShadowLayer(style.shadowBlur * h, style.shadowDx * h, style.shadowDy * h, style.shadowColor)
+                }).draw(canvas)
             }
-        })
-        fill.draw(canvas)
+            val fill = layout(TextPaint(paint).apply {
+                color = style.color
+                style.gradientColor?.let { bottom ->
+                    shader = LinearGradient(0f, 0f, 0f, measure.height.toFloat(), style.color, bottom, Shader.TileMode.CLAMP)
+                }
+                if (shadowOn && style.shadowBlur > 0f && style.outlineFraction <= 0f) {
+                    setShadowLayer(style.shadowBlur * h, style.shadowDx * h, style.shadowDy * h, style.shadowColor)
+                }
+            })
+            fill.draw(canvas)
+        }
+        if (p >= 1f) letters() else {
+            val a = TextFxMath.fillAlpha(p)
+            if (a > 0f) {
+                val inner = canvas.saveLayerAlpha(null, (a * 255).toInt())
+                letters()
+                canvas.restoreToCount(inner)
+            }
+        }
+        if (fx != null) {
+            val lines = textLines(build(full, paint, layoutW), paint, full)
+            val outline = Path().also { o -> lines.forEach { o.addPath(it) } }
+            if (reveal != null && p < 1f) drawTrace(canvas, lines, reveal, p, style.color, size, textRtl(full))
+            if (fx.sparkle == TextSparkle.GLITTER || fx.sparkle == TextSparkle.SHIMMER) {
+                drawSparkle(canvas, outline, fx, local / 1e6f, layoutW.toFloat(), measure.height.toFloat(), size)
+            }
+        }
         canvas.restoreToCount(save)
+    }
+}
+
+/** Outline of each line of [layout] in layout coordinates (for trace, glitter clipping and shimmer). */
+private fun textLines(layout: StaticLayout, paint: TextPaint, text: String): List<Path> = (0 until layout.lineCount).mapNotNull { i ->
+    val run = text.substring(layout.getLineStart(i), layout.getLineEnd(i).coerceAtMost(text.length)).trimEnd('\n')
+    if (run.isEmpty()) return@mapNotNull null
+    // Whole runs are shaped together, so joined Arabic letters keep their forms.
+    Path().also { paint.getTextPath(run, 0, run.length, layout.getLineLeft(i), layout.getLineBaseline(i).toFloat(), it) }
+}
+
+/** Whether the first letter with a direction reads right to left (Arabic, Hebrew). */
+private fun textRtl(text: String): Boolean {
+    for (c in text) when (Character.getDirectionality(c)) {
+        Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+        else -> {}
+    }
+    return false
+}
+
+/** Splits [path] into its closed outlines (one per letter shape or hole). */
+private fun contours(path: Path): List<Path> {
+    val measure = PathMeasure(path, false)
+    val out = ArrayList<Path>()
+    do {
+        val len = measure.length
+        if (len <= 0f) continue
+        val piece = Path()
+        measure.getSegment(0f, len, piece, true)
+        out += piece
+    } while (measure.nextContour())
+    return out
+}
+
+/**
+ * Trim-paths reveal: each outline is drawn along its length as the pieces' own progress grows, in reading order,
+ * with a pen dot on the leading point. Blueprint also shows the whole outline faintly ahead of the pen.
+ */
+private fun drawTrace(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, textColor: Int, size: Float, rtl: Boolean) {
+    // Line by line, each in reading order, so the pen never jumps between lines.
+    val pieces = lines.flatMap { line ->
+        contours(line).map { it to RectF().also { r -> it.computeBounds(r, true) } }
+            .sortedBy { (_, r) -> if (rtl) -r.centerX() else r.centerX() }
+    }
+    val color = fx.traceColor ?: textColor
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (fx.traceWidth * size).coerceAtLeast(1f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        this.color = color
+    }
+    if (fx.reveal == TextReveal.BLUEPRINT) {
+        val faint = Paint(stroke).apply { alpha = 60; strokeWidth = (stroke.strokeWidth * 0.5f).coerceAtLeast(1f) }
+        for ((c, _) in pieces) canvas.drawPath(c, faint)
+    }
+    val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.WHITE }
+    val pos = FloatArray(2)
+    val part = Path()
+    for ((i, piece) in pieces.withIndex()) {
+        val q = TextFxMath.pieceProgress(p, i, pieces.size)
+        if (q <= 0f) continue
+        val m = PathMeasure(piece.first, true)
+        val len = m.length
+        part.rewind()
+        m.getSegment(0f, len * q, part, true)
+        canvas.drawPath(part, stroke)
+        if (q < 1f && m.getPosTan(len * q, pos, null)) canvas.drawCircle(pos[0], pos[1], stroke.strokeWidth * 1.1f, dot)
+    }
+}
+
+/** Glitter stars on the letters, or a shine band sweeping across them; drawn clipped to the letters where it matters. */
+private fun drawSparkle(canvas: Canvas, textPath: Path, fx: TextFx, t: Float, w: Float, h: Float, size: Float) {
+    val color = fx.sparkleColor
+    if (fx.sparkle == TextSparkle.SHIMMER) {
+        val x = TextFxMath.shimmerPos(t, fx.sparkleSpeed) * w
+        val band = size * 1.2f
+        val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(x - band, 0f, x + band, 0f, intArrayOf(0x00FFFFFF and color, color, 0x00FFFFFF and color), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            alpha = (180 * fx.sparkleAmount.coerceIn(0.2f, 1.5f)).toInt().coerceIn(0, 255)
+        }
+        canvas.save()
+        canvas.clipPath(textPath)
+        canvas.drawRect(x - band, -size, x + band, h + size, shine)
+        canvas.restore()
+        return
+    }
+    val sparks = TextFxMath.sparks(TextFxMath.sparkCount(fx.sparkleAmount))
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    val star = Path()
+    for ((i, s) in sparks.withIndex()) {
+        val k = TextFxMath.twinkle(s.phase, t, fx.sparkleSpeed)
+        if (k <= 0.02f) continue
+        val r = size * 0.28f * s.size * k
+        star.rewind()
+        star.moveTo(0f, -r); star.quadTo(0f, 0f, r, 0f); star.quadTo(0f, 0f, 0f, r); star.quadTo(0f, 0f, -r, 0f); star.quadTo(0f, 0f, 0f, -r)
+        canvas.save()
+        // Two in three stars sit on the letters; the rest float free in the box.
+        if (i % 3 != 0) canvas.clipPath(textPath)
+        canvas.translate(s.u * w, s.v * h)
+        paint.alpha = (255 * min(1f, k * 1.4f)).toInt()
+        canvas.drawPath(star, paint)
+        canvas.restore()
     }
 }
 
