@@ -52,6 +52,15 @@ data class SubtitleStyle(
     val underline: Boolean = false,
     val letterSpacing: Float = 0f,
     val lineSpacing: Float = 1f,
+    /** Shadow look (used when [shadow] is on); blur and offsets are fractions of the text size. Defaults are the old fixed shadow. */
+    val shadowColor: Int = 0xA6000000.toInt(),
+    val shadowBlur: Float = 0.09f,
+    val shadowDx: Float = 0f,
+    val shadowDy: Float = 0.05f,
+    /** Background box corner radius and padding, fractions of the text size. Defaults are the old fixed box. */
+    val boxRadius: Float = 0.3f,
+    val boxPadX: Float = 0.3f,
+    val boxPadY: Float = 0.09f,
 ) {
     companion object {
         val SIZES = listOf(0.04f, 0.055f, 0.07f, 0.09f)

@@ -78,3 +78,21 @@ class CaptionTypeStylingTest {
         assertEquals(1.4f, applied.lineSpacing)
     }
 }
+
+class CaptionShadowBoxTest {
+    @Test fun defaultsKeepTheOldFixedLook() {
+        val s = SubtitleStyle()
+        assertEquals(0.09f, s.shadowBlur)
+        assertEquals(0.05f, s.shadowDy)
+        assertEquals(0.3f, s.boxRadius)
+        assertEquals(0.3f * 0.3f, s.boxPadY, 1e-6f)
+        assertEquals(0.65f, (s.shadowColor ushr 24) / 255f, 0.01f)
+    }
+
+    @Test fun textLookShadowIsConvertedToTextSizeUnits() {
+        val hard = TitleStyle.LOOKS.first { it.first == "Hard shadow" }.second
+        val s = CaptionPresets.fromTitleLook(hard)
+        assertEquals(hard.shadowDx / SubtitleStyle().sizeFraction, s.shadowDx, 1e-6f)
+        assertEquals(0f, s.shadowBlur)
+    }
+}
