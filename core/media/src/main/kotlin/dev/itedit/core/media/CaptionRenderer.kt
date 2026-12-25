@@ -32,7 +32,7 @@ import kotlin.math.max
  */
 class CaptionRenderer {
 
-    private data class Key(val text: String, val size: Float, val width: Int, val typeface: Typeface?)
+    private data class Key(val text: String, val size: Float, val width: Int, val typeface: Typeface?, val type: List<Any>)
 
     private val layouts = LinkedHashMap<Key, StaticLayout>(8, 0.75f, true)
     private val path = Path()
@@ -60,7 +60,7 @@ class CaptionRenderer {
         val p = cue.placement
         val size = style.sizeFraction * (p?.scale ?: 1f) * height
         val maxWidth = (width * 0.9f).toInt().coerceAtLeast(1)
-        val layout = layout(shown, size, maxWidth, typeface)
+        val layout = layout(shown, size, maxWidth, typeface, style)
         val top = (((p?.y ?: style.positionY) * height) - layout.height / 2f).coerceIn(0f, (height - layout.height).toFloat().coerceAtLeast(0f))
         val left = (width - maxWidth) / 2f + ((p?.x ?: 0.5f) - 0.5f) * width
         var l = Float.MAX_VALUE
@@ -114,7 +114,7 @@ class CaptionRenderer {
         val p = cue.placement
         val size = style.sizeFraction * (p?.scale ?: 1f) * h
         val maxWidth = (w * 0.9f).toInt().coerceAtLeast(1)
-        val layout = layout(text, size, maxWidth, typeface)
+        val layout = layout(text, size, maxWidth, typeface, style)
         val top = (((p?.y ?: style.positionY) * h) - layout.height / 2f).coerceIn(0f, (h - layout.height).toFloat().coerceAtLeast(0f))
         val shiftX = ((p?.x ?: 0.5f) - 0.5f) * w
         val save = canvas.save()
@@ -161,15 +161,22 @@ class CaptionRenderer {
         canvas.restoreToCount(save)
     }
 
-    private fun layout(text: String, size: Float, width: Int, typeface: Typeface?): StaticLayout {
-        val key = Key(text, size, width, typeface)
+    private fun layout(text: String, size: Float, width: Int, typeface: Typeface?, style: SubtitleStyle): StaticLayout {
+        // Letter spacing would break Arabic joins, so Arabic text ignores it.
+        val spacing = if (ArabicText.hasArabic(text)) 0f else style.letterSpacing
+        val key = Key(text, size, width, typeface, listOf(style.bold, style.italic, style.underline, spacing, style.lineSpacing))
         layouts[key]?.let { return it }
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface ?: Typeface.DEFAULT_BOLD
             textSize = size
+            letterSpacing = spacing
+            isFakeBoldText = style.bold
+            textSkewX = if (style.italic) -0.22f else 0f
+            isUnderlineText = style.underline
         }
         val built = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, style.lineSpacing.coerceIn(0.5f, 3f))
             .build()
         layouts[key] = built
         if (layouts.size > 12) layouts.remove(layouts.keys.first())

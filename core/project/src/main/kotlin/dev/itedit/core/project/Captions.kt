@@ -46,6 +46,12 @@ data class SubtitleStyle(
     val presetId: String? = null,
     /** Special effects shared with title text: outline trace, camera push, glitter / shimmer / glow pulse. */
     val fx: TextFx? = null,
+    /** Type styling like the text panel. [letterSpacing] (ems) is ignored for Arabic, which must stay joined; [lineSpacing] multiplies normal. */
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    val letterSpacing: Float = 0f,
+    val lineSpacing: Float = 1f,
 ) {
     companion object {
         val SIZES = listOf(0.04f, 0.055f, 0.07f, 0.09f)
