@@ -1687,6 +1687,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         formalArabic: Boolean = false,
         /** Script text to sync to the sound of one clip instead of using the words the engine heard. */
         script: String? = null,
+        songMode: Boolean = false,
     ) {
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -1708,7 +1709,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flushSave()
-        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic, script = script))
+        AutoCaptions.start(getApplication(), AutoCaptions.Request(doc.id, items, model, language, translate, engine, keepFillers, mixedLanguages, speakers, speakerCount, added, formalArabic = formalArabic, script = script, songMode = songMode))
     }
 
     fun cancelAutoCaptions() = AutoCaptions.cancel(getApplication())
