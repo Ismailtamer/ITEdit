@@ -242,7 +242,7 @@ object TitleRenderer {
                 val gp = TextPaint(paint).apply {
                     color = glow
                     maskFilter = BlurMaskFilter(size * 0.22f * (0.6f + 0.8f * (pulse ?: 0.5f)), BlurMaskFilter.Blur.NORMAL)
-                    if (pulse != null) alpha = (255 * (0.35f + 0.65f * pulse)).toInt().coerceIn(0, 255) * Color.alpha(glow) / 255
+                    if (pulse != null) this.alpha = (255 * (0.35f + 0.65f * pulse)).toInt().coerceIn(0, 255) * Color.alpha(glow) / 255
                 }
                 layout(gp).draw(canvas)
                 layout(gp).draw(canvas)
