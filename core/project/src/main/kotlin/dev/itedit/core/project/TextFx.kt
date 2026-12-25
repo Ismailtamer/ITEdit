@@ -82,6 +82,7 @@ object TextFxMath {
      * (reading order) but overlap, so letters build as a wave.
      */
     fun pieceProgress(p: Float, i: Int, n: Int): Float {
+        if (p >= 1f) return 1f
         if (n <= 1) return p.coerceIn(0f, 1f)
         val k = 0.5f
         val span = 1f / (1f + (n - 1) * k)
