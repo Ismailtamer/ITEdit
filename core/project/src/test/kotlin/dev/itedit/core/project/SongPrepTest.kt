@@ -17,7 +17,7 @@ class SongPrepTest {
     }
 
     @Test fun voiceBandLevelsToPeak() {
-        assertTrue(SongPrep.voiceBand(tone(1_000.0)).max() in 0.85f..0.95f)
+        assertTrue(SongPrep.voiceBand(tone(1_000.0)).maxOf { kotlin.math.abs(it) } in 0.85f..0.95f)
     }
 
     @Test fun promptSkipsRepeatedLines() {
