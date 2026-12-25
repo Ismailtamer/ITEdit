@@ -34,11 +34,25 @@ class TextFxTest {
         assertEquals(1f, TextFxMath.cameraScale(fast, 1_000_000, 4_000_000))
     }
 
-    @Test fun sparksAreDeterministicAndInsideTheBox() {
-        val a = TextFxMath.sparks(14)
-        assertEquals(a, TextFxMath.sparks(14))
-        assertTrue(a.all { it.u in 0f..1f && it.v in 0f..1f })
-        assertEquals(0, TextFxMath.sparkCount(0f))
+    @Test fun lightRevealsOnlyForRevealingKinds() {
+        val emerge = TextFx(sparkle = TextSparkle.EMERGE)
+        assertEquals(0f, TextFxMath.lightProgress(emerge, 0, 5_000_000))
+        assertEquals(1f, TextFxMath.lightProgress(emerge, 5_000_000, 5_000_000))
+        assertEquals(1f, TextFxMath.lightProgress(TextFx(sparkle = TextSparkle.EDGE), 0, 5_000_000))
+        assertTrue(TextFxMath.lightDurationUs(emerge.copy(sparkleSpeed = 2f), 5_000_000) < TextFxMath.lightDurationUs(emerge, 5_000_000))
+    }
+
+    @Test fun cometsSpreadAlongTheOutline() {
+        assertTrue(TextFxMath.edgePhase(1f, 1f, 0) != TextFxMath.edgePhase(1f, 1f, 1))
+        assertTrue(TextFxMath.edgePhase(3f, 1f, 5) in 0f..1f)
+    }
+
+    @Test fun glitterIsRetiredButStillLoads() {
+        assertTrue(TextSparkle.GLITTER.legacy)
+        assertTrue(TextSparkle.GLITTER.overlay)
+        assertTrue(TextFx.PRESETS.none { it.second.sparkle == TextSparkle.GLITTER })
+        val json = kotlinx.serialization.json.Json.decodeFromString<TextFx>("""{"sparkle":"GLITTER"}""")
+        assertEquals(TextSparkle.GLITTER, json.sparkle)
     }
 
     @Test fun offFxIsOff() {
@@ -94,5 +108,26 @@ class CaptionShadowBoxTest {
         val s = CaptionPresets.fromTitleLook(hard)
         assertEquals(hard.shadowDx / SubtitleStyle().sizeFraction, s.shadowDx, 1e-6f)
         assertEquals(0f, s.shadowBlur)
+    }
+}
+
+class CaptionCombineTest {
+    @Test fun effectKeepsTheStyleAndStyleKeepsTheEffect() {
+        val styled = CaptionPresets.apply(SubtitleStyle(), CaptionPresets.ALL.first { it.id == "sticker" })
+        val fxPreset = CaptionPresets.ALL.first { it.category == CaptionPresets.Category.TEXT_FX }
+        val both = CaptionPresets.apply(styled, fxPreset)
+        assertEquals(styled.boxColor, both.boxColor)
+        assertEquals(fxPreset.style.fx, both.fx)
+        val restyled = CaptionPresets.apply(both, CaptionPresets.ALL.first { it.id == "news" })
+        assertEquals(fxPreset.style.fx, restyled.fx)
+        assertEquals(null, both.copy(fx = null).fx)
+    }
+
+    @Test fun noneStyleIsPlainAndKeepsTheEffect() {
+        val withFx = SubtitleStyle(fx = TextFx(reveal = TextReveal.TRACE), boxColor = 1, wordFx = WordFx.POP)
+        val plain = CaptionPresets.apply(withFx, CaptionPresets.NONE)
+        assertEquals(null, plain.boxColor)
+        assertEquals(WordFx.NONE, plain.wordFx)
+        assertEquals(withFx.fx, plain.fx)
     }
 }

@@ -44,6 +44,8 @@ import dev.itedit.core.project.ArabicText
 import dev.itedit.core.project.CaptionPresets
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.project.TextFx
+import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.WordAnimation
 import dev.itedit.core.project.WordFx
 import kotlin.math.roundToInt
@@ -74,12 +76,22 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                 FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.label) })
             }
         }
-        if (showStyles) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(CaptionPresets.ALL.filter { it.category == category }, key = { it.id }) { preset ->
-                StyleTile(preset, selected = style.presetId == preset.id, sample, clockUs, typeface) {
-                    onChange(CaptionPresets.apply(style, preset))
+        if (showStyles) {
+            // Effects add to the chosen style and styles keep the chosen effect; None clears each on its own.
+            val inFx = category == CaptionPresets.Category.TEXT_FX
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "none") {
+                    val plain = if (inFx) style.copy(fx = null) else CaptionPresets.apply(style, CaptionPresets.NONE)
+                    StyleTile(CaptionPresets.NONE.copy(style = plain), selected = if (inFx) style.fx == null else style.presetId == "none", sample, clockUs, typeface) { onChange(plain) }
+                }
+                items(CaptionPresets.ALL.filter { it.category == category }, key = { it.id }) { preset ->
+                    val shown = if (inFx) preset.copy(style = CaptionPresets.apply(style, preset)) else preset
+                    StyleTile(shown, selected = if (inFx) style.fx == preset.style.fx else style.presetId == preset.id, sample, clockUs, typeface) {
+                        onChange(CaptionPresets.apply(style, preset))
+                    }
                 }
             }
+            if (inFx) CaptionFxControls(style, onChange) else StyleTune(style, onChange)
         }
         if (showEffects) {
         Text("Word effect", style = MaterialTheme.typography.labelLarge)
@@ -134,6 +146,33 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
         }
         }
     }
+}
+
+/** Effect controls (build the letters, camera, light: speed, amount, colour wheel); picking an effect leaves the style alone. */
+@Composable
+internal fun CaptionFxControls(style: SubtitleStyle, onChange: (SubtitleStyle) -> Unit) {
+    var drag by remember { mutableStateOf<TextFx?>(null) }
+    val fx = drag ?: style.fx ?: TextFx()
+    fun save(f: TextFx) = onChange(style.copy(fx = f.takeIf { it.isOn }))
+    TextFxControls(fx, { drag = it }, { drag = null; save(it) }) { drag?.let(::save); drag = null }
+}
+
+/** Quick controls for the picked style, right under the style row: colours (with the colour wheel) and stroke. */
+@Composable
+private fun StyleTune(style: SubtitleStyle, onChange: (SubtitleStyle) -> Unit) {
+    val palette = SubtitleStyle.COLORS + TitleStyle.PALETTE
+    fun keep(old: Int?, c: Int) = TitleStyle.withOpacity(c, old?.let(TitleStyle::opacity) ?: 1f)
+    Text("Text colour", style = MaterialTheme.typography.labelLarge)
+    Swatches(palette, style.color, allowNone = false) { c -> c?.let { onChange(style.copy(color = keep(style.color, it), presetId = null)) } }
+    Text("Stroke", style = MaterialTheme.typography.labelLarge)
+    Swatches(palette, style.outlineColor.takeIf { style.outlineFraction > 0f }, allowNone = true) { c ->
+        onChange(if (c == null) style.copy(outlineFraction = 0f, presetId = null) else style.copy(outlineColor = c, outlineFraction = style.outlineFraction.takeIf { it > 0f } ?: SubtitleStyle().outlineFraction, presetId = null))
+    }
+    if (style.outlineFraction > 0f) StyleSlider("Stroke width", style.outlineFraction, 0.001f..0.02f, { "${(it * 1000).roundToInt()}" }, 1000f) { onChange(style.copy(outlineFraction = it, presetId = null)) }
+    Text("Glow", style = MaterialTheme.typography.labelLarge)
+    Swatches(palette, style.glowColor, allowNone = true) { c -> onChange(style.copy(glowColor = c, presetId = null)) }
+    Text("Background", style = MaterialTheme.typography.labelLarge)
+    Swatches(palette, style.boxColor, allowNone = true) { c -> onChange(style.copy(boxColor = c?.let { TitleStyle.withOpacity(it, style.boxColor?.let(TitleStyle::opacity) ?: 0.8f) }, presetId = null)) }
 }
 
 @Composable

@@ -230,7 +230,7 @@ internal fun TextPanel(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             when (tab) {
-                TextTab.LOOKS -> LooksTab(style, face) { commit(style.withLook(it)) }
+                TextTab.LOOKS -> LooksTab(style, face, { commit(it) }) { commit(style.withLook(it)) }
                 TextTab.FONT -> FontTab(vm, style, onPickFont) { commit(style.copy(fontKey = it)) }
                 TextTab.SIZE -> if (isPicture || isViz) {
                     ValueSlider(if (isViz) "Height" else "Size", style.sizeFraction, 0.02f..0.5f, ::percent, { live(style.copy(sizeFraction = it)) }, { commit() })
@@ -289,13 +289,19 @@ private fun LookTile(style: TitleStyle, face: Typeface?, label: String, selected
 }
 
 @Composable
-private fun LooksTab(style: TitleStyle, face: Typeface?, onPick: (TitleStyle) -> Unit) {
+private fun LooksTab(style: TitleStyle, face: Typeface?, onSet: (TitleStyle) -> Unit, onPick: (TitleStyle) -> Unit) {
     Label("Styles")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(TitleStyle.LOOKS, key = { it.first }) { (name, look) ->
             val applied = style.withLook(look)
             LookTile(applied.copy(animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, selected = applied == style) { onPick(look) }
         }
+    }
+    Label("Text colour")
+    Swatches(TitleStyle.PALETTE, style.color, false) { c -> c?.let { onSet(style.copy(color = TitleStyle.withOpacity(it, TitleStyle.opacity(style.color)))) } }
+    Label("Stroke")
+    Swatches(TitleStyle.PALETTE, style.outlineColor.takeIf { style.outlineFraction > 0f }, true) { c ->
+        onSet(if (c == null) style.copy(outlineFraction = 0f) else style.copy(outlineColor = c, outlineFraction = style.outlineFraction.takeIf { it > 0f } ?: 0.005f))
     }
     Label("Templates")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -479,7 +485,7 @@ internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx
         ValueSlider("Speed", fx.cameraSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(cameraSpeed = it)) }, { onDone() })
     }
     Label("Light")
-    Chips { for (l in TextSparkle.entries) FilterChip(selected = fx.sparkle == l, onClick = { onSet(fx.copy(sparkle = l)) }, label = { Text(l.label) }) }
+    Chips { for (l in TextSparkle.entries.filter { !it.legacy }) FilterChip(selected = fx.sparkle == l, onClick = { onSet(fx.copy(sparkle = l)) }, label = { Text(l.label) }) }
     if (fx.sparkle != TextSparkle.NONE) {
         ValueSlider("Speed", fx.sparkleSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(sparkleSpeed = it)) }, { onDone() })
         ValueSlider("Amount", fx.sparkleAmount, 0.2f..2f, ::percent, { onLive(fx.copy(sparkleAmount = it)) }, { onDone() })

@@ -93,9 +93,14 @@ object CaptionPresets {
         TitleStyle.LOOKS.map { (name, look) -> p("text-look-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_LOOKS, fromTitleLook(look)) } +
             TextFx.PRESETS.map { (name, fx) -> p("text-fx-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_FX, base.copy(fx = fx, shadow = true)) }
 
+    /** "No style": plain text with no stroke, shadow, box or word animation. Shown first in every row of the picker. */
+    val NONE: Preset = Preset("none", "None", base.copy(outlineFraction = 0f, presetId = "none"), Category.CLASSIC)
+
     /** [preset]'s look on top of [current], keeping the track's font, position and speaker setting. */
     fun apply(current: SubtitleStyle, preset: Preset): SubtitleStyle =
-        preset.style.copy(
+        // Styles and effects combine: an effect preset changes only the effect, a style keeps the chosen effect.
+        if (preset.category == Category.TEXT_FX) current.copy(fx = preset.style.fx) else preset.style.copy(
+            fx = current.fx,
             fontKey = current.fontKey, positionY = current.positionY, showSpeakers = current.showSpeakers,
             bold = current.bold, italic = current.italic, underline = current.underline,
             letterSpacing = current.letterSpacing, lineSpacing = current.lineSpacing,

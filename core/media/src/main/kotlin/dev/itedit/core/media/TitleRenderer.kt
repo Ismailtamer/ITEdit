@@ -273,21 +273,24 @@ object TitleRenderer {
             })
             fill.draw(canvas)
         }
-        if (p >= 1f) letters() else {
-            val a = TextFxMath.fillAlpha(p)
-            if (a > 0f) {
-                val inner = canvas.saveLayerAlpha(null, (a * 255).toInt())
-                letters()
-                canvas.restoreToCount(inner)
+        fun revealed() {
+            if (p >= 1f) letters() else {
+                val a = TextFxMath.fillAlpha(p)
+                if (a > 0f) {
+                    val inner = canvas.saveLayerAlpha(null, (a * 255).toInt())
+                    letters()
+                    canvas.restoreToCount(inner)
+                }
             }
         }
-        if (fx != null) {
+        if (fx == null) revealed() else {
             val lines = textLines(build(full, paint, layoutW), paint, full)
             val outline = Path().also { o -> lines.forEach { o.addPath(it) } }
+            val pad = size * 0.5f
+            val box = RectF(-pad, -pad, layoutW + pad, measure.height + pad)
+            drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, layer.durationUs), box, textRtl(full), size, outline) { revealed() }
             if (reveal != null && p < 1f) drawTrace(canvas, lines, reveal, p, style.color, size, textRtl(full))
-            if (fx.sparkle == TextSparkle.GLITTER || fx.sparkle == TextSparkle.SHIMMER) {
-                drawSparkle(canvas, outline, fx, local / 1e6f, layoutW.toFloat(), measure.height.toFloat(), size)
-            }
+            if (fx.sparkle.overlay) drawLightOverlay(canvas, outline, fx, local / 1e6f, layoutW.toFloat(), measure.height.toFloat(), size)
         }
         canvas.restoreToCount(save)
     }
