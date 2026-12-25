@@ -9,7 +9,9 @@ object CaptionPresets {
 
     data class Preset(val id: String, val name: String, val style: SubtitleStyle, val category: Category)
 
-    enum class Category(val label: String) { WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic") }
+    enum class Category(val label: String) {
+        WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic"), TEXT_LOOKS("Text styles"), TEXT_FX("Text effects")
+    }
 
     private const val WHITE = 0xFFFFFFFF.toInt()
     private const val BLACK = 0xFF000000.toInt()
@@ -26,7 +28,9 @@ object CaptionPresets {
     private val base = SubtitleStyle()
     private val bold = base.copy(outlineFraction = 0.007f, shadow = true)
 
-    val ALL: List<Preset> = listOf(
+    val ALL: List<Preset> by lazy { main + fromText }
+
+    private val main: List<Preset> = listOf(
         // Word sync: driven by the spoken word timings from auto captions.
         p("cloud", "Cloud", Category.WORD_SYNC, base.copy(wordFx = WordFx.CLOUD, wordsOnScreen = 1, sizeFraction = 0.08f, outlineFraction = 0f, shadow = true)),
         p("cloud-line", "Cloud line", Category.WORD_SYNC, base.copy(wordFx = WordFx.CLOUD, wordsOnScreen = 4, outlineFraction = 0f, shadow = true)),
@@ -73,6 +77,18 @@ object CaptionPresets {
         p("arabic-karaoke", "Nasheed", Category.ARABIC, base.copy(wordFx = WordFx.KARAOKE, highlightColor = GREEN, outlineFraction = 0f, boxColor = 0x99000000.toInt(), sizeFraction = 0.065f)),
         p("arabic-cloud", "Smoke", Category.ARABIC, base.copy(wordFx = WordFx.CLOUD, wordsOnScreen = 2, outlineFraction = 0f, glowColor = 0xFF9FB4FF.toInt(), sizeFraction = 0.075f)),
     )
+
+    /** A text-panel look (colors, outline, shadow, box, glow, gradient, caps) as a caption style. */
+    fun fromTitleLook(look: TitleStyle): SubtitleStyle = base.copy(
+        color = look.color, outlineColor = look.outlineColor, outlineFraction = look.outlineFraction,
+        shadow = look.shadow, boxColor = look.boxColor, glowColor = look.glowColor, gradientColor = look.gradientColor,
+        uppercase = look.uppercase,
+    )
+
+    /** Every text-panel look and effect preset, so captions offer what titles do. */
+    private val fromText: List<Preset> =
+        TitleStyle.LOOKS.map { (name, look) -> p("text-look-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_LOOKS, fromTitleLook(look)) } +
+            TextFx.PRESETS.map { (name, fx) -> p("text-fx-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_FX, base.copy(fx = fx, shadow = true)) }
 
     /** [preset]'s look on top of [current], keeping the track's font, position and speaker setting. */
     fun apply(current: SubtitleStyle, preset: Preset): SubtitleStyle =

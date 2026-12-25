@@ -57,6 +57,7 @@ import dev.itedit.core.project.CaptionBatch
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.SpeakerLook
+import dev.itedit.core.project.TextFx
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.timeline.Clip
@@ -420,7 +421,15 @@ private fun CaptionEdit(
             }
             CaptionTab.LAYERS -> CaptionLayersTab(vm, panel)
             CaptionTab.SAVED -> CaptionSavedTab(vm, style, set)
-            CaptionTab.ANIMATION -> CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showStyles = false, onChange = set)
+            CaptionTab.ANIMATION -> {
+                CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showStyles = false, onChange = set)
+                // Special effects shared with title text (stroke trace, camera, glitter); sliders save on release.
+                var drag by remember { mutableStateOf<TextFx?>(null) }
+                val fx = drag ?: style.fx ?: TextFx()
+                fun save(f: TextFx) = set(style.copy(fx = f.takeIf { it.isOn }, presetId = null))
+                Text("Text effects", style = MaterialTheme.typography.titleSmall)
+                TextFxControls(fx, { drag = it }, { drag = null; save(it) }) { drag?.let(::save); drag = null }
+            }
         }
         Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
         }

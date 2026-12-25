@@ -14,6 +14,9 @@ import android.text.TextPaint
 import dev.itedit.core.project.ArabicText
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
+import dev.itedit.core.project.TextFxMath
+import dev.itedit.core.project.TextReveal
+import dev.itedit.core.project.TextSparkle
 import dev.itedit.core.project.WordAnimation
 import dev.itedit.core.project.WordFrame
 import dev.itedit.core.project.WordTiming
@@ -79,7 +82,8 @@ class CaptionRenderer {
     fun signature(cue: CaptionWords.Cue, style: SubtitleStyle, timeUs: Long): Any {
         val groups = WordAnimation.groups(cue.text, cue.words, style.wordsOnScreen)
         val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
-        return listOf(cue, g) + cue.words.indices.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs, style.fxSpeed, style.fxStrength, style.fxDirection) }
+        val fxClock = if (style.fx?.isOn == true) timeUs else 0L
+        return listOf(cue, g, fxClock) + cue.words.indices.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs, style.fxSpeed, style.fxStrength, style.fxDirection) }
     }
 
     /** Upper-cases Latin text only when that keeps every char offset (so word ranges still line up). */
@@ -116,6 +120,19 @@ class CaptionRenderer {
         val save = canvas.save()
         canvas.translate((w - maxWidth) / 2f + shiftX, top)
         if (p != null && p.rotation != 0f) canvas.rotate(p.rotation, maxWidth / 2f, layout.height / 2f)
+        // Special effects (shared with title text): times run from the first word of this group on screen.
+        val fx = style.fx?.takeIf { it.isOn }
+        val groupStart = maxOf(cue.startUs, cue.words[group.first].startUs)
+        val groupEnd = if (group.last == cue.words.lastIndex) cue.endUs else cue.words[group.last].endUs
+        val groupUs = (groupEnd - groupStart).coerceAtLeast(1)
+        val local = (timeUs - groupStart).coerceAtLeast(0)
+        if (fx != null) {
+            val cam = TextFxMath.cameraScale(fx, local, groupUs)
+            if (cam != 1f) canvas.scale(cam, cam, maxWidth / 2f, layout.height / 2f)
+        }
+        val lines = if (fx != null) textLines(layout, layout.paint, text) else emptyList()
+        val outline = Path().also { o -> lines.forEach { o.addPath(it) } }
+        if (fx?.sparkle == TextSparkle.PULSE) drawPulse(canvas, outline, fx, local / 1e6f, size)
 
         style.boxColor?.let { box ->
             val a = frames.maxOf { it.alpha.coerceIn(0f, 1f) * (if (it.visible) 1f else 0f) }
@@ -126,7 +143,21 @@ class CaptionRenderer {
                 canvas.drawRoundRect(rect, pad, pad, paint)
             }
         }
-        ranges.forEachIndexed { k, r -> if (frames[k].visible) drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k) }
+        val reveal = fx?.takeIf { it.reveal != TextReveal.NONE }
+        val prog = if (reveal != null) TextFxMath.revealProgress(reveal, local, groupUs) else 1f
+        val fillA = TextFxMath.fillAlpha(prog)
+        if (fillA > 0f) {
+            val inner = if (prog < 1f) canvas.saveLayerAlpha(null, (fillA * 255).toInt()) else -1
+            ranges.forEachIndexed { k, r -> if (frames[k].visible) drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k) }
+            if (inner >= 0) canvas.restoreToCount(inner)
+        }
+        if (fx != null) {
+            if (reveal != null && prog < 1f) drawTrace(canvas, lines, reveal, prog, style.color, size, layout.isRtlCharAt(0))
+            if (fx.sparkle == TextSparkle.GLITTER || fx.sparkle == TextSparkle.SHIMMER) {
+                outline.computeBounds(rect, true)
+                drawSparkle(canvas, outline, fx, local / 1e6f, rect.width(), rect.height(), size, rect.left, rect.top)
+            }
+        }
         canvas.restoreToCount(save)
     }
 
