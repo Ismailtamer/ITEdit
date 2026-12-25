@@ -438,7 +438,7 @@ private fun CaptionEdit(
             CaptionTab.ANIMATION -> {
                 CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showStyles = false, onChange = set)
                 Text("Text effects", style = MaterialTheme.typography.titleSmall)
-                CaptionFxControls(style, set)
+                CaptionFxControls(style, ArabicText.hasArabic(panel.draft.text), set)
             }
         }
         Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }

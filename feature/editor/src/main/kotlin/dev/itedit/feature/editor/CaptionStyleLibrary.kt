@@ -79,19 +79,36 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
         if (showStyles) {
             // Effects add to the chosen style and styles keep the chosen effect; None clears each on its own.
             val inFx = category == CaptionPresets.Category.TEXT_FX
+            val inKinetic = category == CaptionPresets.Category.KINETIC
+            val rowIsFx = inFx || inKinetic
+            val fxNow = style.fx ?: TextFx()
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "none") {
-                    val plain = if (inFx) style.copy(fx = null) else CaptionPresets.apply(style, CaptionPresets.NONE)
-                    StyleTile(CaptionPresets.NONE.copy(style = plain), selected = if (inFx) style.fx == null else style.presetId == "none", sample, clockUs, typeface) { onChange(plain) }
+                    val plain = when {
+                        inFx -> style.copy(fx = fxNow.onlyKinetic().takeIf { it.isOn })
+                        inKinetic -> style.copy(fx = fxNow.withoutKinetic().takeIf { it.isOn })
+                        else -> CaptionPresets.apply(style, CaptionPresets.NONE)
+                    }
+                    val noneOn = when {
+                        inFx -> !fxNow.withoutKinetic().isOn
+                        inKinetic -> !fxNow.kinetic.isOn
+                        else -> style.presetId == "none"
+                    }
+                    StyleTile(CaptionPresets.NONE.copy(style = plain), selected = noneOn, sample, clockUs, typeface) { onChange(plain) }
                 }
                 items(CaptionPresets.ALL.filter { it.category == category }, key = { it.id }) { preset ->
-                    val shown = if (inFx) preset.copy(style = CaptionPresets.apply(style, preset)) else preset
-                    StyleTile(shown, selected = if (inFx) style.fx == preset.style.fx else style.presetId == preset.id, sample, clockUs, typeface) {
+                    val shown = if (rowIsFx) preset.copy(style = CaptionPresets.apply(style, preset)) else preset
+                    val on = when {
+                        inFx -> fxNow.withoutKinetic() == preset.style.fx?.withoutKinetic()
+                        inKinetic -> fxNow.kinetic == preset.style.fx?.kinetic
+                        else -> style.presetId == preset.id
+                    }
+                    StyleTile(shown, selected = on, sample, clockUs, typeface) {
                         onChange(CaptionPresets.apply(style, preset))
                     }
                 }
             }
-            if (inFx) CaptionFxControls(style, onChange) else StyleTune(style, onChange)
+            if (rowIsFx) CaptionFxControls(style, ArabicText.hasArabic(captionText), onChange) else StyleTune(style, onChange)
         }
         if (showEffects) {
         Text("Word effect", style = MaterialTheme.typography.labelLarge)
@@ -150,11 +167,11 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
 
 /** Effect controls (build the letters, camera, light: speed, amount, colour wheel); picking an effect leaves the style alone. */
 @Composable
-internal fun CaptionFxControls(style: SubtitleStyle, onChange: (SubtitleStyle) -> Unit) {
+internal fun CaptionFxControls(style: SubtitleStyle, arabic: Boolean, onChange: (SubtitleStyle) -> Unit) {
     var drag by remember { mutableStateOf<TextFx?>(null) }
     val fx = drag ?: style.fx ?: TextFx()
     fun save(f: TextFx) = onChange(style.copy(fx = f.takeIf { it.isOn }))
-    TextFxControls(fx, { drag = it }, { drag = null; save(it) }) { drag?.let(::save); drag = null }
+    TextFxControls(fx, { drag = it }, { drag = null; save(it) }, { drag?.let(::save); drag = null }, arabic = arabic, speechSync = true)
 }
 
 /** Quick controls for the picked style, right under the style row: colours (with the colour wheel) and stroke. */

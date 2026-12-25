@@ -66,6 +66,8 @@ import dev.itedit.core.project.TitleBlock
 import dev.itedit.core.project.TitleLayer
 import dev.itedit.core.project.TitleShape
 import dev.itedit.core.project.TitleStyle
+import dev.itedit.core.project.ArabicText
+import dev.itedit.core.project.KineticFx
 import dev.itedit.core.project.TextCamera
 import dev.itedit.core.project.TextFx
 import dev.itedit.core.project.TextReveal
@@ -458,19 +460,29 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
         val start = withFrameMillis { it }
         while (true) withFrameMillis { value = ((it - start) * 1_000L) % loopUs }
     }
+    // Effects and kinetic motion are separate rows that stack with each other and with the style; None clears only its row.
     Label("Presets")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item(key = "off") { LookTile(style.copy(fx = null, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.isOn, timeUs = 1_500_000) { commit(style.copy(fx = null)) } }
+        item(key = "off") { LookTile(style.copy(fx = fx.onlyKinetic().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.withoutKinetic().isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.onlyKinetic().takeIf { it.isOn })) } }
         items(TextFx.PRESETS, key = { it.first }) { (name, preset) ->
-            LookTile(style.copy(fx = preset, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = preset)) }
+            val merged = preset.copy(kinetic = fx.kinetic)
+            LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.withoutKinetic() == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
-    TextFxControls(fx, ::tweak, ::set) { commit(style) }
+    Label("Kinetic")
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "kinetic-off") { LookTile(style.copy(fx = fx.withoutKinetic().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.kinetic.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.withoutKinetic().takeIf { it.isOn })) } }
+        items(KineticFx.PRESETS, key = { it.first }) { (name, preset) ->
+            val merged = fx.copy(kinetic = preset)
+            LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.kinetic == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
+        }
+    }
+    TextFxControls(fx, ::tweak, ::set, { commit(style) }, arabic = ArabicText.hasArabic(style.text))
 }
 
 /** The three stackable effect groups (build the letters, camera, light) with their speed and amount sliders; shared by titles and captions. */
 @Composable
-internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx) -> Unit, onDone: () -> Unit) {
+internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx) -> Unit, onDone: () -> Unit, arabic: Boolean = false, speechSync: Boolean = false) {
     Label("Build the letters")
     Chips { for (r in TextReveal.entries) FilterChip(selected = fx.reveal == r, onClick = { onSet(fx.copy(reveal = r)) }, label = { Text(r.label) }) }
     if (fx.reveal != TextReveal.NONE) {
@@ -491,6 +503,7 @@ internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx
         ValueSlider("Amount", fx.sparkleAmount, 0.2f..2f, ::percent, { onLive(fx.copy(sparkleAmount = it)) }, { onDone() })
         Swatches(TitleStyle.PALETTE, fx.sparkleColor, false) { it?.let { c -> onSet(fx.copy(sparkleColor = c)) } }
     }
+    KineticControls(fx.kinetic, arabic, speechSync, { onLive(fx.copy(kinetic = it)) }, { onSet(fx.copy(kinetic = it)) }, onDone)
 }
 
 internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"
@@ -622,10 +635,10 @@ private fun LogoKit(vm: EditorViewModel, style: TitleStyle, commit: (TitleStyle)
 }
 
 @Composable
-private fun Label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall)
+internal fun Label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall)
 
 @Composable
-private fun Chips(content: @Composable () -> Unit) =
+internal fun Chips(content: @Composable () -> Unit) =
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 /** A sideways-scrolling swatch row; with [allowNone], a ∅ swatch turns the part off. */
