@@ -131,3 +131,73 @@ class CaptionCombineTest {
         assertEquals(withFx.fx, plain.fx)
     }
 }
+
+class KineticTest {
+    private val rise = KineticFx(KineticKind.RISE, ease = KineticEase.OUT)
+
+    @Test fun orderIsAPermutationForEveryMode() {
+        for (o in KineticOrder.entries) {
+            val a = KineticMath.order(o, 7)
+            assertEquals((0 until 7).toList(), a.sorted())
+        }
+        assertEquals(listOf(0, 1, 2, 3), KineticMath.order(KineticOrder.FORWARD, 4).toList())
+        assertEquals(listOf(3, 2, 1, 0), KineticMath.order(KineticOrder.REVERSE, 4).toList())
+        assertEquals(0, KineticMath.order(KineticOrder.CENTER, 5)[2])
+        assertEquals(4, KineticMath.order(KineticOrder.EDGES, 5)[2])
+    }
+
+    @Test fun unitsStartOneAfterAnotherAndSettle() {
+        val clip = 4_000_000L
+        val first = KineticMath.frame(rise, 0, 0, 3, 100_000, clip)
+        val last = KineticMath.frame(rise, 2, 2, 3, 100_000, clip)
+        assertTrue(first.alpha > last.alpha)
+        val done = KineticMath.frame(rise, 2, 2, 3, 3_000_000, clip)
+        assertEquals(1f, done.alpha)
+        assertEquals(0f, done.dy)
+    }
+
+    @Test fun entryFinishesWithinTheClipEvenForManyUnits() {
+        val clip = 1_000_000L
+        val f = KineticMath.frame(rise.copy(unit = KineticUnit.LETTER), 39, 39, 40, 800_000, clip)
+        assertEquals(1f, f.alpha)
+    }
+
+    @Test fun outroLeavesInTheSameOrder() {
+        val k = rise.copy(outro = true)
+        val clip = 4_000_000L
+        val a = KineticMath.frame(k, 0, 0, 3, clip - 200_000, clip)
+        val b = KineticMath.frame(k, 2, 2, 3, clip - 200_000, clip)
+        assertTrue(a.alpha < b.alpha)
+    }
+
+    @Test fun speechStartOverridesStagger() {
+        val before = KineticMath.frame(rise, 1, 1, 3, 500_000, 4_000_000, startUs = 2_000_000)
+        assertEquals(0f, before.alpha)
+        assertEquals(1f, KineticMath.frame(rise, 1, 1, 3, 3_000_000, 4_000_000, startUs = 2_000_000).alpha)
+    }
+
+    @Test fun loopOnlyKeepsUnitsVisibleAndMoving() {
+        val wave = KineticFx(loop = KineticLoop.WAVE)
+        val a = KineticMath.frame(wave, 1, 1, 4, 0, 4_000_000)
+        val b = KineticMath.frame(wave, 1, 1, 4, 400_000, 4_000_000)
+        assertEquals(1f, a.alpha)
+        assertTrue(a.dy != b.dy)
+    }
+
+    @Test fun offIsIdentityAndEasesEndAtOne() {
+        assertEquals(UnitFrame(), KineticMath.frame(KineticFx(), 0, 0, 3, 0, 1_000_000))
+        for (e in KineticEase.entries) {
+            assertEquals(1f, KineticMath.ease(e, 1f, 1f))
+            assertEquals(0f, KineticMath.ease(e, 0f, 1f))
+        }
+        assertTrue(KineticFx.PRESETS.all { it.second.isOn })
+    }
+
+    @Test fun kineticStacksWithOtherEffects() {
+        val fx = TextFx(reveal = TextReveal.TRACE, kinetic = rise)
+        assertTrue(fx.isOn)
+        assertTrue(!fx.withoutKinetic().kinetic.isOn)
+        assertEquals(rise, fx.onlyKinetic().kinetic)
+        assertTrue(TextFx(kinetic = rise).isOn)
+    }
+}

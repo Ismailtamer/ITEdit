@@ -53,8 +53,15 @@ data class TextFx(
     val sparkleSpeed: Float = 1f,
     /** 0.2..2: how strong the light is (brightness and spread). */
     val sparkleAmount: Float = 1f,
+    /** Kinetic typography: words, letters or lines moving in one after another, and looping motion. */
+    val kinetic: KineticFx = KineticFx(),
 ) {
-    val isOn: Boolean get() = reveal != TextReveal.NONE || camera != TextCamera.NONE || sparkle != TextSparkle.NONE
+    val isOn: Boolean get() = reveal != TextReveal.NONE || camera != TextCamera.NONE || sparkle != TextSparkle.NONE || kinetic.isOn
+
+    /** This effect without its kinetic part, and the kinetic part alone: the picker's effect and kinetic rows are separate. */
+    fun withoutKinetic(): TextFx = copy(kinetic = KineticFx())
+
+    fun onlyKinetic(): TextFx = TextFx(kinetic = kinetic)
 
     /** Whether the picture changes with time (the export redraws every frame). */
     val isAnimated: Boolean get() = isOn

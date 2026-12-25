@@ -10,7 +10,7 @@ object CaptionPresets {
     data class Preset(val id: String, val name: String, val style: SubtitleStyle, val category: Category)
 
     enum class Category(val label: String) {
-        WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic"), TEXT_LOOKS("Text styles"), TEXT_FX("Text effects")
+        WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic"), TEXT_LOOKS("Text styles"), TEXT_FX("Text effects"), KINETIC("Kinetic")
     }
 
     private const val WHITE = 0xFFFFFFFF.toInt()
@@ -91,7 +91,8 @@ object CaptionPresets {
     /** Every text-panel look and effect preset, so captions offer what titles do. */
     private val fromText: List<Preset> =
         TitleStyle.LOOKS.map { (name, look) -> p("text-look-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_LOOKS, fromTitleLook(look)) } +
-            TextFx.PRESETS.map { (name, fx) -> p("text-fx-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_FX, base.copy(fx = fx, shadow = true)) }
+            TextFx.PRESETS.map { (name, fx) -> p("text-fx-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_FX, base.copy(fx = fx, shadow = true)) } +
+            KineticFx.PRESETS.map { (name, k) -> p("kinetic-" + name.lowercase().replace(' ', '-'), name, Category.KINETIC, base.copy(fx = TextFx(kinetic = k), shadow = true)) }
 
     /** "No style": plain text with no stroke, shadow, box or word animation. Shown first in every row of the picker. */
     val NONE: Preset = Preset("none", "None", base.copy(outlineFraction = 0f, presetId = "none"), Category.CLASSIC)
@@ -99,7 +100,13 @@ object CaptionPresets {
     /** [preset]'s look on top of [current], keeping the track's font, position and speaker setting. */
     fun apply(current: SubtitleStyle, preset: Preset): SubtitleStyle =
         // Styles and effects combine: an effect preset changes only the effect, a style keeps the chosen effect.
-        if (preset.category == Category.TEXT_FX) current.copy(fx = preset.style.fx) else preset.style.copy(
+        when (preset.category) {
+            Category.TEXT_FX -> current.copy(fx = preset.style.fx?.copy(kinetic = current.fx?.kinetic ?: KineticFx()))
+            Category.KINETIC -> current.copy(fx = (current.fx ?: TextFx()).copy(kinetic = preset.style.fx?.kinetic ?: KineticFx()).takeIf { it.isOn })
+            else -> applyStyle(current, preset)
+        }
+
+    private fun applyStyle(current: SubtitleStyle, preset: Preset): SubtitleStyle = preset.style.copy(
             fx = current.fx,
             fontKey = current.fontKey, positionY = current.positionY, showSpeakers = current.showSpeakers,
             bold = current.bold, italic = current.italic, underline = current.underline,
