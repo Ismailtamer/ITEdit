@@ -70,7 +70,7 @@ internal fun drawKinetic(
         val cy = rect.centerY()
         // Letters sit tight against each other, so they get no sideways slack; words and lines get a little for glow and stroke.
         val padX = if (k.unit == KineticUnit.LETTER && !ArabicText.hasArabic(text)) 0f else size * 0.15f
-        val padY = size * 0.3f
+        val padY = size * 0.05f
         val save = canvas.save()
         canvas.translate(f.dx * size + f.spread * (cx - centerX), f.dy * size)
         canvas.rotate(f.rotation, cx, cy)

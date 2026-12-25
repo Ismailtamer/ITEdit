@@ -65,7 +65,7 @@ internal fun KineticControls(
     if (k.loop != KineticLoop.NONE) {
         ValueSlider("Loop amount", k.loopAmount, 0f..2f, ::percent, { onLive(k.copy(loopAmount = it)) }, onDone)
         ValueSlider("Loop speed", k.loopSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(k.copy(loopSpeed = it)) }, onDone)
-        if (k.kind == KineticKind.NONE && k.unit == KineticUnit.WORD) {
+        if (k.kind == KineticKind.NONE) {
             Text("Moves", style = MaterialTheme.typography.labelLarge)
             Chips { for (u in KineticUnit.entries) FilterChip(selected = k.unit == u, onClick = { onSet(k.copy(unit = u)) }, label = { Text(u.label) }) }
         }
