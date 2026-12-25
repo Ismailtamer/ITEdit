@@ -57,6 +57,7 @@ import dev.itedit.core.project.CaptionBatch
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.SpeakerLook
+import dev.itedit.core.project.ArabicText
 import dev.itedit.core.project.TextFx
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
@@ -407,6 +408,19 @@ private fun CaptionEdit(
                     FilterChip(selected = style.uppercase, onClick = { set(style.copy(uppercase = !style.uppercase)) }, label = { Text("AA  Caps") })
                     FilterChip(selected = style.showSpeakers, onClick = { set(style.copy(showSpeakers = !style.showSpeakers)) }, label = { Text("Speaker names") })
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = style.bold, onClick = { set(style.copy(bold = !style.bold, presetId = null)) }, label = { Text("B", fontWeight = FontWeight.Black) })
+                    FilterChip(selected = style.italic, onClick = { set(style.copy(italic = !style.italic, presetId = null)) }, label = { Text("I  Italic") })
+                    FilterChip(selected = style.underline, onClick = { set(style.copy(underline = !style.underline, presetId = null)) }, label = { Text("U  Underline") })
+                }
+                var spacing by remember(style.letterSpacing) { mutableFloatStateOf(style.letterSpacing) }
+                var lines by remember(style.lineSpacing) { mutableFloatStateOf(style.lineSpacing) }
+                if (ArabicText.hasArabic(panel.draft.text)) {
+                    Text("Letter spacing is off for Arabic so the letters stay joined.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    ValueSlider("Letter spacing", spacing, -0.1f..0.6f, { "${(it * 100).roundToInt()}" }, { spacing = it }, { set(style.copy(letterSpacing = spacing, presetId = null)) })
+                }
+                ValueSlider("Line spacing", lines, 0.6f..2.5f, { "%.1f".format(it) }, { lines = it }, { set(style.copy(lineSpacing = lines, presetId = null)) })
                 Text("Position", style = MaterialTheme.typography.labelLarge)
                 // The preview follows the drag live; the style is saved on release, so one drag is one undo step.
                 Slider(

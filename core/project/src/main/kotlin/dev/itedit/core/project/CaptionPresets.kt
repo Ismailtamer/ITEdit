@@ -92,5 +92,9 @@ object CaptionPresets {
 
     /** [preset]'s look on top of [current], keeping the track's font, position and speaker setting. */
     fun apply(current: SubtitleStyle, preset: Preset): SubtitleStyle =
-        preset.style.copy(fontKey = current.fontKey, positionY = current.positionY, showSpeakers = current.showSpeakers)
+        preset.style.copy(
+            fontKey = current.fontKey, positionY = current.positionY, showSpeakers = current.showSpeakers,
+            bold = current.bold, italic = current.italic, underline = current.underline,
+            letterSpacing = current.letterSpacing, lineSpacing = current.lineSpacing,
+        )
 }

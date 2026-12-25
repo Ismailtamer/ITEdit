@@ -68,3 +68,13 @@ class CaptionTextPresetsTest {
         assertTrue(CaptionPresets.ALL.any { it.id == "cloud" } && CaptionPresets.ALL.any { it.id == "kashida" })
     }
 }
+
+class CaptionTypeStylingTest {
+    @Test fun presetKeepsTheUsersTypography() {
+        val mine = SubtitleStyle(bold = true, italic = true, letterSpacing = 0.2f, lineSpacing = 1.4f)
+        val applied = CaptionPresets.apply(mine, CaptionPresets.ALL.first { it.id == "cloud" })
+        assertTrue(applied.bold && applied.italic)
+        assertEquals(0.2f, applied.letterSpacing)
+        assertEquals(1.4f, applied.lineSpacing)
+    }
+}
