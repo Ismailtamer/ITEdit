@@ -66,6 +66,10 @@ import dev.itedit.core.project.TitleBlock
 import dev.itedit.core.project.TitleLayer
 import dev.itedit.core.project.TitleShape
 import dev.itedit.core.project.TitleStyle
+import dev.itedit.core.project.TextCamera
+import dev.itedit.core.project.TextFx
+import dev.itedit.core.project.TextReveal
+import dev.itedit.core.project.TextSparkle
 import dev.itedit.core.project.Titles
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.timeline.Clip
@@ -129,11 +133,11 @@ internal class TextPanelState {
 
 private enum class TextTab(val glyph: String, val label: String) {
     LOOKS("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"),
-    ANIMATION("✦", "Animation"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"),
+    ANIMATION("✦", "Animation"), FX("✧", "Effects"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"),
     POSITION("✥", "Position"), KIT("★", "Brand kit"), VIZ("🎚", "Visualizer"),
 }
 
-private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.LAYERS, TextTab.SAVED)
+private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.FX, TextTab.LAYERS, TextTab.SAVED)
 
 /** Logo layers (P3-08a): the color tab edits the plate. */
 private val LOGO_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION, TextTab.KIT)
@@ -243,6 +247,7 @@ internal fun TextPanel(
                 TextTab.COLOR -> ColorTab(style, if (isViz) listOf(ColorTarget.TEXT, ColorTarget.GRADIENT, ColorTarget.BACKGROUND) else if (isPicture) listOfNotNull(ColorTarget.TEXT.takeIf { style.stickerTint }, ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
+                TextTab.FX -> FxTab(style, face, ::live, ::commit)
                 TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)
@@ -431,6 +436,49 @@ private fun AnimationTab(style: TitleStyle, face: Typeface?, logo: Bitmap?, live
     }
     ValueSlider("Duration", style.animDurationUs / 1e6f, 0.1f..2f, { "%.1fs".format(it) }, { live(style.copy(animDurationUs = (it * 1e6f).toLong())) }, { commit(style) })
     ValueSlider("Strength", style.animStrength, 0f..2f, ::percent, { live(style.copy(animStrength = it)) }, { commit(style) })
+}
+
+/**
+ * Special effects tab: one-tap moving presets, then three stackable groups (letters build along their outlines,
+ * cinematic camera, glitter / shine / glow), each with speed and amount. Sliders update the preview live.
+ */
+@Composable
+private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
+    val fx = style.fx ?: TextFx()
+    fun set(f: TextFx) = commit(style.copy(fx = f.takeIf { it.isOn }))
+    fun tweak(f: TextFx) = live(style.copy(fx = f))
+    val loopUs = 3_000_000L
+    val clockUs by produceState(0L) {
+        val start = withFrameMillis { it }
+        while (true) withFrameMillis { value = ((it - start) * 1_000L) % loopUs }
+    }
+    Label("Presets")
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "off") { LookTile(style.copy(fx = null, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.isOn, timeUs = 1_500_000) { commit(style.copy(fx = null)) } }
+        items(TextFx.PRESETS, key = { it.first }) { (name, preset) ->
+            LookTile(style.copy(fx = preset, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = preset)) }
+        }
+    }
+    Label("Build the letters")
+    Chips { for (r in TextReveal.entries) FilterChip(selected = fx.reveal == r, onClick = { set(fx.copy(reveal = r)) }, label = { Text(r.label) }) }
+    if (fx.reveal != TextReveal.NONE) {
+        ValueSlider("Speed", fx.revealSpeed, 0.2f..4f, { "%.1fx".format(it) }, { tweak(fx.copy(revealSpeed = it)) }, { commit(style) })
+        ValueSlider("Line width", fx.traceWidth, 0.01f..0.15f, percent, { tweak(fx.copy(traceWidth = it)) }, { commit(style) })
+        Swatches(TitleStyle.PALETTE, fx.traceColor, true) { set(fx.copy(traceColor = it)) }
+    }
+    Label("Camera")
+    Chips { for (c in TextCamera.entries) FilterChip(selected = fx.camera == c, onClick = { set(fx.copy(camera = c)) }, label = { Text(c.label) }) }
+    if (fx.camera != TextCamera.NONE) {
+        ValueSlider("Start size", fx.cameraAmount, 0f..1f, percent, { tweak(fx.copy(cameraAmount = it)) }, { commit(style) })
+        ValueSlider("Speed", fx.cameraSpeed, 0.2f..4f, { "%.1fx".format(it) }, { tweak(fx.copy(cameraSpeed = it)) }, { commit(style) })
+    }
+    Label("Light")
+    Chips { for (l in TextSparkle.entries) FilterChip(selected = fx.sparkle == l, onClick = { set(fx.copy(sparkle = l)) }, label = { Text(l.label) }) }
+    if (fx.sparkle != TextSparkle.NONE) {
+        ValueSlider("Speed", fx.sparkleSpeed, 0.2f..4f, { "%.1fx".format(it) }, { tweak(fx.copy(sparkleSpeed = it)) }, { commit(style) })
+        ValueSlider("Amount", fx.sparkleAmount, 0.2f..2f, percent, { tweak(fx.copy(sparkleAmount = it)) }, { commit(style) })
+        Swatches(TitleStyle.PALETTE, fx.sparkleColor, false) { it?.let { c -> set(fx.copy(sparkleColor = c)) } }
+    }
 }
 
 internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"
