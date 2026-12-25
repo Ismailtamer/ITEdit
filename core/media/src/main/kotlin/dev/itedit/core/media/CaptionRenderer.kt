@@ -148,16 +148,22 @@ class CaptionRenderer {
         val reveal = fx?.takeIf { it.reveal != TextReveal.NONE }
         val prog = if (reveal != null) TextFxMath.revealProgress(reveal, local, groupUs) else 1f
         val fillA = TextFxMath.fillAlpha(prog)
-        if (fillA > 0f) {
-            val inner = if (prog < 1f) canvas.saveLayerAlpha(null, (fillA * 255).toInt()) else -1
-            ranges.forEachIndexed { k, r -> if (frames[k].visible) drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k) }
-            if (inner >= 0) canvas.restoreToCount(inner)
+        fun words() {
+            if (fillA > 0f) {
+                val inner = if (prog < 1f) canvas.saveLayerAlpha(null, (fillA * 255).toInt()) else -1
+                ranges.forEachIndexed { k, r -> if (frames[k].visible) drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k) }
+                if (inner >= 0) canvas.restoreToCount(inner)
+            }
         }
-        if (fx != null) {
+        if (fx == null) words() else {
+            outline.computeBounds(rect, true)
+            val pad = size * 0.5f
+            val box = RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad)
+            drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, groupUs), box, layout.isRtlCharAt(0), size, outline) { words() }
             if (reveal != null && prog < 1f) drawTrace(canvas, lines, reveal, prog, style.color, size, layout.isRtlCharAt(0))
-            if (fx.sparkle == TextSparkle.GLITTER || fx.sparkle == TextSparkle.SHIMMER) {
+            if (fx.sparkle.overlay) {
                 outline.computeBounds(rect, true)
-                drawSparkle(canvas, outline, fx, local / 1e6f, rect.width(), rect.height(), size, rect.left, rect.top)
+                drawLightOverlay(canvas, outline, fx, local / 1e6f, rect.width(), rect.height(), size, rect.left, rect.top)
             }
         }
         canvas.restoreToCount(save)

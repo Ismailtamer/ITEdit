@@ -3,7 +3,6 @@ package dev.itedit.core.project
 import kotlinx.serialization.Serializable
 import kotlin.math.PI
 import kotlin.math.floor
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -15,9 +14,22 @@ enum class TextReveal(val label: String) { NONE("None"), TRACE("Stroke trace"), 
 @Serializable
 enum class TextCamera(val label: String) { NONE("None"), PUSH_IN("Push in"), PULL_OUT("Pull out") }
 
-/** Light on the letters: glitter, a sweeping shine, or a breathing glow. */
+/**
+ * Light effects on the letters. [EMERGE], [SCAN] and [BLOOM] reveal the letters out of light; [SHIMMER], [PULSE]
+ * and [EDGE] play on letters that are already there.
+ */
 @Serializable
-enum class TextSparkle(val label: String) { NONE("None"), GLITTER("Glitter"), SHIMMER("Shimmer"), PULSE("Glow pulse") }
+enum class TextSparkle(val label: String, val legacy: Boolean = false) {
+    NONE("None"), SHIMMER("Shimmer"), PULSE("Glow pulse"), EMERGE("Light emerge"), SCAN("Light scan"), BLOOM("Bloom in"), EDGE("Edge light"),
+    /** Removed from the picker; projects that used it still open and draw as a shimmer. */
+    GLITTER("Glitter", legacy = true);
+
+    /** Light that reveals the letters (they appear out of it). */
+    val reveals: Boolean get() = this == EMERGE || this == SCAN || this == BLOOM
+
+    /** Light drawn over the finished letters. */
+    val overlay: Boolean get() = this == SHIMMER || this == GLITTER || this == EDGE
+}
 
 /**
  * The special effects tab of a text title. Each group is independent so they stack (trace the letters while the
@@ -39,7 +51,7 @@ data class TextFx(
     val sparkle: TextSparkle = TextSparkle.NONE,
     val sparkleColor: Int = 0xFFFFF3B0.toInt(),
     val sparkleSpeed: Float = 1f,
-    /** 0..2: how many sparkles / how strong the shine or glow. */
+    /** 0.2..2: how strong the light is (brightness and spread). */
     val sparkleAmount: Float = 1f,
 ) {
     val isOn: Boolean get() = reveal != TextReveal.NONE || camera != TextCamera.NONE || sparkle != TextSparkle.NONE
@@ -53,17 +65,17 @@ data class TextFx(
             "Stroke trace" to TextFx(reveal = TextReveal.TRACE),
             "Blueprint" to TextFx(reveal = TextReveal.BLUEPRINT, traceColor = 0xFF4DD2FF.toInt()),
             "Cinematic" to TextFx(camera = TextCamera.PUSH_IN, cameraAmount = 0.7f, cameraSpeed = 0.6f),
-            "Trace + push" to TextFx(reveal = TextReveal.TRACE, camera = TextCamera.PUSH_IN, cameraAmount = 0.35f, cameraSpeed = 0.8f),
-            "Glitter" to TextFx(sparkle = TextSparkle.GLITTER),
+            "Light emerge" to TextFx(sparkle = TextSparkle.EMERGE, sparkleColor = 0xFFFFF3B0.toInt()),
+            "Light scan" to TextFx(sparkle = TextSparkle.SCAN, sparkleColor = 0xFF9FE7FF.toInt()),
+            "Bloom in" to TextFx(sparkle = TextSparkle.BLOOM, sparkleColor = 0xFFFFFFFF.toInt()),
+            "Edge light" to TextFx(sparkle = TextSparkle.EDGE, sparkleColor = 0xFF4DD2FF.toInt()),
             "Shimmer" to TextFx(sparkle = TextSparkle.SHIMMER, sparkleColor = 0xFFFFFFFF.toInt()),
             "Glow pulse" to TextFx(sparkle = TextSparkle.PULSE, sparkleColor = 0xFF00E5FF.toInt()),
-            "Gold reveal" to TextFx(reveal = TextReveal.TRACE, traceColor = 0xFFFFD54F.toInt(), sparkle = TextSparkle.GLITTER, sparkleColor = 0xFFFFE082.toInt()),
+            "Trace + light" to TextFx(reveal = TextReveal.TRACE, traceColor = 0xFFFFD54F.toInt(), sparkle = TextSparkle.EMERGE, sparkleColor = 0xFFFFE082.toInt()),
+            "Cinematic light" to TextFx(camera = TextCamera.PUSH_IN, cameraAmount = 0.35f, cameraSpeed = 0.8f, sparkle = TextSparkle.BLOOM, sparkleColor = 0xFFFFF3B0.toInt()),
         )
     }
 }
-
-/** One glitter star: where it sits on the text box (0..1), its twinkle phase and relative size. */
-data class Spark(val u: Float, val v: Float, val phase: Float, val size: Float)
 
 /** Pure timing and layout maths of [TextFx]; the renderer only draws. */
 object TextFxMath {
@@ -101,20 +113,21 @@ object TextFxMath {
         return start + (1f - start) * t
     }
 
-    /** Twinkle strength 0..1 of a sparkle with [phase] at [timeSec]; mostly dark, with short bright flashes. */
-    fun twinkle(phase: Float, timeSec: Float, speed: Float): Float {
-        val s = sin(2 * PI * (timeSec * speed.coerceIn(0.1f, 6f) * 0.8f + phase)).toFloat()
-        val v = max(0f, s)
-        return v * v * v
+    /** How long the light takes to reveal the letters at [fx]'s speed, never more than 80 % of a [clipUs] long title. */
+    fun lightDurationUs(fx: TextFx, clipUs: Long): Long {
+        val base = when (fx.sparkle) { TextSparkle.EMERGE -> 1_800_000L; TextSparkle.SCAN -> 1_600_000L; else -> 1_400_000L }
+        return min((base / fx.sparkleSpeed.coerceIn(0.1f, 6f)).toLong(), (clipUs * 0.8f).toLong()).coerceAtLeast(1)
     }
 
-    /** [count] deterministic sparkles (same every frame and export). */
-    fun sparks(count: Int): List<Spark> = List(count.coerceAtLeast(0)) { i ->
-        Spark(hash(i, 1), hash(i, 2), hash(i, 3), 0.5f + hash(i, 4))
-    }
+    /** 0..1 progress of the light reveal; 1 for light that does not reveal. */
+    fun lightProgress(fx: TextFx, localUs: Long, clipUs: Long): Float =
+        if (!fx.sparkle.reveals) 1f else (localUs.toFloat() / lightDurationUs(fx, clipUs)).coerceIn(0f, 1f)
 
-    /** Number of glitter stars for [amount] (0..2). */
-    fun sparkCount(amount: Float): Int = (14 * amount.coerceIn(0f, 2f)).toInt()
+    /** Where comet [i] sits along its outline (0..1) at [timeSec]; the comets spread out so they chase each other. */
+    fun edgePhase(timeSec: Float, speed: Float, i: Int): Float {
+        val x = timeSec * speed.coerceIn(0.1f, 6f) * 0.45f + i * 0.137f
+        return x - floor(x)
+    }
 
     /** Position 0..1 along the box of the shimmer band at [timeSec]; sweeps in from the left, rests, repeats. */
     fun shimmerPos(timeSec: Float, speed: Float): Float {
@@ -128,8 +141,4 @@ object TextFxMath {
 
     private fun smooth(x: Float) = x * x * (3f - 2f * x)
 
-    private fun hash(i: Int, salt: Int): Float {
-        val v = sin((i * 12.9898f + salt * 78.233f).toDouble()) * 43758.5453
-        return (v - floor(v)).toFloat()
-    }
 }

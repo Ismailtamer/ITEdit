@@ -437,12 +437,8 @@ private fun CaptionEdit(
             CaptionTab.SAVED -> CaptionSavedTab(vm, style, set)
             CaptionTab.ANIMATION -> {
                 CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showStyles = false, onChange = set)
-                // Special effects shared with title text (stroke trace, camera, glitter); sliders save on release.
-                var drag by remember { mutableStateOf<TextFx?>(null) }
-                val fx = drag ?: style.fx ?: TextFx()
-                fun save(f: TextFx) = set(style.copy(fx = f.takeIf { it.isOn }, presetId = null))
                 Text("Text effects", style = MaterialTheme.typography.titleSmall)
-                TextFxControls(fx, { drag = it }, { drag = null; save(it) }) { drag?.let(::save); drag = null }
+                CaptionFxControls(style, set)
             }
         }
         Button(onClick = { panel.close(vm) }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
@@ -501,9 +497,9 @@ private enum class CaptionColorTarget(val label: String) { TEXT("Text"), STROKE(
 /** Swatches, custom color picker and opacity for text, stroke, shadow, background, glow and gradient (as in the text editor). */
 /** A percent slider that saves when the finger lifts. */
 @Composable
-private fun StyleSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onDone: (Float) -> Unit) {
+internal fun StyleSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String = ::percent, scale: Float = 100f, onDone: (Float) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value) }
-    ValueSlider(label, v, range, ::percent, { v = it }, { onDone(v) })
+    ValueSlider(label, v, range, show, { v = it }, { onDone(v) }, scale)
 }
 
 @Composable
