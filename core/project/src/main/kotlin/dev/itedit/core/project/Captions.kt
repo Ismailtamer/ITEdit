@@ -44,6 +44,8 @@ data class SubtitleStyle(
     val uppercase: Boolean = false,
     /** Style library id this look came from, for the picker's selection mark. */
     val presetId: String? = null,
+    /** Special effects shared with title text: outline trace, camera push, glitter / shimmer / glow pulse. */
+    val fx: TextFx? = null,
 ) {
     companion object {
         val SIZES = listOf(0.04f, 0.055f, 0.07f, 0.09f)

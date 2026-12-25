@@ -46,3 +46,25 @@ class TextFxTest {
         assertTrue(TextFx.PRESETS.all { it.second.isOn })
     }
 }
+
+class CaptionTextPresetsTest {
+    @Test fun captionsOfferEveryTextLookAndEffect() {
+        val ids = CaptionPresets.ALL.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(TitleStyle.LOOKS.size, CaptionPresets.ALL.count { it.category == CaptionPresets.Category.TEXT_LOOKS })
+        assertEquals(TextFx.PRESETS.size, CaptionPresets.ALL.count { it.category == CaptionPresets.Category.TEXT_FX })
+        assertTrue(CaptionPresets.ALL.filter { it.category == CaptionPresets.Category.TEXT_FX }.all { it.style.fx?.isOn == true })
+    }
+
+    @Test fun textLookMapsColorsAndBox() {
+        val look = TitleStyle.LOOKS.first { it.first == "Yellow box" }.second
+        val s = CaptionPresets.fromTitleLook(look)
+        assertEquals(look.boxColor, s.boxColor)
+        assertEquals(look.color, s.color)
+        assertEquals(WordFx.NONE, s.wordFx)
+    }
+
+    @Test fun existingPresetsAreKept() {
+        assertTrue(CaptionPresets.ALL.any { it.id == "cloud" } && CaptionPresets.ALL.any { it.id == "kashida" })
+    }
+}

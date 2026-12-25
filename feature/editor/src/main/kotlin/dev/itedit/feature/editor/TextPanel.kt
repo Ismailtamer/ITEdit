@@ -459,25 +459,31 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
             LookTile(style.copy(fx = preset, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = preset)) }
         }
     }
+    TextFxControls(fx, ::tweak, ::set) { commit(style) }
+}
+
+/** The three stackable effect groups (build the letters, camera, light) with their speed and amount sliders; shared by titles and captions. */
+@Composable
+internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx) -> Unit, onDone: () -> Unit) {
     Label("Build the letters")
-    Chips { for (r in TextReveal.entries) FilterChip(selected = fx.reveal == r, onClick = { set(fx.copy(reveal = r)) }, label = { Text(r.label) }) }
+    Chips { for (r in TextReveal.entries) FilterChip(selected = fx.reveal == r, onClick = { onSet(fx.copy(reveal = r)) }, label = { Text(r.label) }) }
     if (fx.reveal != TextReveal.NONE) {
-        ValueSlider("Speed", fx.revealSpeed, 0.2f..4f, { "%.1fx".format(it) }, { tweak(fx.copy(revealSpeed = it)) }, { commit(style) })
-        ValueSlider("Line width", fx.traceWidth, 0.01f..0.15f, ::percent, { tweak(fx.copy(traceWidth = it)) }, { commit(style) })
-        Swatches(TitleStyle.PALETTE, fx.traceColor, true) { set(fx.copy(traceColor = it)) }
+        ValueSlider("Speed", fx.revealSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(revealSpeed = it)) }, { onDone() })
+        ValueSlider("Line width", fx.traceWidth, 0.01f..0.15f, ::percent, { onLive(fx.copy(traceWidth = it)) }, { onDone() })
+        Swatches(TitleStyle.PALETTE, fx.traceColor, true) { onSet(fx.copy(traceColor = it)) }
     }
     Label("Camera")
-    Chips { for (c in TextCamera.entries) FilterChip(selected = fx.camera == c, onClick = { set(fx.copy(camera = c)) }, label = { Text(c.label) }) }
+    Chips { for (c in TextCamera.entries) FilterChip(selected = fx.camera == c, onClick = { onSet(fx.copy(camera = c)) }, label = { Text(c.label) }) }
     if (fx.camera != TextCamera.NONE) {
-        ValueSlider("Start size", fx.cameraAmount, 0f..1f, ::percent, { tweak(fx.copy(cameraAmount = it)) }, { commit(style) })
-        ValueSlider("Speed", fx.cameraSpeed, 0.2f..4f, { "%.1fx".format(it) }, { tweak(fx.copy(cameraSpeed = it)) }, { commit(style) })
+        ValueSlider("Start size", fx.cameraAmount, 0f..1f, ::percent, { onLive(fx.copy(cameraAmount = it)) }, { onDone() })
+        ValueSlider("Speed", fx.cameraSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(cameraSpeed = it)) }, { onDone() })
     }
     Label("Light")
-    Chips { for (l in TextSparkle.entries) FilterChip(selected = fx.sparkle == l, onClick = { set(fx.copy(sparkle = l)) }, label = { Text(l.label) }) }
+    Chips { for (l in TextSparkle.entries) FilterChip(selected = fx.sparkle == l, onClick = { onSet(fx.copy(sparkle = l)) }, label = { Text(l.label) }) }
     if (fx.sparkle != TextSparkle.NONE) {
-        ValueSlider("Speed", fx.sparkleSpeed, 0.2f..4f, { "%.1fx".format(it) }, { tweak(fx.copy(sparkleSpeed = it)) }, { commit(style) })
-        ValueSlider("Amount", fx.sparkleAmount, 0.2f..2f, ::percent, { tweak(fx.copy(sparkleAmount = it)) }, { commit(style) })
-        Swatches(TitleStyle.PALETTE, fx.sparkleColor, false) { it?.let { c -> set(fx.copy(sparkleColor = c)) } }
+        ValueSlider("Speed", fx.sparkleSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(sparkleSpeed = it)) }, { onDone() })
+        ValueSlider("Amount", fx.sparkleAmount, 0.2f..2f, ::percent, { onLive(fx.copy(sparkleAmount = it)) }, { onDone() })
+        Swatches(TitleStyle.PALETTE, fx.sparkleColor, false) { it?.let { c -> onSet(fx.copy(sparkleColor = c)) } }
     }
 }
 
