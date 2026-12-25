@@ -94,7 +94,7 @@ object CaptionPresets {
             TextFx.PRESETS.map { (name, fx) -> p("text-fx-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_FX, base.copy(fx = fx, shadow = true)) }
 
     /** "No style": plain text with no stroke, shadow, box or word animation. Shown first in every row of the picker. */
-    val NONE: Preset = Preset("none", "None", Category.CLASSIC, base.copy(outlineFraction = 0f, presetId = "none"))
+    val NONE: Preset = Preset("none", "None", base.copy(outlineFraction = 0f, presetId = "none"), Category.CLASSIC)
 
     /** [preset]'s look on top of [current], keeping the track's font, position and speaker setting. */
     fun apply(current: SubtitleStyle, preset: Preset): SubtitleStyle =
