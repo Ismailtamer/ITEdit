@@ -69,6 +69,7 @@ internal fun AutoCaptionSheet(
     var speakers by rememberSaveable { mutableStateOf(false) }
     var speakerCount by rememberSaveable { mutableStateOf(0) }
     var script by rememberSaveable { mutableStateOf("") }
+    var songMode by rememberSaveable { mutableStateOf(false) }
     val pickScript = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }
             .getOrNull()?.let { script = it }
@@ -179,16 +180,24 @@ internal fun AutoCaptionSheet(
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !formalArabic && language == "en"
-            CaptionSection("Script (optional)")
+            CaptionSection("Lyrics or script (optional)")
             Text(
-                "Already have the words? Paste or load them and ITEdit times each word to the sound, offline, keeping your spelling. " +
+                "Already have the words (lyrics or a speech)? Paste the whole text, or load it; each line becomes a caption, and ITEdit times each word to the sound, offline, keeping your spelling. " +
                     "It listens once with the engine above to find where each word is said. Works for one clip: tap Select first.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            OutlinedTextField(script, { script = it }, Modifier.fillMaxWidth(), label = { Text("Script text") }, minLines = 2, maxLines = 6)
+            OutlinedTextField(script, { script = it }, Modifier.fillMaxWidth(), label = { Text("Lyrics / script text") }, minLines = 2, maxLines = 6)
             Row {
                 OutlinedButton(onClick = { pickScript.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) }) { Text("Load .txt / .srt / .vtt") }
                 if (script.isNotEmpty()) TextButton(onClick = { script = "" }) { Text("Clear") }
+            }
+            val songPossible = added?.onPhone ?: (engine == SpeechEngine.WHISPER_LOCAL)
+            if (songPossible) {
+                SwitchRow("Song mode (singing over music)", songMode) { songMode = it }
+                if (songMode) Text(
+                    "Cuts bass and drums, evens out loudness and, with lyrics above, tells the model what is sung. Best with the Small or larger model.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             CaptionSection("Extras")
             InstructionsPicker(store)
@@ -198,7 +207,7 @@ internal fun AutoCaptionSheet(
                     vm.startAutoCaptions(
                         engine, model, if (formalArabic) "ar" else language, false, keepFillers && fillersPossible,
                         mixedLanguages = mixed && mixedPossible, speakers = speakers && script.isBlank(), speakerCount = speakerCount, added = added, clipIds = clipIds, formalArabic = formalArabic,
-                        script = script.takeIf { it.isNotBlank() },
+                        script = script.takeIf { it.isNotBlank() }, songMode = songMode && songPossible,
                     )
                     onDismiss()
                 },

@@ -22,6 +22,7 @@ import dev.itedit.core.ai.SpeechToText
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.ScriptAlign
+import dev.itedit.core.project.SongPrep
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.whisper.AudioDecoder
 import dev.itedit.core.whisper.Diarizer
@@ -77,11 +78,17 @@ object AutoCaptions {
         val formalArabic: Boolean = false,
         /** A script to time against the audio (one clip): captions use its wording with the heard words' times. */
         val script: String? = null,
+        /** Singing over music: filter the sound to the voice band and prime the model with the lyrics. */
+        val songMode: Boolean = false,
     ) {
         val engineLabel: String get() = added?.name ?: engine.label
 
         val prompt: String? get() =
-            listOfNotNull(if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null, vocabulary).joinToString(" ").ifEmpty { null }
+            listOfNotNull(
+                if (keepFillers) Fillers.KEEP_FILLERS_PROMPT else null,
+                vocabulary,
+                if (songMode && script != null) SongPrep.lyricsPrompt(script) else null,
+            ).joinToString(" ").ifEmpty { null }
     }
 
     sealed interface Status {
@@ -243,7 +250,9 @@ class CaptionService : Service() {
         return loaded.use { whisper ->
             windows(request, WINDOW_US) { label, pcm ->
                 // Pauses, intros and gaps cost Whisper as much as speech: leave them out, then map times back.
-                val speech = withContext(Dispatchers.Default) { Transcripts.skipSilence(pcm) }
+                val speech = withContext(Dispatchers.Default) {
+                    Transcripts.skipSilence(if (request.songMode) SongPrep.voiceBand(pcm) else pcm)
+                }
                 if (speech.pcm.size < Transcripts.WHISPER_RATE / 2) return@windows emptyList()
                 speech.restore(
                     pieces(request, speech.pcm) { part, piece, index, count ->
