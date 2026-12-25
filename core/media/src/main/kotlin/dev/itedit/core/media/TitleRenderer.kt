@@ -284,8 +284,9 @@ object TitleRenderer {
             }
         }
         if (fx != null) {
-            val outline = textPath(build(full, paint, layoutW), paint, full)
-            if (reveal != null && p < 1f) drawTrace(canvas, outline, reveal, p, style.color, size, textRtl(full))
+            val lines = textLines(build(full, paint, layoutW), paint, full)
+            val outline = Path().also { o -> lines.forEach { o.addPath(it) } }
+            if (reveal != null && p < 1f) drawTrace(canvas, lines, reveal, p, style.color, size, textRtl(full))
             if (fx.sparkle == TextSparkle.GLITTER || fx.sparkle == TextSparkle.SHIMMER) {
                 drawSparkle(canvas, outline, fx, local / 1e6f, layoutW.toFloat(), measure.height.toFloat(), size)
             }
@@ -294,19 +295,12 @@ object TitleRenderer {
     }
 }
 
-/** Outline of every line of [layout] in layout coordinates (for trace, glitter clipping and shimmer). */
-private fun textPath(layout: StaticLayout, paint: TextPaint, text: String): Path {
-    val path = Path()
-    val line = Path()
-    for (i in 0 until layout.lineCount) {
-        val run = text.substring(layout.getLineStart(i), layout.getLineEnd(i).coerceAtMost(text.length)).trimEnd('\n', ' ')
-        if (run.isEmpty()) continue
-        line.rewind()
-        // Whole runs are shaped together, so joined Arabic letters keep their forms.
-        paint.getTextPath(run, 0, run.length, layout.getLineLeft(i), layout.getLineBaseline(i).toFloat(), line)
-        path.addPath(line)
-    }
-    return path
+/** Outline of each line of [layout] in layout coordinates (for trace, glitter clipping and shimmer). */
+private fun textLines(layout: StaticLayout, paint: TextPaint, text: String): List<Path> = (0 until layout.lineCount).mapNotNull { i ->
+    val run = text.substring(layout.getLineStart(i), layout.getLineEnd(i).coerceAtMost(text.length)).trimEnd('\n')
+    if (run.isEmpty()) return@mapNotNull null
+    // Whole runs are shaped together, so joined Arabic letters keep their forms.
+    Path().also { paint.getTextPath(run, 0, run.length, layout.getLineLeft(i), layout.getLineBaseline(i).toFloat(), it) }
 }
 
 /** Whether the first letter with a direction reads right to left (Arabic, Hebrew). */
@@ -337,9 +331,12 @@ private fun contours(path: Path): List<Path> {
  * Trim-paths reveal: each outline is drawn along its length as the pieces' own progress grows, in reading order,
  * with a pen dot on the leading point. Blueprint also shows the whole outline faintly ahead of the pen.
  */
-private fun drawTrace(canvas: Canvas, textPath: Path, fx: TextFx, p: Float, textColor: Int, size: Float, rtl: Boolean) {
-    val pieces = contours(textPath).map { it to RectF().also { r -> it.computeBounds(r, true) } }
-        .sortedBy { (_, r) -> if (rtl) -r.centerX() else r.centerX() }
+private fun drawTrace(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, textColor: Int, size: Float, rtl: Boolean) {
+    // Line by line, each in reading order, so the pen never jumps between lines.
+    val pieces = lines.flatMap { line ->
+        contours(line).map { it to RectF().also { r -> it.computeBounds(r, true) } }
+            .sortedBy { (_, r) -> if (rtl) -r.centerX() else r.centerX() }
+    }
     val color = fx.traceColor ?: textColor
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
