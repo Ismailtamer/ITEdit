@@ -84,10 +84,13 @@ internal class AiSettingsStore(context: Context) {
         }
     }
 
+    // The old Groq default no longer works; treat a saved copy of it as "unset".
+    private val OLD_GROQ_DEFAULT = "llama-3.3-70b-versatile"
+
     private fun read(prefs: Preferences, p: AiProvider) = ProviderConfig(
         provider = p,
         enabled = prefs[enabledKey(p)] ?: false,
-        model = prefs[modelKey(p)]?.takeIf { it.isNotBlank() } ?: p.defaultModel,
+        model = prefs[modelKey(p)]?.takeIf { it.isNotBlank() && !(p == AiProvider.GROQ && it == OLD_GROQ_DEFAULT) } ?: p.defaultModel,
         baseUrl = prefs[urlKey(p)]?.takeIf { it.isNotBlank() } ?: p.defaultUrl,
     )
 
