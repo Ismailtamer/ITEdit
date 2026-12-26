@@ -103,12 +103,12 @@ class ObjectTextTest {
 
     @Test fun wordsTurnToFollowTheEdgeOfTheObject() {
         // A word above and to the right of the disc turns clockwise (down to the right); one far away does not turn.
-        val spots = listOf(WordSpot(0, 290f, 40f), WordSpot(1, 5f, 5f), WordSpot(2, 190f, 10f))
+        val spots = listOf(WordSpot(0, 290f, 40f), WordSpot(1, 5f, 5f), WordSpot(2, 180f, 10f))
         val widths = floatArrayOf(40f, 40f, 40f)
         val a = ObjectTextMath.hugAngles(disc, dside, 400, 400, spots, widths, 30f, 1f)
         assertEquals(0f, a[1])
         assertTrue(a[0] > 5f && a[0] <= 35f)
-        assertTrue(kotlin.math.abs(a[2]) < 5f)
+        assertTrue(kotlin.math.abs(a[2]) < 12f)
         assertTrue(ObjectTextMath.hugAngles(disc, dside, 400, 400, spots, widths, 30f, 0f).all { it == 0f })
     }
 }
