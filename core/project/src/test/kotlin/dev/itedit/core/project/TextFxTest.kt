@@ -325,3 +325,23 @@ class SkeletonTest {
         assertTrue(strokes.first().first().y < 12 || strokes.first().first().x > 28)
     }
 }
+
+class LyricStackTest {
+    @Test fun heroIsTheLongestWordAndNeedsTwoWords() {
+        assertEquals(-1, LyricStackMath.hero(listOf("خيال"), null))
+        assertEquals(1, LyricStackMath.hero(listOf("مر", "خيال", "بي"), null))
+        assertEquals(0, LyricStackMath.hero(listOf("same", "size"), null))
+    }
+
+    @Test fun keyWordWinsWhenEmphasisPicksOne() {
+        val e = WordEmphasis(keywords = true, list = listOf("بي"))
+        assertEquals(2, LyricStackMath.hero(listOf("مر", "خيال", "بي"), e))
+    }
+
+    @Test fun smallWordsMoveAwayFromTheHero() {
+        val s = LyricStack(big = 2f)
+        assertTrue(LyricStackMath.pushLines(s, true) < 0f)
+        assertTrue(LyricStackMath.pushLines(s, false) > 0f)
+        assertEquals(0f, LyricStackMath.pushLines(LyricStack(big = 1f), true))
+    }
+}
