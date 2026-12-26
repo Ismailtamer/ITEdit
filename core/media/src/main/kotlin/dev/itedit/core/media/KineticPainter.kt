@@ -6,13 +6,14 @@ import android.graphics.RectF
 import android.text.StaticLayout
 import dev.itedit.core.project.ArabicText
 import dev.itedit.core.project.KineticFx
+import dev.itedit.core.project.KineticKind
 import dev.itedit.core.project.KineticMath
 import dev.itedit.core.project.KineticUnit
 
 private const val MAX_UNITS = 80
 
 /** The text ranges that move separately. Arabic never splits inside a word, so letters become words there. */
-private fun kineticUnits(layout: StaticLayout, text: String, unit: KineticUnit, words: List<IntRange>?): List<IntRange> {
+private fun kineticUnits(layout: StaticLayout, text: String, unit: KineticUnit, words: List<IntRange>?, write: Boolean): List<IntRange> {
     fun wordRanges(): List<IntRange> = words ?: buildList {
         var i = 0
         while (i < text.length) {
@@ -29,11 +30,15 @@ private fun kineticUnits(layout: StaticLayout, text: String, unit: KineticUnit, 
             val trimmed = text.substring(s, e).trimEnd()
             if (trimmed.isEmpty()) null else s until s + trimmed.length
         }
-        unit == KineticUnit.LETTER && !ArabicText.hasArabic(text) -> buildList {
+        // Write-on reveals each letter of the whole shaped text in place (a clip, not a split), so Arabic can do it too.
+        unit == KineticUnit.LETTER && (write || !ArabicText.hasArabic(text)) -> buildList {
             var i = 0
             while (i < text.length) {
                 val n = Character.charCount(text.codePointAt(i))
-                if (!text[i].isWhitespace()) add(i until i + n)
+                val type = Character.getType(text.codePointAt(i))
+                val mark = type == Character.NON_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt() || type == Character.COMBINING_SPACING_MARK.toInt()
+                if (mark && isNotEmpty() && last().last == i - 1) { val prev = removeAt(lastIndex); add(prev.first until i + n) }
+                else if (!text[i].isWhitespace()) add(i until i + n)
                 i += n
             }
         }
@@ -53,7 +58,8 @@ internal fun drawKinetic(
     words: List<IntRange>? = null, speechStartsUs: List<Long>? = null, content: () -> Unit,
 ) {
     if (!k.isOn) { content(); return }
-    val units = kineticUnits(layout, text, k.unit, words)
+    val write = k.kind == KineticKind.WRITE
+    val units = kineticUnits(layout, text, k.unit, words, write)
     if (units.isEmpty()) { content(); return }
     val order = KineticMath.order(k.order, units.size)
     val sync = k.syncToSpeech && words != null && units.size == words.size && speechStartsUs?.size == units.size
@@ -69,8 +75,8 @@ internal fun drawKinetic(
         val cx = rect.centerX()
         val cy = rect.centerY()
         // Letters sit tight against each other, so they get no sideways slack; words and lines get a little for glow and stroke.
-        val padX = if (k.unit == KineticUnit.LETTER && !ArabicText.hasArabic(text)) 0f else size * 0.15f
-        val padY = size * 0.05f
+        val padX = if (write || (k.unit == KineticUnit.LETTER && !ArabicText.hasArabic(text))) 0f else size * 0.15f
+        val padY = if (write) size * 0.3f else size * 0.05f
         val save = canvas.save()
         canvas.translate(f.dx * size + f.spread * (cx - centerX), f.dy * size)
         canvas.rotate(f.rotation, cx, cy)

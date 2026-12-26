@@ -11,7 +11,7 @@ import kotlin.math.sin
 /** How each unit of a kinetic title moves in. */
 @Serializable
 enum class KineticKind(val label: String) {
-    NONE("None"), RISE("Rise"), DROP("Drop"), SLIDE("Slide"), ZOOM("Zoom"), SPIN("Spin"), FLIP("Flip"), TURN("Turn 3D"), TUMBLE("Tumble 3D"), TRACK("Tracking")
+    NONE("None"), RISE("Rise"), DROP("Drop"), SLIDE("Slide"), ZOOM("Zoom"), SPIN("Spin"), FLIP("Flip"), WRITE("Write-on"), TURN("Turn 3D"), TUMBLE("Tumble 3D"), TRACK("Tracking")
 }
 
 /** What moves separately: words, single letters (Latin only, Arabic always moves whole words) or lines. */
@@ -78,6 +78,8 @@ data class KineticFx(
             "Pop words" to KineticFx(KineticKind.ZOOM, ease = KineticEase.BACK, stagger = 0.5f),
             "Zoom through" to KineticFx(KineticKind.ZOOM, startScale = 3f, ease = KineticEase.OUT),
             "Spin letters" to KineticFx(KineticKind.SPIN, KineticUnit.LETTER, startScale = 0.2f, rotation = 180f, stagger = 0.2f),
+            "Write-on" to KineticFx(KineticKind.WRITE, KineticUnit.LETTER, ease = KineticEase.LINEAR, stagger = 0.5f, distance = 0f),
+            "Write-on lift" to KineticFx(KineticKind.WRITE, KineticUnit.LETTER, ease = KineticEase.OUT, stagger = 0.4f, distance = 0.25f, dir = KineticDir.DOWN),
             "Flip" to KineticFx(KineticKind.FLIP, KineticUnit.LETTER, ease = KineticEase.OUT, stagger = 0.25f),
             "Turn 3D" to KineticFx(KineticKind.TURN, KineticUnit.LETTER, rotation = 90f, ease = KineticEase.BACK, stagger = 0.25f),
             "Tumble 3D" to KineticFx(KineticKind.TUMBLE, KineticUnit.LETTER, rotation = 90f, ease = KineticEase.OUT, stagger = 0.25f),
@@ -167,6 +169,7 @@ object KineticMath {
             KineticKind.ZOOM -> { val s = k.startScale + (1f - k.startScale) * e; sx = s; sy = s }
             KineticKind.SPIN -> { val s = k.startScale + (1f - k.startScale) * e; sx = s; sy = s; rot = k.rotation * r }
             KineticKind.FLIP -> sy = cos(PI.toFloat() * r)
+            KineticKind.WRITE -> if (k.distance > 0f) travel(KineticDir.DOWN)
             KineticKind.TURN -> rotY = k.rotation * r
             KineticKind.TUMBLE -> rotX = k.rotation * r
             KineticKind.TRACK -> spread = r * dist * 1.5f

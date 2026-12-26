@@ -31,6 +31,7 @@ data class Depth3D(
         val PRESETS: List<Pair<String, Depth3D>> = listOf(
             "Extrude" to Depth3D(extrude = 0.12f),
             "Deep extrude" to Depth3D(extrude = 0.3f, extrudeAngle = 60f, shade = 0.7f),
+            "Soft shadow" to Depth3D(extrude = 0.06f, extrudeAngle = 120f, shade = 0.3f),
             "Gold block" to Depth3D(extrude = 0.15f, extrudeColor = 0xFFB8860B.toInt(), shade = 0.6f),
             "Tilt left" to Depth3D(tiltY = -35f, tiltX = 8f, extrude = 0.08f, extrudeAngle = 20f),
             "Tilt right" to Depth3D(tiltY = 35f, tiltX = 8f, extrude = 0.08f, extrudeAngle = 160f),

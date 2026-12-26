@@ -28,8 +28,8 @@ internal fun KineticControls(
     if (k.kind != KineticKind.NONE) {
         Text("Moves", style = MaterialTheme.typography.labelLarge)
         Chips { for (u in KineticUnit.entries) FilterChip(selected = k.unit == u, onClick = { onSet(k.copy(unit = u)) }, label = { Text(u.label) }) }
-        if (arabic && k.unit == KineticUnit.LETTER) {
-            Text("Arabic moves whole words so the letters stay joined.", style = MaterialTheme.typography.bodySmall)
+        if (arabic && k.unit == KineticUnit.LETTER && k.kind != KineticKind.WRITE) {
+            Text("Arabic moves whole words so the letters stay joined. Write-on reveals letter by letter.", style = MaterialTheme.typography.bodySmall)
         }
         Text("Order", style = MaterialTheme.typography.labelLarge)
         Chips { for (o in KineticOrder.entries) FilterChip(selected = k.order == o, onClick = { onSet(k.copy(order = o)) }, label = { Text(o.label) }) }
@@ -41,7 +41,7 @@ internal fun KineticControls(
         Chips { for (e in KineticEase.entries) FilterChip(selected = k.ease == e, onClick = { onSet(k.copy(ease = e)) }, label = { Text(e.label) }) }
         ValueSlider("Speed", k.speed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(k.copy(speed = it)) }, onDone)
         if (!(speechSync && k.syncToSpeech)) ValueSlider("Stagger", k.stagger, 0f..2f, ::percent, { onLive(k.copy(stagger = it)) }, onDone)
-        if (k.kind == KineticKind.RISE || k.kind == KineticKind.DROP || k.kind == KineticKind.SLIDE || k.kind == KineticKind.TRACK) {
+        if (k.kind == KineticKind.RISE || k.kind == KineticKind.DROP || k.kind == KineticKind.SLIDE || k.kind == KineticKind.TRACK || k.kind == KineticKind.WRITE) {
             ValueSlider("Distance", k.distance, 0f..3f, ::percent, { onLive(k.copy(distance = it)) }, onDone)
         }
         if (k.kind == KineticKind.ZOOM || k.kind == KineticKind.SPIN) {
