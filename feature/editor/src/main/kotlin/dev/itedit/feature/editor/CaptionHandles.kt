@@ -149,6 +149,8 @@ internal fun Modifier.captionGestures(
         var p = c.placement
         var moved = false
         var rawRotation = p.rotation
+        var rawX = p.x
+        var rawY = p.y
         val center = box.center
         do {
             val e = awaitPointerEvent()
@@ -172,9 +174,14 @@ internal fun Modifier.captionGestures(
                         rotation = if (snapped) nearest else rawRotation
                         if (rot != 0f) onGuide(if (snapped) GUIDE_SNAPPED else GUIDE_ROTATING)
                     }
+                    rawX = (rawX + pan.x / size.width).coerceIn(0f, 1f)
+                    rawY = (rawY + pan.y / size.height).coerceIn(0f, 1f)
+                    val onX = kotlin.math.abs(rawX - 0.5f) <= CENTER_SNAP
+                    val onY = kotlin.math.abs(rawY - 0.5f) <= CENTER_SNAP
+                    if (pan != Offset.Zero && rot == 0f) onGuide(if (onX && onY) GUIDE_CENTERED_XY else if (onX) GUIDE_CENTERED_X else if (onY) GUIDE_CENTERED_Y else GUIDE_MOVING)
                     p = p.copy(
-                        x = (p.x + pan.x / size.width).coerceIn(0f, 1f),
-                        y = (p.y + pan.y / size.height).coerceIn(0f, 1f),
+                        x = if (onX) 0.5f else rawX,
+                        y = if (onY) 0.5f else rawY,
                         scale = if (handle == Handle.MOVE) p.scale else (p.scale * zoom).coerceIn(0.3f, 4f),
                         rotation = rotation,
                     )

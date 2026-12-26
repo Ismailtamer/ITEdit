@@ -59,6 +59,7 @@ import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.SpeakerLook
 import dev.itedit.core.project.ArabicText
 import dev.itedit.core.project.TextFx
+import dev.itedit.core.project.WordFx
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.timeline.Clip
@@ -440,6 +441,10 @@ private fun CaptionEdit(
             CaptionTab.ANIMATION -> {
                 CaptionStyleLibrary(style, panel.draft.text, rememberTypeface(vm.fonts, style.fontKey), showStyles = false, onChange = set)
                 Text("Text effects", style = MaterialTheme.typography.titleSmall)
+                if (style.fx != null || style.wordFx != WordFx.NONE) {
+                    // One tap clears word effects, special effects, kinetic and 3D; style, position and wording stay.
+                    FilterChip(selected = false, onClick = { set(style.copy(fx = null, wordFx = WordFx.NONE, presetId = null)) }, label = { Text("↺ Reset all effects") })
+                }
                 CaptionFxControls(style, ArabicText.hasArabic(panel.draft.text), set)
             }
         }

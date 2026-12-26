@@ -466,6 +466,7 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
         while (true) withFrameMillis { value = ((it - start) * 1_000L) % loopUs }
     }
     // Effects and kinetic motion are separate rows that stack with each other and with the style; None clears only its row.
+    if (style.fx != null) FilterChip(selected = false, onClick = { commit(style.copy(fx = null)) }, label = { Text("↺ Reset all effects") })
     Label("Presets")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "off") { LookTile(style.copy(fx = fx.clearBase().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.base().isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearBase().takeIf { it.isOn })) } }
