@@ -27,5 +27,8 @@ object LyricStackMath {
     }
 
     /** Extra vertical move of a small word, in line heights, so the big word does not overlap its neighbours: up above it, down below it. */
-    fun pushLines(s: LyricStack, above: Boolean): Float = (if (above) -1f else 1f) * (s.big.coerceIn(1f, 3f) - 1f) / 2f * 0.8f
+    fun pushLines(s: LyricStack, above: Boolean): Float {
+        val extra = (s.big.coerceIn(1f, 3f) - 1f) / 2f * 0.8f
+        return if (extra == 0f) 0f else if (above) -extra else extra
+    }
 }
