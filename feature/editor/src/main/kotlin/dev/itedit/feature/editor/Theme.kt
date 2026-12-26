@@ -3,7 +3,13 @@ package dev.itedit.feature.editor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -18,8 +24,40 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun ITEditTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, typography = Type, content = content)
+    val context = LocalContext.current
+    val accent = Personalization.accent(context)
+    MaterialTheme(colorScheme = Colors.withAccent(accent), typography = Type, content = content)
 }
+
+/** Settings > Personalization: the app's accent colour, remembered between launches. */
+internal object Personalization {
+    val accents = listOf(
+        "Amber" to Color(0xFFFFC247), "Teal" to Color(0xFF6FD8C9), "Sky" to Color(0xFF8AB4FF),
+        "Rose" to Color(0xFFFF8AB8), "Lime" to Color(0xFF9BE37F), "Violet" to Color(0xFFC3A1FF),
+    )
+    private var index by mutableIntStateOf(-1)
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("personalization", Context.MODE_PRIVATE)
+
+    fun selected(context: Context): Int {
+        if (index < 0) index = prefs(context).getInt("accent", 0).coerceIn(accents.indices)
+        return index
+    }
+
+    fun accent(context: Context) = accents[selected(context)].second
+
+    fun select(context: Context, i: Int) {
+        index = i
+        prefs(context).edit().putInt("accent", i).apply()
+    }
+}
+
+private fun androidx.compose.material3.ColorScheme.withAccent(accent: Color) = if (accent == Color(0xFFFFC247)) this else copy(
+    primary = accent,
+    onPrimary = Color(0xFF101010),
+    primaryContainer = lerp(Color(0xFF0D0E11), accent, 0.3f),
+    onPrimaryContainer = lerp(accent, Color.White, 0.6f),
+)
 
 /** The red used for every delete action. */
 internal val DeleteRed = Color(0xFFFF4D4F)
