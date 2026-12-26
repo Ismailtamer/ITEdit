@@ -174,6 +174,22 @@ object TitleRenderer {
         return halfW to halfH
     }
 
+    /** The box that encloses [layer] at [timeUs] as fractions of the frame (rotation and scale included), for alignment guides. */
+    fun frameBounds(w: Int, h: Int, layer: TitleLayer, timeUs: Long, typeface: Typeface?): RectF {
+        val src = layer.sourceAt(timeUs)
+        val props = layer.props
+        val s = props.scale.at(src).coerceAtLeast(0.01f)
+        val (halfW, halfH) = halfExtents(w, h, layer, typeface)
+        val a = Math.toRadians(props.rotation.at(src).toDouble())
+        val cos = kotlin.math.abs(Math.cos(a)).toFloat()
+        val sin = kotlin.math.abs(Math.sin(a)).toFloat()
+        val hw = (halfW * cos + halfH * sin) * s / w
+        val hh = (halfW * sin + halfH * cos) * s / h
+        val cx = 0.5f + props.x.at(src) / 2f
+        val cy = 0.5f + props.y.at(src) / 2f
+        return RectF(cx - hw, cy - hh, cx + hw, cy + hh)
+    }
+
     /** Whether the point ([px], [py]) of a [w] x [h] frame lies on [layer] at [timeUs] (text box, or a square for pictures). */
     fun hits(w: Int, h: Int, layer: TitleLayer, timeUs: Long, typeface: Typeface?, px: Float, py: Float): Boolean {
         val src = layer.sourceAt(timeUs)
