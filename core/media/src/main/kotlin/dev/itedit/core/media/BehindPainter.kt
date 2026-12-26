@@ -25,7 +25,8 @@ object BehindPainter {
     fun init(context: Context) { this.context = context.applicationContext }
 
     private fun matte(id: String): Matte? = synchronized(cache) {
-        cache.getOrPut(id) { context?.let { CutoutMattes.load(it, id) } }
+        // A missing matte is remembered too, so a project from another phone does not hit the disk every frame.
+        if (cache.containsKey(id)) cache[id] else (context?.let { CutoutMattes.load(it, id) }).also { cache[id] = it }
     }
 
     /** Forget a cached matte after it was rebuilt or deleted. */

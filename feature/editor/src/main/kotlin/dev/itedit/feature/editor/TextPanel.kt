@@ -174,6 +174,9 @@ internal fun TextPanel(
         if (s != saved) vm.setTitle(clip.id, s)
         panel.draft = null
     }
+    // Picking an object takes seconds: apply it to the style as it is then, not as it was when the pick started.
+    val latestStyle by androidx.compose.runtime.rememberUpdatedState(style)
+    val latestCommit by androidx.compose.runtime.rememberUpdatedState<(TitleStyle) -> Unit>({ s -> commit(s) })
     val isLogo = saved.isLogo
     val isPicture = saved.isPicture
     val isViz = saved.viz != null
@@ -250,7 +253,7 @@ internal fun TextPanel(
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.FX -> FxTab(style, face, ::live, ::commit)
-                TextTab.BEHIND -> BehindTab(vm, style.behind) { commit(style.copy(behind = it)) }
+                TextTab.BEHIND -> BehindTab(vm, style.behind) { latestCommit(latestStyle.copy(behind = it)) }
                 TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)

@@ -323,6 +323,7 @@ private fun CaptionEdit(
     val cues = captionsOf(doc, track?.id)
     val index = cues.indexOfFirst { it.id == clip.id }
     val style = Captions.primaryTrack(doc)?.let { Captions.style(doc, it.id) } ?: SubtitleStyle()
+    val latestStyle by androidx.compose.runtime.rememberUpdatedState(style)
     val frameUs = doc.timeline.frameRate.timeOfFrame(1)
     fun retime(startUs: Long, endUs: Long) {
         vm.setCaptionSpan(clip.id, startUs, endUs)
@@ -433,7 +434,7 @@ private fun CaptionEdit(
                     valueRange = 0.08f..0.95f,
                 )
             }
-            CaptionTab.BEHIND -> BehindTab(vm, style.behind) { set(style.copy(behind = it)) }
+            CaptionTab.BEHIND -> BehindTab(vm, style.behind) { vm.setSubtitleStyle(latestStyle.copy(behind = it)) }
             CaptionTab.LAYERS -> CaptionLayersTab(vm, panel)
             CaptionTab.SAVED -> CaptionSavedTab(vm, style, set)
             CaptionTab.ANIMATION -> {
