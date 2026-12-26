@@ -203,6 +203,18 @@ class KineticTest {
     }
 }
 
+class CalligraphyTest {
+    @Test fun fillComesOnlyAtTheEndAndWriteIsOn() {
+        assertEquals(0f, TextFxMath.writeFill(0.5f))
+        assertEquals(1f, TextFxMath.writeStrokeProgress(0.85f))
+        assertEquals(0.5f, TextFxMath.writeStrokeProgress(0.425f), 1e-4f)
+        assertEquals(1f, TextFxMath.writeFill(1f), 1e-4f)
+        assertTrue(TextFxMath.writeFill(0.95f) in 0.01f..0.99f)
+        assertTrue(TextFx(reveal = TextReveal.WRITE).isOn)
+        assertTrue(TextFx.PRESETS.any { it.second.reveal == TextReveal.WRITE })
+    }
+}
+
 class Depth3DTest {
     @Test fun offIsOffAndPresetsAreOn() {
         assertTrue(!Depth3D().isOn)
@@ -255,5 +267,37 @@ class Depth3DTest {
         assertTrue(!fx.base().kinetic.isOn && !fx.base().depth.isOn)
         val turn = KineticMath.frame(KineticFx(KineticKind.TURN, ease = KineticEase.OUT), 0, 0, 1, 0, 3_000_000)
         assertTrue(turn.rotY != 0f)
+    }
+}
+
+class SkeletonTest {
+    private fun bar(w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int) = BooleanArray(w * h) { val x = it % w; val y = it / w; x in x0..x1 && y in y0..y1 }
+
+    @Test fun thickBarThinsToItsCentreLine() {
+        val w = 60; val h = 20
+        val skel = Skeleton.thin(bar(w, h, 5, 54, 7, 13), w, h)
+        val ys = skel.indices.filter { skel[it] }.map { it / w }
+        assertTrue(ys.isNotEmpty() && ys.all { it in 8..12 })
+        assertTrue(skel.count { it } in 40..60)
+    }
+
+    @Test fun strokeStartsAtTheRightEndForRtlAndLeftForLtr() {
+        val w = 60; val h = 20
+        val skel = Skeleton.thin(bar(w, h, 5, 54, 7, 13), w, h)
+        val rtl = Skeleton.strokes(skel, w, h, rtl = true)
+        val ltr = Skeleton.strokes(skel, w, h, rtl = false)
+        assertEquals(1, rtl.size)
+        assertTrue(rtl[0].first().x > 40 && rtl[0].last().x < 20)
+        assertTrue(ltr[0].first().x < 20 && ltr[0].last().x > 40)
+    }
+
+    @Test fun anLShapeIsCoveredByStrokesInOrder() {
+        val w = 40; val h = 40
+        val mask = BooleanArray(w * h) { val x = it % w; val y = it / w; (x in 5..9 && y in 5..34) || (y in 30..34 && x in 5..34) }
+        val skel = Skeleton.thin(mask, w, h)
+        val strokes = Skeleton.strokes(skel, w, h, rtl = false)
+        val covered = strokes.flatten().map { it.y * w + it.x }.toSet()
+        assertTrue(skel.indices.filter { skel[it] }.all { it in covered })
+        assertTrue(strokes.first().first().y < 12 || strokes.first().first().x > 28)
     }
 }

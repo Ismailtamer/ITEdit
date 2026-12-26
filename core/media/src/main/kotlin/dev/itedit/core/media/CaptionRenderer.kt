@@ -151,7 +151,8 @@ class CaptionRenderer {
         }
         val reveal = fx?.takeIf { it.reveal != TextReveal.NONE }
         val prog = if (reveal != null) TextFxMath.revealProgress(reveal, local, groupUs) else 1f
-        val fillA = TextFxMath.fillAlpha(prog)
+        val writing = reveal?.reveal == TextReveal.WRITE && prog < 1f
+        val fillA = if (writing) 1f else TextFxMath.fillAlpha(prog)
         fun words() {
             if (fillA > 0f) {
                 val inner = if (prog < 1f) canvas.saveLayerAlpha(null, (fillA * 255).toInt()) else -1
@@ -164,10 +165,11 @@ class CaptionRenderer {
             val pad = size * 0.5f
             val box = RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad)
             val kinetic = fx.kinetic.takeIf { it.isOn }
+            fun shown() { if (writing) drawWrite(canvas, lines, fx, prog, size, layout.isRtlCharAt(0), "$text|${layout.paint.typeface?.hashCode()}|${layout.paint.textSize}|${layout.width}", box) { words() } else words() }
             val starts = group.map { (cue.words[it].startUs - groupStart).coerceAtLeast(0) }
             drawDepth(canvas, fx.depth, local / 1e6f, box, size) {
                 drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, groupUs), box, layout.isRtlCharAt(0), size, outline) {
-                    if (kinetic != null) drawKinetic(canvas, layout, text, kinetic, local, groupUs, size, ranges, starts) { words() } else words()
+                    if (kinetic != null) drawKinetic(canvas, layout, text, kinetic, local, groupUs, size, ranges, starts) { shown() } else shown()
                 }
             }
             if (reveal != null && prog < 1f) drawTrace(canvas, lines, reveal, prog, style.color, size, layout.isRtlCharAt(0))

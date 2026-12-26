@@ -61,6 +61,7 @@ internal fun contours(path: Path): List<Path> {
  * with a pen dot on the leading point. Blueprint also shows the whole outline faintly ahead of the pen.
  */
 internal fun drawTrace(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, textColor: Int, size: Float, rtl: Boolean) {
+    if (fx.reveal == TextReveal.WRITE) return
     // Line by line, each in reading order, so the pen never jumps between lines.
     val pieces = lines.flatMap { line ->
         contours(line).map { it to RectF().also { r -> it.computeBounds(r, true) } }
@@ -91,6 +92,48 @@ internal fun drawTrace(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, 
         canvas.drawPath(part, stroke)
         if (q < 1f && m.getPosTan(len * q, pos, null)) canvas.drawCircle(pos[0], pos[1], stroke.strokeWidth * 1.1f, dot)
     }
+}
+
+/**
+ * Calligraphy write-on, with no pen or tool: [content] is shown only where a wide brush has passed along the centre
+ * line of each letter ([penStrokes]), one stroke after another at constant speed, line by line in reading order (right
+ * to left for Arabic), so the strokes seem to grow and form the letters and then the words. The bowls fill in at the
+ * very end. A clip of the shaped text, so the exact letter shapes and Arabic joins stay. */
+internal fun drawWrite(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, size: Float, rtl: Boolean, key: String, bounds: RectF, content: () -> Unit) {
+    if (p >= 1f) { content(); return }
+    val strokes = penStrokes(key, lines, size, rtl)
+    val outer = canvas.saveLayer(bounds, null)
+    content()
+    val keep = canvas.saveLayer(bounds, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+    val fillA = TextFxMath.writeFill(p)
+    if (fillA > 0f) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.BLACK; alpha = (fillA * 255).toInt() }
+        for (line in lines) canvas.drawPath(line, fill)
+    }
+    val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (fx.traceWidth * size).coerceAtLeast(1f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.BLACK
+    }
+    // One pen at constant speed along every stroke in turn; the writing is done at 85 %, the rest fills the bowls.
+    val measures = strokes.map { PathMeasure(it, false) }
+    val total = measures.sumOf { it.length.toDouble() }.toFloat()
+    var left = total * TextFxMath.writeStrokeProgress(p)
+    val part = Path()
+    for ((i, m) in measures.withIndex()) {
+        if (left <= 0f) break
+        val len = m.length
+        if (left >= len) canvas.drawPath(strokes[i], brush) else {
+            part.rewind()
+            m.getSegment(0f, left, part, true)
+            canvas.drawPath(part, brush)
+        }
+        left -= len
+    }
+    canvas.restoreToCount(keep)
+    canvas.restoreToCount(outer)
 }
 
 /** Soft light in [color] around the letters of [path]; [a] 0..1 scales its brightness. */
