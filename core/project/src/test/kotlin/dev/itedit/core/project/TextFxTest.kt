@@ -203,6 +203,16 @@ class KineticTest {
     }
 }
 
+class CalligraphyTest {
+    @Test fun fillComesOnlyAtTheEndAndWriteIsOn() {
+        assertEquals(0f, TextFxMath.writeFill(0.5f))
+        assertEquals(1f, TextFxMath.writeFill(1f), 1e-4f)
+        assertTrue(TextFxMath.writeFill(0.95f) in 0.01f..0.99f)
+        assertTrue(TextFx(reveal = TextReveal.WRITE).isOn)
+        assertTrue(TextFx.PRESETS.any { it.second.reveal == TextReveal.WRITE })
+    }
+}
+
 class Depth3DTest {
     @Test fun offIsOffAndPresetsAreOn() {
         assertTrue(!Depth3D().isOn)

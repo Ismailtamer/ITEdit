@@ -61,6 +61,7 @@ internal fun contours(path: Path): List<Path> {
  * with a pen dot on the leading point. Blueprint also shows the whole outline faintly ahead of the pen.
  */
 internal fun drawTrace(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, textColor: Int, size: Float, rtl: Boolean) {
+    if (fx.reveal == TextReveal.WRITE) return
     // Line by line, each in reading order, so the pen never jumps between lines.
     val pieces = lines.flatMap { line ->
         contours(line).map { it to RectF().also { r -> it.computeBounds(r, true) } }
@@ -91,6 +92,45 @@ internal fun drawTrace(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, 
         canvas.drawPath(part, stroke)
         if (q < 1f && m.getPosTan(len * q, pos, null)) canvas.drawCircle(pos[0], pos[1], stroke.strokeWidth * 1.1f, dot)
     }
+}
+
+/**
+ * Calligraphy write-on, with no pen or tool: [content] is shown only where a thick stroke has passed along the letter
+ * outlines, line by line in reading order (right to left for Arabic), so the strokes seem to grow and form the
+ * letters and then the words. The bowls fill in at the very end. A clip of the shaped text, so Arabic joins stay.
+ */
+internal fun drawWrite(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, size: Float, rtl: Boolean, bounds: RectF, content: () -> Unit) {
+    if (p >= 1f) { content(); return }
+    val pieces = lines.flatMap { line ->
+        contours(line).map { it to RectF().also { r -> it.computeBounds(r, true) } }
+            .sortedBy { (_, r) -> if (rtl) -r.centerX() else r.centerX() }
+    }
+    val outer = canvas.saveLayer(bounds, null)
+    content()
+    val keep = canvas.saveLayer(bounds, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+    val fillA = TextFxMath.writeFill(p)
+    if (fillA > 0f) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.BLACK; alpha = (fillA * 255).toInt() }
+        for (line in lines) canvas.drawPath(line, fill)
+    }
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (fx.traceWidth * size).coerceAtLeast(1f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.BLACK
+    }
+    val part = Path()
+    for ((i, piece) in pieces.withIndex()) {
+        val q = TextFxMath.pieceProgress(p, i, pieces.size)
+        if (q <= 0f) continue
+        val m = PathMeasure(piece.first, true)
+        part.rewind()
+        m.getSegment(0f, m.length * q, part, true)
+        canvas.drawPath(part, stroke)
+    }
+    canvas.restoreToCount(keep)
+    canvas.restoreToCount(outer)
 }
 
 /** Soft light in [color] around the letters of [path]; [a] 0..1 scales its brightness. */

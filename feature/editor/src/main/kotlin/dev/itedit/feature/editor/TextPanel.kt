@@ -504,8 +504,10 @@ internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx
     Chips { for (r in TextReveal.entries) FilterChip(selected = fx.reveal == r, onClick = { onSet(fx.copy(reveal = r)) }, label = { Text(r.label) }) }
     if (fx.reveal != TextReveal.NONE) {
         ValueSlider("Speed", fx.revealSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(revealSpeed = it)) }, { onDone() })
-        ValueSlider("Line width", fx.traceWidth, 0.01f..0.15f, ::percent, { onLive(fx.copy(traceWidth = it)) }, { onDone() })
-        Swatches(TitleStyle.PALETTE, fx.traceColor, true) { onSet(fx.copy(traceColor = it)) }
+        ValueSlider("Line width", fx.traceWidth, 0.01f..(if (fx.reveal == TextReveal.WRITE) 0.4f else 0.15f), ::percent, { onLive(fx.copy(traceWidth = it)) }, { onDone() })
+        if (fx.reveal == TextReveal.WRITE) {
+            ValueSlider("Zoom", if (fx.camera == TextCamera.PUSH_IN) fx.cameraAmount else 0f, 0f..1f, ::percent, { onLive(fx.copy(camera = if (it > 0f) TextCamera.PUSH_IN else TextCamera.NONE, cameraAmount = it)) }, { onDone() })
+        } else Swatches(TitleStyle.PALETTE, fx.traceColor, true) { onSet(fx.copy(traceColor = it)) }
     }
     Label("Camera")
     Chips { for (c in TextCamera.entries) FilterChip(selected = fx.camera == c, onClick = { onSet(fx.copy(camera = c)) }, label = { Text(c.label) }) }
