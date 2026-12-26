@@ -23,7 +23,7 @@ internal object TrendFinder {
         val tagged = search("topic:itedit-styles")
         for (r in tagged.take(10)) {
             val branch = r.second
-            val text = get("https://raw.githubusercontent.com/${r.first.fullName}/$branch/${Trends.MANIFEST}") ?: continue
+            val text = runCatching { get("https://raw.githubusercontent.com/${r.first.fullName}/$branch/${Trends.MANIFEST}") }.getOrNull() ?: continue
             styles += Trends.parse(text, "GitHub ${r.first.fullName}")
         }
         val tools = (search("caption preset OR subtitle style OR autocut premiere in:name,description") + search("capcut caption template in:name,description"))

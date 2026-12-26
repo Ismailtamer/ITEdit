@@ -117,7 +117,7 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
             ), CaptionPresets.Category.TRENDING,
         )
         val applied = CaptionPresets.apply(current, preset)
-        return applied.copy(fx = (current.fx?.copy(reveal = fx.reveal, camera = fx.camera, sparkle = fx.sparkle) ?: fx).takeIf { it.isOn }, presetId = preset.id)
+        return applied.copy(bold = t.bold, fx = (current.fx?.copy(reveal = fx.reveal, camera = fx.camera, sparkle = fx.sparkle) ?: fx).takeIf { it.isOn }, presetId = preset.id)
     }
 
     fun encode(styles: List<TrendStyle>): String = json.encodeToString(ListSerializer(TrendStyle.serializer()), styles)

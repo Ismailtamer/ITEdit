@@ -32,6 +32,6 @@ class TrendsTest {
         val out = Trends.apply(SubtitleStyle(fontKey = "font1", positionY = 0.5f), t)
         assertEquals("font1", out.fontKey); assertEquals(0.5f, out.positionY)
         assertEquals(WordFx.KARAOKE, out.wordFx); assertEquals(0xFFFF0000.toInt(), out.color); assertEquals(0xFF00FF00.toInt(), out.boxColor)
-        assertNull(out.fx); assertEquals("trend:x", out.presetId)
+        assertNull(out.fx); assertEquals("trend:x", out.presetId); assertTrue(Trends.apply(SubtitleStyle(), t.copy(bold = true)).bold)
     }
 }
