@@ -95,16 +95,13 @@ internal fun drawTrace(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, 
 }
 
 /**
- * Calligraphy write-on, with no pen or tool: [content] is shown only where a thick stroke has passed along the letter
- * outlines, line by line in reading order (right to left for Arabic), so the strokes seem to grow and form the
- * letters and then the words. The bowls fill in at the very end. A clip of the shaped text, so Arabic joins stay.
- */
-internal fun drawWrite(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, size: Float, rtl: Boolean, bounds: RectF, content: () -> Unit) {
+ * Calligraphy write-on, with no pen or tool: [content] is shown only where a wide brush has passed along the centre
+ * line of each letter ([penStrokes]), one stroke after another at constant speed, line by line in reading order (right
+ * to left for Arabic), so the strokes seem to grow and form the letters and then the words. The bowls fill in at the
+ * very end. A clip of the shaped text, so the exact letter shapes and Arabic joins stay. */
+internal fun drawWrite(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, size: Float, rtl: Boolean, key: String, bounds: RectF, content: () -> Unit) {
     if (p >= 1f) { content(); return }
-    val pieces = lines.flatMap { line ->
-        contours(line).map { it to RectF().also { r -> it.computeBounds(r, true) } }
-            .sortedBy { (_, r) -> if (rtl) -r.centerX() else r.centerX() }
-    }
+    val strokes = penStrokes(key, lines, size, rtl)
     val outer = canvas.saveLayer(bounds, null)
     content()
     val keep = canvas.saveLayer(bounds, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
@@ -113,21 +110,27 @@ internal fun drawWrite(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, 
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.BLACK; alpha = (fillA * 255).toInt() }
         for (line in lines) canvas.drawPath(line, fill)
     }
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = (fx.traceWidth * size).coerceAtLeast(1f)
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
         color = Color.BLACK
     }
+    // One pen at constant speed along every stroke in turn; the writing is done at 85 %, the rest fills the bowls.
+    val measures = strokes.map { PathMeasure(it, false) }
+    val total = measures.sumOf { it.length.toDouble() }.toFloat()
+    var left = total * TextFxMath.writeStrokeProgress(p)
     val part = Path()
-    for ((i, piece) in pieces.withIndex()) {
-        val q = TextFxMath.pieceProgress(p, i, pieces.size)
-        if (q <= 0f) continue
-        val m = PathMeasure(piece.first, true)
-        part.rewind()
-        m.getSegment(0f, m.length * q, part, true)
-        canvas.drawPath(part, stroke)
+    for ((i, m) in measures.withIndex()) {
+        if (left <= 0f) break
+        val len = m.length
+        if (left >= len) canvas.drawPath(strokes[i], brush) else {
+            part.rewind()
+            m.getSegment(0f, left, part, true)
+            canvas.drawPath(part, brush)
+        }
+        left -= len
     }
     canvas.restoreToCount(keep)
     canvas.restoreToCount(outer)

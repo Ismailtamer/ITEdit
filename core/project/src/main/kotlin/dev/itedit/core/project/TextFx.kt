@@ -79,8 +79,8 @@ data class TextFx(
         /** One-tap combinations shown as moving tiles. */
         val PRESETS: List<Pair<String, TextFx>> = listOf(
             "Stroke trace" to TextFx(reveal = TextReveal.TRACE),
-            "Calligraphy" to TextFx(reveal = TextReveal.WRITE, traceWidth = 0.2f, camera = TextCamera.PUSH_IN, cameraAmount = 0.35f),
-            "Handwriting" to TextFx(reveal = TextReveal.WRITE, traceWidth = 0.14f, revealSpeed = 1.5f),
+            "Calligraphy" to TextFx(reveal = TextReveal.WRITE, traceWidth = 0.16f, camera = TextCamera.PUSH_IN, cameraAmount = 0.35f),
+            "Handwriting" to TextFx(reveal = TextReveal.WRITE, traceWidth = 0.12f, revealSpeed = 1.5f),
             "Blueprint" to TextFx(reveal = TextReveal.BLUEPRINT, traceColor = 0xFF4DD2FF.toInt()),
             "Cinematic" to TextFx(camera = TextCamera.PUSH_IN, cameraAmount = 0.7f, cameraSpeed = 0.6f),
             "Light emerge" to TextFx(sparkle = TextSparkle.EMERGE, sparkleColor = 0xFFFFF3B0.toInt()),
@@ -118,6 +118,9 @@ object TextFxMath {
         val span = 1f / (1f + (n - 1) * k)
         return ((p - i * k * span) / span).coerceIn(0f, 1f)
     }
+
+    /** Calligraphy: how much of the pen's path is written at [p]; done at 85 %. */
+    fun writeStrokeProgress(p: Float): Float = (p / 0.85f).coerceIn(0f, 1f)
 
     /** Calligraphy: how much of the not yet written bowls is filled in, only in the last 15 % so strokes read first. */
     fun writeFill(p: Float): Float = smooth(((p - 0.85f) / 0.15f).coerceIn(0f, 1f))
