@@ -96,7 +96,8 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
             val inFx = category == CaptionPresets.Category.TEXT_FX
             val inKinetic = category == CaptionPresets.Category.KINETIC
             val inDepth = category == CaptionPresets.Category.DEPTH
-            val rowIsFx = inFx || inKinetic || inDepth
+            val inEcho = category == CaptionPresets.Category.ECHO
+            val rowIsFx = inFx || inKinetic || inDepth || inEcho
             val fxNow = style.fx ?: TextFx()
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "none") {
@@ -104,12 +105,14 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         inFx -> style.copy(fx = fxNow.clearBase().takeIf { it.isOn })
                         inKinetic -> style.copy(fx = fxNow.clearKinetic().takeIf { it.isOn })
                         inDepth -> style.copy(fx = fxNow.clearDepth().takeIf { it.isOn })
+                        inEcho -> style.copy(fx = fxNow.clearEcho().takeIf { it.isOn })
                         else -> CaptionPresets.apply(style, CaptionPresets.NONE)
                     }
                     val noneOn = when {
                         inFx -> !fxNow.base().isOn
                         inKinetic -> !fxNow.kinetic.isOn
                         inDepth -> !fxNow.depth.isOn
+                        inEcho -> !fxNow.echo.isOn
                         else -> style.presetId == "none"
                     }
                     StyleTile(CaptionPresets.NONE.copy(style = plain), selected = noneOn, sample, clockUs, typeface) { onChange(plain) }
@@ -126,6 +129,7 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         inFx -> fxNow.base() == preset.style.fx?.base()
                         inKinetic -> fxNow.kinetic == preset.style.fx?.kinetic
                         inDepth -> fxNow.depth == preset.style.fx?.depth
+                        inEcho -> fxNow.echo == preset.style.fx?.echo
                         else -> style.presetId == preset.id
                     }
                     StyleTile(shown, selected = on, sample, clockUs, typeface) {

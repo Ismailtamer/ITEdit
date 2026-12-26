@@ -10,7 +10,7 @@ object CaptionPresets {
     data class Preset(val id: String, val name: String, val style: SubtitleStyle, val category: Category)
 
     enum class Category(val label: String) {
-        WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic"), TEXT_LOOKS("Text styles"), TEXT_FX("Text effects"), KINETIC("Kinetic"), DEPTH("3D"), TRENDING("Trending")
+        WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic"), TEXT_LOOKS("Text styles"), TEXT_FX("Text effects"), KINETIC("Kinetic"), DEPTH("3D"), ECHO("Echo"), TRENDING("Trending")
     }
 
     private const val WHITE = 0xFFFFFFFF.toInt()
@@ -93,7 +93,8 @@ object CaptionPresets {
         TitleStyle.LOOKS.map { (name, look) -> p("text-look-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_LOOKS, fromTitleLook(look)) } +
             TextFx.PRESETS.map { (name, fx) -> p("text-fx-" + name.lowercase().replace(' ', '-'), name, Category.TEXT_FX, base.copy(fx = fx, shadow = true)) } +
             KineticFx.PRESETS.map { (name, k) -> p("kinetic-" + name.lowercase().replace(' ', '-'), name, Category.KINETIC, base.copy(fx = TextFx(kinetic = k), shadow = true)) } +
-            Depth3D.PRESETS.map { (name, d) -> p("depth-" + name.lowercase().replace(' ', '-'), name, Category.DEPTH, base.copy(fx = TextFx(depth = d), shadow = true)) }
+            Depth3D.PRESETS.map { (name, d) -> p("depth-" + name.lowercase().replace(' ', '-'), name, Category.DEPTH, base.copy(fx = TextFx(depth = d), shadow = true)) } +
+            Echo.PRESETS.map { (name, e) -> p("echo-" + name.lowercase().replace(' ', '-'), name, Category.ECHO, base.copy(fx = TextFx(echo = e), shadow = true)) }
 
     /** "No style": plain text with no stroke, shadow, box or word animation. Shown first in every row of the picker. */
     val NONE: Preset = Preset("none", "None", base.copy(outlineFraction = 0f, presetId = "none"), Category.CLASSIC)
@@ -104,6 +105,7 @@ object CaptionPresets {
         when (preset.category) {
             Category.TEXT_FX -> current.copy(fx = (current.fx ?: TextFx()).withBase(preset.style.fx ?: TextFx()))
             Category.DEPTH -> current.copy(fx = (current.fx ?: TextFx()).copy(depth = preset.style.fx?.depth ?: Depth3D()).takeIf { it.isOn })
+            Category.ECHO -> current.copy(fx = (current.fx ?: TextFx()).copy(echo = preset.style.fx?.echo ?: Echo()).takeIf { it.isOn })
             Category.KINETIC -> current.copy(fx = (current.fx ?: TextFx()).copy(kinetic = preset.style.fx?.kinetic ?: KineticFx()).takeIf { it.isOn })
             else -> applyStyle(current, preset)
         }

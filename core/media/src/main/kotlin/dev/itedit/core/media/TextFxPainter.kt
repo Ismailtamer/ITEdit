@@ -13,6 +13,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.text.StaticLayout
 import android.text.TextPaint
+import dev.itedit.core.project.Echo
+import dev.itedit.core.project.EchoMath
 import dev.itedit.core.project.TextFx
 import dev.itedit.core.project.TextFxMath
 import dev.itedit.core.project.TextReveal
@@ -134,6 +136,23 @@ internal fun drawWrite(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, 
     }
     canvas.restoreToCount(keep)
     canvas.restoreToCount(outer)
+}
+
+/** Ghost echo: a big, soft, see-through copy of [outline] in [color] behind the text, centred on [bounds]. */
+internal fun drawEcho(canvas: Canvas, outline: Path, e: Echo, color: Int, localUs: Long, clipUs: Long, size: Float, bounds: RectF) {
+    val a = EchoMath.alpha(e, localUs, clipUs)
+    if (a <= 0.003f) return
+    val s = EchoMath.scale(e, localUs, clipUs)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = (color and 0x00FFFFFF) or (((Color.alpha(color) / 255f) * a * 255f).toInt().coerceIn(0, 255) shl 24)
+        if (e.blur > 0f) maskFilter = BlurMaskFilter((e.blur * size * s).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+    }
+    val save = canvas.save()
+    canvas.translate(e.dx * bounds.width(), e.dy * bounds.height())
+    canvas.scale(s, s, bounds.centerX(), bounds.centerY())
+    canvas.drawPath(outline, paint)
+    canvas.restoreToCount(save)
 }
 
 /** Soft light in [color] around the letters of [path]; [a] 0..1 scales its brightness. */

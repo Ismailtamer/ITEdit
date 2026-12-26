@@ -167,6 +167,7 @@ class CaptionRenderer {
             val kinetic = fx.kinetic.takeIf { it.isOn }
             fun shown() { if (writing) drawWrite(canvas, lines, fx, prog, size, layout.isRtlCharAt(0), "$text|${layout.paint.typeface?.hashCode()}|${layout.paint.textSize}|${layout.width}", box) { words() } else words() }
             val starts = group.map { (cue.words[it].startUs - groupStart).coerceAtLeast(0) }
+            if (fx.echo.isOn) drawEcho(canvas, outline, fx.echo, style.color, local, groupUs, size, box)
             drawDepth(canvas, fx.depth, local / 1e6f, box, size) {
                 drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, groupUs), box, layout.isRtlCharAt(0), size, outline) {
                     if (kinetic != null) drawKinetic(canvas, layout, text, kinetic, local, groupUs, size, ranges, starts) { shown() } else shown()

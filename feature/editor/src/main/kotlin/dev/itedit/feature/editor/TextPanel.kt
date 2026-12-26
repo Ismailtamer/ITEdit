@@ -57,6 +57,7 @@ import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.media.TitleRenderer
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.Depth3D
+import dev.itedit.core.project.Echo
 import dev.itedit.core.project.LogoSpot
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleAlign
@@ -494,6 +495,14 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
             LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.depth == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
+    Label("Echo")
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "echo-off") { LookTile(style.copy(fx = fx.clearEcho().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.echo.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearEcho().takeIf { it.isOn })) } }
+        items(Echo.PRESETS, key = { it.first }) { (name, preset) ->
+            val merged = fx.copy(echo = preset)
+            LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.echo == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
+        }
+    }
     TextFxControls(fx, ::tweak, ::set, { commit(style) }, arabic = ArabicText.hasArabic(style.text))
 }
 
@@ -524,6 +533,7 @@ internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx
     }
     KineticControls(fx.kinetic, arabic, speechSync, { onLive(fx.copy(kinetic = it)) }, { onSet(fx.copy(kinetic = it)) }, onDone)
     DepthControls(fx.depth, { onLive(fx.copy(depth = it)) }, { onSet(fx.copy(depth = it)) }, onDone)
+    EchoControls(fx.echo, { onLive(fx.copy(echo = it)) }, onDone)
 }
 
 internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"
