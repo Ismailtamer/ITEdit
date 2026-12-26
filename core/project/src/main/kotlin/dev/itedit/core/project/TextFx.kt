@@ -55,13 +55,22 @@ data class TextFx(
     val sparkleAmount: Float = 1f,
     /** Kinetic typography: words, letters or lines moving in one after another, and looping motion. */
     val kinetic: KineticFx = KineticFx(),
+    /** 3D look: tilt, perspective, turning and an extruded body. */
+    val depth: Depth3D = Depth3D(),
 ) {
-    val isOn: Boolean get() = reveal != TextReveal.NONE || camera != TextCamera.NONE || sparkle != TextSparkle.NONE || kinetic.isOn
+    val isOn: Boolean get() = reveal != TextReveal.NONE || camera != TextCamera.NONE || sparkle != TextSparkle.NONE || kinetic.isOn || depth.isOn
 
-    /** This effect without its kinetic part, and the kinetic part alone: the picker's effect and kinetic rows are separate. */
-    fun withoutKinetic(): TextFx = copy(kinetic = KineticFx())
+    /** The picker's effect, kinetic and 3D rows are separate: these split and merge the three parts. */
+    fun base(): TextFx = copy(kinetic = KineticFx(), depth = Depth3D())
 
-    fun onlyKinetic(): TextFx = TextFx(kinetic = kinetic)
+    /** [b]'s effects with this one's kinetic and 3D parts. */
+    fun withBase(b: TextFx): TextFx = b.copy(kinetic = kinetic, depth = depth)
+
+    fun clearBase(): TextFx = withBase(TextFx())
+
+    fun clearKinetic(): TextFx = copy(kinetic = KineticFx())
+
+    fun clearDepth(): TextFx = copy(depth = Depth3D())
 
     /** Whether the picture changes with time (the export redraws every frame). */
     val isAnimated: Boolean get() = isOn

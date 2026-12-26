@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.media.TitleRenderer
 import dev.itedit.core.project.Branding
+import dev.itedit.core.project.Depth3D
 import dev.itedit.core.project.LogoSpot
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleAlign
@@ -463,18 +464,26 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
     // Effects and kinetic motion are separate rows that stack with each other and with the style; None clears only its row.
     Label("Presets")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item(key = "off") { LookTile(style.copy(fx = fx.onlyKinetic().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.withoutKinetic().isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.onlyKinetic().takeIf { it.isOn })) } }
+        item(key = "off") { LookTile(style.copy(fx = fx.clearBase().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.base().isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearBase().takeIf { it.isOn })) } }
         items(TextFx.PRESETS, key = { it.first }) { (name, preset) ->
-            val merged = preset.copy(kinetic = fx.kinetic)
-            LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.withoutKinetic() == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
+            val merged = fx.withBase(preset)
+            LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.base() == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
     Label("Kinetic")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item(key = "kinetic-off") { LookTile(style.copy(fx = fx.withoutKinetic().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.kinetic.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.withoutKinetic().takeIf { it.isOn })) } }
+        item(key = "kinetic-off") { LookTile(style.copy(fx = fx.clearKinetic().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.kinetic.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearKinetic().takeIf { it.isOn })) } }
         items(KineticFx.PRESETS, key = { it.first }) { (name, preset) ->
             val merged = fx.copy(kinetic = preset)
             LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.kinetic == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
+        }
+    }
+    Label("3D")
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "depth-off") { LookTile(style.copy(fx = fx.clearDepth().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.depth.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearDepth().takeIf { it.isOn })) } }
+        items(Depth3D.PRESETS, key = { it.first }) { (name, preset) ->
+            val merged = fx.copy(depth = preset)
+            LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.depth == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
     TextFxControls(fx, ::tweak, ::set, { commit(style) }, arabic = ArabicText.hasArabic(style.text))
@@ -504,6 +513,7 @@ internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx
         Swatches(TitleStyle.PALETTE, fx.sparkleColor, false) { it?.let { c -> onSet(fx.copy(sparkleColor = c)) } }
     }
     KineticControls(fx.kinetic, arabic, speechSync, { onLive(fx.copy(kinetic = it)) }, { onSet(fx.copy(kinetic = it)) }, onDone)
+    DepthControls(fx.depth, { onLive(fx.copy(depth = it)) }, { onSet(fx.copy(depth = it)) }, onDone)
 }
 
 internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"

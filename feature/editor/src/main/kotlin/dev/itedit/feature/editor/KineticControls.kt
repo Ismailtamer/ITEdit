@@ -47,7 +47,7 @@ internal fun KineticControls(
         if (k.kind == KineticKind.ZOOM || k.kind == KineticKind.SPIN) {
             ValueSlider("Start size", k.startScale, 0f..4f, ::percent, { onLive(k.copy(startScale = it)) }, onDone)
         }
-        if (k.kind == KineticKind.SPIN) {
+        if (k.kind == KineticKind.SPIN || k.kind == KineticKind.TURN || k.kind == KineticKind.TUMBLE) {
             ValueSlider("Rotation", k.rotation, 0f..360f, { "${it.toInt()}°" }, { onLive(k.copy(rotation = it)) }, onDone, scale = 1f)
         }
         if (k.ease == KineticEase.BACK || k.ease == KineticEase.ELASTIC) {

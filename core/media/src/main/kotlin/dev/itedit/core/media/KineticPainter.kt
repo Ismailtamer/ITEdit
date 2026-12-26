@@ -75,6 +75,12 @@ internal fun drawKinetic(
         canvas.translate(f.dx * size + f.spread * (cx - centerX), f.dy * size)
         canvas.rotate(f.rotation, cx, cy)
         canvas.scale(f.scaleX, f.scaleY, cx, cy)
+        if (f.rotX != 0f || f.rotY != 0f) {
+            rect.inset(-size * 0.1f, -size * 0.05f)
+            canvas.concat(perspectiveMatrix(rect, f.rotX, f.rotY, size * 6f))
+            layout.getSelectionPath(range.first, range.last + 1, path)
+            path.computeBounds(rect, true)
+        }
         canvas.clipRect(rect.left - padX, rect.top - padY, rect.right + padX, rect.bottom + padY)
         if (f.alpha < 0.998f) {
             rect.set(rect.left - padX, rect.top - padY, rect.right + padX, rect.bottom + padY)

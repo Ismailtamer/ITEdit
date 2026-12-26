@@ -80,18 +80,21 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
             // Effects add to the chosen style and styles keep the chosen effect; None clears each on its own.
             val inFx = category == CaptionPresets.Category.TEXT_FX
             val inKinetic = category == CaptionPresets.Category.KINETIC
-            val rowIsFx = inFx || inKinetic
+            val inDepth = category == CaptionPresets.Category.DEPTH
+            val rowIsFx = inFx || inKinetic || inDepth
             val fxNow = style.fx ?: TextFx()
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "none") {
                     val plain = when {
-                        inFx -> style.copy(fx = fxNow.onlyKinetic().takeIf { it.isOn })
-                        inKinetic -> style.copy(fx = fxNow.withoutKinetic().takeIf { it.isOn })
+                        inFx -> style.copy(fx = fxNow.clearBase().takeIf { it.isOn })
+                        inKinetic -> style.copy(fx = fxNow.clearKinetic().takeIf { it.isOn })
+                        inDepth -> style.copy(fx = fxNow.clearDepth().takeIf { it.isOn })
                         else -> CaptionPresets.apply(style, CaptionPresets.NONE)
                     }
                     val noneOn = when {
-                        inFx -> !fxNow.withoutKinetic().isOn
+                        inFx -> !fxNow.base().isOn
                         inKinetic -> !fxNow.kinetic.isOn
+                        inDepth -> !fxNow.depth.isOn
                         else -> style.presetId == "none"
                     }
                     StyleTile(CaptionPresets.NONE.copy(style = plain), selected = noneOn, sample, clockUs, typeface) { onChange(plain) }
@@ -99,8 +102,9 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                 items(CaptionPresets.ALL.filter { it.category == category }, key = { it.id }) { preset ->
                     val shown = if (rowIsFx) preset.copy(style = CaptionPresets.apply(style, preset)) else preset
                     val on = when {
-                        inFx -> fxNow.withoutKinetic() == preset.style.fx?.withoutKinetic()
+                        inFx -> fxNow.base() == preset.style.fx?.base()
                         inKinetic -> fxNow.kinetic == preset.style.fx?.kinetic
+                        inDepth -> fxNow.depth == preset.style.fx?.depth
                         else -> style.presetId == preset.id
                     }
                     StyleTile(shown, selected = on, sample, clockUs, typeface) {
