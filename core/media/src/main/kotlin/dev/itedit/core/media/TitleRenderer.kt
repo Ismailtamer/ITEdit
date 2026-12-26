@@ -324,6 +324,7 @@ object TitleRenderer {
             val box = RectF(-pad, -pad, layoutW + pad, measure.height + pad)
             val kinetic = fx.kinetic.takeIf { it.isOn }
             writeMask = { c -> drawWrite(canvas, lines, fx, p, size, textRtl(full), "$full|${fullLayout.paint.typeface?.hashCode()}|${fullLayout.paint.textSize}|$layoutW", box, c) }
+            if (fx.echo.isOn) drawEcho(canvas, outline, fx.echo, style.color, local, layer.durationUs, size, box)
             drawDepth(canvas, fx.depth, local / 1e6f, box, size) {
                 drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, layer.durationUs), box, textRtl(full), size, outline) {
                     if (kinetic != null) drawKinetic(canvas, fullLayout, full, kinetic, local, layer.durationUs, size) { revealed() } else revealed()

@@ -203,6 +203,30 @@ class KineticTest {
     }
 }
 
+class EchoTest {
+    @Test fun offByDefaultAndPresetsAreOn() {
+        assertTrue(!Echo().isOn)
+        assertTrue(Echo.PRESETS.all { it.second.isOn })
+        assertEquals(0f, EchoMath.alpha(Echo(), 500_000, 3_000_000))
+    }
+
+    @Test fun fadesInAndOutAndDrifts() {
+        val e = Echo(scale = 2f, opacity = 0.4f, drift = 0.5f)
+        assertEquals(0f, EchoMath.alpha(e, 0, 3_000_000))
+        assertEquals(0.4f, EchoMath.alpha(e, 1_500_000, 3_000_000), 1e-4f)
+        assertTrue(EchoMath.alpha(e, 2_900_000, 3_000_000) < 0.4f)
+        assertEquals(2f, EchoMath.scale(e, 0, 3_000_000), 1e-4f)
+        assertEquals(3f, EchoMath.scale(e, 3_000_000, 3_000_000), 1e-4f)
+    }
+
+    @Test fun echoStacksWithOtherParts() {
+        val fx = TextFx(reveal = TextReveal.TRACE, echo = Echo(scale = 2f), depth = Depth3D(extrude = 0.1f))
+        assertTrue(fx.clearEcho().depth.isOn && !fx.clearEcho().echo.isOn)
+        assertTrue(fx.clearBase().echo.isOn && fx.clearBase().depth.isOn)
+        assertTrue(!fx.base().echo.isOn)
+    }
+}
+
 class CalligraphyTest {
     @Test fun fillComesOnlyAtTheEndAndWriteIsOn() {
         assertEquals(0f, TextFxMath.writeFill(0.5f))
@@ -299,5 +323,25 @@ class SkeletonTest {
         val covered = strokes.flatten().map { it.y * w + it.x }.toSet()
         assertTrue(skel.indices.filter { skel[it] }.all { it in covered })
         assertTrue(strokes.first().first().y < 12 || strokes.first().first().x > 28)
+    }
+}
+
+class LyricStackTest {
+    @Test fun heroIsTheLongestWordAndNeedsTwoWords() {
+        assertEquals(-1, LyricStackMath.hero(listOf("خيال"), null))
+        assertEquals(1, LyricStackMath.hero(listOf("مر", "خيال", "بي"), null))
+        assertEquals(0, LyricStackMath.hero(listOf("same", "size"), null))
+    }
+
+    @Test fun keyWordWinsWhenEmphasisPicksOne() {
+        val e = WordEmphasis(keywords = true, list = listOf("بي"))
+        assertEquals(2, LyricStackMath.hero(listOf("مر", "خيال", "بي"), e))
+    }
+
+    @Test fun smallWordsMoveAwayFromTheHero() {
+        val s = LyricStack(big = 2f)
+        assertTrue(LyricStackMath.pushLines(s, true) < 0f)
+        assertTrue(LyricStackMath.pushLines(s, false) > 0f)
+        assertEquals(0f, LyricStackMath.pushLines(LyricStack(big = 1f), true))
     }
 }

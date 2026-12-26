@@ -52,6 +52,7 @@ import dev.itedit.core.project.TrendStyle
 import dev.itedit.core.project.Trends
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.WordAnimation
+import dev.itedit.core.project.LyricStack
 import dev.itedit.core.project.WordEmphasis
 import dev.itedit.core.project.WordFx
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +97,8 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
             val inFx = category == CaptionPresets.Category.TEXT_FX
             val inKinetic = category == CaptionPresets.Category.KINETIC
             val inDepth = category == CaptionPresets.Category.DEPTH
-            val rowIsFx = inFx || inKinetic || inDepth
+            val inEcho = category == CaptionPresets.Category.ECHO
+            val rowIsFx = inFx || inKinetic || inDepth || inEcho
             val fxNow = style.fx ?: TextFx()
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "none") {
@@ -104,12 +106,14 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         inFx -> style.copy(fx = fxNow.clearBase().takeIf { it.isOn })
                         inKinetic -> style.copy(fx = fxNow.clearKinetic().takeIf { it.isOn })
                         inDepth -> style.copy(fx = fxNow.clearDepth().takeIf { it.isOn })
+                        inEcho -> style.copy(fx = fxNow.clearEcho().takeIf { it.isOn })
                         else -> CaptionPresets.apply(style, CaptionPresets.NONE)
                     }
                     val noneOn = when {
                         inFx -> !fxNow.base().isOn
                         inKinetic -> !fxNow.kinetic.isOn
                         inDepth -> !fxNow.depth.isOn
+                        inEcho -> !fxNow.echo.isOn
                         else -> style.presetId == "none"
                     }
                     StyleTile(CaptionPresets.NONE.copy(style = plain), selected = noneOn, sample, clockUs, typeface) { onChange(plain) }
@@ -126,6 +130,7 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                         inFx -> fxNow.base() == preset.style.fx?.base()
                         inKinetic -> fxNow.kinetic == preset.style.fx?.kinetic
                         inDepth -> fxNow.depth == preset.style.fx?.depth
+                        inEcho -> fxNow.echo == preset.style.fx?.echo
                         else -> style.presetId == preset.id
                     }
                     StyleTile(shown, selected = on, sample, clockUs, typeface) {
@@ -198,6 +203,7 @@ internal fun CaptionFxControls(style: SubtitleStyle, arabic: Boolean, onChange: 
     fun save(f: TextFx) = onChange(style.copy(fx = f.takeIf { it.isOn }))
     TextFxControls(fx, { drag = it }, { drag = null; save(it) }, { drag?.let(::save); drag = null }, arabic = arabic, speechSync = true)
     EmphasisControls(style, onChange)
+    LyricStackControls(style, onChange)
 }
 
 /** Key words in colour and bigger, plus auto emoji (AutoCut-style); the word list is comma separated, empty = automatic. */
@@ -218,6 +224,19 @@ private fun EmphasisControls(style: SubtitleStyle, onChange: (SubtitleStyle) -> 
             words, { words = it; save(e.copy(list = it.split(',', '،').map(String::trim).filter(String::isNotEmpty))) },
             Modifier.fillMaxWidth(), label = { Text("Your words (empty = automatic)") }, singleLine = true,
         )
+    }
+}
+
+/** Mixed-size lyric layout: a big hero word with small words above and below. */
+@Composable
+private fun LyricStackControls(style: SubtitleStyle, onChange: (SubtitleStyle) -> Unit) {
+    val s = style.stack
+    Text("Lyric layout", style = MaterialTheme.typography.labelLarge)
+    FilterChip(s != null, { onChange(style.copy(stack = if (s == null) LyricStack() else null)) }, { Text("Big word with small words around it") })
+    if (s != null) {
+        StyleSlider("Big word", s.big, 1f..3f) { onChange(style.copy(stack = s.copy(big = it))) }
+        StyleSlider("Small words", s.small, 0.3f..1f) { onChange(style.copy(stack = s.copy(small = it))) }
+        Text("Use it with 3 to 6 words on screen. The longest word, or your key word, is the big one.", style = MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -13,6 +13,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import dev.itedit.core.project.ArabicText
 import dev.itedit.core.project.CaptionWords
+import dev.itedit.core.project.LyricStackMath
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TextFxMath
 import dev.itedit.core.project.TextReveal
@@ -104,9 +105,12 @@ class CaptionRenderer {
         val sb = StringBuilder()
         val ranges = ArrayList<IntRange>(group.count())
         var prevEnd = -1
+        // Lyric layout: the hero word sits alone on its line, so a line break goes before and after it.
+        val stack = style.stack
+        val hero = if (stack == null) -1 else LyricStackMath.hero(group.map { fullText.substring(cue.words[it].start, cue.words[it].end) }, style.emphasis?.takeIf { it.isOn })
         group.forEachIndexed { k, i ->
             val word = cue.words[i]
-            if (prevEnd >= 0) sb.append(fullText, prevEnd, word.start)
+            if (prevEnd >= 0) { if (hero >= 0 && (k == hero || k == hero + 1)) sb.append('\n') else sb.append(fullText, prevEnd, word.start) }
             val raw = fullText.substring(word.start, word.end)
             val shown = ArabicText.stretch(raw, frames[k].kashida)
             val s = sb.length
@@ -156,7 +160,18 @@ class CaptionRenderer {
         fun words() {
             if (fillA > 0f) {
                 val inner = if (prog < 1f) canvas.saveLayerAlpha(null, (fillA * 255).toInt()) else -1
-                ranges.forEachIndexed { k, r -> if (frames[k].visible) drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k) }
+                val heroLine = if (hero >= 0) layout.getLineForOffset(ranges[hero].first) else -1
+                ranges.forEachIndexed { k, r ->
+                    if (!frames[k].visible) return@forEachIndexed
+                    val look = if (stack == null || hero < 0) null else when {
+                        k == hero -> stack.big.coerceIn(1f, 3f) to 0f
+                        else -> {
+                            val above = layout.getLineForOffset(r.first) < heroLine
+                            stack.small.coerceIn(0.3f, 1f) to LyricStackMath.pushLines(stack, above) * (layout.getLineBottom(heroLine) - layout.getLineTop(heroLine))
+                        }
+                    }
+                    drawWord(canvas, layout, text, r, frames[k], style, size, h, group.first + k, look?.first ?: 1f, look?.second ?: 0f)
+                }
                 if (inner >= 0) canvas.restoreToCount(inner)
             }
         }
@@ -167,6 +182,7 @@ class CaptionRenderer {
             val kinetic = fx.kinetic.takeIf { it.isOn }
             fun shown() { if (writing) drawWrite(canvas, lines, fx, prog, size, layout.isRtlCharAt(0), "$text|${layout.paint.typeface?.hashCode()}|${layout.paint.textSize}|${layout.width}", box) { words() } else words() }
             val starts = group.map { (cue.words[it].startUs - groupStart).coerceAtLeast(0) }
+            if (fx.echo.isOn) drawEcho(canvas, outline, fx.echo, style.color, local, groupUs, size, box)
             drawDepth(canvas, fx.depth, local / 1e6f, box, size) {
                 drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, groupUs), box, layout.isRtlCharAt(0), size, outline) {
                     if (kinetic != null) drawKinetic(canvas, layout, text, kinetic, local, groupUs, size, ranges, starts) { shown() } else shown()
@@ -205,7 +221,7 @@ class CaptionRenderer {
 
     private fun drawWord(
         canvas: Canvas, layout: StaticLayout, text: String, r: IntRange, f: WordFrame,
-        style: SubtitleStyle, size: Float, h: Int, index: Int,
+        style: SubtitleStyle, size: Float, h: Int, index: Int, stackScale: Float = 1f, stackDy: Float = 0f,
     ) {
         val start = r.first
         val end = r.last + 1
@@ -228,9 +244,10 @@ class CaptionRenderer {
         val emoji = emphasis?.let { WordEmphasisMath.emojiFor(it, wordText) }
 
         val save = canvas.save()
-        canvas.translate(f.dx * size, f.dy * size)
+        canvas.translate(f.dx * size, f.dy * size + stackDy)
         canvas.rotate(f.rotation, cx, cy)
         canvas.scale(f.scale, f.scale, cx, cy)
+        if (stackScale != 1f) canvas.scale(stackScale, stackScale, cx, cy)
         if (key) canvas.scale(emphasis!!.scale.coerceIn(1f, 1.6f), emphasis.scale.coerceIn(1f, 1.6f), cx, cy)
 
         if (f.box > 0f) {
