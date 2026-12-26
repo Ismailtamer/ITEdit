@@ -94,6 +94,31 @@ object ProviderCalls {
         }
     }
 
+    /** Free-tier model that allows Grounding with Google Search (checked against the pricing page 2026-12-26). */
+    const val LIVE_SEARCH_MODEL = "gemini-2.5-flash-lite"
+
+    /** A Gemini call with Google Search grounding: the answer comes from a live web search. One request, no streaming. */
+    fun geminiSearch(config: ProviderConfig, req: AiRequest): HttpCall {
+        val base = config.baseUrl.trim().trimEnd('/')
+        return HttpCall(
+            "$base/models/$LIVE_SEARCH_MODEL:generateContent",
+            mapOf("x-goog-api-key" to config.apiKey.trim()),
+            buildJsonObject {
+                putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", req.system) } } }
+                putJsonArray("contents") { addJsonObject { put("role", "user"); putJsonArray("parts") { addJsonObject { put("text", req.prompt) } } } }
+                putJsonArray("tools") { addJsonObject { putJsonObject("google_search") {} } }
+            }.toString(),
+        )
+    }
+
+    /** Web pages a grounded Gemini reply was based on (empty when it did not search). */
+    fun groundingSources(body: String): List<String> = runCatching {
+        Json.parseToJsonElement(body).jsonObject["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("groundingMetadata")?.jsonObject?.get("groundingChunks")?.jsonArray
+            ?.mapNotNull { (it as? JsonObject)?.get("web")?.jsonObject?.get("title")?.jsonPrimitive?.contentOrNull }
+            ?.distinct().orEmpty()
+    }.getOrDefault(emptyList())
+
     /** Authorization header for [key]; none when blank (self-hosted engines without a key). */
     fun bearer(key: String): Map<String, String> =
         if (key.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer ${key.trim()}")
