@@ -21,7 +21,10 @@ private val cache = object : LinkedHashMap<String, List<Path>>(16, 0.75f, true) 
  * top to bottom. Results are cached by [key] (text, font, size, width) because the export asks for every frame.
  */
 internal fun penStrokes(key: String, lines: List<Path>, size: Float, rtl: Boolean): List<Path> = synchronized(cache) {
-    cache.getOrPut(key) { lines.flatMap { lineStrokes(it, size, rtl) } }
+    // Where each line sits (alignment, spacing, wrapping) is part of the key, not just the text and font.
+    val rect = RectF()
+    val where = lines.joinToString(";") { l -> l.computeBounds(rect, true); "${rect.left.toInt()},${rect.top.toInt()},${rect.right.toInt()},${rect.bottom.toInt()}" }
+    cache.getOrPut("$key|$where|$rtl") { lines.flatMap { lineStrokes(it, size, rtl) } }
 }
 
 private fun lineStrokes(line: Path, size: Float, rtl: Boolean): List<Path> {
