@@ -146,7 +146,7 @@ internal fun drawEcho(canvas: Canvas, outline: Path, e: Echo, color: Int, localU
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         this.color = (color and 0x00FFFFFF) or (((Color.alpha(color) / 255f) * a * 255f).toInt().coerceIn(0, 255) shl 24)
-        if (e.blur > 0f) maskFilter = BlurMaskFilter((e.blur * size * s).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        if (e.blur > 0f) maskFilter = BlurMaskFilter((e.blur * size).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
     }
     val save = canvas.save()
     canvas.translate(e.dx * bounds.width(), e.dy * bounds.height())
