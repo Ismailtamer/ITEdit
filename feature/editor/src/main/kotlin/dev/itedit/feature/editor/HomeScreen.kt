@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,8 +88,12 @@ import java.time.ZoneId
 @Composable
 internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
+    val holder = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) { if (tab == 0) LibraryPane(vm, onNewProject) else SettingsScreen(vm) }
+        // The holder keeps each tab's saved state (folder, search, view) while the other tab is showing.
+        Box(Modifier.weight(1f)) {
+            holder.SaveableStateProvider(tab) { if (tab == 0) LibraryPane(vm, onNewProject) else SettingsScreen(vm) }
+        }
         NavigationBar {
             NavigationBarItem(tab == 0, { tab = 0 }, { Icon(HomeIcons.Folder, null) }, label = { Text("Projects") })
             NavigationBarItem(tab == 1, { tab = 1 }, { Icon(HomeIcons.Settings, null) }, label = { Text("Settings") })
