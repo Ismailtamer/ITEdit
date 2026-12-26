@@ -236,6 +236,18 @@ class Depth3DTest {
         assertTrue(Depth3DMath.project(-50f, 20f, 0f, 40f, 500f).first != 0f && near == 0f && far != 20f)
     }
 
+    @Test fun writeOnRevealsInOrderWithoutMoving() {
+        val k = KineticFx(KineticKind.WRITE, KineticUnit.LETTER, ease = KineticEase.LINEAR, stagger = 0.5f, distance = 0f)
+        val t = 600_000L
+        val first = KineticMath.frame(k, 0, 0, 4, t, 10_000_000)
+        val last = KineticMath.frame(k, 3, 3, 4, t, 10_000_000)
+        assertTrue(first.alpha > last.alpha)
+        assertEquals(0f, first.dx)
+        assertEquals(0f, first.dy)
+        assertEquals(1f, first.scaleX)
+        assertEquals(1f, KineticMath.frame(k, 3, 3, 4, 9_000_000, 10_000_000).alpha)
+    }
+
     @Test fun threeDCombinesWithKineticAndEffects() {
         val fx = TextFx(reveal = TextReveal.TRACE, kinetic = KineticFx(KineticKind.RISE), depth = Depth3D(extrude = 0.1f))
         assertTrue(fx.clearDepth().kinetic.isOn && !fx.clearDepth().depth.isOn)
