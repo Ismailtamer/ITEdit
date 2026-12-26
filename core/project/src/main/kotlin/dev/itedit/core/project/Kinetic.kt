@@ -11,7 +11,7 @@ import kotlin.math.sin
 /** How each unit of a kinetic title moves in. */
 @Serializable
 enum class KineticKind(val label: String) {
-    NONE("None"), RISE("Rise"), DROP("Drop"), SLIDE("Slide"), ZOOM("Zoom"), SPIN("Spin"), FLIP("Flip"), TRACK("Tracking")
+    NONE("None"), RISE("Rise"), DROP("Drop"), SLIDE("Slide"), ZOOM("Zoom"), SPIN("Spin"), FLIP("Flip"), TURN("Turn 3D"), TUMBLE("Tumble 3D"), TRACK("Tracking")
 }
 
 /** What moves separately: words, single letters (Latin only, Arabic always moves whole words) or lines. */
@@ -79,6 +79,8 @@ data class KineticFx(
             "Zoom through" to KineticFx(KineticKind.ZOOM, startScale = 3f, ease = KineticEase.OUT),
             "Spin letters" to KineticFx(KineticKind.SPIN, KineticUnit.LETTER, startScale = 0.2f, rotation = 180f, stagger = 0.2f),
             "Flip" to KineticFx(KineticKind.FLIP, KineticUnit.LETTER, ease = KineticEase.OUT, stagger = 0.25f),
+            "Turn 3D" to KineticFx(KineticKind.TURN, KineticUnit.LETTER, rotation = 90f, ease = KineticEase.BACK, stagger = 0.25f),
+            "Tumble 3D" to KineticFx(KineticKind.TUMBLE, KineticUnit.LETTER, rotation = 90f, ease = KineticEase.OUT, stagger = 0.25f),
             "Tracking" to KineticFx(KineticKind.TRACK, KineticUnit.LETTER, ease = KineticEase.OUT, stagger = 0f, distance = 1.5f),
             "Elastic" to KineticFx(KineticKind.RISE, KineticUnit.LETTER, ease = KineticEase.ELASTIC, stagger = 0.2f),
             "Random pop" to KineticFx(KineticKind.ZOOM, KineticUnit.LETTER, order = KineticOrder.RANDOM, ease = KineticEase.BACK, stagger = 0.3f),
@@ -100,6 +102,9 @@ data class UnitFrame(
     val scaleX: Float = 1f,
     val scaleY: Float = 1f,
     val rotation: Float = 0f,
+    /** 3D turn about the horizontal and vertical axes, degrees (turn, tumble). */
+    val rotX: Float = 0f,
+    val rotY: Float = 0f,
 )
 
 /** Pure timing and motion maths of [KineticFx]; the painter only draws. */
@@ -148,6 +153,8 @@ object KineticMath {
         var sx = 1f
         var sy = 1f
         var rot = 0f
+        var rotX = 0f
+        var rotY = 0f
         fun travel(auto: KineticDir) {
             val (vx, vy) = dirVec(if (k.dir == KineticDir.AUTO) auto else k.dir, rank)
             dx = vx * r * dist * 0.8f
@@ -160,6 +167,8 @@ object KineticMath {
             KineticKind.ZOOM -> { val s = k.startScale + (1f - k.startScale) * e; sx = s; sy = s }
             KineticKind.SPIN -> { val s = k.startScale + (1f - k.startScale) * e; sx = s; sy = s; rot = k.rotation * r }
             KineticKind.FLIP -> sy = cos(PI.toFloat() * r)
+            KineticKind.TURN -> rotY = k.rotation * r
+            KineticKind.TUMBLE -> rotX = k.rotation * r
             KineticKind.TRACK -> spread = r * dist * 1.5f
             KineticKind.NONE -> Unit
         }
@@ -185,7 +194,7 @@ object KineticMath {
             k.fade -> (p * 2.5f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
             else -> if (p > 0f) 1f else 0f
         }
-        return UnitFrame(alpha, dx, dy, spread, sx, sy, rot)
+        return UnitFrame(alpha, dx, dy, spread, sx, sy, rot, rotX, rotY)
     }
 
     /** Unit vector (x right, y down) a unit travels *from*, as the direction it comes from. */

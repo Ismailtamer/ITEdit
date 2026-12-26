@@ -196,8 +196,52 @@ class KineticTest {
     @Test fun kineticStacksWithOtherEffects() {
         val fx = TextFx(reveal = TextReveal.TRACE, kinetic = rise)
         assertTrue(fx.isOn)
-        assertTrue(!fx.withoutKinetic().kinetic.isOn)
-        assertEquals(rise, fx.onlyKinetic().kinetic)
+        assertTrue(!fx.clearKinetic().kinetic.isOn)
+        assertEquals(rise, fx.clearBase().kinetic)
+        assertTrue(!fx.clearBase().reveal.let { it != TextReveal.NONE })
         assertTrue(TextFx(kinetic = rise).isOn)
+    }
+}
+
+class Depth3DTest {
+    @Test fun offIsOffAndPresetsAreOn() {
+        assertTrue(!Depth3D().isOn)
+        assertTrue(Depth3D.PRESETS.all { it.second.isOn })
+    }
+
+    @Test fun spinTurnsAndAnglesWrap() {
+        val d = Depth3D(spinY = 90f, tiltX = 10f)
+        assertEquals(10f, Depth3DMath.angles(d, 0f).first)
+        assertEquals(90f, Depth3DMath.angles(d, 1f).second)
+        assertEquals(-90f, Depth3DMath.angles(d, 3f).second, 1e-3f)
+    }
+
+    @Test fun bodyLayersGrowWithDepthAndGetDarker() {
+        assertEquals(0, Depth3DMath.steps(Depth3D()))
+        assertTrue(Depth3DMath.steps(Depth3D(extrude = 0.3f)) > Depth3DMath.steps(Depth3D(extrude = 0.05f)))
+        assertEquals(12, Depth3DMath.steps(Depth3D(extrude = 1f)))
+        val d = Depth3D(extrude = 0.2f, extrudeAngle = 0f)
+        val (dx, dy) = Depth3DMath.offset(d, 8, 8, 100f)
+        assertEquals(20f, dx, 1e-3f)
+        assertEquals(0f, dy, 1e-3f)
+        assertTrue(Depth3DMath.darkness(d, 8, 8) > Depth3DMath.darkness(d, 2, 8))
+    }
+
+    @Test fun projectionKeepsFlatTextAndShrinksTheFarSide() {
+        val (x, y) = Depth3DMath.project(50f, 20f, 0f, 0f, 500f)
+        assertEquals(50f, x, 1e-3f)
+        assertEquals(20f, y, 1e-3f)
+        val near = Depth3DMath.project(50f, 0f, 0f, 40f, 500f).second
+        val far = Depth3DMath.project(-50f, 20f, 0f, 40f, 500f).second
+        assertTrue(Depth3DMath.project(-50f, 20f, 0f, 40f, 500f).first != 0f && near == 0f && far != 20f)
+    }
+
+    @Test fun threeDCombinesWithKineticAndEffects() {
+        val fx = TextFx(reveal = TextReveal.TRACE, kinetic = KineticFx(KineticKind.RISE), depth = Depth3D(extrude = 0.1f))
+        assertTrue(fx.clearDepth().kinetic.isOn && !fx.clearDepth().depth.isOn)
+        assertTrue(fx.clearBase().depth.isOn && fx.clearBase().kinetic.isOn)
+        assertTrue(!fx.base().kinetic.isOn && !fx.base().depth.isOn)
+        val turn = KineticMath.frame(KineticFx(KineticKind.TURN, ease = KineticEase.OUT), 0, 0, 1, 0, 3_000_000)
+        assertTrue(turn.rotY != 0f)
     }
 }

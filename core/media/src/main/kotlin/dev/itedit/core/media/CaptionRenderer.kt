@@ -161,8 +161,10 @@ class CaptionRenderer {
             val box = RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad)
             val kinetic = fx.kinetic.takeIf { it.isOn }
             val starts = group.map { (cue.words[it].startUs - groupStart).coerceAtLeast(0) }
-            drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, groupUs), box, layout.isRtlCharAt(0), size, outline) {
-                if (kinetic != null) drawKinetic(canvas, layout, text, kinetic, local, groupUs, size, ranges, starts) { words() } else words()
+            drawDepth(canvas, fx.depth, local / 1e6f, box, size) {
+                drawLit(canvas, fx, TextFxMath.lightProgress(fx, local, groupUs), box, layout.isRtlCharAt(0), size, outline) {
+                    if (kinetic != null) drawKinetic(canvas, layout, text, kinetic, local, groupUs, size, ranges, starts) { words() } else words()
+                }
             }
             if (reveal != null && prog < 1f) drawTrace(canvas, lines, reveal, prog, style.color, size, layout.isRtlCharAt(0))
             if (fx.sparkle.overlay) {
