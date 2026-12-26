@@ -84,8 +84,11 @@ import kotlinx.coroutines.withContext
 
 /** Draws the titles over the preview with the same renderer as export (P2-09). */
 @Composable
-internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, brand: BrandStore, elements: ElementLibrary, modifier: Modifier = Modifier) {
-    val layers = remember(doc) { Titles.layers(doc) }
+internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, brand: BrandStore, elements: ElementLibrary, modifier: Modifier = Modifier, settledId: String? = null) {
+    // The selected title shows fully settled (no fade/pop at its first frame), so it never looks invisible while editing.
+    val layers = remember(doc, settledId) {
+        Titles.layers(doc).map { if (it.clipId == settledId) it.copy(style = it.style.copy(animIn = TitleAnim.NONE, animOut = TitleAnim.NONE)) else it }
+    }
     if (layers.none { it.isActive(playheadUs) }) return
     val keys = layers.mapNotNull { it.style.fontKey }.toSet()
     val faces by produceState(emptyMap<String, Typeface>(), keys) {
