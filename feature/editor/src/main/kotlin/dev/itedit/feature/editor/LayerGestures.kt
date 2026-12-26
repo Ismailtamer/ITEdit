@@ -70,7 +70,9 @@ internal const val GUIDE_SNAPPED = 2
 
 /** Centre guide while a caption is dragged: dim, then bright when its centre sits on the frame centre. */
 internal const val GUIDE_MOVING = 3
-internal const val GUIDE_CENTERED = 4
+internal const val GUIDE_CENTERED_X = 4
+internal const val GUIDE_CENTERED_Y = 5
+internal const val GUIDE_CENTERED_XY = 6
 
 /** How close (fraction of the frame) a dragged caption must be to the centre to lock onto it. */
 internal const val CENTER_SNAP = 0.012f

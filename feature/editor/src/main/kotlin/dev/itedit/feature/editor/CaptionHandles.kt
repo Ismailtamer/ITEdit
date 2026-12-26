@@ -178,7 +178,7 @@ internal fun Modifier.captionGestures(
                     rawY = (rawY + pan.y / size.height).coerceIn(0f, 1f)
                     val onX = kotlin.math.abs(rawX - 0.5f) <= CENTER_SNAP
                     val onY = kotlin.math.abs(rawY - 0.5f) <= CENTER_SNAP
-                    if (pan != Offset.Zero) onGuide(if (onX || onY) GUIDE_CENTERED else GUIDE_MOVING)
+                    if (pan != Offset.Zero && rot == 0f) onGuide(if (onX && onY) GUIDE_CENTERED_XY else if (onX) GUIDE_CENTERED_X else if (onY) GUIDE_CENTERED_Y else GUIDE_MOVING)
                     p = p.copy(
                         x = if (onX) 0.5f else rawX,
                         y = if (onY) 0.5f else rawY,
