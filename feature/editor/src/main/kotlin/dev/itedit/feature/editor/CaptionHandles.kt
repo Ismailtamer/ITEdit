@@ -58,6 +58,10 @@ private enum class Handle { EDIT, MORE, MOVE, SCALE }
 
 private val AMBER = Color(0xFFE0A526)
 
+/** The caption's box as fractions of a [w] x [h] frame, for alignment guides. */
+internal fun captionFraction(renderer: CaptionRenderer, c: ActiveCaption, w: Int, h: Int, timeUs: Long): Rect? =
+    renderer.bounds(w, h, c.cue, c.style, timeUs, c.typeface)?.let { Rect(it.left / w, it.top / h, it.right / w, it.bottom / h) }
+
 private fun RectF.toRect() = Rect(left, top, right, bottom)
 
 /** Pixel box of the caption (with room for the corner handles) for a preview of [size]. */
@@ -105,6 +109,8 @@ internal fun Modifier.captionGestures(
     onDrag: (CaptionDrag?) -> Unit,
     onCommit: (CaptionDrag) -> Unit,
     onGuide: (Int) -> Unit = {},
+    others: (Int, Int, Long) -> List<Rect> = { _, _, _ -> emptyList() },
+    onAlign: (List<Float>, List<Float>) -> Unit = { _, _ -> },
 ): Modifier = pointerInput(Unit) {
     val renderer = CaptionRenderer()
     var lastTapAt = 0L
@@ -151,6 +157,7 @@ internal fun Modifier.captionGestures(
         var rawRotation = p.rotation
         var rawX = p.x
         var rawY = p.y
+        val targets = others(size.width, size.height, playhead())
         val center = box.center
         do {
             val e = awaitPointerEvent()
@@ -176,12 +183,11 @@ internal fun Modifier.captionGestures(
                     }
                     rawX = (rawX + pan.x / size.width).coerceIn(0f, 1f)
                     rawY = (rawY + pan.y / size.height).coerceIn(0f, 1f)
-                    val onX = kotlin.math.abs(rawX - 0.5f) <= CENTER_SNAP
-                    val onY = kotlin.math.abs(rawY - 0.5f) <= CENTER_SNAP
-                    if (pan != Offset.Zero && rot == 0f) onGuide(if (onX && onY) GUIDE_CENTERED_XY else if (onX) GUIDE_CENTERED_X else if (onY) GUIDE_CENTERED_Y else GUIDE_MOVING)
+                    val al = alignBox(rawX, rawY, box.width / 2f / size.width, box.height / 2f / size.height, targets)
+                    if (pan != Offset.Zero && rot == 0f) { onGuide(GUIDE_MOVING); onAlign(al.xs, al.ys) }
                     p = p.copy(
-                        x = if (onX) 0.5f else rawX,
-                        y = if (onY) 0.5f else rawY,
+                        x = al.cx.coerceIn(0f, 1f),
+                        y = al.cy.coerceIn(0f, 1f),
                         scale = if (handle == Handle.MOVE) p.scale else (p.scale * zoom).coerceIn(0.3f, 4f),
                         rotation = rotation,
                     )
@@ -191,6 +197,7 @@ internal fun Modifier.captionGestures(
         } while (e.changes.any { it.pressed })
         onDrag(null)
         onGuide(GUIDE_NONE)
+        onAlign(emptyList(), emptyList())
         if (moved) onCommit(CaptionDrag(c.clipId, p))
     }
 }

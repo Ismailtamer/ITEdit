@@ -675,6 +675,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         var captionDrag by remember { mutableStateOf<CaptionDrag?>(null) }
         val activeCaption = rememberActiveCaption(doc, state.playheadUs, vm.fonts, captionPanel.override, captionDrag)
         val activeCaptionNow by rememberUpdatedState(activeCaption)
+        var alignXs by remember { mutableStateOf<List<Float>>(emptyList()) }
+        var alignYs by remember { mutableStateOf<List<Float>>(emptyList()) }
+        val alignRenderer = remember { dev.itedit.core.media.CaptionRenderer() }
+        fun titleBoxes(w: Int, h: Int, t: Long, except: String?) = titleLayersNow
+            .filter { it.clipId.isNotEmpty() && it.clipId != except && it.isActive(t) }
+            .map { dev.itedit.core.media.TitleRenderer.frameBounds(w, h, it, t, null).let { r -> androidx.compose.ui.geometry.Rect(r.left, r.top, r.right, r.bottom) } }
         val selectedCaptionNow by rememberUpdatedState(selectedCaption != null && selectedCaption.id == activeCaption?.clipId)
         // While a text or caption panel is open (keyboard up) the preview shrinks to its share, keeping its ratio,
         // so the panel and its text box always stay visible.
@@ -700,7 +706,18 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                         } else vm.togglePlay()
                     }
                     lastPreviewTap = now
-                }, onGuide = { rotationGuide = it })
+                }, onGuide = { rotationGuide = it },
+                    selfHalf = { w, h, t ->
+                        titleLayersNow.firstOrNull { it.clipId == gestureClip?.id }?.let {
+                            val r = dev.itedit.core.media.TitleRenderer.frameBounds(w, h, it, t, null)
+                            androidx.compose.ui.geometry.Offset(r.width() / 2f, r.height() / 2f)
+                        }
+                    },
+                    others = { w, h, t ->
+                        if (titleLayersNow.none { it.clipId == gestureClip?.id }) emptyList()
+                        else titleBoxes(w, h, t, gestureClip?.id) + listOfNotNull(activeCaptionNow?.let { captionFraction(alignRenderer, it, w, h, t) })
+                    },
+                    onAlign = { xs, ys -> alignXs = xs; alignYs = ys })
                 .titleGestures(
                     layers = { titleLayersNow }, playhead = { gesturePlayhead }, selectedId = { gestureClip?.id },
                     onSelect = vm::select, onEdit = editClip,
@@ -710,6 +727,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     onSelect = vm::select, onEdit = editClip, onMore = { showMore = true },
                     onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
                     onGuide = { rotationGuide = it },
+                    others = { w, h, t -> titleBoxes(w, h, t, null) },
+                    onAlign = { xs, ys -> alignXs = xs; alignYs = ys },
                 )
                 .cornerGestures(vm, { doc }, { gestureClip }, { gesturePlayhead }, onEdit = editClip, onMore = { showMore = true }),
             contentAlignment = Alignment.Center,
@@ -741,11 +760,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
                     val amber = Color(0xFFFFC107)
                     val dim = Color.White.copy(alpha = 0.6f)
-                    val g = rotationGuide
-                    val xOn = g == GUIDE_SNAPPED || g == GUIDE_CENTERED_X || g == GUIDE_CENTERED_XY
-                    val yOn = g == GUIDE_SNAPPED || g == GUIDE_CENTERED_Y || g == GUIDE_CENTERED_XY
-                    drawLine(if (yOn) amber else dim, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), 3f, pathEffect = dash)
-                    drawLine(if (xOn) amber else dim, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 3f, pathEffect = dash)
+                    val snapped = rotationGuide == GUIDE_SNAPPED
+                    val mid = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+                    drawLine(if (snapped) amber else dim, androidx.compose.ui.geometry.Offset(0f, mid.y), androidx.compose.ui.geometry.Offset(size.width, mid.y), 3f, pathEffect = dash)
+                    drawLine(if (snapped) amber else dim, androidx.compose.ui.geometry.Offset(mid.x, 0f), androidx.compose.ui.geometry.Offset(mid.x, size.height), 3f, pathEffect = dash)
+                    for (fx in alignXs) drawLine(amber, androidx.compose.ui.geometry.Offset(fx * size.width, 0f), androidx.compose.ui.geometry.Offset(fx * size.width, size.height), 3f, pathEffect = dash)
+                    for (fy in alignYs) drawLine(amber, androidx.compose.ui.geometry.Offset(0f, fy * size.height), androidx.compose.ui.geometry.Offset(size.width, fy * size.height), 3f, pathEffect = dash)
                 }
             }
         }
