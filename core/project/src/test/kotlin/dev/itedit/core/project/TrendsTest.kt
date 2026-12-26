@@ -1,0 +1,37 @@
+package dev.itedit.core.project
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class TrendsTest {
+    private fun item(id: String, lang: String) = """{"id":"$id","name":"N $id","lang":"$lang"}"""
+
+    @Test fun parsesFencedReplyAndCleansValues() {
+        val reply = "```json\n[{\"id\":\"Neon Pop!\",\"name\":\" Neon \",\"lang\":\"AR\",\"wordsOnScreen\":99,\"sizeFraction\":5}]\n```"
+        val s = Trends.parse(reply).single()
+        assertEquals("neon-pop", s.id); assertEquals("ar", s.lang); assertEquals(5, s.wordsOnScreen); assertEquals(0.14f, s.sizeFraction)
+    }
+
+    @Test fun parsesManifestObjectAndForcesSource() {
+        val s = Trends.parse("""{"styles":[${item("a", "en")}]}""", "GitHub x/y").single()
+        assertEquals("GitHub x/y", s.source)
+    }
+
+    @Test fun badReplyGivesNothing() { assertTrue(Trends.parse("sorry, I can't").isEmpty()) }
+
+    @Test fun balanceKeepsArabicAtHalf() {
+        val list = Trends.parse("[" + (1..3).joinToString(",") { item("a$it", "ar") } + "," + (1..8).joinToString(",") { item("e$it", "en") } + "]")
+        val b = Trends.balance(list)
+        assertEquals(3, b.count { it.lang == "ar" }); assertEquals(3, b.count { it.lang != "ar" })
+    }
+
+    @Test fun applyKeepsFontAndMapsUnknownNamesToNone() {
+        val t = Trends.parse("""[{"id":"x","name":"X","wordFx":"karaoke","sparkle":"bogus","color":"#FF0000","boxColor":"zz","box":"#00FF00"}]""").single()
+        val out = Trends.apply(SubtitleStyle(fontKey = "font1", positionY = 0.5f), t)
+        assertEquals("font1", out.fontKey); assertEquals(0.5f, out.positionY)
+        assertEquals(WordFx.KARAOKE, out.wordFx); assertEquals(0xFFFF0000.toInt(), out.color); assertEquals(0xFF00FF00.toInt(), out.boxColor)
+        assertNull(out.fx); assertEquals("trend:x", out.presetId)
+    }
+}

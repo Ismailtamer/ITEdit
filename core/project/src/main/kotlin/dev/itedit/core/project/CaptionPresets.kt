@@ -10,7 +10,7 @@ object CaptionPresets {
     data class Preset(val id: String, val name: String, val style: SubtitleStyle, val category: Category)
 
     enum class Category(val label: String) {
-        WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic"), TEXT_LOOKS("Text styles"), TEXT_FX("Text effects"), KINETIC("Kinetic"), DEPTH("3D")
+        WORD_SYNC("Word sync"), ANIMATED("Animated"), CLASSIC("Classic"), ARABIC("Arabic"), TEXT_LOOKS("Text styles"), TEXT_FX("Text effects"), KINETIC("Kinetic"), DEPTH("3D"), TRENDING("Trending")
     }
 
     private const val WHITE = 0xFFFFFFFF.toInt()

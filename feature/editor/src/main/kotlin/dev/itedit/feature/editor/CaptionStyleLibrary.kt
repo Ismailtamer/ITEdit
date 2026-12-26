@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,9 +46,13 @@ import dev.itedit.core.project.CaptionPresets
 import dev.itedit.core.project.CaptionWords
 import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TextFx
+import dev.itedit.core.project.TrendStyle
+import dev.itedit.core.project.Trends
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.WordAnimation
 import dev.itedit.core.project.WordFx
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private const val SAMPLE_US = 2_400_000L
@@ -61,9 +66,16 @@ private const val SAMPLE_EN = "Every word moves with you"
  * can be fine-tuned.
  */
 @Composable
-internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, showStyles: Boolean = true, showEffects: Boolean = true, showTuning: Boolean = true, onChange: (SubtitleStyle) -> Unit) {
+internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, typeface: Typeface?, showStyles: Boolean = true, showEffects: Boolean = true, showTuning: Boolean = true, trendSettings: AiSettingsStore? = null, onChange: (SubtitleStyle) -> Unit) {
     var category by rememberSaveable { mutableStateOf(CaptionPresets.Category.WORD_SYNC) }
     val arabic = ArabicText.hasArabic(captionText)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val trendStore = remember { TrendStore(context) }
+    var trends by remember { mutableStateOf(emptyList<TrendStyle>()) }
+    var trendsTick by remember { mutableStateOf(0) }
+    var showTrends by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(trendsTick) { trends = withContext(Dispatchers.IO) { trendStore.list() } }
+    if (showTrends && trendSettings != null) TrendsSheet(trendSettings, onAdopted = { trendsTick++ }, onDismiss = { showTrends = false })
     val sample = remember(arabic) { CaptionWords.sample(if (arabic) SAMPLE_AR else SAMPLE_EN, SAMPLE_US) }
     // One clock for every tile; LazyRow composes only the tiles on screen.
     val clockUs by produceState(0L) {
@@ -99,7 +111,13 @@ internal fun CaptionStyleLibrary(style: SubtitleStyle, captionText: String, type
                     }
                     StyleTile(CaptionPresets.NONE.copy(style = plain), selected = noneOn, sample, clockUs, typeface) { onChange(plain) }
                 }
-                items(CaptionPresets.ALL.filter { it.category == category }, key = { it.id }) { preset ->
+                if (category == CaptionPresets.Category.TRENDING) {
+                    if (trendSettings != null) item(key = "update") { OutlinedButton(onClick = { showTrends = true }) { Text("Update") } }
+                    items(trends, key = { "trend:" + it.id }) { t ->
+                        val look = Trends.apply(style, t)
+                        StyleTile(CaptionPresets.Preset("trend:${t.id}", t.name, look, category), selected = style.presetId == "trend:${t.id}", sample, clockUs, typeface) { onChange(look) }
+                    }
+                } else items(CaptionPresets.ALL.filter { it.category == category }, key = { it.id }) { preset ->
                     val shown = if (rowIsFx) preset.copy(style = CaptionPresets.apply(style, preset)) else preset
                     val on = when {
                         inFx -> fxNow.base() == preset.style.fx?.base()
