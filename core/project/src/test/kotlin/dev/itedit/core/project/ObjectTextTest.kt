@@ -53,4 +53,30 @@ class ObjectTextTest {
         assertTrue(rows.map { it.scale }.toSet().size > 1)
         assertTrue(rows.last().y < 100f && rows.first().y == 10f)
     }
+
+    // A filled disc in a 40x40 grid.
+    private val dside = 40
+    private val disc = IntArray(dside * dside) { val x = it % dside - 20; val y = it / dside - 20; if (x * x + y * y <= 15 * 15) 255 else 0 }
+
+    @Test fun distanceGrowsTowardTheMiddle() {
+        val d = ObjectTextMath.edgeDistance(disc, dside)
+        assertEquals(0f, d[0])
+        assertTrue(d[20 * dside + 20] > d[20 * dside + 8] && d[20 * dside + 8] > 0f)
+        assertTrue(d[20 * dside + 20] in 13f..17f)
+    }
+
+    @Test fun meshKeepsOutsideAndEdgeAndSqueezesTheInside() {
+        val cols = 40; val rows = 40
+        val flat = ObjectTextMath.bendMesh(disc, dside, 400, 400, cols, rows, 0f)
+        val bent = ObjectTextMath.bendMesh(disc, dside, 400, 400, cols, rows, 1f)
+        fun idx(i: Int, j: Int) = (j * (cols + 1) + i) * 2
+        // Outside the disc and the exact centre do not move.
+        assertEquals(flat[idx(0, 0)], bent[idx(0, 0)]); assertEquals(flat[idx(20, 20)], bent[idx(20, 20)])
+        // Half way to the edge the point moves toward the middle: x of the right half shrinks.
+        val i = 30
+        assertTrue(bent[idx(i, 20)] < flat[idx(i, 20)] && bent[idx(i, 20)] > 200f)
+        val l = 10
+        assertTrue(bent[idx(l, 20)] > flat[idx(l, 20)] && bent[idx(l, 20)] < 200f)
+        assertTrue(flat.indices.all { bent[it].isFinite() })
+    }
 }

@@ -25,6 +25,8 @@ data class BehindSubject(
     val softness: Float = 0.1f,
     /** How the text relates to the object (titles offer all four, captions the first two). */
     val mode: BehindMode = BehindMode.HIDE,
+    /** FILL only: how strongly the text curves round the object, 0 flat to 1 fully rounded. */
+    val bend: Float = 0.6f,
 ) {
     /** Source time of the base clip at timeline [timeUs]. */
     fun sourceAt(timeUs: Long): Long = speed.sourceAfter(sourceStartUs, (timeUs - clipStartUs).coerceAtLeast(0))
@@ -137,6 +139,69 @@ object ObjectTextMath {
             out.add(FillRow(y, s))
             y += baseH * s
             k++
+        }
+        return out
+    }
+
+    /**
+     * Distance of every object pixel (alpha >= 128) from the object's edge, in grid cells (0 outside), by a two-pass
+     * chamfer sweep.
+     */
+    fun edgeDistance(alpha: IntArray, side: Int): FloatArray {
+        val big = 1e6f
+        val d = FloatArray(side * side) { if (alpha[it] >= 128) big else 0f }
+        val diag = 1.4142f
+        fun at(x: Int, y: Int) = if (x in 0 until side && y in 0 until side) d[y * side + x] else 0f
+        for (y in 0 until side) for (x in 0 until side) {
+            val i = y * side + x
+            if (d[i] == 0f) continue
+            d[i] = minOf(d[i], at(x - 1, y) + 1f, at(x, y - 1) + 1f, at(x - 1, y - 1) + diag, at(x + 1, y - 1) + diag)
+        }
+        for (y in side - 1 downTo 0) for (x in side - 1 downTo 0) {
+            val i = y * side + x
+            if (d[i] == 0f) continue
+            d[i] = minOf(d[i], at(x + 1, y) + 1f, at(x, y + 1) + 1f, at(x + 1, y + 1) + diag, at(x - 1, y + 1) + diag)
+        }
+        return d
+    }
+
+    /**
+     * Mesh that makes a picture the size of the frame look wrapped round the object like a cylinder: the grid of
+     * [cols] x [rows] cells over the [w] x [h] frame, returned as x,y pairs of where each grid point is drawn. Near the
+     * object's edge the text is squeezed along the direction to the edge, the way a curved surface foreshortens it,
+     * and points outside the object stay put. [bend] 0 gives a flat grid.
+     */
+    fun bendMesh(alpha: IntArray, side: Int, w: Int, h: Int, cols: Int, rows: Int, bend: Float): FloatArray {
+        val dist = edgeDistance(alpha, side)
+        val maxD = (dist.maxOrNull() ?: 0f).coerceAtLeast(1f)
+        val a = (0.3f + 0.9f * bend.coerceIn(0f, 1f)).coerceAtMost(1.2f)
+        val norm = Math.sin(a.toDouble()).toFloat()
+        fun t(x: Int, y: Int) = dist[y.coerceIn(0, side - 1) * side + x.coerceIn(0, side - 1)] / maxD
+        val out = FloatArray((cols + 1) * (rows + 1) * 2)
+        var k = 0
+        for (j in 0..rows) for (i in 0..cols) {
+            val qx = i.toFloat() / cols * w
+            val qy = j.toFloat() / rows * h
+            var px = qx
+            var py = qy
+            val gx = (qx / w * side).toInt().coerceIn(0, side - 1)
+            val gy = (qy / h * side).toInt().coerceIn(0, side - 1)
+            val tt = t(gx, gy)
+            if (bend > 0f && tt > 0f) {
+                // Inward gradient of the distance; its opposite points to the nearest edge.
+                var dx = t(gx + 1, gy) - t(gx - 1, gy)
+                var dy = t(gx, gy + 1) - t(gx, gy - 1)
+                val len = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                if (len > 1e-6f) {
+                    dx /= len; dy /= len
+                    val r = 1f - tt.coerceAtMost(1f)
+                    val shift = (Math.sin((a * r).toDouble()).toFloat() / norm - r) * maxD
+                    // Grid cells to pixels, then toward the inside (the shift is negative: squeezed toward the middle).
+                    px = qx - dx * shift * w / side
+                    py = qy - dy * shift * h / side
+                }
+            }
+            out[k++] = px; out[k++] = py
         }
         return out
     }

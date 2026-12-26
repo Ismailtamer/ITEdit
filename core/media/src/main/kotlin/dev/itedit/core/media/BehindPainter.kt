@@ -37,6 +37,17 @@ object BehindPainter {
     /** Forget a cached matte after it was rebuilt or deleted. */
     fun forget(id: String) = synchronized(cache) { cache.remove(id) }
 
+    private const val MESH_COLS = 48
+    private const val MESH_ROWS = 64
+    private var tile: Bitmap? = null
+
+    /** A cleared frame-size picture for the flat text rows, reused between frames. */
+    private fun tileBitmap(w: Int, h: Int): Bitmap = synchronized(mask) {
+        val t = tile?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { tile = it }
+        t.eraseColor(0)
+        t
+    }
+
     private val erase = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
     private val keep = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val mask = Bitmap.createBitmap(SelfieSegmenter.SIDE, SelfieSegmenter.SIDE, Bitmap.Config.ARGB_8888)
@@ -79,7 +90,7 @@ object BehindPainter {
         }
         val rtl = ObjectTextMath.isRtl(text)
         val line = (paint.descent() - paint.ascent()) * style.lineSpacing.coerceIn(0.5f, 3f)
-        fun word(w: String, x: Float, top: Float) {
+        fun word(canvas: Canvas, w: String, x: Float, top: Float) {
             val y = top - paint.ascent()
             if (style.outlineFraction > 0f) {
                 val outline = style.outlineColor
@@ -103,25 +114,33 @@ object BehindPainter {
                 val spots = ObjectTextMath.flow(
                     widths, paint.measureText(" "), line, width, height, margin, margin, rtl,
                 ) { a, b -> ObjectTextMath.freeSpans(alpha, m.side, width, height, a, b, margin, size * 0.3f, size * 1.5f) }
-                for (s in spots) word(words[s.index], s.x, s.y)
+                for (s in spots) word(canvas, words[s.index], s.x, s.y)
             } else {
                 val box = ObjectTextMath.bounds(alpha, m.side) ?: return
                 val saved = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+                // The rows are drawn flat on a picture the size of the frame, then bent round the object by a mesh.
+                val bend = behind.bend > 0.01f
+                val tile = if (bend) tileBitmap(width, height) else null
+                val target = tile?.let { Canvas(it) } ?: canvas
                 val unit = paint.measureText("$text ")
                 val rows = ObjectTextMath.fillRows(box[1] * height, box[3] * height, line)
                 for ((k, row) in rows.withIndex()) {
-                    canvas.save()
-                    canvas.scale(row.scale, row.scale)
+                    target.save()
+                    target.scale(row.scale, row.scale)
                     val left = box[0] * width / row.scale
                     val right = box[2] * width / row.scale
                     // Rows start part-way into the text so the lines do not line up.
                     var x = (if (rtl) right else left) + (if (rtl) 1 else -1) * unit * ((k * 0.37f) % 1f)
                     while (if (rtl) x > left - unit else x < right + unit) {
                         val start = if (rtl) x - unit else x
-                        word(text, start, row.y / row.scale)
+                        word(target, text, start, row.y / row.scale)
                         x += if (rtl) -unit else unit
                     }
-                    canvas.restore()
+                    target.restore()
+                }
+                if (tile != null) {
+                    val verts = ObjectTextMath.bendMesh(alpha, m.side, width, height, MESH_COLS, MESH_ROWS, behind.bend)
+                    canvas.drawBitmapMesh(tile, MESH_COLS, MESH_ROWS, verts, 0, null, 0, null)
                 }
                 mask.setPixels(pixels, 0, m.side, 0, 0, m.side, m.side)
                 canvas.drawBitmap(mask, null, Rect(0, 0, width, height), keep)

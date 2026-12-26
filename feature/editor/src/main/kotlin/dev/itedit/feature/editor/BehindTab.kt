@@ -65,11 +65,12 @@ internal fun BehindTab(vm: EditorViewModel, behind: BehindSubject?, titles: Bool
                 when (behind.mode) {
                     BehindMode.HIDE -> "The text goes behind the object you picked."
                     BehindMode.INSIDE -> "The text shows only on the object you picked."
-                    BehindMode.FILL -> "The text is repeated in mixed sizes to fill the object. Its position is set by the object."
+                    BehindMode.FILL -> "The text is repeated in mixed sizes to fill the object and curves round it. Its position is set by the object."
                     BehindMode.WRAP -> "The words flow around the object. Its position is set by the object; use Size to fit more."
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (behind.mode == BehindMode.FILL) StyleSlider("Curve round the object", behind.bend, 0f..1f) { onChange(behind.copy(bend = it)) }
             StyleSlider("Edge softness", behind.softness, 0f..1f) { onChange(behind.copy(softness = it)) }
             StyleSlider("Shrink  ◂  ▸  Grow", behind.grow, -1f..1f) { onChange(behind.copy(grow = it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
