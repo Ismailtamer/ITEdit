@@ -3,7 +3,13 @@ package dev.itedit.feature.editor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import android.app.Activity
 import android.content.Context
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,7 +32,18 @@ import androidx.compose.ui.unit.sp
 fun ITEditTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val accent = Personalization.accent(context)
-    MaterialTheme(colorScheme = Colors.withAccent(accent), typography = Type, content = content)
+    val dark = when (Personalization.mode(context)) {
+        Personalization.MODE_DARK -> true
+        Personalization.MODE_LIGHT -> false
+        else -> isSystemInDarkTheme()
+    }
+    val view = LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        // Edge-to-edge picks status/navigation bar icon colours from the system theme; follow the app's own mode instead.
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+    }
+    MaterialTheme(colorScheme = (if (dark) Colors else LightColors).withAccent(accent, dark), typography = Type, content = content)
 }
 
 /** Settings > Personalization: the app's accent colour, remembered between launches. */
@@ -36,12 +53,26 @@ internal object Personalization {
         "Rose" to Color(0xFFFF8AB8), "Lime" to Color(0xFF9BE37F), "Violet" to Color(0xFFC3A1FF),
     )
     private var index by mutableIntStateOf(-1)
+    private var modeIndex by mutableIntStateOf(-1)
+    const val MODE_SYSTEM = 0
+    const val MODE_DARK = 1
+    const val MODE_LIGHT = 2
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("personalization", Context.MODE_PRIVATE)
 
     fun selected(context: Context): Int {
         if (index < 0) index = prefs(context).getInt("accent", 0).coerceIn(accents.indices)
         return index
+    }
+
+    fun mode(context: Context): Int {
+        if (modeIndex < 0) modeIndex = prefs(context).getInt("mode", MODE_SYSTEM).coerceIn(MODE_SYSTEM, MODE_LIGHT)
+        return modeIndex
+    }
+
+    fun setMode(context: Context, mode: Int) {
+        modeIndex = mode
+        prefs(context).edit().putInt("mode", mode).apply()
     }
 
     fun accent(context: Context) = accents[selected(context)].second
@@ -52,11 +83,45 @@ internal object Personalization {
     }
 }
 
-private fun androidx.compose.material3.ColorScheme.withAccent(accent: Color) = if (accent == Color(0xFFFFC247)) this else copy(
-    primary = accent,
-    onPrimary = Color(0xFF101010),
-    primaryContainer = lerp(Color(0xFF0D0E11), accent, 0.3f),
-    onPrimaryContainer = lerp(accent, Color.White, 0.6f),
+private fun androidx.compose.material3.ColorScheme.withAccent(accent: Color, dark: Boolean) = when {
+    !dark -> copy(
+        primary = lerp(accent, Color.Black, 0.45f),
+        onPrimary = Color.White,
+        primaryContainer = lerp(Color.White, accent, 0.45f),
+        onPrimaryContainer = Color(0xFF201600),
+    )
+    accent == Color(0xFFFFC247) -> this
+    else -> copy(
+        primary = accent,
+        onPrimary = Color(0xFF101010),
+        primaryContainer = lerp(Color(0xFF0D0E11), accent, 0.3f),
+        onPrimaryContainer = lerp(accent, Color.White, 0.6f),
+    )
+}
+
+private val LightColors = lightColorScheme(
+    secondary = Color(0xFF4A5568),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDDE3EE),
+    onSecondaryContainer = Color(0xFF16202E),
+    tertiary = Color(0xFF00796B),
+    error = Color(0xFFD32F2F),
+    onError = Color.White,
+    background = Color(0xFFF7F8FA),
+    onBackground = Color(0xFF14161A),
+    surface = Color(0xFFF7F8FA),
+    onSurface = Color(0xFF14161A),
+    surfaceVariant = Color(0xFFE2E5EA),
+    onSurfaceVariant = Color(0xFF454A52),
+    surfaceDim = Color(0xFFDADDE2),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF1F3F6),
+    surfaceContainer = Color(0xFFEBEEF2),
+    surfaceContainerHigh = Color(0xFFE4E7EC),
+    surfaceContainerHighest = Color(0xFFDDE0E6),
+    outline = Color(0xFF737880),
+    outlineVariant = Color(0xFFC6CAD1),
 )
 
 /** The red used for every delete action. */
