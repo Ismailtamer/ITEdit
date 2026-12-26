@@ -24,7 +24,8 @@ internal fun perspectiveMatrix(r: RectF, ax: Float, ay: Float, focal: Float): Ma
         dst[i * 2] = cx + px
         dst[i * 2 + 1] = cy + py
     }
-    return Matrix().also { it.setPolyToPoly(src, 0, dst, 0, 4) }
+    // Exactly edge-on the quad has no width and cannot be mapped: draw nothing for that instant.
+    return Matrix().also { if (!it.setPolyToPoly(src, 0, dst, 0, 4)) it.setScale(0f, 0f) }
 }
 
 private val layerPaint = Paint()
