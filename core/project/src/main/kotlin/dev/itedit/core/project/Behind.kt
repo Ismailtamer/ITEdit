@@ -85,8 +85,8 @@ object ObjectTextMath {
             if (wide[x]) { x++; continue }
             val s = x
             while (x < side && !wide[x]) x++
-            val a = maxOf(margin, s.toFloat() / side * w)
-            val e = minOf(w - margin, x.toFloat() / side * w)
+            val a = maxOf(margin, s.toFloat() * w / side)
+            val e = minOf(w - margin, x.toFloat() * w / side)
             if (e - a >= min) out.add(a..e)
         }
         return out
