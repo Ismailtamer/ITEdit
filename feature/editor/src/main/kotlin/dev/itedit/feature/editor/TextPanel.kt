@@ -136,11 +136,11 @@ internal class TextPanelState {
 
 private enum class TextTab(val glyph: String, val label: String) {
     LOOKS("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"),
-    ANIMATION("✦", "Animation"), FX("✧", "Effects"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"),
+    ANIMATION("✦", "Animation"), FX("✧", "Effects"), BEHIND("◐", "Behind"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"),
     POSITION("✥", "Position"), KIT("★", "Brand kit"), VIZ("🎚", "Visualizer"),
 }
 
-private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.FX, TextTab.LAYERS, TextTab.SAVED)
+private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.FX, TextTab.BEHIND, TextTab.LAYERS, TextTab.SAVED)
 
 /** Logo layers (P3-08a): the color tab edits the plate. */
 private val LOGO_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION, TextTab.KIT)
@@ -175,6 +175,9 @@ internal fun TextPanel(
         if (s != saved) vm.setTitle(clip.id, s)
         panel.draft = null
     }
+    // Picking an object takes seconds: apply it to the style as it is then, not as it was when the pick started.
+    val latestStyle by androidx.compose.runtime.rememberUpdatedState(style)
+    val latestCommit by androidx.compose.runtime.rememberUpdatedState<(TitleStyle) -> Unit>({ s -> commit(s) })
     val isLogo = saved.isLogo
     val isPicture = saved.isPicture
     val isViz = saved.viz != null
@@ -251,6 +254,7 @@ internal fun TextPanel(
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.FX -> FxTab(style, face, ::live, ::commit)
+                TextTab.BEHIND -> BehindTab(vm, style.behind) { latestCommit(latestStyle.copy(behind = it)) }
                 TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)

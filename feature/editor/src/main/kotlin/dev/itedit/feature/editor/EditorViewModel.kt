@@ -1394,6 +1394,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Text behind a picture element: finds the object in [prompt] on [base] at source time [pickUs], follows it through the
+     * clip, and hands back the [BehindSubject] for the title or caption style to carry.
+     */
+    fun pickBehind(base: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt, sensitivity: Float, done: (dev.itedit.core.project.BehindSubject) -> Unit) {
+        if (_cutoutBusy.value != null) return
+        _cutoutBusy.value = 0
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.Default) {
+                    CutoutMattes.buildPicked(
+                        getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri),
+                        base.sourceStartUs, base.sourceEndUs, pickUs, prompt, sensitivity,
+                    ) { _cutoutBusy.value = it }
+                }
+                done(dev.itedit.core.project.BehindSubject(id, base.startUs, base.sourceStartUs, base.speed))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Select failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _cutoutBusy.value = null
+            }
+        }
+    }
+
     /** Aims the cutout's colour match at the picture [base] shows at [baseUs] (the shot the subject is dropped into). */
     fun matchCutoutColors(clip: Clip, media: MediaRef, layerUs: Long, base: MediaRef, baseUs: Long) {
         val cutout = clip.cutout ?: return
