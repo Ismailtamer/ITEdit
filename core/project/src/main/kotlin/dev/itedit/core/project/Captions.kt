@@ -63,6 +63,8 @@ data class SubtitleStyle(
     val boxRadius: Float = 0.3f,
     val boxPadX: Float = 0.3f,
     val boxPadY: Float = 0.09f,
+    /** Key-word colour/size and auto emoji; null = off. */
+    val emphasis: WordEmphasis? = null,
 ) {
     companion object {
         val SIZES = listOf(0.04f, 0.055f, 0.07f, 0.09f)
