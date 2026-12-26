@@ -739,8 +739,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 // Dotted horizontal + vertical guides while twisting; bright amber once locked to 0/90/180/270 degrees.
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                     val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
-                    val c = if (rotationGuide == GUIDE_SNAPPED) Color(0xFFFFC107) else Color.White.copy(alpha = 0.6f)
-                    drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), 3f, pathEffect = dash)
+                    val c = if (rotationGuide == GUIDE_SNAPPED || rotationGuide == GUIDE_CENTERED) Color(0xFFFFC107) else Color.White.copy(alpha = 0.6f)
+                    if (rotationGuide != GUIDE_MOVING && rotationGuide != GUIDE_CENTERED) drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), 3f, pathEffect = dash)
                     drawLine(c, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 3f, pathEffect = dash)
                 }
             }
