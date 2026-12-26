@@ -52,6 +52,7 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     var grid by remember { mutableStateOf(vm.homeGrid) }
     var sort by remember { mutableStateOf(vm.homeSort) }
     val accent = Personalization.selected(context)
+    val mode = Personalization.mode(context)
     val changeFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setProjectsFolder) }
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
 
@@ -67,6 +68,13 @@ internal fun SettingsScreen(vm: EditorViewModel) {
         SectionTitle("Personalization")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("System", "Dark", "Light").forEachIndexed { m, label ->
+                        FilterChip(mode == m, { Personalization.setMode(context, m) }, label = { Text(label) })
+                    }
+                }
+                HorizontalDivider()
                 Text("Accent colour", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Personalization.accents.forEachIndexed { i, (name, color) ->
