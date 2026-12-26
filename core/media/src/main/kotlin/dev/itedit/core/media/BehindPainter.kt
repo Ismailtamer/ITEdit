@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.TextPaint
 import dev.itedit.core.project.BehindMath
+import dev.itedit.core.project.CutoutMath
 import dev.itedit.core.project.BehindMode
 import dev.itedit.core.project.BehindSubject
 import dev.itedit.core.project.ObjectTextMath
@@ -35,7 +36,34 @@ object BehindPainter {
     }
 
     /** Forget a cached matte after it was rebuilt or deleted. */
-    fun forget(id: String) = synchronized(cache) { cache.remove(id) }
+    fun forget(id: String) = synchronized(cache) { cache.remove(id); if (surfaceKey?.first == id) surfaceKey = null }
+
+    private const val MESH_COLS = 48
+    private const val MESH_ROWS = 64
+    private var tile: Bitmap? = null
+
+    /** A cleared frame-size picture for the flat text rows, reused between frames. */
+    private fun tileBitmap(w: Int, h: Int): Bitmap = synchronized(mask) {
+        val t = tile?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { tile = it }
+        t.eraseColor(0)
+        t
+    }
+
+    private val shadeBitmap = Bitmap.createBitmap(SelfieSegmenter.SIDE, SelfieSegmenter.SIDE, Bitmap.Config.ARGB_8888)
+    private val over = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+    private var surfaceKey: Pair<String, Int>? = null
+    private var surfaceValue: Pair<FloatArray?, FloatArray?> = null to null
+
+    /** Relief and shading of the object for matte frame [idx], worked out once per frame and reused. */
+    private fun surface(id: String, idx: Int, m: Matte, alpha: IntArray): Pair<FloatArray?, FloatArray?> {
+        if (surfaceKey == id to idx) return surfaceValue
+        val n = m.side * m.side
+        val luma = m.luma?.let { l -> IntArray(n) { l[idx * n + it].toInt() and 255 } }
+        val depth = if (m.count == 1) m.depth?.let { d -> IntArray(n) { d[it].toInt() and 255 } } else null
+        surfaceValue = ObjectTextMath.relief(alpha, m.side, luma, depth) to ObjectTextMath.shading(alpha, m.side, luma)
+        surfaceKey = id to idx
+        return surfaceValue
+    }
 
     private val erase = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
     private val keep = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
@@ -79,7 +107,7 @@ object BehindPainter {
         }
         val rtl = ObjectTextMath.isRtl(text)
         val line = (paint.descent() - paint.ascent()) * style.lineSpacing.coerceIn(0.5f, 3f)
-        fun word(w: String, x: Float, top: Float) {
+        fun word(canvas: Canvas, w: String, x: Float, top: Float) {
             val y = top - paint.ascent()
             if (style.outlineFraction > 0f) {
                 val outline = style.outlineColor
@@ -103,25 +131,50 @@ object BehindPainter {
                 val spots = ObjectTextMath.flow(
                     widths, paint.measureText(" "), line, width, height, margin, margin, rtl,
                 ) { a, b -> ObjectTextMath.freeSpans(alpha, m.side, width, height, a, b, margin, size * 0.3f, size * 1.5f) }
-                for (s in spots) word(words[s.index], s.x, s.y)
+                val turn = ObjectTextMath.hugAngles(alpha, m.side, width, height, spots, widths, line, behind.bend)
+                for ((n, s) in spots.withIndex()) {
+                    canvas.save()
+                    canvas.rotate(turn[n], s.x + widths[s.index] / 2f, s.y + line / 2f)
+                    word(canvas, words[s.index], s.x, s.y)
+                    canvas.restore()
+                }
             } else {
                 val box = ObjectTextMath.bounds(alpha, m.side) ?: return
                 val saved = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+                // The rows are drawn flat on a picture the size of the frame, then bent round the object by a mesh.
+                val idx = CutoutMath.frameAt(behind.sourceAt(timeUs), m.startUs, m.stepUs, m.count).index
+                val (relief, shading) = surface(behind.matteId, idx, m, alpha)
+                val bend = behind.bend > 0.01f || (relief != null && behind.relief > 0.01f)
+                val tile = if (bend) tileBitmap(width, height) else null
+                val target = tile?.let { Canvas(it) } ?: canvas
                 val unit = paint.measureText("$text ")
                 val rows = ObjectTextMath.fillRows(box[1] * height, box[3] * height, line)
                 for ((k, row) in rows.withIndex()) {
-                    canvas.save()
-                    canvas.scale(row.scale, row.scale)
+                    target.save()
+                    target.scale(row.scale, row.scale)
                     val left = box[0] * width / row.scale
                     val right = box[2] * width / row.scale
                     // Rows start part-way into the text so the lines do not line up.
                     var x = (if (rtl) right else left) + (if (rtl) 1 else -1) * unit * ((k * 0.37f) % 1f)
                     while (if (rtl) x > left - unit else x < right + unit) {
                         val start = if (rtl) x - unit else x
-                        word(text, start, row.y / row.scale)
+                        word(target, text, start, row.y / row.scale)
                         x += if (rtl) -unit else unit
                     }
-                    canvas.restore()
+                    target.restore()
+                }
+                if (tile != null) {
+                    val verts = ObjectTextMath.bendMesh(alpha, m.side, width, height, MESH_COLS, MESH_ROWS, behind.bend, relief, behind.relief)
+                    canvas.drawBitmapMesh(tile, MESH_COLS, MESH_ROWS, verts, 0, null, 0, null)
+                }
+                if (shading != null && behind.shade > 0.01f) {
+                    // The object's own light and shade, laid over the letters only (SRC_ATOP keeps their shape).
+                    val light = IntArray(shading.size) {
+                        val v = shading[it] * behind.shade
+                        if (v < 0f) ((-v * 0.8f * 255f).toInt().coerceIn(0, 255) shl 24) else ((v * 0.5f * 255f).toInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
+                    }
+                    shadeBitmap.setPixels(light, 0, m.side, 0, 0, m.side, m.side)
+                    canvas.drawBitmap(shadeBitmap, null, Rect(0, 0, width, height), over)
                 }
                 mask.setPixels(pixels, 0, m.side, 0, 0, m.side, m.side)
                 canvas.drawBitmap(mask, null, Rect(0, 0, width, height), keep)

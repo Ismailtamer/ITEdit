@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import dev.itedit.core.project.CutoutMath
+import dev.itedit.core.project.DepthLayers
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.ObjectSelect
@@ -19,7 +20,13 @@ import java.util.UUID
  * editor read the same file, so preview and export agree. Not part of project archives: without the file the clip
  * plays unchanged.
  */
-class Matte(val startUs: Long, val stepUs: Long, val count: Int, val data: ByteArray) {
+class Matte(
+    val startUs: Long, val stepUs: Long, val count: Int, val data: ByteArray,
+    /** Brightness of the picture under each matte pixel (same layout), kept for text that follows the object's light and shade. */
+    val luma: ByteArray? = null,
+    /** Nearness from the depth model for a photo (one plane, 255 = near); only when the model was installed. */
+    val depth: ByteArray? = null,
+) {
     val side get() = SelfieSegmenter.SIDE
 }
 
@@ -33,13 +40,18 @@ object CutoutMattes {
             val start = input.readLong()
             val step = input.readLong()
             val data = ByteArray(count * SIZE * SIZE).also { input.readFully(it) }
-            Matte(start, step, count, data)
+            Matte(start, step, count, data, plane(context, id, "luma", count * SIZE * SIZE), plane(context, id, "depth", SIZE * SIZE))
         }
+    }.getOrNull()
+
+    private fun plane(context: Context, id: String, ext: String, size: Int): ByteArray? = runCatching {
+        File(file(context, id).path.removeSuffix(".matte") + "." + ext).readBytes().takeIf { it.size == size }
     }.getOrNull()
 
     /** Removes a matte that ended up unused. */
     fun delete(context: Context, id: String) {
         file(context, id).delete()
+        for (ext in listOf("luma", "depth")) File(file(context, id).path.removeSuffix(".matte") + "." + ext).delete()
     }
 
     private fun save(context: Context, id: String, m: Matte) {
@@ -49,6 +61,9 @@ object CutoutMattes {
             out.writeLong(m.startUs)
             out.writeLong(m.stepUs)
             out.write(m.data)
+        }
+        for ((ext, bytes) in listOf("luma" to m.luma, "depth" to m.depth)) {
+            if (bytes != null) File(f.path.removeSuffix(".matte") + "." + ext).writeBytes(bytes)
         }
     }
 
@@ -102,6 +117,7 @@ object CutoutMattes {
         val at = if (image) 0 else ((pickUs - fromUs + step / 2) / step).toInt().coerceIn(0, count - 1)
         val retriever = if (image) null else MediaMetadataRetriever().apply { setDataSource(context, uri) }
         val data = ByteArray(count * SIZE * SIZE)
+        val luma = ByteArray(count * SIZE * SIZE)
         fun store(i: Int, p: FloatArray) {
             for (j in p.indices) data[i * SIZE * SIZE + j] = (p[j] * 255f + 0.5f).toInt().toByte()
         }
@@ -111,7 +127,12 @@ object CutoutMattes {
                 val frame = (if (image) FrameGrabber.still(context, media, uri, 0, SIZE)
                 else retriever!!.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, SIZE, SIZE))
                     ?: throw IllegalStateException("Could not read the picture")
-                return pixels(frame)
+                val px = pixels(frame)
+                for (j in px.indices) {
+                    val c = px[j]
+                    luma[i * SIZE * SIZE + j] = (((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29) shr 8).toByte()
+                }
+                return px
             }
             val firstPixels = rgb(at)
             var first = ObjectSelect.pick(firstPixels, SIZE, prompt, sensitivity)
@@ -143,8 +164,16 @@ object CutoutMattes {
         } finally {
             retriever?.release()
         }
+        // A photo also gets its depth when the depth model is on the phone; the text then follows it, not only the shading.
+        val depth = if (image && DepthEstimator.installed(context)) runCatching {
+            val photo = FrameGrabber.still(context, media, uri, 0, 896) ?: error("no photo")
+            val raw = DepthEstimator.open(context).use { it.estimate(photo) }
+            photo.recycle()
+            val near = DepthLayers.resample(DepthLayers.nearness(raw.values, raw.width, raw.height, false), raw.width, raw.height, SIZE, SIZE)
+            ByteArray(near.size) { (near[it].coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte() }
+        }.getOrNull() else null
         val id = UUID.randomUUID().toString()
-        save(context, id, Matte(fromUs, step, count, data))
+        save(context, id, Matte(fromUs, step, count, data, luma, depth))
         return id
     }
 
