@@ -56,11 +56,13 @@ object TitleRenderer {
             if (!layer.isActive(timeUs)) continue
             val logo = layer.style.logo
             val sticker = layer.style.sticker
-            when {
-                layer.style.viz != null -> drawViz(canvas, width, height, layer, timeUs)
-                logo != null -> drawLogo(canvas, width, height, layer, timeUs, logos(logo))
-                sticker != null -> drawLogo(canvas, width, height, layer, timeUs, stickers?.frame(sticker, timeUs - layer.startUs))
-                else -> drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
+            BehindPainter.draw(canvas, width, height, layer.style.behind, timeUs) {
+                when {
+                    layer.style.viz != null -> drawViz(canvas, width, height, layer, timeUs)
+                    logo != null -> drawLogo(canvas, width, height, layer, timeUs, logos(logo))
+                    sticker != null -> drawLogo(canvas, width, height, layer, timeUs, stickers?.frame(sticker, timeUs - layer.startUs))
+                    else -> drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
+                }
             }
         }
     }
@@ -134,6 +136,8 @@ object TitleRenderer {
             if (l.style.sticker?.let(ElementCatalog::isAnimated) == true || l.style.viz != null) (timeUs - l.startUs) / 33_333 else 0L,
             // Special effects move every frame.
             if (l.style.fx?.isAnimated == true) timeUs - l.startUs else 0L,
+            // The hidden part follows the object frame by frame.
+            if (l.style.behind != null) timeUs / 33_333 else 0L,
             // New analysis data changes what a visualizer draws.
             if (l.style.viz != null && SpectrumStore.track(l.style.viz!!.sourceKey) != null) 1 else 0,
         )

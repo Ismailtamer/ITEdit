@@ -45,8 +45,10 @@ class CaptionRenderer {
         val groups = WordAnimation.groups(text, cue.words, style.wordsOnScreen)
         if (groups.isEmpty()) return
         val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
-        if (style.wordFx.hasOutro && g > 0) drawGroup(canvas, width, height, cue, text, groups[g - 1], style, timeUs, typeface)
-        drawGroup(canvas, width, height, cue, text, groups[g], style, timeUs, typeface)
+        BehindPainter.draw(canvas, width, height, style.behind, timeUs) {
+            if (style.wordFx.hasOutro && g > 0) drawGroup(canvas, width, height, cue, text, groups[g - 1], style, timeUs, typeface)
+            drawGroup(canvas, width, height, cue, text, groups[g], style, timeUs, typeface)
+        }
     }
 
     /** Pixel box of the caption block (unrotated) that [draw] paints at [timeUs], for the preview's handles; null when nothing shows. */
@@ -83,7 +85,8 @@ class CaptionRenderer {
         val groups = WordAnimation.groups(cue.text, cue.words, style.wordsOnScreen)
         val g = WordAnimation.activeGroup(groups, cue.words, timeUs)
         val fxClock = if (style.fx?.isOn == true) timeUs else 0L
-        return listOf(cue, g, fxClock) + cue.words.indices.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs, style.fxSpeed, style.fxStrength, style.fxDirection) }
+        val behindClock = if (style.behind != null) timeUs / 33_333 else 0L
+        return listOf(cue, g, fxClock, behindClock) + cue.words.indices.map { WordAnimation.frame(style.wordFx, cue.words, it, timeUs, cue.endUs, style.fxSpeed, style.fxStrength, style.fxDirection) }
     }
 
     /** Upper-cases Latin text only when that keeps every char offset (so word ranges still line up). */

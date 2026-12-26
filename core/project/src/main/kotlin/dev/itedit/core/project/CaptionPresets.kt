@@ -107,7 +107,7 @@ object CaptionPresets {
         }
 
     private fun applyStyle(current: SubtitleStyle, preset: Preset): SubtitleStyle = preset.style.copy(
-            fx = current.fx,
+            fx = current.fx, behind = current.behind,
             fontKey = current.fontKey, positionY = current.positionY, showSpeakers = current.showSpeakers,
             bold = current.bold, italic = current.italic, underline = current.underline,
             letterSpacing = current.letterSpacing, lineSpacing = current.lineSpacing,

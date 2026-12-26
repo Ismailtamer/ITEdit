@@ -433,6 +433,7 @@ private fun CaptionEdit(
                     valueRange = 0.08f..0.95f,
                 )
             }
+            CaptionTab.BEHIND -> BehindTab(vm, style.behind) { set(style.copy(behind = it)) }
             CaptionTab.LAYERS -> CaptionLayersTab(vm, panel)
             CaptionTab.SAVED -> CaptionSavedTab(vm, style, set)
             CaptionTab.ANIMATION -> {
@@ -478,7 +479,7 @@ private fun CaptionSavedTab(vm: EditorViewModel, style: SubtitleStyle, set: (Sub
 
 private enum class CaptionTab(val glyph: String, val label: String) {
     STYLES("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"),
-    ANIMATION("✦", "Animation"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"), EDIT("✎", "Edit"),
+    ANIMATION("✦", "Animation"), BEHIND("◐", "Behind"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"), EDIT("✎", "Edit"),
 }
 
 @Composable
