@@ -56,3 +56,14 @@ credit line to the clipboard.
 Add your own source with a GitHub repo link: ITEdit reads `itedit-music.json` from the repo (or a `/blob/...json` link),
 an array of tracks or `{"tracks": [...]}`. Per track: `id`, `title`, `creator`, `url` (https), `license` (`cc0`, `pdm`,
 `by`, `by-sa`), optional `licenseVersion`, `durationMs`, `pageUrl`, `attribution`. ITEdit never runs repo code.
+
+# Trending styles (Update button)
+
+Caption style picker > Trending > Update. ITEdit asks your AI engine what is trending on TikTok, Instagram Reels,
+YouTube Shorts and others (those platforms have no search an app can use, so the answer is the AI's own knowledge),
+and reads GitHub repos with the topic `itedit-styles`. Results are grouped by language, Arabic about half, and you
+tick which to adopt; adopted looks sit under Trending. Other style/plugin repos found are listed with a link only.
+
+Publish styles from a repo: `itedit-styles.json` in the repo root, an array (or `{"styles": [...]}`) of
+`{"id","name","lang","why","wordFx","wordsOnScreen","color","outline","outlineFraction","highlight","box","glow","gradient","shadow","uppercase","bold","sizeFraction","reveal","camera","sparkle"}`.
+Names come from the app's own `WordFx`, `TextReveal`, `TextCamera`, `TextSparkle`; colours are `#RRGGBB`. Data only.
