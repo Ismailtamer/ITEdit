@@ -195,7 +195,7 @@ private fun EmphasisControls(style: SubtitleStyle, onChange: (SubtitleStyle) -> 
     if (e.keywords) {
         Swatches(SubtitleStyle.COLORS + TitleStyle.PALETTE, e.color, allowNone = false) { c -> c?.let { save(e.copy(color = it)) } }
         StyleSlider("Size", e.scale, 1f..1.6f) { save(e.copy(scale = it)) }
-        var words by remember(e.list) { mutableStateOf(e.list.joinToString(", ")) }
+        var words by remember { mutableStateOf(e.list.joinToString(", ")) }
         OutlinedTextField(
             words, { words = it; save(e.copy(list = it.split(',', '،').map(String::trim).filter(String::isNotEmpty))) },
             Modifier.fillMaxWidth(), label = { Text("Your words (empty = automatic)") }, singleLine = true,
