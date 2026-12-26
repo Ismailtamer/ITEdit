@@ -254,7 +254,7 @@ internal fun TextPanel(
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.FX -> FxTab(style, face, ::live, ::commit)
-                TextTab.BEHIND -> BehindTab(vm, style.behind) { latestCommit(latestStyle.copy(behind = it)) }
+                TextTab.BEHIND -> BehindTab(vm, style.behind, titles = true) { latestCommit(latestStyle.copy(behind = it)) }
                 TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)

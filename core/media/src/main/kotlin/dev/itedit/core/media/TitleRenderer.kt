@@ -56,7 +56,17 @@ object TitleRenderer {
             if (!layer.isActive(timeUs)) continue
             val logo = layer.style.logo
             val sticker = layer.style.sticker
-            BehindPainter.draw(canvas, width, height, layer.style.behind, timeUs) {
+            val behind = layer.style.behind
+            if (BehindPainter.isShaped(behind) && layer.style.viz == null && logo == null && sticker == null) {
+                val alpha = (layer.props.opacity.at(layer.sourceAt(timeUs)) * layer.style.opacity).coerceIn(0f, 1f)
+                if (alpha > 0f) {
+                    val save = canvas.saveLayerAlpha(null, (alpha * 255).toInt())
+                    BehindPainter.drawShaped(canvas, width, height, behind!!, timeUs, layer.style, fonts(layer.style.fontKey))
+                    canvas.restoreToCount(save)
+                }
+                continue
+            }
+            BehindPainter.draw(canvas, width, height, behind, timeUs) {
                 when {
                     layer.style.viz != null -> drawViz(canvas, width, height, layer, timeUs)
                     logo != null -> drawLogo(canvas, width, height, layer, timeUs, logos(logo))

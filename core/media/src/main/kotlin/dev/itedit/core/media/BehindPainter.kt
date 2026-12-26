@@ -7,8 +7,13 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.text.TextPaint
 import dev.itedit.core.project.BehindMath
+import dev.itedit.core.project.BehindMode
 import dev.itedit.core.project.BehindSubject
+import dev.itedit.core.project.ObjectTextMath
+import dev.itedit.core.project.TitleStyle
 
 /**
  * Text behind a picture element: draws with [draw] into a layer and then erases the layer wherever the stored subject
@@ -33,6 +38,7 @@ object BehindPainter {
     fun forget(id: String) = synchronized(cache) { cache.remove(id) }
 
     private val erase = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+    private val keep = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val mask = Bitmap.createBitmap(SelfieSegmenter.SIDE, SelfieSegmenter.SIDE, Bitmap.Config.ARGB_8888)
     private val pixels = IntArray(SelfieSegmenter.SIDE * SelfieSegmenter.SIDE)
 
@@ -45,8 +51,82 @@ object BehindPainter {
         synchronized(mask) {
             BehindMath.hideMask(m.data, m.count, m.side * m.side, m.startUs, m.stepUs, behind, timeUs, pixels)
             mask.setPixels(pixels, 0, m.side, 0, 0, m.side, m.side)
-            canvas.drawBitmap(mask, null, Rect(0, 0, width, height), erase)
+            canvas.drawBitmap(mask, null, Rect(0, 0, width, height), if (behind.mode == BehindMode.HIDE) erase else keep)
         }
         canvas.restoreToCount(saved)
+    }
+
+    /** Whether a title in this subject's mode lays its own text out ([drawShaped]) instead of using [draw]. */
+    fun isShaped(behind: BehindSubject?) = behind != null && (behind.mode == BehindMode.FILL || behind.mode == BehindMode.WRAP)
+
+    /**
+     * Text that fills the picked object (FILL: the text repeated in mixed sizes, shown only on the object) or flows
+     * around it (WRAP: words laid out line by line in the free space). The layer's own position, scale and rotation
+     * are ignored: the text is bound to the object. Without the matte on this phone the text is drawn plainly.
+     */
+    fun drawShaped(canvas: Canvas, width: Int, height: Int, behind: BehindSubject, timeUs: Long, style: TitleStyle, typeface: Typeface?) {
+        val text = style.shownText.trim().replace(Regex("\\s+"), " ")
+        if (text.isEmpty()) return
+        val m = matte(behind.matteId)
+        val size = style.sizeFraction * height
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface ?: Typeface.DEFAULT_BOLD
+            textSize = size
+            letterSpacing = style.letterSpacing
+            isFakeBoldText = style.bold
+            textSkewX = if (style.italic) -0.22f else 0f
+            color = style.color
+        }
+        val rtl = ObjectTextMath.isRtl(text)
+        val line = (paint.descent() - paint.ascent()) * style.lineSpacing.coerceIn(0.5f, 3f)
+        fun word(w: String, x: Float, top: Float) {
+            val y = top - paint.ascent()
+            if (style.outlineFraction > 0f) {
+                val outline = style.outlineColor
+                val outlineW = style.outlineFraction * size
+                val stroke = TextPaint(paint).apply { this.style = Paint.Style.STROKE; color = outline; strokeWidth = outlineW }
+                canvas.drawText(w, x, y, stroke)
+            }
+            canvas.drawText(w, x, y, paint)
+        }
+        if (m == null) {
+            canvas.drawText(text, width / 2f - paint.measureText(text) / 2f, height / 2f - paint.ascent(), paint)
+            return
+        }
+        synchronized(mask) {
+            BehindMath.hideMask(m.data, m.count, m.side * m.side, m.startUs, m.stepUs, behind, timeUs, pixels)
+            val alpha = IntArray(pixels.size) { pixels[it] ushr 24 }
+            if (behind.mode == BehindMode.WRAP) {
+                val words = text.split(' ')
+                val widths = FloatArray(words.size) { paint.measureText(words[it]) }
+                val margin = width * 0.04f
+                val spots = ObjectTextMath.flow(
+                    widths, paint.measureText(" "), line, width, height, margin, margin, rtl,
+                ) { a, b -> ObjectTextMath.freeSpans(alpha, m.side, width, height, a, b, margin, size * 0.3f, size * 1.5f) }
+                for (s in spots) word(words[s.index], s.x, s.y)
+            } else {
+                val box = ObjectTextMath.bounds(alpha, m.side) ?: return
+                val saved = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+                val unit = paint.measureText("$text ")
+                val rows = ObjectTextMath.fillRows(box[1] * height, box[3] * height, line)
+                for ((k, row) in rows.withIndex()) {
+                    canvas.save()
+                    canvas.scale(row.scale, row.scale)
+                    val left = box[0] * width / row.scale
+                    val right = box[2] * width / row.scale
+                    // Rows start part-way into the text so the lines do not line up.
+                    var x = (if (rtl) right else left) + (if (rtl) 1 else -1) * unit * ((k * 0.37f) % 1f)
+                    while (if (rtl) x > left - unit else x < right + unit) {
+                        val start = if (rtl) x - unit else x
+                        word(text, start, row.y / row.scale)
+                        x += if (rtl) -unit else unit
+                    }
+                    canvas.restore()
+                }
+                mask.setPixels(pixels, 0, m.side, 0, 0, m.side, m.side)
+                canvas.drawBitmap(mask, null, Rect(0, 0, width, height), keep)
+                canvas.restoreToCount(saved)
+            }
+        }
     }
 }

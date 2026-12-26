@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.itedit.core.project.BehindMode
 import dev.itedit.core.project.BehindSubject
 import dev.itedit.core.timeline.TrackKind
 
@@ -26,7 +28,7 @@ import dev.itedit.core.timeline.TrackKind
  * followed through that clip, so it works on photos and video.
  */
 @Composable
-internal fun BehindTab(vm: EditorViewModel, behind: BehindSubject?, onChange: (BehindSubject?) -> Unit) {
+internal fun BehindTab(vm: EditorViewModel, behind: BehindSubject?, titles: Boolean = false, onChange: (BehindSubject?) -> Unit) {
     val state by vm.state.collectAsState()
     val busy by vm.cutoutBusy.collectAsState()
     var picking by remember { mutableStateOf(false) }
@@ -52,7 +54,22 @@ internal fun BehindTab(vm: EditorViewModel, behind: BehindSubject?, onChange: (B
                 vm.pickBehind(base, media, base.sourceAt(state.playheadUs), prompt, sens) { onChange(it) }
             }
         } else {
-            Text("The text goes behind the object you picked.", style = MaterialTheme.typography.bodySmall)
+            val modes = if (titles) BehindMode.entries else listOf(BehindMode.HIDE, BehindMode.INSIDE)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (m in modes) FilterChip(
+                    selected = behind.mode == m, onClick = { onChange(behind.copy(mode = m)) },
+                    label = { Text(when (m) { BehindMode.HIDE -> "Behind"; BehindMode.INSIDE -> "Inside"; BehindMode.FILL -> "Fill"; BehindMode.WRAP -> "Wrap around" }) },
+                )
+            }
+            Text(
+                when (behind.mode) {
+                    BehindMode.HIDE -> "The text goes behind the object you picked."
+                    BehindMode.INSIDE -> "The text shows only on the object you picked."
+                    BehindMode.FILL -> "The text is repeated in mixed sizes to fill the object. Its position is set by the object."
+                    BehindMode.WRAP -> "The words flow around the object. Its position is set by the object; use Size to fit more."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
             StyleSlider("Edge softness", behind.softness, 0f..1f) { onChange(behind.copy(softness = it)) }
             StyleSlider("Shrink  ◂  ▸  Grow", behind.grow, -1f..1f) { onChange(behind.copy(grow = it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
