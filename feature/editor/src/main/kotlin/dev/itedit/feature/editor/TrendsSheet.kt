@@ -35,7 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.ai.AiRequest
 import dev.itedit.core.ai.AiResult
+import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.AiRouter
+import dev.itedit.core.ai.ProviderCalls
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.TrendStyle
 import dev.itedit.core.project.Trends
@@ -63,6 +65,8 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
     var tools by remember { mutableStateOf<List<TrendFinder.Repo>>(emptyList()) }
     var paste by remember { mutableStateOf<String?>(null) }
     var reply by remember { mutableStateOf("") }
+    var liveSearch by remember { mutableStateOf(true) }
+    var liveSources by remember { mutableStateOf<List<String>>(emptyList()) }
     val picked = remember { mutableStateListOf<String>() }
 
     fun show(styles: List<TrendStyle>, note: String) {
@@ -72,16 +76,29 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
     }
 
     fun update() {
-        busy = true; message = null; paste = null
+        busy = true; message = null; paste = null; liveSources = emptyList()
         scope.launch {
             val all = mutableListOf<TrendStyle>()
             val notes = mutableListOf<String>()
             runCatching { TrendFinder.github() }
                 .onSuccess { all += it.styles; tools = it.tools }
                 .onFailure { notes += "GitHub: ${it.message}" }
-            val (system, prompt) = Trends.prompt(24, PLATFORMS)
             val configs = withContext(Dispatchers.IO) { settings.configs() }
-            when (val r = withContext(Dispatchers.IO) { router.complete(configs, AiRequest(system, prompt)) }) {
+            val gemini = configs.firstOrNull { it.provider == AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
+            if (liveSearch && gemini != null) {
+                val (ls, lp) = Trends.prompt(24, PLATFORMS, live = true)
+                val res = withContext(Dispatchers.IO) {
+                    runCatching { UrlConnectionTransport().post(ProviderCalls.geminiSearch(gemini, AiRequest(ls, lp))) }
+                }.getOrNull()
+                val text = res?.takeIf { it.code in 200..299 }?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
+                val srcs = res?.takeIf { it.code in 200..299 }?.let { ProviderCalls.groundingSources(it.body) }.orEmpty()
+                val live = text?.let { Trends.parse(it) }.orEmpty()
+                if (live.isEmpty()) notes += "Live search gave no styles (${res?.let { ProviderCalls.failure(it.code) } ?: "no connection"}); using the AI's memory"
+                else if (srcs.isEmpty()) notes += "Live search didn't cite any pages, so those results are marked as memory"
+                else { all += Trends.markLive(live); liveSources = srcs.take(8) }
+            }
+            val (system, prompt) = Trends.prompt(24, PLATFORMS)
+            if (all.none { it.live }) when (val r = withContext(Dispatchers.IO) { router.complete(configs, AiRequest(system, prompt)) }) {
                 is AiResult.Ok -> all += Trends.parse(r.text).ifEmpty { notes += "The AI reply had no styles"; emptyList() }
                 is AiResult.Clipboard -> paste = "$system\n\n$prompt"
                 is AiResult.Failed -> notes += r.message
@@ -95,11 +112,15 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Trending styles", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Asks your AI engine what is trending on ${PLATFORMS.joinToString(", ")} and reads GitHub repos that publish styles (topic itedit-styles). " +
-                    "TikTok, Instagram and the others have no search an app can use, so the AI answers from what it knows and may be a few months behind. " +
+                "Searches the web with Gemini (if you turn it on), or asks your AI engine, what is trending on ${PLATFORMS.joinToString(", ")} and reads GitHub repos that publish styles (topic itedit-styles). " +
+                    "TikTok, Instagram and the others have no search an app can use, so results are labelled Live search (a real web search, cited pages) or AI memory (may be months behind). " +
                     "Looks are only settings (colours, word effects); no code from the internet is run.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Row(Modifier.fillMaxWidth().clickable { liveSearch = !liveSearch }, verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(liveSearch, { liveSearch = it })
+                Text("Live web search with your Gemini key (free: Gemini 2.5 Flash-Lite, up to 500 a day). Off = the AI's memory only.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            }
             Button(onClick = ::update, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (found.isEmpty()) "Update" else "Update again") }
             if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.padding(2.dp), strokeWidth = 2.dp); Text("Searching…")
@@ -114,6 +135,7 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
                 Button(onClick = { show(found + Trends.parse(reply), "No styles in that answer"); paste = null }, enabled = reply.isNotBlank()) { Text("Use answer") }
             }
             if (found.isNotEmpty()) {
+                if (liveSources.isNotEmpty()) Text("Live search read: ${liveSources.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val byLang = found.groupBy { it.lang }.toList().sortedWith(compareBy({ it.first != "ar" }, { -it.second.size }))
                 byLang.forEach { (lang, list) ->
                     Text("${Trends.languageName(lang)} (${list.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
@@ -122,7 +144,7 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
                             Checkbox(t.id in picked, { if (it) picked.add(t.id) else picked.remove(t.id) })
                             Column(Modifier.weight(1f)) {
                                 Text(t.name, style = MaterialTheme.typography.bodyMedium)
-                                Text(listOf(t.source, t.why).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(listOf(if (t.live) "Live search" else if (t.source.startsWith("GitHub")) "GitHub" else "AI memory", t.source, t.why).distinct().filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

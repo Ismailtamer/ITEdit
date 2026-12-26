@@ -17,6 +17,16 @@ class AiRouterTest {
     private val router = ProviderConfig(AiProvider.OPENROUTER, enabled = true, apiKey = "k2")
 
     @Test
+    fun geminiSearchCallUsesFreeGroundingModel() {
+        val call = ProviderCalls.geminiSearch(gemini, req)
+        assertTrue(call.url.endsWith("/models/gemini-2.5-flash-lite:generateContent"))
+        assertTrue("\"google_search\"" in call.body)
+        val body = """{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"title":"a.com"}},{"web":{"title":"a.com"}},{"web":{"title":"b.org"}}]}}]}"""
+        assertEquals(listOf("a.com", "b.org"), ProviderCalls.groundingSources(body))
+        assertTrue(ProviderCalls.groundingSources("{}").isEmpty())
+    }
+
+    @Test
     fun geminiCallAndReply() {
         val call = ProviderCalls.build(gemini, req)
         assertEquals("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", call.url)

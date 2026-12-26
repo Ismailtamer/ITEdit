@@ -35,6 +35,8 @@ data class TrendStyle(
     val reveal: String? = null,
     val camera: String? = null,
     val sparkle: String? = null,
+    /** Found by a live web search (true) or written from the AI's memory / a repo (false). Set by the app, not trusted from the reply. */
+    val live: Boolean = false,
 )
 
 object Trends {
@@ -48,10 +50,10 @@ object Trends {
     fun languageName(code: String) = LANGUAGES.firstOrNull { it.first == code }?.second ?: code.uppercase()
 
     /** The AI request: ~half Arabic, only values the app can draw. */
-    fun prompt(count: Int, platforms: List<String>): Pair<String, String> {
+    fun prompt(count: Int, platforms: List<String>, live: Boolean = false): Pair<String, String> {
         val system = "You are a short-form video trend scout for a caption editor. Reply with a JSON array only, no prose."
         val fx = WordFx.entries.filter { it != WordFx.NONE }.joinToString(",") { it.name }
-        val prompt = """List $count caption/text styles that are trending now on: ${platforms.joinToString(", ")}.
+        val prompt = """${if (live) "Search the web for what is trending right now (this month). " else ""}List $count caption/text styles that are trending now on: ${platforms.joinToString(", ")}.
 Roughly half must suit Arabic videos (lang "ar"); the rest spread over en, es, fr, tr, hi, id, pt, ru, ur.
 Only describe looks you really know; do not invent names. Each item is an object with keys:
 id (short lowercase slug), name, lang, source (the platform), why (one short sentence),
@@ -84,7 +86,7 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
             id = id, name = t.name.trim().take(40), lang = t.lang.lowercase().take(3).ifBlank { "en" },
             source = (defaultSource ?: t.source).trim().take(60).ifBlank { "AI" }, why = t.why.trim().take(160),
             wordsOnScreen = t.wordsOnScreen.coerceIn(0, 5), outlineFraction = t.outlineFraction.coerceIn(0f, 0.02f),
-            sizeFraction = t.sizeFraction.coerceIn(0.03f, 0.14f),
+            sizeFraction = t.sizeFraction.coerceIn(0.03f, 0.14f), live = false,
         )
     }
 
@@ -119,6 +121,8 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
         val applied = CaptionPresets.apply(current, preset)
         return applied.copy(bold = t.bold, fx = (current.fx?.copy(reveal = fx.reveal, camera = fx.camera, sparkle = fx.sparkle) ?: fx).takeIf { it.isOn }, presetId = preset.id)
     }
+
+    fun markLive(styles: List<TrendStyle>): List<TrendStyle> = styles.map { it.copy(live = true) }
 
     fun encode(styles: List<TrendStyle>): String = json.encodeToString(ListSerializer(TrendStyle.serializer()), styles)
 

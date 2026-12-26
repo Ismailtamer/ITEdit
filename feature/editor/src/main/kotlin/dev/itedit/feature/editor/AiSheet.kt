@@ -85,6 +85,8 @@ internal fun AiSheet(
     val anyEngine = hasAddedEngines || saved.any { it.ready && it.config.provider.chat }
     var language by rememberSaveable { mutableStateOf("English") }
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
+    var showTrends by remember { mutableStateOf(false) }
+    if (showTrends) TrendsSheet(ai.settings, onAdopted = {}, onDismiss = { showTrends = false })
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
@@ -136,6 +138,8 @@ internal fun AiSheet(
                         )
                         TextButton(onClick = { tab = 2 }) { Text("Change") }
                     }
+                    SectionTitle("Styles and effects")
+                    OutlinedButton(onClick = { showTrends = true }, modifier = Modifier.fillMaxWidth()) { Text("Update trending styles and effects") }
                     SectionTitle("Editing")
                     OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
                     OutlinedButton(onClick = onImageGen, modifier = Modifier.fillMaxWidth()) { Text("Generate image or sticker") }

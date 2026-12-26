@@ -19,6 +19,11 @@ class TrendsTest {
         assertEquals("GitHub x/y", s.source)
     }
 
+    @Test fun replyCannotClaimToBeLive() {
+        val s = Trends.parse("""[{"id":"a","name":"A","live":true}]""").single()
+        assertEquals(false, s.live); assertEquals(true, Trends.markLive(listOf(s)).single().live)
+    }
+
     @Test fun badReplyGivesNothing() { assertTrue(Trends.parse("sorry, I can't").isEmpty()) }
 
     @Test fun balanceKeepsArabicAtHalf() {
