@@ -18,6 +18,7 @@ import dev.itedit.core.project.TextFxMath
 import dev.itedit.core.project.TextReveal
 import dev.itedit.core.project.TextSparkle
 import dev.itedit.core.project.WordAnimation
+import dev.itedit.core.project.WordEmphasisMath
 import dev.itedit.core.project.WordFrame
 import dev.itedit.core.project.WordTiming
 import kotlin.math.max
@@ -219,11 +220,16 @@ class CaptionRenderer {
         val cx = left + wordW / 2
         val cy = (lineTop + lineBottom) / 2
         val alpha = f.alpha.coerceIn(0f, 1f)
+        val emphasis = style.emphasis?.takeIf { it.isOn }
+        val wordText = text.substring(start, end)
+        val key = emphasis != null && WordEmphasisMath.isKeyword(emphasis, wordText)
+        val emoji = emphasis?.let { WordEmphasisMath.emojiFor(it, wordText) }
 
         val save = canvas.save()
         canvas.translate(f.dx * size, f.dy * size)
         canvas.rotate(f.rotation, cx, cy)
         canvas.scale(f.scale, f.scale, cx, cy)
+        if (key) canvas.scale(emphasis!!.scale.coerceIn(1f, 1.6f), emphasis.scale.coerceIn(1f, 1.6f), cx, cy)
 
         if (f.box > 0f) {
             val pad = size * 0.16f
@@ -267,7 +273,7 @@ class CaptionRenderer {
                 maskFilter = blur
             })
         }
-        val top = mix(style.color, style.highlightColor, f.highlight)
+        val top = mix(if (key) emphasis!!.color else style.color, style.highlightColor, f.highlight)
         val fill = TextPaint(base).apply {
             color = withAlpha(top, alpha)
             maskFilter = blur
@@ -277,6 +283,12 @@ class CaptionRenderer {
             }
         }
         run(fill)
+        if (emoji != null) {
+            // Colour emoji come from the system font, so they ignore the caption typeface.
+            val a255 = (alpha * 255).toInt()
+            val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 0.9f; textAlign = Paint.Align.CENTER; this.alpha = a255 }
+            canvas.drawText(emoji, cx, lineTop - size * 0.05f, e)
+        }
         if (f.fill > 0f) {
             clipFraction(canvas, left, wordW, lineTop - size, lineBottom + size, f.fill, rtl)
             run(TextPaint(base).apply { color = withAlpha(style.highlightColor, alpha); maskFilter = blur })

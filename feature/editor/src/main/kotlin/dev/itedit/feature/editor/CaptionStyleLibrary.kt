@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +49,7 @@ import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TextFx
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.WordAnimation
+import dev.itedit.core.project.WordEmphasis
 import dev.itedit.core.project.WordFx
 import kotlin.math.roundToInt
 
@@ -176,6 +179,28 @@ internal fun CaptionFxControls(style: SubtitleStyle, arabic: Boolean, onChange: 
     val fx = drag ?: style.fx ?: TextFx()
     fun save(f: TextFx) = onChange(style.copy(fx = f.takeIf { it.isOn }))
     TextFxControls(fx, { drag = it }, { drag = null; save(it) }, { drag?.let(::save); drag = null }, arabic = arabic, speechSync = true)
+    EmphasisControls(style, onChange)
+}
+
+/** Key words in colour and bigger, plus auto emoji (AutoCut-style); the word list is comma separated, empty = automatic. */
+@Composable
+private fun EmphasisControls(style: SubtitleStyle, onChange: (SubtitleStyle) -> Unit) {
+    val e = style.emphasis ?: WordEmphasis()
+    fun save(n: WordEmphasis) = onChange(style.copy(emphasis = n.takeIf { it.isOn }))
+    Text("Key words", style = MaterialTheme.typography.labelLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(e.keywords, { save(e.copy(keywords = !e.keywords)) }, { Text("Highlight key words") })
+        FilterChip(e.emoji, { save(e.copy(emoji = !e.emoji)) }, { Text("Auto emoji") })
+    }
+    if (e.keywords) {
+        Swatches(SubtitleStyle.COLORS + TitleStyle.PALETTE, e.color, allowNone = false) { c -> c?.let { save(e.copy(color = it)) } }
+        StyleSlider("Size", e.scale, 1f..1.6f) { save(e.copy(scale = it)) }
+        var words by remember(e.list) { mutableStateOf(e.list.joinToString(", ")) }
+        OutlinedTextField(
+            words, { words = it; save(e.copy(list = it.split(',', '،').map(String::trim).filter(String::isNotEmpty))) },
+            Modifier.fillMaxWidth(), label = { Text("Your words (empty = automatic)") }, singleLine = true,
+        )
+    }
 }
 
 /** Quick controls for the picked style, right under the style row: colours (with the colour wheel) and stroke. */
