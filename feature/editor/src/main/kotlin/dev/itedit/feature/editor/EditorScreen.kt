@@ -711,7 +711,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
                     onGuide = { rotationGuide = it },
                 )
-                .cornerGestures(vm, { doc }, { gestureClip }, { gesturePlayhead }),
+                .cornerGestures(vm, { doc }, { gestureClip }, { gesturePlayhead }, onEdit = editClip, onMore = { showMore = true }),
             contentAlignment = Alignment.Center,
         ) {
             if (onExternal) {
@@ -721,7 +721,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 // drawn at its old size, shifted to one side, after pressing Done.
                 key(panelOpen, landscape) { PlayerSurface(player = player, modifier = Modifier.fillMaxSize()) }
             }
-            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize())
+            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize(), settledId = selectedMediaClip?.id)
             CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag)
             CaptionHandlesOverlay(activeCaption, state.playheadUs, selectedCaption?.id == activeCaption?.clipId, Modifier.fillMaxSize())
             ClipSelectionOverlay(doc, selectedMediaClip, state.playheadUs, Modifier.fillMaxSize())
