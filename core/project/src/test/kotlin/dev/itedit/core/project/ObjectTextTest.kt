@@ -72,11 +72,43 @@ class ObjectTextTest {
         fun idx(i: Int, j: Int) = (j * (cols + 1) + i) * 2
         // Outside the disc and the exact centre do not move.
         assertEquals(flat[idx(0, 0)], bent[idx(0, 0)]); assertEquals(flat[idx(20, 20)], bent[idx(20, 20)])
-        // Half way to the edge the point moves toward the middle: x of the right half shrinks.
+        // Like a cylinder, the middle is stretched: half way to the edge a point is drawn further out than flat.
         val i = 30
-        assertTrue(bent[idx(i, 20)] < flat[idx(i, 20)] && bent[idx(i, 20)] > 200f)
+        assertTrue(bent[idx(i, 20)] > flat[idx(i, 20)] && bent[idx(i, 20)] < 350f)
         val l = 10
-        assertTrue(bent[idx(l, 20)] > flat[idx(l, 20)] && bent[idx(l, 20)] < 200f)
+        assertTrue(bent[idx(l, 20)] < flat[idx(l, 20)] && bent[idx(l, 20)] > 50f)
         assertTrue(flat.indices.all { bent[it].isFinite() })
+    }
+
+    @Test fun reliefIsRelativeToTheObjectAndZeroOutside() {
+        // Brighter on the right half of the disc.
+        val luma = IntArray(dside * dside) { if (it % dside >= 20) 200 else 100 }
+        val r = assertNotNull(ObjectTextMath.relief(disc, dside, luma, null))
+        assertEquals(0f, r[0])
+        assertTrue(r[20 * dside + 26] > 0.2f && r[20 * dside + 14] < -0.2f)
+        assertNull(ObjectTextMath.relief(disc, dside, null, null))
+        val sh = assertNotNull(ObjectTextMath.shading(disc, dside, luma))
+        assertTrue(sh[20 * dside + 26] > 0f && sh[20 * dside + 14] < 0f)
+    }
+
+    @Test fun reliefBendsTheMeshAndFlatReliefDoesNot() {
+        val luma = IntArray(dside * dside) { if (it % dside >= 20) 200 else 100 }
+        val rel = ObjectTextMath.relief(disc, dside, luma, null)
+        val plain = ObjectTextMath.bendMesh(disc, dside, 400, 400, 40, 40, 0f)
+        val bent = ObjectTextMath.bendMesh(disc, dside, 400, 400, 40, 40, 0f, rel, 1f)
+        assertTrue(plain.indices.any { bent[it] != plain[it] })
+        val none = ObjectTextMath.bendMesh(disc, dside, 400, 400, 40, 40, 0f, FloatArray(dside * dside), 1f)
+        assertTrue(plain.indices.all { none[it] == plain[it] })
+    }
+
+    @Test fun wordsTurnToFollowTheEdgeOfTheObject() {
+        // A word above and to the right of the disc turns clockwise (down to the right); one far away does not turn.
+        val spots = listOf(WordSpot(0, 290f, 40f), WordSpot(1, 5f, 5f), WordSpot(2, 190f, 10f))
+        val widths = floatArrayOf(40f, 40f, 40f)
+        val a = ObjectTextMath.hugAngles(disc, dside, 400, 400, spots, widths, 30f, 1f)
+        assertEquals(0f, a[1])
+        assertTrue(a[0] > 5f && a[0] <= 35f)
+        assertTrue(kotlin.math.abs(a[2]) < 5f)
+        assertTrue(ObjectTextMath.hugAngles(disc, dside, 400, 400, spots, widths, 30f, 0f).all { it == 0f })
     }
 }

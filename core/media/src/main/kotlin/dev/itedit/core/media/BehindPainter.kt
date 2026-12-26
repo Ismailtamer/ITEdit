@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.TextPaint
 import dev.itedit.core.project.BehindMath
+import dev.itedit.core.project.CutoutMath
 import dev.itedit.core.project.BehindMode
 import dev.itedit.core.project.BehindSubject
 import dev.itedit.core.project.ObjectTextMath
@@ -35,7 +36,7 @@ object BehindPainter {
     }
 
     /** Forget a cached matte after it was rebuilt or deleted. */
-    fun forget(id: String) = synchronized(cache) { cache.remove(id) }
+    fun forget(id: String) = synchronized(cache) { cache.remove(id); if (surfaceKey?.first == id) surfaceKey = null }
 
     private const val MESH_COLS = 48
     private const val MESH_ROWS = 64
@@ -46,6 +47,22 @@ object BehindPainter {
         val t = tile?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { tile = it }
         t.eraseColor(0)
         t
+    }
+
+    private val shadeBitmap = Bitmap.createBitmap(SelfieSegmenter.SIDE, SelfieSegmenter.SIDE, Bitmap.Config.ARGB_8888)
+    private val over = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+    private var surfaceKey: Pair<String, Int>? = null
+    private var surfaceValue: Pair<FloatArray?, FloatArray?> = null to null
+
+    /** Relief and shading of the object for matte frame [idx], worked out once per frame and reused. */
+    private fun surface(id: String, idx: Int, m: Matte, alpha: IntArray): Pair<FloatArray?, FloatArray?> {
+        if (surfaceKey == id to idx) return surfaceValue
+        val n = m.side * m.side
+        val luma = m.luma?.let { l -> IntArray(n) { l[idx * n + it].toInt() and 255 } }
+        val depth = if (m.count == 1) m.depth?.let { d -> IntArray(n) { d[it].toInt() and 255 } } else null
+        surfaceValue = ObjectTextMath.relief(alpha, m.side, luma, depth) to ObjectTextMath.shading(alpha, m.side, luma)
+        surfaceKey = id to idx
+        return surfaceValue
     }
 
     private val erase = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
@@ -114,12 +131,20 @@ object BehindPainter {
                 val spots = ObjectTextMath.flow(
                     widths, paint.measureText(" "), line, width, height, margin, margin, rtl,
                 ) { a, b -> ObjectTextMath.freeSpans(alpha, m.side, width, height, a, b, margin, size * 0.3f, size * 1.5f) }
-                for (s in spots) word(canvas, words[s.index], s.x, s.y)
+                val turn = ObjectTextMath.hugAngles(alpha, m.side, width, height, spots, widths, line, behind.bend)
+                for ((n, s) in spots.withIndex()) {
+                    canvas.save()
+                    canvas.rotate(turn[n], s.x + widths[s.index] / 2f, s.y + line / 2f)
+                    word(canvas, words[s.index], s.x, s.y)
+                    canvas.restore()
+                }
             } else {
                 val box = ObjectTextMath.bounds(alpha, m.side) ?: return
                 val saved = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
                 // The rows are drawn flat on a picture the size of the frame, then bent round the object by a mesh.
-                val bend = behind.bend > 0.01f
+                val idx = CutoutMath.frameAt(behind.sourceAt(timeUs), m.startUs, m.stepUs, m.count).index
+                val (relief, shading) = surface(behind.matteId, idx, m, alpha)
+                val bend = behind.bend > 0.01f || (relief != null && behind.relief > 0.01f)
                 val tile = if (bend) tileBitmap(width, height) else null
                 val target = tile?.let { Canvas(it) } ?: canvas
                 val unit = paint.measureText("$text ")
@@ -139,8 +164,17 @@ object BehindPainter {
                     target.restore()
                 }
                 if (tile != null) {
-                    val verts = ObjectTextMath.bendMesh(alpha, m.side, width, height, MESH_COLS, MESH_ROWS, behind.bend)
+                    val verts = ObjectTextMath.bendMesh(alpha, m.side, width, height, MESH_COLS, MESH_ROWS, behind.bend, relief, behind.relief)
                     canvas.drawBitmapMesh(tile, MESH_COLS, MESH_ROWS, verts, 0, null, 0, null)
+                }
+                if (shading != null && behind.shade > 0.01f) {
+                    // The object's own light and shade, laid over the letters only (SRC_ATOP keeps their shape).
+                    val light = IntArray(shading.size) {
+                        val v = shading[it] * behind.shade
+                        if (v < 0f) ((-v * 0.8f * 255f).toInt().coerceIn(0, 255) shl 24) else ((v * 0.5f * 255f).toInt().coerceIn(0, 255) shl 24) or 0xFFFFFF
+                    }
+                    shadeBitmap.setPixels(light, 0, m.side, 0, 0, m.side, m.side)
+                    canvas.drawBitmap(shadeBitmap, null, Rect(0, 0, width, height), over)
                 }
                 mask.setPixels(pixels, 0, m.side, 0, 0, m.side, m.side)
                 canvas.drawBitmap(mask, null, Rect(0, 0, width, height), keep)
