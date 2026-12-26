@@ -50,6 +50,7 @@ private val PLATFORMS = listOf("TikTok", "Instagram Reels", "YouTube Shorts", "S
  * lists what it found by language (Arabic about half) for the user to tick and adopt. Adopted looks land in the
  * caption style library under Trending. Nothing from the internet is run: looks are only names and numbers.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
