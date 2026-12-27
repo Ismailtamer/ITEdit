@@ -41,8 +41,9 @@ class TrendsTest {
     }
 
     @Test fun balanceKeepsBundledExplainerLooks() {
-        val fixed = Trends.parse("""[{"id":"x","name":"X","source":"${Trends.EXPLAINER_SOURCE}"}]""").single()
+        val fixed = Trends.parse("""[{"id":"x","name":"X","source":"x"}]""", Trends.EXPLAINER_SOURCE).single()
         val list = Trends.parse("[" + item("a1", "ar") + "," + (1..5).joinToString(",") { item("e$it", "en") } + "]")
         assertTrue(fixed in Trends.balance(list + fixed))
+        assertEquals("AI", Trends.parse("""[{"id":"y","name":"Y","source":"${Trends.EXPLAINER_SOURCE}"}]""").single().source)
     }
 }

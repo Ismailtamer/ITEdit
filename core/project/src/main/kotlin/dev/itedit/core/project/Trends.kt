@@ -86,7 +86,7 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
         if (id.isEmpty() || t.name.isBlank()) return null
         return t.copy(
             id = id, name = t.name.trim().take(40), lang = t.lang.lowercase().take(3).ifBlank { "en" },
-            source = (defaultSource ?: t.source).trim().take(60).ifBlank { "AI" }, why = t.why.trim().take(160),
+            source = (defaultSource ?: t.source.takeIf { it != EXPLAINER_SOURCE } ?: "AI").trim().take(60).ifBlank { "AI" }, why = t.why.trim().take(160),
             wordsOnScreen = t.wordsOnScreen.coerceIn(0, 5), outlineFraction = t.outlineFraction.coerceIn(0f, 0.02f),
             sizeFraction = t.sizeFraction.coerceIn(0.03f, 0.14f), live = false,
         )
