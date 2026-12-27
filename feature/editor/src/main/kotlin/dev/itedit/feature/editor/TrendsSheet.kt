@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.ai.AiRequest
+import dev.itedit.core.ai.GeminiSearch
 import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.AiRouter
@@ -87,13 +88,11 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
             val gemini = configs.firstOrNull { it.provider == AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
             if (liveSearch && gemini != null) {
                 val (ls, lp) = Trends.prompt(24, PLATFORMS, live = true)
-                val res = withContext(Dispatchers.IO) {
-                    runCatching { UrlConnectionTransport().post(ProviderCalls.geminiSearch(gemini, AiRequest(ls, lp))) }
-                }.getOrNull()
-                val text = res?.takeIf { it.code in 200..299 }?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
-                val srcs = res?.takeIf { it.code in 200..299 }?.let { ProviderCalls.groundingSources(it.body) }.orEmpty()
+                val res = withContext(Dispatchers.IO) { GeminiSearch.run(UrlConnectionTransport(), gemini, AiRequest(ls, lp)) }
+                val text = res.ok?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
+                val srcs = res.ok?.let { ProviderCalls.groundingSources(it.body) }.orEmpty()
                 val live = text?.let { Trends.parse(it) }.orEmpty()
-                if (live.isEmpty()) notes += "Live search gave no styles (${res?.let { ProviderCalls.failure(it.code) } ?: "no connection"}); using the AI's memory"
+                if (live.isEmpty()) notes += "Live search gave no styles (${if (res.ok == null) res.failure() else "Gemini (${res.model}) sent nothing usable"}); using the AI's memory"
                 else if (srcs.isEmpty()) notes += "Live search didn't cite any pages, so those results are marked as memory"
                 else { all += Trends.markLive(live); liveSources = srcs.take(8) }
             }

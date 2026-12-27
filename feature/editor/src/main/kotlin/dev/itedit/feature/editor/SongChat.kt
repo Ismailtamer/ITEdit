@@ -29,10 +29,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.itedit.core.ai.AiProvider
+import dev.itedit.core.ai.GeminiSearch
 import dev.itedit.core.ai.LyricsLookup
 import dev.itedit.core.ai.ProviderCalls
 import dev.itedit.core.ai.ProviderConfig
@@ -67,12 +69,12 @@ internal fun SongChatDialog(
         scope.launch {
             val c = cachedClue ?: clue().also { cachedClue = it }
             val res = withContext(Dispatchers.IO) {
-                runCatching { UrlConnectionTransport().post(ProviderCalls.geminiSearch(gemini, LyricsLookup.chatRequest(turns.toList(), c))) }.getOrNull()
+                GeminiSearch.run(UrlConnectionTransport(), gemini, LyricsLookup.chatRequest(turns.toList(), c))
             }
-            val ok = res?.takeIf { it.code in 200..299 }
+            val ok = res.ok
             val body = ok?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
             val reply = body?.let { LyricsLookup.parseChat(it, ProviderCalls.groundingSources(ok?.body.orEmpty())) }
-            turns += LyricsLookup.Turn(false, reply?.text ?: (res?.let { ProviderCalls.failure(it.code) } ?: "No connection.").let { "($it)" })
+            turns += LyricsLookup.Turn(false, reply?.text ?: "(" + (if (ok != null) "Gemini (${res.model}) answered, but not in a form I can read. Try rephrasing." else res.failure()) + ")")
             reply?.song?.let { offered = it }
             busy = false
             list.animateScrollToItem(turns.size)
@@ -80,6 +82,17 @@ internal fun SongChatDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // A dialog has its own window: dark status bar icons on a light background, light ones on dark.
+        val view = androidx.compose.ui.platform.LocalView.current
+        val lightBg = MaterialTheme.colorScheme.background.luminance() > 0.5f
+        androidx.compose.runtime.SideEffect {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+                    isAppearanceLightStatusBars = lightBg
+                    isAppearanceLightNavigationBars = lightBg
+                }
+            }
+        }
         Surface(Modifier.fillMaxSize()) {
             // The input row sits at the bottom with the keyboard (imePadding), the messages scroll above it.
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(12.dp)) {

@@ -247,20 +247,18 @@ internal fun AutoCaptionSheet(
                         val clue = gatherClue(gemini)
                         val res = gemini?.let { g ->
                             withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                runCatching {
-                                    dev.itedit.core.ai.UrlConnectionTransport().post(
-                                        dev.itedit.core.ai.ProviderCalls.geminiSearch(g, dev.itedit.core.ai.LyricsLookup.request(songHint, clue)),
-                                    )
-                                }.getOrNull()
+                                dev.itedit.core.ai.GeminiSearch.run(
+                                    dev.itedit.core.ai.UrlConnectionTransport(), g, dev.itedit.core.ai.LyricsLookup.request(songHint, clue),
+                                )
                             }
                         }
-                        val ok = res?.takeIf { it.code in 200..299 }
+                        val ok = res?.ok
                         val text = ok?.let { dev.itedit.core.ai.ProviderCalls.parse(dev.itedit.core.ai.AiProvider.GEMINI, it.body) }
                         val sources = ok?.let { dev.itedit.core.ai.ProviderCalls.groundingSources(it.body) }.orEmpty()
                         foundSong = text?.let { dev.itedit.core.ai.LyricsLookup.parse(it, sources) }
                         if (foundSong == null) lookupNote = when {
                             gemini == null -> "Add a Gemini key first (AI > Engines)."
-                            ok == null -> res?.let { dev.itedit.core.ai.ProviderCalls.failure(it.code) } ?: "No connection."
+                            ok == null -> res?.failure() ?: "No connection."
                             else -> "No confident match, so nothing was changed. Try adding the song or singer name."
                         }
                         lookingUp = false
@@ -274,7 +272,7 @@ internal fun AutoCaptionSheet(
                 Text("Also let Gemini listen to the first 30 s and look at two video frames (helps when the captions make no sense). This sends that audio and those frames to Google.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                if (geminiKey) "Sends your clue and the rough caption text to Google (audio and frames only if you tick the box below); Gemini searches the web for the song's published lyrics. You confirm before anything is used."
+                if (geminiKey) "Sends your clue and the rough caption text to Google (audio and frames only if you tick the box above); Gemini searches the web for the song's published lyrics. You confirm before anything is used."
                 else "Needs a Gemini key (free). Set it up in AI > Engines.",
                 style = MaterialTheme.typography.bodySmall,
             )
