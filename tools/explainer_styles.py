@@ -9,7 +9,12 @@ import json
 import os
 import sys
 
-PER_STATION = 3
+# Hand-picked for phone-made personal and social videos (shorts, essays, stories, design looks). Left out: SaaS and
+# developer launches, finance and maps, sports tactics, and engineering visuals, which suit ITEdit's use less.
+ALLOW = """kinetic-stomp-drums quote-highlighter-reel year-wrapped-recap viral-retention-hook quiz-countdown-hook
+day30-challenge-tracker casually-minimal-doodle satire-punch-explainer dayone-docu-essay lemmino-noir-dossier
+macmave-3d-mystery mindset-minimal-ink schooloflife-vintage-collage illustrated-civilization-story
+liquid-glass-manifesto swiss-kinetic teded-editorial-cutout""".split()
 FX = {  # station -> caption look (names of ITEdit's own word/text effects)
     "01-product-launch": dict(wordFx="POP", wordsOnScreen=3, camera="PUSH_IN", sparkle="SHIMMER", bold=True),
     "02-viral-shorts": dict(wordFx="POP", wordsOnScreen=2, bold=True, uppercase=True, sizeFraction=0.075),
@@ -60,12 +65,12 @@ def main(root):
     picked = {}
     for f in sorted(glob.glob(os.path.join(root, "styles", "*", "style.json"))):
         d = json.load(open(f, encoding="utf-8"))
-        if d.get("station") in FX:
+        if d["id"] in ALLOW:
             picked.setdefault(d["station"], []).append(d)
     styles = []
     for station, items in sorted(picked.items()):
         items.sort(key=lambda d: (d.get("featuredRank", 999), d["order"]))
-        styles += [build(d) for d in items[:PER_STATION]]
+        styles += [build(d) for d in items]
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "catalog", "explainer-styles.json")
     with open(out, "w", encoding="utf-8") as fh:
         json.dump({"styles": styles}, fh, indent=1, ensure_ascii=False)
