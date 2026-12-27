@@ -45,6 +45,7 @@ import dev.itedit.core.ai.LinkPlugins
 import dev.itedit.core.ai.MediaProvider
 import dev.itedit.core.ai.MediaProviders
 import dev.itedit.core.ai.ResolvedFile
+import dev.itedit.core.ytdlp.YtDlpEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +69,9 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var recent by remember { mutableStateOf(LinkFiles.recent(context)) }
+    // Page links (YouTube, TikTok, ...) go through yt-dlp on this phone, or a Cobalt server the user set up.
+    var engine by rememberSaveable { mutableStateOf("phone") }
+    var ytdlpNote by remember { mutableStateOf<String?>(null) }
     var browsing by remember { mutableStateOf<MediaProvider?>(null) }
     var setup by remember { mutableStateOf(false) }
     val settings = remember { mutableStateOf(emptyMap<String, String>()) }
@@ -93,12 +97,15 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
     fun download(from: String = link) {
         if (busy) return
         val text = LinkPlugins.extractLink(from) ?: from.trim()
+        val onPhone = engine == "phone" && !LinkPlugins.direct.accepts(text)
         val plugin = LinkPlugins.pick(text, null)
-        if (plugin == null) { error = "Paste a link that starts with https://"; return }
+        if (!text.startsWith("http") || (!onPhone && plugin == null)) { error = "Paste a link that starts with https://"; return }
         busy = true; error = null; status = "Looking up the link..."
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
+                    if (onPhone) return@withContext YtDlpEngine.fetch(context, text, mode, LinkFiles.dir(context)) { status = it }
+                    plugin!!
                     val config = plugin.fields.associate { it.id to settings.value["${plugin.id}.${it.id}"].orEmpty() }
                     val files = plugin.resolve(text, mode, config, JavaLinkHttp)
                     files.mapIndexed { i, f ->
@@ -129,7 +136,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
             Text("Download from link", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Paste a link to a video, song or image. Only download what you own or have the right to use. " +
-                    "Direct file links work out of the box; for page links (YouTube, TikTok, Instagram...) set up a Cobalt server below.",
+                    "File links and page links (YouTube, TikTok, Instagram...) download on this phone. A Cobalt server is optional.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -145,6 +152,12 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
                     FilterChip(selected = false, onClick = { browsing = p }, label = { Text(p.label) })
                 }
             }
+            if (!LinkPlugins.direct.accepts(link)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = engine == "phone", onClick = { engine = "phone" }, label = { Text("On this phone") })
+                    FilterChip(selected = engine == "cobalt", onClick = { engine = "cobalt" }, label = { Text("Cobalt server") })
+                }
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -152,6 +165,20 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
 
             TextButton(onClick = { setup = !setup }) { Text(if (setup) "Hide plugin settings" else "Plugin settings") }
             if (setup) {
+                Text("On this phone (yt-dlp)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Downloads page links without a server or key. Sites change often, so it updates itself when a download fails. " +
+                        "Private or login-only posts (some Instagram) can't be downloaded.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                ytdlpNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                TextButton(onClick = {
+                    ytdlpNote = "Updating..."
+                    scope.launch {
+                        ytdlpNote = runCatching { withContext(Dispatchers.IO) { YtDlpEngine.update(context) } }
+                            .getOrElse { it.message ?: "Couldn't update. Check the connection." }
+                    }
+                }, enabled = !busy) { Text("Update downloader now") }
                 plugins.forEach { p ->
                     Text(p.label, style = MaterialTheme.typography.titleSmall)
                     Text(p.about, style = MaterialTheme.typography.bodySmall)
@@ -247,7 +274,7 @@ private fun ProviderBrowser(provider: MediaProvider, query: String, onClose: () 
 
 /** Download folder, file download and hand-off intents for [LinkSheet]. */
 internal object LinkFiles {
-    private fun dir(c: Context) = File(c.filesDir, "downloads").apply { mkdirs() }
+    fun dir(c: Context) = File(c.filesDir, "downloads").apply { mkdirs() }
 
     fun recent(c: Context): List<File> = dir(c).also { d -> d.listFiles { f -> f.name.endsWith(".part") && System.currentTimeMillis() - f.lastModified() > 3_600_000 }?.forEach { it.delete() } }.listFiles { f -> f.isFile && !f.name.endsWith(".part") }.orEmpty()
         .sortedByDescending { it.lastModified() }.take(15)
@@ -266,7 +293,7 @@ internal object LinkFiles {
         try {
             if (conn.responseCode !in 200..299) error("The server answered ${conn.responseCode}. The link may need a login or has expired.")
             val type = conn.contentType.orEmpty().lowercase()
-            if (type.startsWith("text/html")) error("That link is a web page, not a media file. Set up a Cobalt server in Plugin settings.")
+            if (type.startsWith("text/html")) error("That link is a web page, not a media file.")
             conn.inputStream.use { i -> part.outputStream().use { o -> i.copyTo(o) } }
         } catch (e: Exception) {
             part.delete()

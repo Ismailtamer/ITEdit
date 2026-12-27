@@ -43,6 +43,7 @@ mlkitGenaiSpeech = "1.0.0-beta1"
 ffmpegKit = "8.1.9"                # dev.ffmpegkit-maintained (LGPL "full"), see core/ffmpeg
 
 junit = "4.13.2"
+youtubedl = "0.18.1"                # yt-dlp for Android (GPL-3.0), see core/ytdlp
 brotli = "0.1.2"                   # org.brotli:dec, pure-Java Brotli decoder for WOFF2 fonts
 
 [libraries]
@@ -89,6 +90,7 @@ room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 
 # Secrets at rest: Tink AEAD + DataStore (replaces deprecated EncryptedSharedPreferences)
+youtubedl-android-library = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "youtubedl" }
 ffmpeg-kit-full = { module = "dev.ffmpegkit-maintained:ffmpeg-kit-full", version.ref = "ffmpegKit" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }

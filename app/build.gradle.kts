@@ -70,6 +70,8 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // yt-dlp's Python is started from the app's native-library folder, so libraries must be extracted on install.
+        jniLibs.useLegacyPackaging = true
     }
 }
 
