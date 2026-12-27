@@ -29,4 +29,17 @@ class LyricsLookupTest {
         assertTrue("Lyrics printed on screen: في ليالي" in l.clue() && "Possible" !in l.clue())
         assertNull(LyricsLookup.parseListen("{\"heard\":\"\",\"printed\":\"\",\"guess\":\"\"}"))
     }
+
+    @Test fun chatReplyWithAndWithoutLyrics() {
+        val a = LyricsLookup.parseChat("{\"reply\":\"هل تقصد جادك الغيث؟\",\"found\":false}")!!
+        assertNull(a.song)
+        val b = LyricsLookup.parseChat("{\"reply\":\"هذه كلماتها\",\"found\":true,\"title\":\"t\",\"artist\":\"a\",\"lyrics\":\"س1\\nس2\"}")!!
+        assertEquals("t", b.song?.title)
+        assertNull(LyricsLookup.parseChat("not json"))
+    }
+
+    @Test fun chatPromptKeepsOrderAndClue() {
+        val r = LyricsLookup.chatRequest(listOf(LyricsLookup.Turn(true, "موشح"), LyricsLookup.Turn(false, "أي واحد؟"), LyricsLookup.Turn(true, "الأقدم")), "heard x")
+        assertTrue(r.prompt.startsWith("Clues") && r.prompt.indexOf("موشح") < r.prompt.indexOf("الأقدم"))
+    }
 }

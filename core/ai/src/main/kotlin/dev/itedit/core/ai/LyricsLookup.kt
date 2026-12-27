@@ -81,4 +81,28 @@ object LyricsLookup {
         fun f(k: String) = o[k]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         Listened(f("heard"), f("printed"), f("guess")).takeIf { it.clue().isNotEmpty() }
     }.getOrNull()
+
+    /** One chat turn: [say] is true for the user's messages. */
+    data class Turn(val user: Boolean, val text: String)
+    data class Reply(val text: String, val song: Found?)
+
+    /** The whole conversation so far for a Google-Search-grounded reply: Gemini may ask, answer, or offer lyrics. */
+    fun chatRequest(turns: List<Turn>, clue: String): AiRequest {
+        val system = "You help a video editor find the song in their clip and its published lyrics, using Google Search. Arabic and English " +
+            "are both fine: answer in the language the user writes in. Say plainly what you think the song is and how sure you are, and ask " +
+            "one short question when you need more. Never invent lyrics. Reply with one JSON object only: {\"reply\": string (your message), " +
+            "\"found\": boolean (true only when you are giving the song's lyrics), \"title\": string, \"artist\": string, " +
+            "\"lyrics\": string (the published text, one sung line per line, in the original language and spelling, only the part the user " +
+            "wants; empty unless found)}."
+        val talk = turns.joinToString("\n") { (if (it.user) "User: " else "You: ") + it.text }
+        val prompt = (if (clue.isNotBlank()) "Clues from the clip itself (may be wrong): ${clue.take(800)}\n\n" else "") + talk
+        return AiRequest(system, prompt)
+    }
+
+    fun parseChat(text: String, sources: List<String> = emptyList()): Reply? = runCatching {
+        val o = Json.parseToJsonElement(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1)) as JsonObject
+        val reply = o["reply"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val song = parse(text, sources)
+        if (reply.isEmpty() && song == null) null else Reply(reply.ifEmpty { song?.title.orEmpty() }, song)
+    }.getOrNull()
 }
