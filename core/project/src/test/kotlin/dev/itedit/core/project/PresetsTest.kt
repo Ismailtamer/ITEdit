@@ -77,4 +77,12 @@ class TitlePresetTest {
         assertEquals(TitleShape.BAR, applied.blocks[0].shape)
         assertEquals("title style", p.summary)
     }
+
+    @Test fun builtInLooksSurviveEncodingAndHaveUniqueNames() {
+        assertEquals(VideoLooks.all.size, VideoLooks.all.map { it.name }.toSet().size)
+        for (p in VideoLooks.all) {
+            assertEquals(p, Presets.decode(Presets.encode(p)))
+            Presets.apply(timeline(), listOf("a"), p)
+        }
+    }
 }
