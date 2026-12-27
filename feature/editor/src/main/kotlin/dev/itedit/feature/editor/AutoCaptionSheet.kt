@@ -94,27 +94,13 @@ internal fun AutoCaptionSheet(
     var addedId by rememberSaveable { mutableStateOf<String?>(null) }
     val added = speechEngines.firstOrNull { it.id == addedId }
     val gemini = added == null && engine == SpeechEngine.GEMINI
-    // Rough captions plus, when ticked, what Gemini makes of 30 s of audio and two frames (sent to Google).
-    suspend fun gatherClue(gemini: dev.itedit.core.ai.ProviderConfig?): String {
-        // Optional first step: Gemini hears 30 s and reads two frames (sent to Google) to get a better clue.
-        val listened = if (listen && gemini != null) vm.songSample(clipIds)?.let { (wav, frames) ->
-            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    dev.itedit.core.ai.UrlConnectionTransport().post(dev.itedit.core.ai.LyricsLookup.listenCall(gemini, wav, frames))
-                }.getOrNull()
-            }?.takeIf { it.code in 200..299 }
-                ?.let { dev.itedit.core.ai.ProviderCalls.parse(dev.itedit.core.ai.AiProvider.GEMINI, it.body) }
-                ?.let { dev.itedit.core.ai.LyricsLookup.parseListen(it) }
-        } else null
-        return listOf(heardText, listened?.clue().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-    }
     var chatting by remember { mutableStateOf(false) }
     if (chatting) {
-        val g by produceState<dev.itedit.core.ai.ProviderConfig?>(null) {
-            value = withContext(kotlinx.coroutines.Dispatchers.IO) { store.configs() }
-                .firstOrNull { it.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
-        }
-        SongChatDialog(g, clue = { gatherClue(g) }, onUse = { foundSong = it; chatting = false }, onDismiss = { chatting = false })
+        val engines by produceState<SongEngines?>(null) { value = songEngines(store) }
+        SongChatDialog(
+            engines, clue = { songClue(vm, clipIds, listen, heardText, engines?.gemini).first },
+            onUse = { foundSong = it; chatting = false }, onDismiss = { chatting = false },
+        )
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,43 +223,31 @@ internal fun AutoCaptionSheet(
             }
             // Gemini + Google Search: names the song and finds its published lyrics for the user to confirm.
             val geminiKey = savedKeys.any { it.config.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.hasKey }
+            val groqKey = savedKeys.any { it.config.provider == dev.itedit.core.ai.AiProvider.GROQ && it.hasKey }
+            val anyKey = geminiKey || groqKey
             OutlinedTextField(songHint, { songHint = it }, Modifier.fillMaxWidth(), label = { Text("Song or singer (optional clue)") }, singleLine = true)
             OutlinedButton(
                 onClick = {
                     lookingUp = true; lookupNote = null
                     lookupScope.launch {
-                        val gemini = withContext(kotlinx.coroutines.Dispatchers.IO) { store.configs() }
-                            .firstOrNull { it.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
-                        val clue = gatherClue(gemini)
-                        val res = gemini?.let { g ->
-                            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                dev.itedit.core.ai.GeminiSearch.run(
-                                    dev.itedit.core.ai.UrlConnectionTransport(), g, dev.itedit.core.ai.LyricsLookup.request(songHint, clue),
-                                )
-                            }
-                        }
-                        val ok = res?.ok
-                        val text = ok?.let { dev.itedit.core.ai.ProviderCalls.parse(dev.itedit.core.ai.AiProvider.GEMINI, it.body) }
-                        val sources = ok?.let { dev.itedit.core.ai.ProviderCalls.groundingSources(it.body) }.orEmpty()
-                        foundSong = text?.let { dev.itedit.core.ai.LyricsLookup.parse(it, sources) }
-                        if (foundSong == null) lookupNote = when {
-                            gemini == null -> "Add a Gemini key first (AI > Engines)."
-                            ok == null -> res?.failure() ?: "No connection."
-                            else -> "No confident match, so nothing was changed. Try adding the song or singer name."
-                        }
+                        val engines = songEngines(store)
+                        val (clue, listened) = songClue(vm, clipIds, listen, heardText, engines.gemini)
+                        val (found, notes) = findLyrics(engines, songHint, clue, listened)
+                        foundSong = found
+                        if (found == null) lookupNote = notes.joinToString(" ").ifEmpty { "No confident match, so nothing was changed. Try adding the song or singer name." }
                         lookingUp = false
                     }
                 },
-                enabled = !lookingUp && geminiKey, modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (lookingUp) "Listening and searching…" else "Find lyrics online (Gemini)") }
-            OutlinedButton(onClick = { chatting = true }, enabled = geminiKey, modifier = Modifier.fillMaxWidth()) { Text("Chat about the song (Gemini)") }
+                enabled = !lookingUp && anyKey, modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (lookingUp) "Listening and searching…" else "Find lyrics online") }
+            OutlinedButton(onClick = { chatting = true }, enabled = anyKey, modifier = Modifier.fillMaxWidth()) { Text("Chat about the song") }
             if (geminiKey) Row(Modifier.fillMaxWidth().clickable { listen = !listen }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(listen, { listen = it })
                 Text("Also let Gemini listen to the first 30 s and look at two video frames (helps when the captions make no sense). This sends that audio and those frames to Google.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                if (geminiKey) "Sends your clue and the rough caption text to Google (audio and frames only if you tick the box above); Gemini searches the web for the song's published lyrics. You confirm before anything is used."
-                else "Needs a Gemini key (free). Set it up in AI > Engines.",
+                if (anyKey) "Sends your clue and the rough caption text to Gemini (Google) and, if that fails, Groq, which search the web; then the free LRCLIB lyrics database (the song name only). Audio and frames go only to Gemini, and only if you tick the box above. You confirm before anything is used."
+                else "Needs a Gemini or Groq key (free). Set it up in AI > Engines.",
                 style = MaterialTheme.typography.bodySmall,
             )
             lookupNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -285,6 +259,7 @@ internal fun AutoCaptionSheet(
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(listOf(f.title, f.artist).filter { it.isNotEmpty() }.joinToString(" - ").ifEmpty { "Unnamed song" }, style = MaterialTheme.typography.titleSmall)
+                            f.via?.let { v -> Text("Found by: " + v.label, style = MaterialTheme.typography.bodySmall, color = if (v.fromWeb) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) }
                             if (f.sources.isNotEmpty()) Text("From: " + f.sources.take(3).joinToString(", "), style = MaterialTheme.typography.bodySmall)
                             Text("Edit or delete lines to match the part that is sung.", style = MaterialTheme.typography.bodySmall)
                             OutlinedTextField(edited, { edited = it }, Modifier.fillMaxWidth(), minLines = 4, maxLines = 12)
