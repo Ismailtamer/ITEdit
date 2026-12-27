@@ -10,3 +10,10 @@
 # (WorkManager arrives transitively and starts with the app), so every launch crashed (v0.1.2xx, Dec 2026).
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class * extends androidx.room3.RoomDatabase { <init>(); }
+
+# yt-dlp for Android (core:ytdlp): started by reflection-heavy Jackson mapping and native process helpers.
+-keep class com.yausername.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-dontwarn com.fasterxml.jackson.databind.**
+-dontwarn java.beans.**
+-dontwarn org.w3c.dom.bootstrap.**

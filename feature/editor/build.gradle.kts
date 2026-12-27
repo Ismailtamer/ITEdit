@@ -34,6 +34,7 @@ dependencies {
     implementation(project(":core:whisper"))
     implementation(project(":core:ai"))
     implementation(project(":core:ffmpeg"))
+    implementation(project(":core:ytdlp"))
     implementation(libs.tink.android)
     implementation(libs.androidsvg)
     implementation(libs.mlkit.translate)
