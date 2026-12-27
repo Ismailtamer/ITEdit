@@ -66,6 +66,7 @@ object LyricsRoute {
         groq: ProviderConfig?,
         req: AiRequest,
         between: (() -> Hit<T>?)? = null,
+        memory: Boolean = true,
         parse: (text: String, sources: List<String>) -> T?,
     ): Pair<Hit<T>?, List<String>> {
         val notes = mutableListOf<String>()
@@ -84,7 +85,7 @@ object LyricsRoute {
             notes += "Groq web search (${groq.model}): " + (res?.let { if (it.code in 200..299) "found no song" else ProviderCalls.failure(it.code) } ?: "no connection")
         }
         between?.invoke()?.let { return it to notes }
-        if (gemini != null) {
+        if (memory && gemini != null) {
             val res = runCatching { transport.post(ProviderCalls.build(gemini, memoryOf(req))) }.getOrNull()
             val text = res?.takeIf { it.code in 200..299 }?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
             text?.let { parse(it, emptyList()) }?.let { return Hit(it, Via.MEMORY) to notes }

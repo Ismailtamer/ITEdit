@@ -34,11 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.ai.AiRequest
-import dev.itedit.core.ai.GeminiSearch
+import dev.itedit.core.ai.LyricsRoute
 import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.AiRouter
-import dev.itedit.core.ai.ProviderCalls
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.TrendStyle
 import dev.itedit.core.project.Trends
@@ -86,15 +85,20 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
                 .onFailure { notes += "GitHub: ${it.message}" }
             val configs = withContext(Dispatchers.IO) { settings.configs() }
             val gemini = configs.firstOrNull { it.provider == AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
-            if (liveSearch && gemini != null) {
+            val groq = configs.firstOrNull { it.provider == AiProvider.GROQ && it.enabled && it.apiKey.isNotBlank() }
+            if (liveSearch && (gemini != null || groq != null)) {
                 val (ls, lp) = Trends.prompt(24, PLATFORMS, live = true)
-                val res = withContext(Dispatchers.IO) { GeminiSearch.run(UrlConnectionTransport(), gemini, AiRequest(ls, lp)) }
-                val text = res.ok?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
-                val srcs = res.ok?.let { ProviderCalls.groundingSources(it.body) }.orEmpty()
-                val live = text?.let { Trends.parse(it) }.orEmpty()
-                if (live.isEmpty()) notes += "Live search gave no styles (${if (res.ok == null) res.failure() else "Gemini (${res.model}) sent nothing usable"}); using the AI's memory"
-                else if (srcs.isEmpty()) notes += "Live search didn't cite any pages, so those results are marked as memory"
-                else { all += Trends.markLive(live); liveSources = srcs.take(8) }
+                // Gemini search (free on 2.5 models), then Groq browser search; no memory step here (the router below does that, labelled).
+                val (hit, why) = withContext(Dispatchers.IO) {
+                    LyricsRoute.search(UrlConnectionTransport(), gemini, groq, AiRequest(ls, lp), memory = false) { text, srcs -> Trends.parse(text).takeIf { it.isNotEmpty() }?.let { it to srcs } }
+                }
+                if (hit == null) notes += "Live search gave no styles (${why.joinToString(" ")}); using the AI's memory"
+                else {
+                    val (styles, srcs) = hit.value
+                    // Gemini must cite pages to count as live; Groq's search runs server-side and cites none to us.
+                    if (hit.via == LyricsRoute.Via.GEMINI_SEARCH && srcs.isEmpty()) { all += styles; notes += "Live search didn't cite any pages, so those results are marked as memory" }
+                    else { all += Trends.markLive(styles); liveSources = if (hit.via == LyricsRoute.Via.GROQ_SEARCH) listOf("Groq web search") else srcs.take(8) }
+                }
             }
             val (system, prompt) = Trends.prompt(24, PLATFORMS)
             if (all.none { it.live }) when (val r = withContext(Dispatchers.IO) { router.complete(configs, AiRequest(system, prompt)) }) {
