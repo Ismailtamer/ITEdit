@@ -16,7 +16,7 @@ object ScriptAlign {
         .trim()
 
     /** Lower-case letters and digits only; Arabic marks, tatweel and alef/yeh/heh variants are folded together. */
-    internal fun key(word: String): String = buildString {
+    fun key(word: String): String = buildString {
         for (c in word) {
             if (c in '\u064B'..'\u065F' || c == '\u0640' || c == '\u0670') continue
             if (!c.isLetterOrDigit()) continue

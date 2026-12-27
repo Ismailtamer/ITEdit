@@ -1,5 +1,6 @@
 package dev.itedit.core.ai
 
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -7,6 +8,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LyricsRouteTest {
+    @BeforeTest fun reset() = GeminiSearch.resetBlocks()
+
     private val gemini = ProviderConfig(AiProvider.GEMINI, true, "k")
     private val groq = ProviderConfig(AiProvider.GROQ, true, "k")
     private val req = LyricsLookup.request("موشح", "")
@@ -44,5 +47,25 @@ class LyricsRouteTest {
         val f = assertNotNull(LyricsRoute.lrclib({ HttpResponse(200, body) }, "جادك"))
         assertEquals("جادك الغيث", f.title)
         assertNull(LyricsRoute.lrclib({ HttpResponse(500, "") }, "x"))
+    }
+
+    @Test fun lrclibRejectsRightTitleWrongLyrics() {
+        val bad = """[{"trackName":"اذكر الايام يا حلو الهوى","artistName":"فيروز","plainLyrics":"اسمع موسيقى\nالهوى هوايا\n706.9 إستماع K\nالهوى هوايا ابني لك قصر عالي"}]"""
+        val good = """[{"trackName":"جادك الغيث","artistName":"فيروز","plainLyrics":"أذكر الأيام يا حلو الهوى\nفي ليالي الغاب عند الجدول"}]"""
+        val clues = listOf("أذكر الأيام يا حلو الهوى فيروز")
+        assertNull(LyricsRoute.lrclib({ HttpResponse(200, bad) }, "q", clues))
+        assertEquals("جادك الغيث", LyricsRoute.lrclib({ HttpResponse(200, good) }, "q", clues)?.title)
+    }
+
+    @Test fun groqRetriesWithBareToolOn400AndReportsItsMessage() {
+        val bodies = mutableListOf<String>()
+        val t = HttpTransport { c ->
+            if (c.url.contains("groq")) { bodies += c.body; HttpResponse(400, """{"error":{"message":"tool_choice not supported"}}""") } else HttpResponse(404, "{}")
+        }
+        val (hit, notes) = LyricsRoute.search(t, null, groq, req, memory = false, parse = parse)
+        assertNull(hit)
+        assertEquals(2, bodies.size)
+        assertTrue("tool_choice" in bodies[0] && "tool_choice" !in bodies[1])
+        assertTrue(notes.single().contains("tool_choice not supported"))
     }
 }

@@ -83,7 +83,7 @@ object LyricsLookup {
     }.getOrNull()
 
     /** One chat turn: [say] is true for the user's messages. */
-    data class Turn(val user: Boolean, val text: String)
+    data class Turn(val user: Boolean, val text: String, val details: String = "")
     data class Reply(val text: String, val song: Found?)
 
     /** The whole conversation so far for a Google-Search-grounded reply: Gemini may ask, answer, or offer lyrics. */
