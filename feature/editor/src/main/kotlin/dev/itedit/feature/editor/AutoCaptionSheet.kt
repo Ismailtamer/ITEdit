@@ -84,6 +84,13 @@ internal fun AutoCaptionSheet(
     val gemini = added == null && engine == SpeechEngine.GEMINI
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val running = status as? AutoCaptions.Status.Running
+            val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
+            val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
+            val fillersPossible = whisper && !formalArabic && language == "en"
+            val songPossible = added?.onPhone ?: (engine == SpeechEngine.WHISPER_LOCAL)
+        // Options scroll; the action button below stays pinned so it is always reachable.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
             Text(
                 if (clipIds.isEmpty()) "All video and audio clips. To caption only some, tap Select on the timeline first."
@@ -105,7 +112,6 @@ internal fun AutoCaptionSheet(
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
-            val running = status as? AutoCaptions.Status.Running
             if (running != null) {
                 ProgressLine(running.stage, running.percent.takeIf { it > 0 })
                 OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
@@ -160,7 +166,6 @@ internal fun AutoCaptionSheet(
                 )
             }
             // Gemini follows language switches by itself; Whisper picks one language per piece it hears.
-            val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
             if (mixedPossible) SwitchRow("Video switches between languages (slower)", mixed) { mixed = it }
             CaptionSection("Speakers")
             SwitchRow("Tag speakers (Speaker 1, Speaker 2…)", speakers) { speakers = it }
@@ -178,8 +183,6 @@ internal fun AutoCaptionSheet(
                 }
             }
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
-            val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
-            val fillersPossible = whisper && !formalArabic && language == "en"
             CaptionSection("Lyrics or script (optional)")
             Text(
                 "Already have the words (lyrics or a speech)? Paste the whole text, or load it; each line becomes a caption, and ITEdit times each word to the sound, offline, keeping your spelling. " +
@@ -191,7 +194,6 @@ internal fun AutoCaptionSheet(
                 OutlinedButton(onClick = { pickScript.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) }) { Text("Load .txt / .srt / .vtt") }
                 if (script.isNotEmpty()) TextButton(onClick = { script = "" }) { Text("Clear") }
             }
-            val songPossible = added?.onPhone ?: (engine == SpeechEngine.WHISPER_LOCAL)
             if (songPossible) {
                 SwitchRow("Song mode (singing over music)", songMode) { songMode = it }
                 if (songMode) Text(
@@ -202,7 +204,8 @@ internal fun AutoCaptionSheet(
             CaptionSection("Extras")
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
-            Button(
+        }
+            if (running == null) Button(
                 onClick = {
                     vm.startAutoCaptions(
                         engine, model, if (formalArabic) "ar" else language, false, keepFillers && fillersPossible,

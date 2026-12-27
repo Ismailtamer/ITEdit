@@ -86,6 +86,8 @@ internal fun AiSheet(
     var language by rememberSaveable { mutableStateOf("English") }
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
     var showTrends by remember { mutableStateOf(false) }
+    var showTranslate by remember { mutableStateOf(false) }
+    if (showTranslate) TranslateSheet(ai, saved, hasAddedEngines, language, { language = it }) { showTranslate = false }
     if (showTrends) TrendsSheet(ai.settings, onAdopted = {}, onDismiss = { showTrends = false })
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -127,7 +129,7 @@ internal fun AiSheet(
                         Button(onClick = { ai.run(CaptionAi.Task.CLEANUP, "") }, modifier = Modifier.fillMaxWidth()) {
                             Text("Fix caption spelling and punctuation")
                         }
-                        TranslateCard(ai, saved, hasAddedEngines, language) { language = it }
+                        Button(onClick = { showTranslate = true }, modifier = Modifier.fillMaxWidth()) { Text("Translate captions…") }
                         OutlinedButton(onClick = ai::suggestTitles, modifier = Modifier.fillMaxWidth()) { Text("Suggest titles from captions") }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +167,7 @@ internal fun SectionTitle(text: String) {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.Saved>, hasAdded: Boolean, language: String, onLanguage: (String) -> Unit) {
+private fun TranslateSheet(ai: CaptionAiController, saved: List<AiSettingsStore.Saved>, hasAdded: Boolean, language: String, onLanguage: (String) -> Unit, onDismiss: () -> Unit) {
     var from by rememberSaveable { mutableStateOf("") }
     // "" = default (Best for Arabic when Arabic is involved, else Auto), "auto", "arabic", "google" or a provider name.
     var pick by rememberSaveable { mutableStateOf("") }
@@ -178,9 +180,11 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
         if (c in setOf("auto", "arabic", "google") || engines.any { it.name == c }) c else "auto"
     }
     val only = engines.firstOrNull { it.name == choice }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Translate captions", style = MaterialTheme.typography.titleSmall)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          // Options scroll; the Translate button below stays pinned so it is always visible.
+          Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Translate captions", style = MaterialTheme.typography.titleLarge)
             Text("Works when the video mixes languages: each line is translated from whatever language it is in.", style = MaterialTheme.typography.bodySmall)
             if (ai.hasSelection) {
                 Text("Only your selection: the selected captions, or the captions under the selected clips.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
@@ -220,6 +224,7 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
                 Text("Keep the original captions (new track)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Switch(newTrack, { newTrack = it })
             }
+          }
             Button(
                 onClick = {
                     fun go(lang: String, track: Boolean, ids: Set<String>?) = when (choice) {
@@ -231,6 +236,7 @@ private fun TranslateCard(ai: CaptionAiController, saved: List<AiSettingsStore.S
                     // Extra languages always keep the original: each is its own new track.
                     ai.queueMore(more.map { l -> { ids: Set<String> -> go(l, true, ids) } })
                     go(language, newTrack || more.isNotEmpty(), null)
+                    onDismiss()
                 },
                 enabled = language.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
