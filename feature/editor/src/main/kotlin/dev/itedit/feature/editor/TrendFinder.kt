@@ -26,6 +26,9 @@ internal object TrendFinder {
             val text = runCatching { get("https://raw.githubusercontent.com/${r.first.fullName}/$branch/${Trends.MANIFEST}") }.getOrNull() ?: continue
             styles += Trends.parse(text, "GitHub ${r.first.fullName}")
         }
+        // Bundled catalog: caption looks adapted from the MIT-licensed doorlessai/explainer-video palettes (catalog/EXPLAINER-NOTICE.txt).
+        runCatching { get("https://raw.githubusercontent.com/ismailtamer/itedit/main/catalog/explainer-styles.json") }.getOrNull()
+            ?.let { styles += Trends.parse(it) }
         val tools = (search("caption preset OR subtitle style OR autocut premiere in:name,description") + search("capcut caption template in:name,description"))
             .map { it.first }.filter { t -> tagged.none { it.first.fullName == t.fullName } }.distinctBy { it.fullName }.take(12)
         Found(styles, tools)

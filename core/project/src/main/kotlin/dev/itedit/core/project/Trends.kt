@@ -42,6 +42,8 @@ data class TrendStyle(
 object Trends {
     const val MANIFEST = "itedit-styles.json"
     const val ARABIC_SHARE = 0.5f
+    /** Source label of the bundled looks adapted from explainer-video; they are a fixed catalog, so [balance] leaves them out of the Arabic count. */
+    const val EXPLAINER_SOURCE = "Explainer styles (MIT)"
 
     val LANGUAGES = listOf("ar" to "Arabic", "en" to "English", "es" to "Spanish", "fr" to "French", "tr" to "Turkish", "hi" to "Hindi", "id" to "Indonesian", "pt" to "Portuguese", "ru" to "Russian", "ur" to "Urdu")
 
@@ -95,10 +97,11 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
      * dropped. Never invents Arabic styles, so the result may be shorter.
      */
     fun balance(styles: List<TrendStyle>, share: Float = ARABIC_SHARE): List<TrendStyle> {
-        val arabic = styles.filter { it.lang == "ar" }
-        val others = styles.filter { it.lang != "ar" }
+        val fixed = styles.filter { it.source == EXPLAINER_SOURCE }
+        val arabic = styles.filter { it.lang == "ar" && it !in fixed }
+        val others = styles.filter { it.lang != "ar" && it !in fixed }
         val maxOthers = (arabic.size * (1 - share) / share).toInt()
-        return arabic + others.take(if (arabic.isEmpty()) others.size else maxOthers)
+        return arabic + others.take(if (arabic.isEmpty()) others.size else maxOthers) + fixed
     }
 
     /** The look on top of [current], keeping its font, position, speaker setting and type styling like a library preset. */

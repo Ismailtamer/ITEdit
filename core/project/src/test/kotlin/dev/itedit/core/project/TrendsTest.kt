@@ -39,4 +39,10 @@ class TrendsTest {
         assertEquals(WordFx.KARAOKE, out.wordFx); assertEquals(0xFFFF0000.toInt(), out.color); assertEquals(0xFF00FF00.toInt(), out.boxColor)
         assertNull(out.fx); assertEquals("trend:x", out.presetId); assertTrue(Trends.apply(SubtitleStyle(), t.copy(bold = true)).bold)
     }
+
+    @Test fun balanceKeepsBundledExplainerLooks() {
+        val fixed = Trends.parse("""[{"id":"x","name":"X","source":"${Trends.EXPLAINER_SOURCE}"}]""").single()
+        val list = Trends.parse("[" + item("a1", "ar") + "," + (1..5).joinToString(",") { item("e$it", "en") } + "]")
+        assertTrue(fixed in Trends.balance(list + fixed))
+    }
 }
