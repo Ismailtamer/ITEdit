@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import dev.itedit.core.ai.AddedEngine
+import dev.itedit.core.ai.LyricsLookup
+import dev.itedit.core.ai.LyricsMatch
+import dev.itedit.core.ai.LyricsRoute
 import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.SpeakerModels
 import dev.itedit.core.whisper.WhisperModels
@@ -80,6 +83,8 @@ internal fun AutoCaptionSheet(
     var listen by rememberSaveable { mutableStateOf(false) }
     var lookingUp by remember { mutableStateOf(false) }
     var lookupNote by remember { mutableStateOf<String?>(null) }
+    var lookupDetails by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showDetails by remember { mutableStateOf(false) }
     var foundSong by remember { mutableStateOf<dev.itedit.core.ai.LyricsLookup.Found?>(null) }
     val lookupScope = androidx.compose.runtime.rememberCoroutineScope()
     val pickScript = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -226,18 +231,23 @@ internal fun AutoCaptionSheet(
             val groqKey = savedKeys.any { it.config.provider == dev.itedit.core.ai.AiProvider.GROQ && it.hasKey }
             val anyKey = geminiKey || groqKey
             OutlinedTextField(songHint, { songHint = it }, Modifier.fillMaxWidth(), label = { Text("Song or singer (optional clue)") }, singleLine = true)
-            OutlinedButton(
-                onClick = {
-                    lookingUp = true; lookupNote = null
-                    lookupScope.launch {
-                        val engines = songEngines(store)
-                        val (clue, listened) = songClue(vm, clipIds, listen, heardText, engines.gemini)
-                        val (found, notes) = findLyrics(engines, songHint, clue, listened)
-                        foundSong = found
-                        if (found == null) lookupNote = notes.joinToString(" ").ifEmpty { "No confident match, so nothing was changed. Try adding the song or singer name." }
-                        lookingUp = false
+            fun runLookup(withListening: Boolean) {
+                lookingUp = true; lookupNote = null; lookupDetails = emptyList(); showDetails = false
+                if (withListening) listen = true
+                lookupScope.launch {
+                    val engines = songEngines(store)
+                    val (clue, listened) = songClue(vm, clipIds, listen || withListening, heardText, engines.gemini)
+                    val out = findLyrics(engines, songHint, clue, listened)
+                    foundSong = out.found
+                    if (out.found == null) {
+                        lookupNote = if (engines.any) LyricsRoute.plainMiss(listenOffered = !(listen || withListening) && engines.gemini != null) else out.notes.first()
+                        lookupDetails = if (engines.any) out.notes else emptyList()
                     }
-                },
+                    lookingUp = false
+                }
+            }
+            OutlinedButton(
+                onClick = { runLookup(false) },
                 enabled = !lookingUp && anyKey, modifier = Modifier.fillMaxWidth(),
             ) { Text(if (lookingUp) "Listening and searching…" else "Find lyrics online") }
             OutlinedButton(onClick = { chatting = true }, enabled = anyKey, modifier = Modifier.fillMaxWidth()) { Text("Chat about the song") }
@@ -251,6 +261,38 @@ internal fun AutoCaptionSheet(
                 style = MaterialTheme.typography.bodySmall,
             )
             lookupNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            if (lookupNote != null && !listen && geminiKey) OutlinedButton(onClick = { runLookup(true) }, enabled = !lookingUp, modifier = Modifier.fillMaxWidth()) {
+                Text("Try again, letting Gemini listen (sends 30 s audio and 2 frames to Google)")
+            }
+            if (lookupDetails.isNotEmpty()) {
+                TextButton(onClick = { showDetails = !showDetails }) { Text(if (showDetails) "Hide details" else "Details") }
+                if (showDetails) Text(lookupDetails.joinToString("\n\n"), style = MaterialTheme.typography.bodySmall)
+            }
+            // Dependable free route for a Google AI plan: copy a ready question, ask in the Gemini app, paste the answer back.
+            OutlinedButton(
+                onClick = {
+                    val q = LyricsRoute.appQuestion(songHint, heardText)
+                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("ITEdit question", q))
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://gemini.google.com/app"))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Ask in Gemini app (copies the question)") }
+            OutlinedButton(
+                onClick = {
+                    val pasted = (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                    val lyrics = LyricsMatch.clean(pasted)
+                    if (lyrics.isBlank()) lookupNote = "Nothing to paste yet: copy Gemini's answer first."
+                    else foundSong = LyricsLookup.Found("", "", lyrics, via = LyricsRoute.Via.CLIPBOARD)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Paste Gemini app's answer") }
             foundSong?.let { f ->
                 var edited by remember(f) { mutableStateOf(f.lyrics) }
                 AlertDialog(

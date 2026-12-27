@@ -1,10 +1,13 @@
 package dev.itedit.core.ai
 
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class GeminiSearchTest {
+    @BeforeTest fun reset() = GeminiSearch.resetBlocks()
+
     private val listing = """{"models":[
         {"name":"models/gemini-2.5-flash-lite","supportedGenerationMethods":["generateContent"]},
         {"name":"models/gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent"]},
@@ -44,5 +47,37 @@ class GeminiSearchTest {
         val r = GeminiSearch.run({ HttpResponse(404, "{}") }, config, AiRequest("s", "p"))
         val f = r.failure()
         assertTrue("gemini-2.5-flash-lite" in f && "billing" in f && "paste the lyrics" in f)
+    }
+
+    @Test fun remembersAFailedKeyThenRetriesAfterTheWait() {
+        val config = ProviderConfig(AiProvider.GEMINI, true, "key-x")
+        var calls = 0
+        val t = HttpTransport { calls++; HttpResponse(429, "{}") }
+        var now = 0L
+        GeminiSearch.clock = { now }
+        try {
+            GeminiSearch.run(t, config, AiRequest("s", "p"))
+            val first = calls
+            assertTrue(GeminiSearch.run(t, config, AiRequest("s", "p")).skipped)
+            assertEquals(first, calls)
+            now += 11 * 60_000L
+            assertTrue(!GeminiSearch.run(t, config, AiRequest("s", "p")).skipped)
+        } finally { GeminiSearch.clock = System::currentTimeMillis }
+    }
+
+    @Test fun plainRetriesA503ThenTriesAnotherModel() {
+        val config = ProviderConfig(AiProvider.GEMINI, true, "k")
+        val seen = mutableListOf<String>()
+        val t = HttpTransport { c ->
+            seen += c.url.substringAfter("models").substringBefore(":")
+            when {
+                c.url.contains("/models?") -> HttpResponse(200, """{"models":[{"name":"models/gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent"]}]}""")
+                c.url.contains("gemini-3.5-flash-lite") -> HttpResponse(200, "{}")
+                else -> HttpResponse(503, "{}")
+            }
+        }
+        val r = GeminiSearch.plain(t, config, AiRequest("s", "p")) { }
+        assertEquals(200, r?.code)
+        assertEquals(2, seen.count { it.contains("gemini-flash-latest") })
     }
 }

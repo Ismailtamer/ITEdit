@@ -71,7 +71,8 @@ internal fun SongChatDialog(
             }
             val reply = hit?.value
             val memoryNote = if (hit?.via == LyricsRoute.Via.MEMORY) "(No web search worked, so this is from the AI's memory and may be wrong.) " else ""
-            turns += LyricsLookup.Turn(false, reply?.text?.let { memoryNote + it } ?: "(" + notes.joinToString(" ").ifEmpty { "No answer. Try rephrasing." } + ")")
+            turns += reply?.text?.let { LyricsLookup.Turn(false, memoryNote + it) }
+                ?: LyricsLookup.Turn(false, LyricsRoute.plainMiss(listenOffered = false), notes.joinToString("\n\n"))
             reply?.song?.let { offered = it.copy(via = hit?.via) }
             busy = false
             list.animateScrollToItem(turns.size)
@@ -108,7 +109,16 @@ internal fun SongChatDialog(
                             Surface(
                                 color = if (t.user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                                 shape = MaterialTheme.shapes.medium,
-                            ) { Text(t.text, Modifier.padding(10.dp)) }
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text(t.text)
+                                    if (t.details.isNotEmpty()) {
+                                        var open by remember { mutableStateOf(false) }
+                                        TextButton(onClick = { open = !open }) { Text(if (open) "Hide details" else "Details") }
+                                        if (open) Text(t.details, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                         }
                     }
                     if (busy) item { Text("Searching…", style = MaterialTheme.typography.bodySmall) }
