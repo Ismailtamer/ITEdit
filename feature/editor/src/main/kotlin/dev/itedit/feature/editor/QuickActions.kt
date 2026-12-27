@@ -102,6 +102,7 @@ internal fun ToolGlyph(glyph: String, label: String, size: Dp, tint: Color = Loc
 internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifier) {
     // A small arrow folds the bubble down to itself; the toolbar below keeps the full list of tools.
     var collapsed by rememberSaveable { mutableStateOf(false) }
+    val ink = MaterialTheme.colorScheme.onPrimary
     Row(
         modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary)
             .then(if (collapsed) Modifier else Modifier.horizontalScroll(rememberScrollState()))
@@ -110,7 +111,7 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (collapsed) "▴" else "▾", color = BubbleInk, style = MaterialTheme.typography.titleMedium,
+            if (collapsed) "▴" else "▾", color = ink, style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { collapsed = !collapsed }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         )
@@ -120,17 +121,15 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ToolGlyph(a.glyph, a.label, 26.dp, BubbleInk)
+                ToolGlyph(a.glyph, a.label, 26.dp, ink)
                 Text(
-                    a.label, color = BubbleInk, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    a.label, color = ink, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
 }
-
-private val BubbleInk = Color(0xFF1A1300)
 
 /**
  * Multi-select (CapCut/VN style): a count with All / Captions / Done over the bubble of batch actions. While it
