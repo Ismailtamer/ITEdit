@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,6 +94,28 @@ internal fun AutoCaptionSheet(
     var addedId by rememberSaveable { mutableStateOf<String?>(null) }
     val added = speechEngines.firstOrNull { it.id == addedId }
     val gemini = added == null && engine == SpeechEngine.GEMINI
+    // Rough captions plus, when ticked, what Gemini makes of 30 s of audio and two frames (sent to Google).
+    suspend fun gatherClue(gemini: dev.itedit.core.ai.ProviderConfig?): String {
+        // Optional first step: Gemini hears 30 s and reads two frames (sent to Google) to get a better clue.
+        val listened = if (listen && gemini != null) vm.songSample(clipIds)?.let { (wav, frames) ->
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    dev.itedit.core.ai.UrlConnectionTransport().post(dev.itedit.core.ai.LyricsLookup.listenCall(gemini, wav, frames))
+                }.getOrNull()
+            }?.takeIf { it.code in 200..299 }
+                ?.let { dev.itedit.core.ai.ProviderCalls.parse(dev.itedit.core.ai.AiProvider.GEMINI, it.body) }
+                ?.let { dev.itedit.core.ai.LyricsLookup.parseListen(it) }
+        } else null
+        return listOf(heardText, listened?.clue().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
+    }
+    var chatting by remember { mutableStateOf(false) }
+    if (chatting) {
+        val g by produceState<dev.itedit.core.ai.ProviderConfig?>(null) {
+            value = withContext(kotlinx.coroutines.Dispatchers.IO) { store.configs() }
+                .firstOrNull { it.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
+        }
+        SongChatDialog(g, clue = { gatherClue(g) }, onUse = { foundSong = it; chatting = false }, onDismiss = { chatting = false })
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val running = status as? AutoCaptions.Status.Running
@@ -194,7 +217,7 @@ internal fun AutoCaptionSheet(
                 }
             }
             // Only Whisper (phone or Groq) takes the filler hint; it is English, so it would skew other languages.
-            CaptionSection("Lyrics or script (optional)")
+            CaptionSection("Lyrics or script (optional): type them, find them online, or chat")
             Text(
                 "Already have the words (lyrics or a speech)? Paste the whole text, or load it; each line becomes a caption, and ITEdit times each word to the sound, offline, keeping your spelling. " +
                     "It listens once with the engine above to find where each word is said. Works for one clip: tap Select first.",
@@ -221,17 +244,7 @@ internal fun AutoCaptionSheet(
                     lookupScope.launch {
                         val gemini = withContext(kotlinx.coroutines.Dispatchers.IO) { store.configs() }
                             .firstOrNull { it.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
-                        // Optional first step: Gemini hears 30 s and reads two frames (sent to Google) to get a better clue.
-                        val listened = if (listen && gemini != null) vm.songSample(clipIds)?.let { (wav, frames) ->
-                            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                runCatching {
-                                    dev.itedit.core.ai.UrlConnectionTransport().post(dev.itedit.core.ai.LyricsLookup.listenCall(gemini, wav, frames))
-                                }.getOrNull()
-                            }?.takeIf { it.code in 200..299 }
-                                ?.let { dev.itedit.core.ai.ProviderCalls.parse(dev.itedit.core.ai.AiProvider.GEMINI, it.body) }
-                                ?.let { dev.itedit.core.ai.LyricsLookup.parseListen(it) }
-                        } else null
-                        val clue = listOf(heardText, listened?.clue().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
+                        val clue = gatherClue(gemini)
                         val res = gemini?.let { g ->
                             withContext(kotlinx.coroutines.Dispatchers.IO) {
                                 runCatching {
@@ -255,6 +268,7 @@ internal fun AutoCaptionSheet(
                 },
                 enabled = !lookingUp && geminiKey, modifier = Modifier.fillMaxWidth(),
             ) { Text(if (lookingUp) "Listening and searching…" else "Find lyrics online (Gemini)") }
+            OutlinedButton(onClick = { chatting = true }, enabled = geminiKey, modifier = Modifier.fillMaxWidth()) { Text("Chat about the song (Gemini)") }
             if (geminiKey) Row(Modifier.fillMaxWidth().clickable { listen = !listen }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(listen, { listen = it })
                 Text("Also let Gemini listen to the first 30 s and look at two video frames (helps when the captions make no sense). This sends that audio and those frames to Google.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
