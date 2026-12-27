@@ -18,6 +18,7 @@ object EngineSetup {
     fun fields(p: AiProvider): List<Field> = when (p) {
         AiProvider.CLIPBOARD, AiProvider.ADDED -> emptyList()
         AiProvider.OLLAMA -> listOf(Field.ADDRESS, Field.MODEL)
+        AiProvider.TAVILY -> listOf(Field.KEY)
         else -> listOfNotNull(Field.KEY.takeIf { p.needsKey }, Field.MODEL)
     }
 
@@ -28,6 +29,7 @@ object EngineSetup {
     fun usedBy(p: AiProvider): String {
         val speech = SpeechEngine.entries.any { it.provider == p }
         return when {
+            p == AiProvider.TAVILY -> "Used by: Find lyrics online and the song chat (songs and speeches). Tavily finds the web pages; a free AI engine above reads them."
             p == AiProvider.ADDED -> "Used by: translation and, if it offers speech, Auto captions."
             speech && p.chat -> "Used for both: Auto captions (speech to text) and AI text tools (translation, caption fixes, titles, prompts for text, photo and video)."
             speech -> "Used by: Auto captions (speech to text)."
@@ -52,6 +54,7 @@ object EngineSetup {
         AiProvider.GROQ to "gsk_",
         AiProvider.ANTHROPIC to "sk-ant-",
         AiProvider.XAI to "xai-",
+        AiProvider.TAVILY to "tvly-",
     )
 
     /** A problem that blocks saving the typed [key], or null. Blank keeps a saved key. */

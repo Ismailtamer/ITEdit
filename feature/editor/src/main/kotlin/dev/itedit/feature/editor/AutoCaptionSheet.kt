@@ -100,10 +100,12 @@ internal fun AutoCaptionSheet(
     val added = speechEngines.firstOrNull { it.id == addedId }
     val gemini = added == null && engine == SpeechEngine.GEMINI
     var chatting by remember { mutableStateOf(false) }
+    var speechMode by rememberSaveable { mutableStateOf(false) }
+    var searchWith by rememberSaveable { mutableStateOf("auto") }
     if (chatting) {
-        val engines by produceState<SongEngines?>(null) { value = songEngines(store) }
+        val engines by produceState<SongEngines?>(null, searchWith) { value = songEngines(store).only(searchWith) }
         SongChatDialog(
-            engines, clue = { songClue(vm, clipIds, listen, heardText, engines?.gemini).first },
+            engines, speech = speechMode, clue = { songClue(vm, clipIds, listen, heardText, engines?.gemini).first },
             onUse = { foundSong = it; chatting = false }, onDismiss = { chatting = false },
         )
     }
@@ -229,15 +231,25 @@ internal fun AutoCaptionSheet(
             // Gemini + Google Search: names the song and finds its published lyrics for the user to confirm.
             val geminiKey = savedKeys.any { it.config.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.hasKey }
             val groqKey = savedKeys.any { it.config.provider == dev.itedit.core.ai.AiProvider.GROQ && it.hasKey }
-            val anyKey = geminiKey || groqKey
-            OutlinedTextField(songHint, { songHint = it }, Modifier.fillMaxWidth(), label = { Text("Song or singer (optional clue)") }, singleLine = true)
+            val tavilyKey = savedKeys.any { it.config.provider == dev.itedit.core.ai.AiProvider.TAVILY && it.hasKey }
+            val anyKey = geminiKey || groqKey || tavilyKey
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!speechMode, { speechMode = false }, { Text("Song lyrics") })
+                FilterChip(speechMode, { speechMode = true }, { Text("Speech") })
+            }
+            val services = listOfNotNull("auto" to "Auto", ("gemini" to "Gemini").takeIf { geminiKey }, ("groq" to "Groq").takeIf { groqKey }, ("tavily" to "Tavily").takeIf { tavilyKey })
+            if (services.size > 2) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Search with", style = MaterialTheme.typography.bodySmall)
+                services.forEach { (id, label) -> FilterChip(searchWith == id, { searchWith = id }, { Text(label) }) }
+            }
+            OutlinedTextField(songHint, { songHint = it }, Modifier.fillMaxWidth(), label = { Text(if (speechMode) "Speaker or title (optional clue)" else "Song or singer (optional clue)") }, singleLine = true)
             fun runLookup(withListening: Boolean) {
                 lookingUp = true; lookupNote = null; lookupDetails = emptyList(); showDetails = false
                 if (withListening) listen = true
                 lookupScope.launch {
-                    val engines = songEngines(store)
+                    val engines = songEngines(store).only(searchWith)
                     val (clue, listened) = songClue(vm, clipIds, listen || withListening, heardText, engines.gemini)
-                    val out = findLyrics(engines, songHint, clue, listened)
+                    val out = findLyrics(engines, songHint, clue, listened, speechMode)
                     foundSong = out.found
                     if (out.found == null) {
                         lookupNote = if (engines.any) LyricsRoute.plainMiss(listenOffered = !(listen || withListening) && engines.gemini != null) else out.notes.first()
@@ -249,15 +261,15 @@ internal fun AutoCaptionSheet(
             OutlinedButton(
                 onClick = { runLookup(false) },
                 enabled = !lookingUp && anyKey, modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (lookingUp) "Listening and searching…" else "Find lyrics online") }
-            OutlinedButton(onClick = { chatting = true }, enabled = anyKey, modifier = Modifier.fillMaxWidth()) { Text("Chat about the song") }
+            ) { Text(if (lookingUp) "Listening and searching…" else if (speechMode) "Find the speech text online" else "Find lyrics online") }
+            OutlinedButton(onClick = { chatting = true }, enabled = anyKey, modifier = Modifier.fillMaxWidth()) { Text(if (speechMode) "Chat about the speech" else "Chat about the song") }
             if (geminiKey) Row(Modifier.fillMaxWidth().clickable { listen = !listen }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(listen, { listen = it })
                 Text("Also let Gemini listen to the first 30 s and look at two video frames (helps when the captions make no sense). This sends that audio and those frames to Google.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                if (anyKey) "Sends your clue and the rough caption text to Gemini (Google) and, if that fails, Groq, which search the web; then the free LRCLIB lyrics database (the song name only). Audio and frames go only to Gemini, and only if you tick the box above. You confirm before anything is used."
-                else "Needs a Gemini or Groq key (free). Set it up in AI > Engines.",
+                if (anyKey) "Sends your clue and the rough caption text to Gemini (Google), Groq or Tavily (web search; Tavily's pages are read by your free AI engine), then the free LRCLIB lyrics database (the song name only, songs only). Audio and frames go only to Gemini, and only if you tick the box above. You confirm before anything is used."
+                else "Needs a free Gemini, Groq or Tavily key. Set it up in AI > Engines.",
                 style = MaterialTheme.typography.bodySmall,
             )
             lookupNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -271,7 +283,7 @@ internal fun AutoCaptionSheet(
             // Dependable free route for a Google AI plan: copy a ready question, ask in the Gemini app, paste the answer back.
             OutlinedButton(
                 onClick = {
-                    val q = LyricsRoute.appQuestion(songHint, heardText)
+                    val q = LyricsRoute.appQuestion(songHint, heardText, speechMode)
                     (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                         .setPrimaryClip(android.content.ClipData.newPlainText("ITEdit question", q))
                     runCatching {
@@ -297,7 +309,7 @@ internal fun AutoCaptionSheet(
                 var edited by remember(f) { mutableStateOf(f.lyrics) }
                 AlertDialog(
                     onDismissRequest = { foundSong = null },
-                    title = { Text("Is this the song?") },
+                    title = { Text(if (speechMode) "Is this the speech?" else "Is this the song?") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(listOf(f.title, f.artist).filter { it.isNotEmpty() }.joinToString(" - ").ifEmpty { "Unnamed song" }, style = MaterialTheme.typography.titleSmall)

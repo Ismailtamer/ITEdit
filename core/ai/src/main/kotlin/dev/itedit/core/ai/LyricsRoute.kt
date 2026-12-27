@@ -26,6 +26,7 @@ object LyricsRoute {
         LRCLIB("the LRCLIB lyrics database", true),
         PRINTED("lyrics printed in the video", false),
         MEMORY("the AI's memory, not a web source: check every line", false),
+        TAVILY("Tavily web search, read by a free AI engine", true),
         CLIPBOARD("the Gemini app, pasted by you", false),
     }
 
@@ -44,15 +45,46 @@ object LyricsRoute {
         (e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: e?.jsonPrimitive?.contentOrNull
     }.getOrNull()?.replace(Regex("\\s+"), " ")?.take(240).orEmpty()
 
+    class Page(val title: String, val url: String, val text: String)
+
+    /** One Tavily search: up to five pages with their text (docs.tavily.com; 1 credit per basic search). */
+    fun tavilySearch(config: ProviderConfig, query: String): HttpCall = HttpCall(
+        "${config.baseUrl.trim().trimEnd('/')}/search",
+        mapOf("Authorization" to "Bearer ${config.apiKey.trim()}"),
+        buildJsonObject {
+            put("query", query.trim().take(300))
+            put("search_depth", "basic")
+            put("max_results", 5)
+            put("include_raw_content", true)
+        }.toString(),
+    )
+
+    fun parseTavily(body: String): List<Page> = runCatching {
+        Json.parseToJsonElement(body).jsonObject["results"]!!.jsonArray.mapNotNull { r ->
+            val o = r as? JsonObject ?: return@mapNotNull null
+            fun f(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val text = f("raw_content").ifBlank { f("content") }.trim()
+            if (text.isEmpty()) null else Page(f("title"), f("url"), text.take(6_000))
+        }
+    }.getOrDefault(emptyList())
+
+    /** The task for the reading engine: [req] plus the pages as the only allowed source. */
+    fun readerRequest(req: AiRequest, pages: List<Page>) = AiRequest(
+        req.system + " Use ONLY the web pages below as your source: copy the text from the page that is the right one, and say found=false " +
+            "if none of them contains it.",
+        req.prompt + "\n\nPAGES:\n" + pages.mapIndexed { i, p -> "[${i + 1}] ${p.title} (${p.url})\n${p.text}" }.joinToString("\n\n"),
+    )
+
     /** One sentence for the user and the next step; the per-route [notes] go behind a Details tap. */
     fun plainMiss(listenOffered: Boolean): String =
         "I couldn't find these lyrics with the free web routes." +
             (if (listenOffered) " Let Gemini listen to the clip, or ask in the Gemini app." else " Try \"Ask in Gemini app\", or paste the lyrics yourself.")
 
     /** A ready-made question to paste into the Gemini app (for a Google AI plan), with what is known about the clip. */
-    fun appQuestion(hint: String, heard: String): String =
-        "Find the published lyrics of the song in my video and reply with only the lyrics, one sung line per line, in the original " +
-            "language and spelling, without commentary or translation. If you are not sure which song it is, say so instead of guessing." +
+    fun appQuestion(hint: String, heard: String, speech: Boolean = false): String =
+        (if (speech) "Find the published transcript of the speech in my video and reply with only the text, one sentence per line, in the original "
+        else "Find the published lyrics of the song in my video and reply with only the lyrics, one sung line per line, in the original ") +
+            "language and spelling, without commentary or translation. If you are not sure which one it is, say so instead of guessing." +
             listOfNotNull(
                 hint.trim().takeIf { it.isNotEmpty() }?.let { "\nWhat I know: $it" },
                 heard.trim().takeIf { it.isNotEmpty() }?.let { "\nSpeech recognition heard this (may be wrong): ${it.take(600)}" },
@@ -87,6 +119,9 @@ object LyricsRoute {
         req: AiRequest,
         between: (() -> Hit<T>?)? = null,
         memory: Boolean = true,
+        tavily: ProviderConfig? = null,
+        readers: List<ProviderConfig> = emptyList(),
+        query: String = "",
         parse: (text: String, sources: List<String>) -> T?,
     ): Pair<Hit<T>?, List<String>> {
         val notes = mutableListOf<String>()
@@ -107,6 +142,19 @@ object LyricsRoute {
             notes += "Groq web search (${groq.model}): " + (res?.let {
                 if (it.code in 200..299) "found no song" else "HTTP ${it.code} ${errorText(it.body)}".trim()
             } ?: "no connection")
+        }
+        if (tavily != null && readers.isNotEmpty() && query.isNotBlank()) {
+            val res = runCatching { transport.post(tavilySearch(tavily, query)) }.getOrNull()
+            val pages = res?.takeIf { it.code in 200..299 }?.let { parseTavily(it.body) }.orEmpty()
+            if (pages.isEmpty()) {
+                notes += "Tavily search: " + (res?.let { if (it.code in 200..299) "no pages found" else "HTTP ${it.code} ${errorText(it.body)}".trim() } ?: "no connection")
+            } else {
+                // The first free engine that answers reads the pages; the clipboard bridge can't, so it is left out.
+                val read = AiRouter(transport).complete(readers.filter { it.provider != AiProvider.CLIPBOARD }, readerRequest(req, pages))
+                val hit = (read as? AiResult.Ok)?.let { parse(it.text, pages.map { p -> p.url }) }
+                if (hit != null) return Hit(hit, Via.TAVILY) to notes
+                notes += "Tavily pages read by an AI engine: " + ((read as? AiResult.Failed)?.message?.lineSequence()?.firstOrNull() ?: "no match in the pages")
+            }
         }
         between?.invoke()?.let { return it to notes }
         if (memory && gemini != null) {

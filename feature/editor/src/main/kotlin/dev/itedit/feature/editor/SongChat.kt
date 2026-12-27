@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun SongChatDialog(
     engines: SongEngines?,
+    speech: Boolean = false,
     clue: suspend () -> String,
     onUse: (LyricsLookup.Found) -> Unit,
     onDismiss: () -> Unit,
@@ -65,9 +66,9 @@ internal fun SongChatDialog(
         turns += LyricsLookup.Turn(true, text); input = ""; busy = true
         scope.launch {
             val c = cachedClue ?: clue().also { cachedClue = it }
-            val req = LyricsLookup.chatRequest(turns.toList(), c)
+            val req = LyricsLookup.chatRequest(turns.toList(), c, speech)
             val (hit, notes) = withContext(Dispatchers.IO) {
-                LyricsRoute.search(UrlConnectionTransport(), engines!!.gemini, engines.groq, req) { t, src -> LyricsLookup.parseChat(t, src) }
+                LyricsRoute.search(UrlConnectionTransport(), engines!!.gemini, engines.groq, req, tavily = engines.tavily, readers = engines.readers, query = text) { t, src -> LyricsLookup.parseChat(t, src) }
             }
             val reply = hit?.value
             val memoryNote = if (hit?.via == LyricsRoute.Via.MEMORY) "(No web search worked, so this is from the AI's memory and may be wrong.) " else ""
@@ -95,11 +96,11 @@ internal fun SongChatDialog(
             // The input row sits at the bottom with the keyboard (imePadding), the messages scroll above it.
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ask about the song", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text(if (speech) "Ask about the speech" else "Ask about the song", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
                 Text(
-                    if (engines?.any != true) "Needs a Gemini or Groq key (free). Set it up in AI > Engines."
+                    if (engines?.any != true) "Needs a free Gemini, Groq or Tavily key. Set it up in AI > Engines."
                     else "Tell Gemini what you know: some words, the title, the singer, the kind of song. It searches the web, and you can correct it (\"no, the older version\", \"only the second verse\"). What you type goes to Google.",
                     style = MaterialTheme.typography.bodySmall,
                 )
