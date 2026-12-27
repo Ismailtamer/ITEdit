@@ -1695,6 +1695,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Offline auto captions (P3-01) ------------------------------------------------------------------------
 
     /**
+     * A short piece of the first clip to caption (the selection, else the first clip with sound): up to 30 s of audio as
+     * WAV plus up to two upright JPEG stills, for the "Find lyrics online" listening step. Null when nothing can be read.
+     */
+    suspend fun songSample(clipIds: Set<String>): Pair<ByteArray, List<ByteArray>>? {
+        val doc = currentDoc() ?: return null
+        val playable = _state.value.playable ?: return null
+        val clip = doc.timeline.tracks.filter { it.kind in setOf(TrackKind.VIDEO, TrackKind.OVERLAY, TrackKind.AUDIO) }
+            .flatMap { it.sortedClips }.firstOrNull { clipIds.isEmpty() || it.id in clipIds } ?: return null
+        val media = playable.mediaById(clip.mediaId)?.takeIf { it.kind != MediaKind.IMAGE && it.bundledPath == null } ?: return null
+        val app = getApplication<Application>()
+        val uri = Uri.parse(media.originalUri)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val from = clip.sourceStartUs
+                val to = minOf(clip.sourceEndUs, from + 30_000_000L)
+                val pcm = dev.itedit.core.whisper.AudioDecoder.mono16k(app, uri, from, to)
+                val frames = listOf(from, from + (to - from) / 2).mapNotNull { at ->
+                    FrameGrabber.still(app, media, uri, at, 768)?.let { bmp ->
+                        java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it); bmp.recycle() }.toByteArray()
+                    }
+                }
+                dev.itedit.core.ai.SpeechToText.wav(pcm) to frames
+            }.getOrNull()
+        }
+    }
+
+    /**
      * Transcribes every video and audio clip on unmuted lanes (main, video layers, audio), or only the
      * multi-selected [clipIds] when there are any. The model downloads first if it isn't installed yet.
      */

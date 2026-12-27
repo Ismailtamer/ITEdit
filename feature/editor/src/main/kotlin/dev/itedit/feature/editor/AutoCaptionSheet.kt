@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Checkbox
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +76,7 @@ internal fun AutoCaptionSheet(
     var script by rememberSaveable { mutableStateOf("") }
     var songMode by rememberSaveable { mutableStateOf(false) }
     var songHint by rememberSaveable { mutableStateOf("") }
+    var listen by rememberSaveable { mutableStateOf(false) }
     var lookingUp by remember { mutableStateOf(false) }
     var lookupNote by remember { mutableStateOf<String?>(null) }
     var foundSong by remember { mutableStateOf<dev.itedit.core.ai.LyricsLookup.Found?>(null) }
@@ -218,11 +221,22 @@ internal fun AutoCaptionSheet(
                     lookupScope.launch {
                         val gemini = withContext(kotlinx.coroutines.Dispatchers.IO) { store.configs() }
                             .firstOrNull { it.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
+                        // Optional first step: Gemini hears 30 s and reads two frames (sent to Google) to get a better clue.
+                        val listened = if (listen && gemini != null) vm.songSample(clipIds)?.let { (wav, frames) ->
+                            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    dev.itedit.core.ai.UrlConnectionTransport().post(dev.itedit.core.ai.LyricsLookup.listenCall(gemini, wav, frames))
+                                }.getOrNull()
+                            }?.takeIf { it.code in 200..299 }
+                                ?.let { dev.itedit.core.ai.ProviderCalls.parse(dev.itedit.core.ai.AiProvider.GEMINI, it.body) }
+                                ?.let { dev.itedit.core.ai.LyricsLookup.parseListen(it) }
+                        } else null
+                        val clue = listOf(heardText, listened?.clue().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
                         val res = gemini?.let { g ->
                             withContext(kotlinx.coroutines.Dispatchers.IO) {
                                 runCatching {
                                     dev.itedit.core.ai.UrlConnectionTransport().post(
-                                        dev.itedit.core.ai.ProviderCalls.geminiSearch(g, dev.itedit.core.ai.LyricsLookup.request(songHint, heardText)),
+                                        dev.itedit.core.ai.ProviderCalls.geminiSearch(g, dev.itedit.core.ai.LyricsLookup.request(songHint, clue)),
                                     )
                                 }.getOrNull()
                             }
@@ -240,9 +254,13 @@ internal fun AutoCaptionSheet(
                     }
                 },
                 enabled = !lookingUp && geminiKey, modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (lookingUp) "Searching the web…" else "Find lyrics online (Gemini)") }
+            ) { Text(if (lookingUp) "Listening and searching…" else "Find lyrics online (Gemini)") }
+            if (geminiKey) Row(Modifier.fillMaxWidth().clickable { listen = !listen }, verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(listen, { listen = it })
+                Text("Also let Gemini listen to the first 30 s and look at two video frames (helps when the captions make no sense). This sends that audio and those frames to Google.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            }
             Text(
-                if (geminiKey) "Sends your clue and the rough caption text (not audio or video) to Google; Gemini searches the web for the song's published lyrics. You confirm before anything is used."
+                if (geminiKey) "Sends your clue and the rough caption text to Google (audio and frames only if you tick the box below); Gemini searches the web for the song's published lyrics. You confirm before anything is used."
                 else "Needs a Gemini key (free). Set it up in AI > Engines.",
                 style = MaterialTheme.typography.bodySmall,
             )

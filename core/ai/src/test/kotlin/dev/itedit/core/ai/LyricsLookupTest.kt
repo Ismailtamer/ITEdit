@@ -23,4 +23,10 @@ class LyricsLookupTest {
         val r = LyricsLookup.request("موشح", "أدور الأيام")
         assertTrue("موشح" in r.prompt && "أدور الأيام" in r.prompt)
     }
+
+    @Test fun parsesListenReply() {
+        val l = LyricsLookup.parseListen("{\"heard\":\"أذكر الأيام\",\"printed\":\"في ليالي\",\"guess\":\"\"}")!!
+        assertTrue("Lyrics printed on screen: في ليالي" in l.clue() && "Possible" !in l.clue())
+        assertNull(LyricsLookup.parseListen("{\"heard\":\"\",\"printed\":\"\",\"guess\":\"\"}"))
+    }
 }
