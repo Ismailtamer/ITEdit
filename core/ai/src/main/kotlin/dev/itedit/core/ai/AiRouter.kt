@@ -97,7 +97,7 @@ object ProviderCalls {
     }
 
     /** Free-tier model that allows Grounding with Google Search (checked against the pricing page 2026-12-26). */
-    const val LIVE_SEARCH_MODEL = "gemini-flash-latest"
+    const val LIVE_SEARCH_MODEL = "gemini-2.5-flash-lite"
 
     /** A Gemini call with Google Search grounding: the answer comes from a live web search. One request, no streaming. */
     fun geminiSearch(config: ProviderConfig, req: AiRequest, model: String = LIVE_SEARCH_MODEL): HttpCall {

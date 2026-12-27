@@ -12,19 +12,23 @@ import kotlinx.serialization.json.jsonPrimitive
  * the best Flash-Lite or Flash that can generate is tried instead.
  */
 object GeminiSearch {
+    /**
+     * Free web search exists only on Gemini 2.5 Flash and Flash-Lite (500 a day shared, pricing page 2026-12-27); Gemini 3 models
+     * list it as "Not available" on the free tier and charge after 5,000 a month on a billed key. Google also limits the
+     * 2.5 models to accounts that used them before, so a new key can get a 404 on them.
+     */
+    val FREE_SEARCH_MODELS = listOf("gemini-2.5-flash-lite", "gemini-2.5-flash")
+
     class Result(val response: HttpResponse?, val model: String, val tried: List<String>) {
         val ok: HttpResponse? get() = response?.takeIf { it.code in 200..299 }
 
-        /** Plain words for the user: which engine and model failed, and what to do. */
+        /** Plain words for the user: which engine and models failed, and what to do. */
         fun failure(): String {
             val r = response ?: return "Gemini: no connection. Check the internet and try again."
-            val why = when (r.code) {
-                401, 403 -> "the key was rejected. Re-enter it in AI > Engines (a key from aistudio.google.com/apikey)"
-                429 -> "the free limit is reached. Try again later"
-                404, 400 -> "no model this key can use for web search was found (tried ${tried.joinToString()}). Open AI > Engines > Gemini and pick another model"
-                else -> ProviderCalls.failure(r.code)
-            }
-            return "Gemini ($model): $why."
+            if (r.code == 401) return "Gemini: the key was rejected. Re-enter it in AI > Engines (a key from aistudio.google.com/apikey)."
+            return "Gemini web search failed on every model this key offers (tried ${tried.joinToString()}; last answer: ${ProviderCalls.failure(r.code)}). " +
+                "Google gives free web search only on Gemini 2.5 models, which newer keys often can't use; Gemini 3 models need billing turned on in Google AI Studio. " +
+                "You can still paste the lyrics yourself."
         }
     }
 
@@ -40,24 +44,23 @@ object GeminiSearch {
         text.filter { "flash-lite" in it }.sortedByDescending(::version) + text.filter { "flash" in it && "lite" !in it }.sortedByDescending(::version)
     }.getOrDefault(emptyList())
 
-    /** Searches with [first], then on 404/400 with models the key lists (at most three more). */
-    fun run(transport: HttpTransport, config: ProviderConfig, req: AiRequest, first: String = ProviderCalls.LIVE_SEARCH_MODEL): Result {
+    private val RETRY = setOf(400, 403, 404, 429)
+
+    /** Searches with the free 2.5 models, then the key's own newest Flash-Lite and Flash (at most [maxTries] calls in all). */
+    fun run(transport: HttpTransport, config: ProviderConfig, req: AiRequest, maxTries: Int = 5): Result {
         val tried = mutableListOf<String>()
-        fun attempt(model: String): HttpResponse? {
-            tried += model
-            return runCatching { transport.post(ProviderCalls.geminiSearch(config, req, model)) }.getOrNull()
+        var last: HttpResponse? = null
+        var model = FREE_SEARCH_MODELS.first()
+        fun attempt(m: String): Boolean {
+            tried += m; model = m
+            last = runCatching { transport.post(ProviderCalls.geminiSearch(config, req, m)) }.getOrNull()
+            return last == null || last!!.code !in RETRY
         }
-        var model = first
-        var res = attempt(model)
-        if (res != null && res.code !in setOf(404, 400)) return Result(res, model, tried)
+        for (m in FREE_SEARCH_MODELS) if (attempt(m)) return Result(last, model, tried)
         val listing = runCatching {
             transport.post(HttpCall("${config.baseUrl.trim().trimEnd('/')}/models?pageSize=200", mapOf("x-goog-api-key" to config.apiKey.trim()), "", method = "GET"))
         }.getOrNull()?.takeIf { it.code in 200..299 }?.let { candidates(it.body) }.orEmpty()
-        for (m in listing.filter { it !in tried }.take(3)) {
-            model = m
-            res = attempt(m)
-            if (res != null && res.code !in setOf(404, 400)) return Result(res, m, tried)
-        }
-        return Result(res, model, tried)
+        for (m in listing.filter { it !in tried }.take(maxTries - tried.size)) if (attempt(m)) return Result(last, model, tried)
+        return Result(last, model, tried)
     }
 }

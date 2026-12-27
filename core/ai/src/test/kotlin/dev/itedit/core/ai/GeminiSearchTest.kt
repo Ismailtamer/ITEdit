@@ -18,26 +18,31 @@ class GeminiSearchTest {
         assertEquals(listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-3.8-flash"), GeminiSearch.candidates(listing))
     }
 
-    @Test fun fallsBackToListedModelOn404() {
+    @Test fun triesFree25ModelsThenKeyModels() {
         val config = ProviderConfig(AiProvider.GEMINI, true, "k")
-        val seen = mutableListOf<String>()
         val transport = HttpTransport { c ->
-            seen += c.url
             when {
                 c.url.contains("/models?") -> HttpResponse(200, listing)
                 c.url.contains("gemini-3.5-flash-lite") -> HttpResponse(200, "{}")
+                c.url.contains("gemini-2.5-flash:") -> HttpResponse(429, "{}")
                 else -> HttpResponse(404, "{}")
             }
         }
         val r = GeminiSearch.run(transport, config, AiRequest("s", "p"))
         assertTrue(r.ok != null)
-        assertEquals("gemini-3.5-flash-lite", r.model)
-        assertEquals(listOf("gemini-flash-latest", "gemini-3.5-flash-lite"), r.tried)
+        assertEquals(listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.5-flash-lite"), r.tried)
     }
 
-    @Test fun failureNamesModelAndNextStep() {
+    @Test fun stopsAtFirstFree25Success() {
+        val config = ProviderConfig(AiProvider.GEMINI, true, "k")
+        val r = GeminiSearch.run({ HttpResponse(200, "{}") }, config, AiRequest("s", "p"))
+        assertEquals(listOf("gemini-2.5-flash-lite"), r.tried)
+    }
+
+    @Test fun failureNamesModelsAndBillingNextStep() {
         val config = ProviderConfig(AiProvider.GEMINI, true, "k")
         val r = GeminiSearch.run({ HttpResponse(404, "{}") }, config, AiRequest("s", "p"))
-        assertTrue("gemini-flash-latest" in r.failure() && "AI > Engines" in r.failure())
+        val f = r.failure()
+        assertTrue("gemini-2.5-flash-lite" in f && "billing" in f && "paste the lyrics" in f)
     }
 }
