@@ -14,7 +14,7 @@ import kotlinx.serialization.json.putJsonObject
 
 /** Asks Gemini (with Google Search) which song a rough caption is, and for its published lyrics. */
 object LyricsLookup {
-    data class Found(val title: String, val artist: String, val lyrics: String, val sources: List<String> = emptyList())
+    data class Found(val title: String, val artist: String, val lyrics: String, val sources: List<String> = emptyList(), val via: LyricsRoute.Via? = null)
 
     /** [hint] is what the user typed (song, singer, a few words); [heard] the rough captions, which may be misheard. */
     fun request(hint: String, heard: String): AiRequest {

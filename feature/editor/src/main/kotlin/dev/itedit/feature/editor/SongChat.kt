@@ -33,11 +33,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import dev.itedit.core.ai.AiProvider
-import dev.itedit.core.ai.GeminiSearch
+import dev.itedit.core.ai.LyricsRoute
 import dev.itedit.core.ai.LyricsLookup
-import dev.itedit.core.ai.ProviderCalls
-import dev.itedit.core.ai.ProviderConfig
 import dev.itedit.core.ai.UrlConnectionTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,7 +46,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun SongChatDialog(
-    gemini: ProviderConfig?,
+    engines: SongEngines?,
     clue: suspend () -> String,
     onUse: (LyricsLookup.Found) -> Unit,
     onDismiss: () -> Unit,
@@ -64,18 +61,18 @@ internal fun SongChatDialog(
 
     fun send() {
         val text = input.trim()
-        if (text.isEmpty() || busy || gemini == null) return
+        if (text.isEmpty() || busy || engines?.any != true) return
         turns += LyricsLookup.Turn(true, text); input = ""; busy = true
         scope.launch {
             val c = cachedClue ?: clue().also { cachedClue = it }
-            val res = withContext(Dispatchers.IO) {
-                GeminiSearch.run(UrlConnectionTransport(), gemini, LyricsLookup.chatRequest(turns.toList(), c))
+            val req = LyricsLookup.chatRequest(turns.toList(), c)
+            val (hit, notes) = withContext(Dispatchers.IO) {
+                LyricsRoute.search(UrlConnectionTransport(), engines!!.gemini, engines.groq, req) { t, src -> LyricsLookup.parseChat(t, src) }
             }
-            val ok = res.ok
-            val body = ok?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
-            val reply = body?.let { LyricsLookup.parseChat(it, ProviderCalls.groundingSources(ok?.body.orEmpty())) }
-            turns += LyricsLookup.Turn(false, reply?.text ?: "(" + (if (ok != null) "Gemini (${res.model}) answered, but not in a form I can read. Try rephrasing." else res.failure()) + ")")
-            reply?.song?.let { offered = it }
+            val reply = hit?.value
+            val memoryNote = if (hit?.via == LyricsRoute.Via.MEMORY) "(No web search worked, so this is from the AI's memory and may be wrong.) " else ""
+            turns += LyricsLookup.Turn(false, reply?.text?.let { memoryNote + it } ?: "(" + notes.joinToString(" ").ifEmpty { "No answer. Try rephrasing." } + ")")
+            reply?.song?.let { offered = it.copy(via = hit?.via) }
             busy = false
             list.animateScrollToItem(turns.size)
         }
@@ -101,7 +98,7 @@ internal fun SongChatDialog(
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
                 Text(
-                    if (gemini == null) "Needs a Gemini key (free). Set it up in AI > Engines."
+                    if (engines?.any != true) "Needs a Gemini or Groq key (free). Set it up in AI > Engines."
                     else "Tell Gemini what you know: some words, the title, the singer, the kind of song. It searches the web, and you can correct it (\"no, the older version\", \"only the second verse\"). What you type goes to Google.",
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -123,7 +120,7 @@ internal fun SongChatDialog(
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(input, { input = it }, Modifier.weight(1f), label = { Text("Words, title or singer") }, maxLines = 3)
-                    OutlinedButton(onClick = ::send, enabled = input.isNotBlank() && !busy && gemini != null) { Text("Send") }
+                    OutlinedButton(onClick = ::send, enabled = input.isNotBlank() && !busy && engines?.any == true) { Text("Send") }
                 }
             }
         }
