@@ -60,7 +60,7 @@ object LyricsRoute {
      * Runs the routes. [parse] turns a reply into a result (null = not usable, try the next route); [between] runs after the
      * web searches and before memory. Second value: short notes on what failed, for the user.
      */
-    fun <T> search(
+    fun <T : Any> search(
         transport: HttpTransport,
         gemini: ProviderConfig?,
         groq: ProviderConfig?,
