@@ -84,6 +84,9 @@ internal fun AutoCaptionSheet(
     val gemini = added == null && engine == SpeechEngine.GEMINI
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val running = status as? AutoCaptions.Status.Running
+        // Options scroll; the action button below stays pinned so it is always reachable.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Auto captions", style = MaterialTheme.typography.titleLarge)
             Text(
                 if (clipIds.isEmpty()) "All video and audio clips. To caption only some, tap Select on the timeline first."
@@ -105,7 +108,6 @@ internal fun AutoCaptionSheet(
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
-            val running = status as? AutoCaptions.Status.Running
             if (running != null) {
                 ProgressLine(running.stage, running.percent.takeIf { it > 0 })
                 OutlinedButton(onClick = vm::cancelAutoCaptions, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
@@ -202,7 +204,8 @@ internal fun AutoCaptionSheet(
             CaptionSection("Extras")
             InstructionsPicker(store)
             if (fillersPossible) SwitchRow("Catch filler words (um, uh) so you can cut them", keepFillers) { keepFillers = it }
-            Button(
+        }
+            if (running == null) Button(
                 onClick = {
                     vm.startAutoCaptions(
                         engine, model, if (formalArabic) "ar" else language, false, keepFillers && fillersPossible,
