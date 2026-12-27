@@ -435,7 +435,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
     var showAutoCaptions by remember { mutableStateOf(false) }
     if (showAutoCaptions) {
-        AutoCaptionSheet(vm, onKeys = { aiStartTab = 1; showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() })
+        AutoCaptionSheet(vm, onKeys = { aiStartTab = 1; showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() },
+            heardText = doc.timeline.tracks.flatMap { it.sortedClips }.filter(Captions::isCaption).take(12).joinToString(" ") { Captions.text(doc, it) })
     }
     if (showSubtitles) {
         SubtitlesMenu(

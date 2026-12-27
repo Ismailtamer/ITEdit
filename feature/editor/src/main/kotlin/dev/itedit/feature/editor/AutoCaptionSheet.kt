@@ -41,6 +41,7 @@ import dev.itedit.core.ai.SpeechEngine
 import dev.itedit.core.whisper.SpeakerModels
 import dev.itedit.core.whisper.WhisperModels
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Auto captions (P3-01): pick a model and language, then whisper.cpp writes captions on the phone. Results are
@@ -54,6 +55,8 @@ internal fun AutoCaptionSheet(
     onDismiss: () -> Unit,
     /** Multi-select: caption only these clips. Empty = the main track (and audio lanes when switched on). */
     clipIds: Set<String> = emptySet(),
+    /** Text of captions already on the project: a clue for finding a song's real lyrics. */
+    heardText: String = "",
 ) {
     val context = LocalContext.current
     val status by AutoCaptions.status.collectAsStateWithLifecycle()
@@ -70,6 +73,11 @@ internal fun AutoCaptionSheet(
     var speakerCount by rememberSaveable { mutableStateOf(0) }
     var script by rememberSaveable { mutableStateOf("") }
     var songMode by rememberSaveable { mutableStateOf(false) }
+    var songHint by rememberSaveable { mutableStateOf("") }
+    var lookingUp by remember { mutableStateOf(false) }
+    var lookupNote by remember { mutableStateOf<String?>(null) }
+    var foundSong by remember { mutableStateOf<dev.itedit.core.ai.LyricsLookup.Found?>(null) }
+    val lookupScope = androidx.compose.runtime.rememberCoroutineScope()
     val pickScript = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }
             .getOrNull()?.let { script = it }
@@ -199,6 +207,61 @@ internal fun AutoCaptionSheet(
                 if (songMode) Text(
                     "Cuts bass and drums, evens out loudness and, with lyrics above, tells the model what is sung. Best with the Small or larger model.",
                     style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            // Gemini + Google Search: names the song and finds its published lyrics for the user to confirm.
+            val geminiKey = savedKeys.any { it.config.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.hasKey }
+            OutlinedTextField(songHint, { songHint = it }, Modifier.fillMaxWidth(), label = { Text("Song or singer (optional clue)") }, singleLine = true)
+            OutlinedButton(
+                onClick = {
+                    lookingUp = true; lookupNote = null
+                    lookupScope.launch {
+                        val gemini = withContext(kotlinx.coroutines.Dispatchers.IO) { store.configs() }
+                            .firstOrNull { it.provider == dev.itedit.core.ai.AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
+                        val res = gemini?.let { g ->
+                            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    dev.itedit.core.ai.UrlConnectionTransport().post(
+                                        dev.itedit.core.ai.ProviderCalls.geminiSearch(g, dev.itedit.core.ai.LyricsLookup.request(songHint, heardText)),
+                                    )
+                                }.getOrNull()
+                            }
+                        }
+                        val ok = res?.takeIf { it.code in 200..299 }
+                        val text = ok?.let { dev.itedit.core.ai.ProviderCalls.parse(dev.itedit.core.ai.AiProvider.GEMINI, it.body) }
+                        val sources = ok?.let { dev.itedit.core.ai.ProviderCalls.groundingSources(it.body) }.orEmpty()
+                        foundSong = text?.let { dev.itedit.core.ai.LyricsLookup.parse(it, sources) }
+                        if (foundSong == null) lookupNote = when {
+                            gemini == null -> "Add a Gemini key first (AI > Engines)."
+                            ok == null -> res?.let { dev.itedit.core.ai.ProviderCalls.failure(it.code) } ?: "No connection."
+                            else -> "No confident match, so nothing was changed. Try adding the song or singer name."
+                        }
+                        lookingUp = false
+                    }
+                },
+                enabled = !lookingUp && geminiKey, modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (lookingUp) "Searching the web…" else "Find lyrics online (Gemini)") }
+            Text(
+                if (geminiKey) "Sends your clue and the rough caption text (not audio or video) to Google; Gemini searches the web for the song's published lyrics. You confirm before anything is used."
+                else "Needs a Gemini key (free). Set it up in AI > Engines.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            lookupNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            foundSong?.let { f ->
+                var edited by remember(f) { mutableStateOf(f.lyrics) }
+                AlertDialog(
+                    onDismissRequest = { foundSong = null },
+                    title = { Text("Is this the song?") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(listOf(f.title, f.artist).filter { it.isNotEmpty() }.joinToString(" - ").ifEmpty { "Unnamed song" }, style = MaterialTheme.typography.titleSmall)
+                            if (f.sources.isNotEmpty()) Text("From: " + f.sources.take(3).joinToString(", "), style = MaterialTheme.typography.bodySmall)
+                            Text("Edit or delete lines to match the part that is sung.", style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(edited, { edited = it }, Modifier.fillMaxWidth(), minLines = 4, maxLines = 12)
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { script = edited; songMode = true; foundSong = null }) { Text("Use these lyrics") } },
+                    dismissButton = { TextButton(onClick = { foundSong = null }) { Text("Not this") } },
                 )
             }
             CaptionSection("Extras")
