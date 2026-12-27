@@ -2,10 +2,15 @@ package dev.itedit.core.ai
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 /** Asks Gemini (with Google Search) which song a rough caption is, and for its published lyrics. */
 object LyricsLookup {
@@ -36,5 +41,44 @@ object LyricsLookup {
             o["artist"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
             lyrics, sources,
         )
+    }.getOrNull()
+
+    /** What Gemini made of a short piece of the clip: the words it hears, any lyrics printed on screen, its guess at the song. */
+    data class Listened(val heard: String, val printed: String, val guess: String) {
+        /** All of it as one clue for [request]. */
+        fun clue(): String = listOf(guess.takeIf { it.isNotBlank() }?.let { "Possible song: $it." }, printed.takeIf { it.isNotBlank() }?.let { "Lyrics printed on screen: $it" }, heard.takeIf { it.isNotBlank() }?.let { "Heard: $it" })
+            .filterNotNull().joinToString(" ")
+    }
+
+    /** One plain (no search) Gemini call: [wav] is a short audio piece, [frames] are JPEG stills from the video. */
+    fun listenCall(config: ProviderConfig, wav: ByteArray, frames: List<ByteArray>): HttpCall {
+        val prompt = "This is a short piece of a video that may be a song. Listen and look. Reply with one JSON object only: " +
+            "{\"heard\": the sung or spoken words as best you can, in the original language, \"printed\": lyrics or subtitles " +
+            "printed on the video frames, copied exactly (empty if none), \"guess\": the song title and artist if you recognise the tune " +
+            "or words, else empty}. Do not invent: leave a field empty when unsure."
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                addJsonObject {
+                    put("role", "user")
+                    putJsonArray("parts") {
+                        addJsonObject { putJsonObject("inline_data") { put("mime_type", "audio/wav"); put("data", java.util.Base64.getEncoder().encodeToString(wav)) } }
+                        frames.forEach { f -> addJsonObject { putJsonObject("inline_data") { put("mime_type", "image/jpeg"); put("data", java.util.Base64.getEncoder().encodeToString(f)) } } }
+                        addJsonObject { put("text", prompt) }
+                    }
+                }
+            }
+            putJsonObject("generationConfig") { put("responseMimeType", "application/json"); put("temperature", 0) }
+        }.toString()
+        return HttpCall(
+            "${config.baseUrl.trim().trimEnd('/')}/models/${config.model.trim()}:generateContent",
+            mapOf("x-goog-api-key" to config.apiKey.trim()),
+            body,
+        )
+    }
+
+    fun parseListen(text: String): Listened? = runCatching {
+        val o = Json.parseToJsonElement(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1)) as JsonObject
+        fun f(k: String) = o[k]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        Listened(f("heard"), f("printed"), f("guess")).takeIf { it.clue().isNotEmpty() }
     }.getOrNull()
 }
