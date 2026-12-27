@@ -15,7 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** One POST. [bytes], when set, is sent instead of [body] (multipart uploads); headers may set Content-Type. */
-class HttpCall(val url: String, val headers: Map<String, String>, val body: String, val bytes: ByteArray? = null)
+class HttpCall(val url: String, val headers: Map<String, String>, val body: String, val bytes: ByteArray? = null, val method: String = "POST")
 
 data class HttpResponse(val code: Int, val body: String)
 
@@ -29,13 +29,15 @@ class UrlConnectionTransport(private val timeoutMs: Int = 120_000) : HttpTranspo
     override fun post(call: HttpCall): HttpResponse {
         val conn = URL(call.url).openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = "POST"
+            conn.requestMethod = call.method
             conn.connectTimeout = 15_000
             conn.readTimeout = timeoutMs
-            conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             call.headers.forEach(conn::setRequestProperty)
-            conn.outputStream.use { it.write(call.bytes ?: call.body.toByteArray()) }
+            if (call.method == "POST") {
+                conn.doOutput = true
+                conn.outputStream.use { it.write(call.bytes ?: call.body.toByteArray()) }
+            }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             return HttpResponse(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
@@ -95,13 +97,13 @@ object ProviderCalls {
     }
 
     /** Free-tier model that allows Grounding with Google Search (checked against the pricing page 2026-12-26). */
-    const val LIVE_SEARCH_MODEL = "gemini-2.5-flash-lite"
+    const val LIVE_SEARCH_MODEL = "gemini-flash-latest"
 
     /** A Gemini call with Google Search grounding: the answer comes from a live web search. One request, no streaming. */
-    fun geminiSearch(config: ProviderConfig, req: AiRequest): HttpCall {
+    fun geminiSearch(config: ProviderConfig, req: AiRequest, model: String = LIVE_SEARCH_MODEL): HttpCall {
         val base = config.baseUrl.trim().trimEnd('/')
         return HttpCall(
-            "$base/models/$LIVE_SEARCH_MODEL:generateContent",
+            "$base/models/$model:generateContent",
             mapOf("x-goog-api-key" to config.apiKey.trim()),
             buildJsonObject {
                 putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", req.system) } } }
