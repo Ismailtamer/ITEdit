@@ -68,4 +68,37 @@ class LyricsRouteTest {
         assertTrue("tool_choice" in bodies[0] && "tool_choice" !in bodies[1])
         assertTrue(notes.single().contains("tool_choice not supported"))
     }
+
+    @Test fun tavilyPagesAreReadByAFreeEngine() {
+        val tavily = ProviderConfig(AiProvider.TAVILY, true, "tvly-k")
+        val pages = """{"results":[{"title":"t","url":"https://x.test/a","content":"short","raw_content":"سطر أول\nسطر ثان"}]}"""
+        var readerPrompt = ""
+        val t = HttpTransport { c ->
+            when {
+                c.url.contains("tavily") -> HttpResponse(200, pages)
+                c.url.contains("groq") -> { readerPrompt = c.body; HttpResponse(200, chat(found)) }
+                else -> HttpResponse(404, "{}")
+            }
+        }
+        val (hit, _) = LyricsRoute.search(t, null, null, req, memory = false, tavily = tavily, readers = listOf(groq), query = "موشح lyrics", parse = parse)
+        assertEquals(LyricsRoute.Via.TAVILY, hit?.via)
+        assertTrue("PAGES" in readerPrompt && "سطر" in readerPrompt)
+    }
+
+    @Test fun tavilyIsSkippedWithoutAReaderOrQuery() {
+        val tavily = ProviderConfig(AiProvider.TAVILY, true, "tvly-k")
+        var called = false
+        val t = HttpTransport { called = true; HttpResponse(404, "{}") }
+        LyricsRoute.search(t, null, null, req, memory = false, tavily = tavily, readers = emptyList(), query = "q", parse = parse)
+        assertTrue(!called)
+    }
+
+    @Test fun parsesTavilyResultsPreferringRawContent() {
+        val p = LyricsRoute.parseTavily("""{"results":[{"title":"a","url":"u","content":"snip","raw_content":"full text"},{"title":"b","url":"v","content":"only snippet"},{"title":"c","url":"w","content":""}]}""")
+        assertEquals(listOf("full text", "only snippet"), p.map { it.text })
+    }
+
+    @Test fun tavilyIsNotAChatEngine() {
+        assertTrue(!AiProvider.TAVILY.chat && EngineSetup.fields(AiProvider.TAVILY) == listOf(EngineSetup.Field.KEY))
+    }
 }

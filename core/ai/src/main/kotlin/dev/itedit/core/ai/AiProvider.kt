@@ -69,6 +69,11 @@ enum class AiProvider(
         "Cohere Transcribe (free trial key, speech only)", true, "cohere-transcribe-2.0-nano",
         "https://api.cohere.com/v2", "https://dashboard.cohere.com/api-keys", chat = false,
     ),
+    /** Web search only (lyrics and speech lookup): 1,000 free searches a month, no card (docs.tavily.com). Not a chat engine. */
+    TAVILY(
+        "Tavily web search (free key, search only)", true, "",
+        "https://api.tavily.com", "https://app.tavily.com/home", chat = false,
+    ),
     /** Open Arabic models (Jais) run here for free; Ollama pulls GGUF builds straight from Hugging Face. */
     OLLAMA(
         "Ollama on your network", false, "llama3.2", "http://192.168.1.2:11434", null,
@@ -102,6 +107,7 @@ data class ProviderConfig(
         AiProvider.OPENROUTER ->
             if (model == "openrouter/free" || model.endsWith(":free")) null
             else "OpenRouter model must be free (openrouter/free or a name ending in :free)"
+        AiProvider.TAVILY -> null
         AiProvider.OLLAMA -> addressProblem(baseUrl, "Ollama address must look like http://192.168.1.2:11434")
         AiProvider.ADDED -> addressProblem(baseUrl, "Engine address must start with https://")
             ?: if (model.isBlank()) "Model name is empty" else null

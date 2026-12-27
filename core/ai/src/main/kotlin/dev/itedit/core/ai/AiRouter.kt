@@ -93,6 +93,7 @@ object ProviderCalls {
             )
             AiProvider.CLIPBOARD -> error("The clipboard bridge has no HTTP call")
             AiProvider.COHERE -> error("Cohere is used for speech only")
+            AiProvider.TAVILY -> error("Tavily is used for web search only")
         }
     }
 
@@ -151,7 +152,7 @@ object ProviderCalls {
             AiProvider.ADDED -> root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             AiProvider.OLLAMA -> root["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-            AiProvider.CLIPBOARD, AiProvider.COHERE -> null
+            AiProvider.CLIPBOARD, AiProvider.COHERE, AiProvider.TAVILY -> null
         }
     }.getOrNull()?.takeIf { it.isNotBlank() }
 

@@ -17,14 +17,22 @@ object LyricsLookup {
     data class Found(val title: String, val artist: String, val lyrics: String, val sources: List<String> = emptyList(), val via: LyricsRoute.Via? = null)
 
     /** [hint] is what the user typed (song, singer, a few words); [heard] the rough captions, which may be misheard. */
-    fun request(hint: String, heard: String): AiRequest {
-        val system = "You identify songs and find their published lyrics with Google Search. Never invent lyrics: if you are not " +
-            "sure which song it is, or cannot find the full text on a web page, say found=false. Reply with one JSON object only: " +
-            "{\"found\": boolean, \"title\": string, \"artist\": string, \"lyrics\": string}. \"lyrics\" is the original text, " +
-            "one sung line per line, in the original language and spelling, copied from the page, with no translation or notes."
+    fun request(hint: String, heard: String, speech: Boolean = false): AiRequest {
+        val system = if (speech) {
+            "You identify speeches, sermons, lectures and statements and find their published transcript with web search. Never invent " +
+                "text: if you are not sure which one it is, or cannot find the full text on a web page, say found=false. Reply with one JSON " +
+                "object only: {\"found\": boolean, \"title\": string, \"artist\": string (the speaker), \"lyrics\": string}. " +
+                "\"lyrics\" is the transcript text, one sentence or phrase per line, in the original language and spelling, copied from the page, " +
+                "with no translation or notes."
+        } else {
+            "You identify songs and find their published lyrics with Google Search. Never invent lyrics: if you are not " +
+                "sure which song it is, or cannot find the full text on a web page, say found=false. Reply with one JSON object only: " +
+                "{\"found\": boolean, \"title\": string, \"artist\": string, \"lyrics\": string}. \"lyrics\" is the original text, " +
+                "one sung line per line, in the original language and spelling, copied from the page, with no translation or notes."
+        }
         val parts = listOfNotNull(
             hint.trim().takeIf { it.isNotEmpty() }?.let { "The user says: $it" },
-            heard.trim().takeIf { it.isNotEmpty() }?.let { "Speech recognition heard this from a recording of the song, and it may be wrong where the music is loud or the words are unclear: ${it.take(600)}" },
+            heard.trim().takeIf { it.isNotEmpty() }?.let { "Speech recognition heard this from the recording, and it may be wrong where there is music or the words are unclear: ${it.take(600)}" },
         )
         return AiRequest(system, parts.joinToString("\n").ifEmpty { "No clue was given." })
     }
@@ -87,11 +95,12 @@ object LyricsLookup {
     data class Reply(val text: String, val song: Found?)
 
     /** The whole conversation so far for a Google-Search-grounded reply: Gemini may ask, answer, or offer lyrics. */
-    fun chatRequest(turns: List<Turn>, clue: String): AiRequest {
-        val system = "You help a video editor find the song in their clip and its published lyrics, using Google Search. Arabic and English " +
+    fun chatRequest(turns: List<Turn>, clue: String, speech: Boolean = false): AiRequest {
+        val what = if (speech) "the speech, sermon or statement in their clip and its published transcript" else "the song in their clip and its published lyrics"
+        val system = "You help a video editor find $what, using web search. Arabic and English " +
             "are both fine: answer in the language the user writes in. Say plainly what you think the song is and how sure you are, and ask " +
-            "one short question when you need more. Never invent lyrics. Reply with one JSON object only: {\"reply\": string (your message), " +
-            "\"found\": boolean (true only when you are giving the song's lyrics), \"title\": string, \"artist\": string, " +
+            "one short question when you need more. Never invent text. Reply with one JSON object only: {\"reply\": string (your message), " +
+            "\"found\": boolean (true only when you are giving the published text), \"title\": string, \"artist\": string, " +
             "\"lyrics\": string (the published text, one sung line per line, in the original language and spelling, only the part the user " +
             "wants; empty unless found)}."
         val talk = turns.joinToString("\n") { (if (it.user) "User: " else "You: ") + it.text }
