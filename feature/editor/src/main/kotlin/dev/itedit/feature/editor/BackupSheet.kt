@@ -5,6 +5,8 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,7 +69,7 @@ internal fun BackupSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
 
     ModalBottomSheet(onDismissRequest = { Backups.clear(); onDismiss() }) {
         Column(
-            Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Back up to Google Drive", style = MaterialTheme.typography.titleLarge)
