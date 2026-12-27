@@ -64,6 +64,14 @@ class PresetsTest {
         val p = Presets.decode("""{"name":"x","effects":[{"kind":"BLUR","intensity":0.5}]}""")
         assertEquals(listOf(ClipEffect(EffectKind.BLUR, 0.5f)), p.effects)
     }
+
+    @Test fun builtInLooksSurviveEncodingAndHaveUniqueNames() {
+        assertEquals(VideoLooks.all.size, VideoLooks.all.map { it.name }.toSet().size)
+        for (p in VideoLooks.all) {
+            assertEquals(p, Presets.decode(Presets.encode(p)))
+            Presets.apply(timeline(), listOf("a"), p)
+        }
+    }
 }
 
 class TitlePresetTest {
@@ -76,13 +84,5 @@ class TitlePresetTest {
         assertEquals(2, applied.blocks.size)
         assertEquals(TitleShape.BAR, applied.blocks[0].shape)
         assertEquals("title style", p.summary)
-    }
-
-    @Test fun builtInLooksSurviveEncodingAndHaveUniqueNames() {
-        assertEquals(VideoLooks.all.size, VideoLooks.all.map { it.name }.toSet().size)
-        for (p in VideoLooks.all) {
-            assertEquals(p, Presets.decode(Presets.encode(p)))
-            Presets.apply(timeline(), listOf("a"), p)
-        }
     }
 }
