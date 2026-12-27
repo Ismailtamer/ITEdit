@@ -16,6 +16,8 @@ data class FormatInfo(
     val acodec: String,
     val height: Int,
     val abr: Double,
+    /** HLS/DASH manifest: downloadable by yt-dlp, but used only when no plain file exists. */
+    val manifest: Boolean = false,
 ) {
     private val unknown get() = vcodec.isBlank() && acodec.isBlank()
     val hasVideo get() = unknown || (vcodec.isNotBlank() && vcodec != "none")
@@ -45,16 +47,20 @@ object YtDlpFormats {
         val formats = (o["formats"] as? JsonArray).orEmpty().mapNotNull { f ->
             val e = f as? JsonObject ?: return@mapNotNull null
             val id = str(e, "format_id").ifEmpty { return@mapNotNull null }
-            // Storyboards ("mhtml") and manifests are not media files.
+            // Storyboards ("mhtml") are not media files.
             val ext = str(e, "ext")
-            if (ext == "mhtml" || str(e, "protocol").startsWith("m3u8") || str(e, "protocol").startsWith("http_dash_segments")) return@mapNotNull null
-            FormatInfo(id, ext, str(e, "vcodec"), str(e, "acodec"), num(e, "height").toInt(), num(e, "abr"))
+            if (ext == "mhtml") return@mapNotNull null
+            val proto = str(e, "protocol")
+            FormatInfo(id, ext, str(e, "vcodec"), str(e, "acodec"), num(e, "height").toInt(), num(e, "abr"), proto.startsWith("m3u8") || proto.startsWith("http_dash_segments"))
         }
         return Page(str(o, "title").ifEmpty { "download" }, formats)
     }
 
     /** The plan for [formats], never above [maxHeight] pixels tall; null when nothing usable is listed. */
-    fun plan(formats: List<FormatInfo>, mode: LinkMode, maxHeight: Int = 1080): YtDlpPlan? {
+    fun plan(formats: List<FormatInfo>, mode: LinkMode, maxHeight: Int = 1080): YtDlpPlan? =
+        plainPlan(formats.filter { !it.manifest }, mode, maxHeight) ?: plainPlan(formats.filter { it.manifest }, mode, maxHeight)
+
+    private fun plainPlan(formats: List<FormatInfo>, mode: LinkMode, maxHeight: Int): YtDlpPlan? {
         val audioOnly = formats.filter { it.hasAudio && !it.hasVideo }
         val bestAudio = audioOnly.maxWithOrNull(compareBy<FormatInfo>({ it.ext == "m4a" }, { it.abr }))
         if (mode == LinkMode.AUDIO) {

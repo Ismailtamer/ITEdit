@@ -115,8 +115,11 @@ class YtDlpFormatsTest {
         val page = YtDlpFormats.parse("""warning line
 {"title":"Clip","formats":[{"format_id":"sb0","ext":"mhtml","vcodec":"none","acodec":"none"},{"format_id":"hls","ext":"mp4","protocol":"m3u8_native","vcodec":"avc1","acodec":"mp4a"},{"format_id":"22","ext":"mp4","vcodec":"avc1.64","acodec":"mp4a.40","height":720,"abr":null}]}""")
         assertEquals("Clip", page.title)
-        assertEquals(listOf("22"), page.formats.map { it.id })
-        assertEquals(720, page.formats.single().height)
+        assertEquals(listOf("hls", "22"), page.formats.map { it.id })
+        assertEquals(listOf(true, false), page.formats.map { it.manifest })
+        // A plain file wins over the manifest; the manifest is used when it is all there is.
+        assertEquals(YtDlpPlan.Single("22"), YtDlpFormats.plan(page.formats, LinkMode.VIDEO))
+        assertEquals(YtDlpPlan.Single("hls"), YtDlpFormats.plan(page.formats.filter { it.manifest }, LinkMode.VIDEO))
         assertFailsWith<IllegalStateException> { YtDlpFormats.parse("nope") }
     }
 }

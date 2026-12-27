@@ -65,7 +65,8 @@ object YtDlpEngine {
         onStatus("Looking up the link...")
         val page = withAutoUpdate(c) { YtDlpFormats.parse(run(YoutubeDLRequest(link).addOption("--dump-single-json").addOption("--no-playlist").addOption("--no-warnings")) {}) }
         val plan = YtDlpFormats.plan(page.formats, mode) ?: throw IOException("Nothing downloadable was found on that page.")
-        val stem = LinkPlugins.safeName(page.title, "x").substringBeforeLast('.').take(80)
+        // "%" would be read as an output-template field by yt-dlp.
+        val stem = LinkPlugins.safeName(page.title + ".x", "x").removeSuffix(".x").replace("%", "").take(80).ifBlank { "download" }
         fun get(formatId: String, name: String): File {
             onStatus("Downloading...")
             withAutoUpdate(c) {
@@ -80,14 +81,16 @@ object YtDlpEngine {
         return when (plan) {
             is YtDlpPlan.Single -> listOf(get(plan.formatId, stem))
             is YtDlpPlan.Merge -> {
-                val video = get(plan.videoId, "$stem-video")
-                val audio = get(plan.audioId, "$stem-audio")
-                onStatus("Joining video and audio...")
                 val out = File(outDir, "$stem.${plan.ext}").let { if (it.exists()) File(outDir, "$stem-${System.currentTimeMillis() % 100000}.${plan.ext}") else it }
+                var video: File? = null
+                var audio: File? = null
                 try {
+                    video = get(plan.videoId, "$stem-video")
+                    audio = get(plan.audioId, "$stem-audio")
+                    onStatus("Joining video and audio...")
                     Ffmpeg.run(listOf("-y", "-i", video.absolutePath, "-i", audio.absolutePath, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", out.absolutePath), 1L)
                 } finally {
-                    video.delete(); audio.delete()
+                    video?.delete(); audio?.delete()
                 }
                 if (!out.isFile || out.length() == 0L) throw IOException("Joining video and audio failed.")
                 listOf(out)
