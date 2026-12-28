@@ -116,7 +116,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
     var design by rememberSaveable { mutableStateOf(false) }
     var gender by rememberSaveable { mutableStateOf(Lahgtna.GENDERS[0]) }
     var age by rememberSaveable { mutableStateOf(Lahgtna.AGES[4]) }
-    var pitch by rememberSaveable { mutableStateOf(Lahgtna.PITCHES[1]) }
+    var voicePitch by rememberSaveable { mutableStateOf(Lahgtna.PITCHES[1]) }
     var designDialect by rememberSaveable { mutableStateOf(Habibi.DIALECTS.first()) }
     var sampleUri by rememberSaveable { mutableStateOf<String?>(null) }
     val pickSample = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> sampleUri = uri?.toString() }
@@ -128,10 +128,10 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
             val designed = lahgtna && design
             val v = myVoice
             if (!designed && v == null) { error = "Add a voice first"; return null }
-            val key = "mine|${book.engine}|${if (designed) "$designDialect$gender$age$pitch" else v?.id}|${book.activeServer}|${text.trim()}"
+            val key = "mine|${book.engine}|${if (designed) "$designDialect$gender$age$voicePitch" else v?.id}|${book.activeServer}|${text.trim()}"
             rendered?.takeIf { it.first == key && it.second.isFile }?.let { return it.second }
             val r = withContext(Dispatchers.IO) {
-                if (designed) Lahgtna.design(UrlGradioHttp(), book.activeServer, designDialect, gender, age, pitch, text.trim())
+                if (designed) Lahgtna.design(UrlGradioHttp(), book.activeServer, designDialect, gender, age, voicePitch, text.trim())
                 else {
                     val sample = store.sample(v!!) ?: return@withContext TtsResult.Failed("That voice's sample file is missing. Delete it and add it again.")
                     if (lahgtna) Lahgtna.clone(UrlGradioHttp(), book.activeServer, v, sample, text.trim())
@@ -181,7 +181,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                     onServer = { store.setServer(it); book = store.load() },
                     onEngine = { store.setEngine(it); book = store.load() },
                     design = design, onDesign = { design = it }, gender = gender, onGender = { gender = it },
-                    age = age, onAge = { age = it }, pitch = pitch, onPitch = { pitch = it },
+                    age = age, onAge = { age = it }, pitch = voicePitch, onPitch = { voicePitch = it },
                     designDialect = designDialect, onDesignDialect = { designDialect = it },
                     newName = newName, onName = { newName = it.take(40) }, newRef = newRef, onRef = { newRef = it.take(300) },
                     newDialect = newDialect, onDialect = { newDialect = it }, consent = consent, onConsent = { consent = it },
