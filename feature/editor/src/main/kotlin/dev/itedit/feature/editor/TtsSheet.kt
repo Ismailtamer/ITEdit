@@ -11,7 +11,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.ai.AiProvider
+import android.net.Uri
 import dev.itedit.core.ai.CloudTts
+import dev.itedit.core.ai.Habibi
+import dev.itedit.core.ai.MyVoice
+import dev.itedit.core.ai.MyVoiceIndex
+import dev.itedit.core.ai.UrlGradioHttp
 import dev.itedit.core.ai.ProviderConfig
 import dev.itedit.core.ai.TtsResult
 import dev.itedit.core.ai.UrlConnectionBytesTransport
@@ -89,8 +99,34 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
     DisposableEffect(Unit) { onDispose { player[0]?.release() } }
     var rendered by remember { mutableStateOf<Pair<String, File>?>(null) }
 
+    // My voices: a sample you own, copied by Habibi-TTS (free, on the public Space or your own server).
+    val mine = engine == "mine"
+    val phone = cloud == null && !mine
+    val store = remember { MyVoiceStore(context) }
+    var book by remember { mutableStateOf(store.load()) }
+    var myId by rememberSaveable { mutableStateOf("") }
+    val myVoice = book.voices.firstOrNull { it.id == myId } ?: book.voices.firstOrNull()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
+    var newRef by rememberSaveable { mutableStateOf("") }
+    var newDialect by rememberSaveable { mutableStateOf(Habibi.DIALECTS.first()) }
+    var consent by rememberSaveable { mutableStateOf(false) }
+    var sampleUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickSample = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> sampleUri = uri?.toString() }
+
     /** Renders the text online, or reuses the last render of exactly the same text, voice and style. */
     suspend fun renderCloud(): File? {
+        if (mine) {
+            val v = myVoice ?: run { error = "Add a voice first"; return null }
+            val key = "mine|${v.id}|${book.server}|${text.trim()}"
+            rendered?.takeIf { it.first == key && it.second.isFile }?.let { return it.second }
+            val sample = store.sample(v) ?: run { error = "That voice's sample file is missing. Delete it and add it again."; return null }
+            val r = withContext(Dispatchers.IO) { Habibi.generate(UrlGradioHttp(), book.server, v, sample, text.trim()) }
+            return when (r) {
+                is TtsResult.Failed -> { error = r.message; null }
+                is TtsResult.Ok -> withContext(Dispatchers.IO) { SpeechFiles.save(context, r.wav) }.also { rendered = key to it }
+            }
+        }
         val c = cloud ?: return null
         val v = activeVoice ?: return null
         val cfg = configs.firstOrNull { it.provider == c } ?: ProviderConfig(c)
@@ -111,15 +147,25 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Text to speech", style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = cloud == null, onClick = { engine = "phone" }, label = { Text("Phone voices") })
+                    FilterChip(selected = phone, onClick = { engine = "phone" }, label = { Text("Phone voices") })
+                    FilterChip(selected = mine, onClick = { engine = "mine" }, label = { Text("My voices") })
                     FilterChip(selected = cloud == AiProvider.GEMINI, onClick = { engine = AiProvider.GEMINI.name }, label = { Text("Gemini (free)") })
                     FilterChip(selected = cloud == AiProvider.GROQ, onClick = { engine = AiProvider.GROQ.name }, label = { Text("Groq Arabic (free)") })
                 }
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it.take(if (cloud == null) synth.maxChars else 4000) },
+                    onValueChange = { text = it.take(if (phone) synth.maxChars else 4000) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
                     label = { Text("What should the voice say?") },
+                )
+                if (mine) MyVoicesPanel(
+                    book = book, selected = myVoice, adding = adding,
+                    onSelect = { myId = it.id }, onAdd = { adding = true },
+                    onDelete = { v -> store.remove(v); book = store.load() },
+                    onServer = { store.setServer(it); book = store.load() },
+                    newName = newName, onName = { newName = it.take(40) }, newRef = newRef, onRef = { newRef = it.take(300) },
+                    newDialect = newDialect, onDialect = { newDialect = it }, consent = consent, onConsent = { consent = it },
+                    hasSample = sampleUri != null, onPick = { pickSample.launch(arrayOf("audio/*")) },
                 )
                 if (cloud != null) {
                     val cfg = configs.firstOrNull { it.provider == cloud }
@@ -142,7 +188,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                         "Free tier limits apply. Voices that sound old depend on the style hint and are not guaranteed.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else {
+                } else if (phone) {
                     if (voices == null) Text("Loading voices…", style = MaterialTheme.typography.bodySmall)
                     if (languages.isNotEmpty()) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,10 +215,20 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             // Pinned below the scrolling settings so the actions are always reachable.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (mine && adding) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { adding = false; error = null }) { Text("Cancel") }
+                Button(onClick = {
+                    val problem = MyVoiceIndex.problem(newName, newRef, consent, sampleUri != null)
+                    if (problem != null) { error = problem; return@Button }
+                    val v = store.add(newName, newDialect, newRef, Uri.parse(sampleUri.orEmpty()))
+                    if (v == null) { error = "Couldn't read that sample (audio under 8 MB)."; return@Button }
+                    book = store.load(); myId = v.id
+                    newName = ""; newRef = ""; consent = false; sampleUri = null; adding = false; error = null
+                }) { Text("Save voice") }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = text.isNotBlank() && !busy, onClick = {
                     error = null
-                    if (cloud == null) synth.preview(text, voice, rate, pitch) else {
+                    if (phone) synth.preview(text, voice, rate, pitch) else {
                         busy = true
                         scope.launch {
                             val file = renderCloud()
@@ -185,13 +241,13 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                             }
                         }
                     }
-                }) { Text(if (busy && cloud != null) "Rendering…" else "▶ Listen") }
+                }) { Text(if (busy && !phone) "Rendering…" else "▶ Listen") }
                 Button(enabled = text.isNotBlank() && !busy, onClick = {
                     busy = true
                     error = null
                     scope.launch {
                         val name = "Speech · " + text.trim().take(24)
-                        val ref = if (cloud == null) synth.synthesize(text.trim(), voice, rate, pitch, name)
+                        val ref = if (phone) synth.synthesize(text.trim(), voice, rate, pitch, name)
                         else renderCloud()?.let { SpeechFiles.toMedia(context, it, name) }
                         busy = false
                         if (ref == null) { if (error == null) error = "The voice engine couldn't render that. Try another voice." } else {
@@ -202,5 +258,50 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                 }) { Text(if (busy) "Rendering…" else "Add at playhead") }
             }
         }
+    }
+}
+
+/** The My voices part of the TTS sheet: saved voices, the server address and the add-a-voice form. */
+@Composable
+private fun MyVoicesPanel(
+    book: dev.itedit.core.ai.MyVoiceBook, selected: MyVoice?, adding: Boolean,
+    onSelect: (MyVoice) -> Unit, onAdd: () -> Unit, onDelete: (MyVoice) -> Unit, onServer: (String) -> Unit,
+    newName: String, onName: (String) -> Unit, newRef: String, onRef: (String) -> Unit,
+    newDialect: String, onDialect: (String) -> Unit, consent: Boolean, onConsent: (Boolean) -> Unit,
+    hasSample: Boolean, onPick: () -> Unit,
+) {
+    var server by remember(book.server) { mutableStateOf(book.server) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (adding) {
+            OutlinedTextField(newName, onName, Modifier.fillMaxWidth(), label = { Text("Voice name") }, singleLine = true)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Habibi.DIALECTS.forEach { d -> FilterChip(selected = d == newDialect, onClick = { onDialect(d) }, label = { Text(d.substringBefore(" (")) }) }
+            }
+            OutlinedButton(onClick = onPick) { Text(if (hasSample) "Sample picked (tap to change)" else "Pick a 10–30 s audio sample") }
+            OutlinedTextField(newRef, onRef, Modifier.fillMaxWidth().heightIn(min = 72.dp), label = { Text("Exactly what the sample says") })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = consent, onCheckedChange = onConsent)
+                Text("This is my own voice, or the speaker agreed to a synthetic copy.", style = MaterialTheme.typography.bodySmall)
+            }
+            Text("The sample and your text are sent to the Habibi server below to make the audio.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                book.voices.forEach { v -> FilterChip(selected = v.id == selected?.id, onClick = { onSelect(v) }, label = { Text(v.name) }) }
+                OutlinedButton(onClick = onAdd) { Text("+ New voice") }
+            }
+            if (book.voices.isEmpty()) Text("No voices yet. Add a clean sample of your own voice (or someone who agreed) and it stays here for any text.", style = MaterialTheme.typography.bodySmall)
+            selected?.let { v ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(v.dialect.substringBefore(" ("), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { onDelete(v) }) { Text("Delete voice") }
+                }
+            }
+        }
+        OutlinedTextField(
+            server, { server = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Habibi server (public Space, or your own PC or Colab)") },
+            trailingIcon = { TextButton(onClick = { onServer(Habibi.normalizeServer(server)) }, enabled = server.isNotBlank() && server != book.server) { Text("Save") } },
+        )
+        Text("Free, but the shared Space can queue for minutes. Results vary with the sample.", style = MaterialTheme.typography.bodySmall)
     }
 }

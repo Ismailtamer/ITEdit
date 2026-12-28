@@ -1,0 +1,60 @@
+package dev.itedit.core.ai
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class MyVoicesTest {
+    private val voice = MyVoice("1", "جدي", Habibi.DIALECTS[3], "نص العينة", "a.wav", true)
+    private fun wav(n: Int) = Wav.encode(Pcm(24000, 1, ByteArray(n)))
+
+    private class Fake(val stream: String, val audio: ByteArray) : GradioHttp {
+        val posted = mutableListOf<String>()
+        override fun upload(base: String, name: String, bytes: ByteArray) = "/tmp/gradio/x/sample.wav"
+        override fun postJson(url: String, body: String): String { posted += body; return """{"event_id":"abc"}""" }
+        override fun getText(url: String) = stream
+        override fun getBytes(url: String) = audio
+    }
+
+    @Test fun indexRoundTripAndBadInput() {
+        val book = MyVoiceBook("https://x.example", listOf(voice))
+        assertEquals(book, MyVoiceIndex.decode(MyVoiceIndex.encode(book)))
+        assertEquals(MyVoiceBook(), MyVoiceIndex.decode("not json"))
+    }
+
+    @Test fun savingNeedsSampleTextAndConsent() {
+        assertNull(MyVoiceIndex.problem("n", "t", true, true))
+        assertTrue(MyVoiceIndex.problem("n", "t", false, true)!!.contains("agreed"))
+        assertTrue(MyVoiceIndex.problem("", "t", true, true)!!.contains("name"))
+        assertTrue(MyVoiceIndex.problem("n", " ", true, true)!!.contains("exactly"))
+        assertTrue(MyVoiceIndex.problem("n", "t", true, false)!!.contains("sample"))
+    }
+
+    @Test fun requestCarriesDialectSampleAndTexts() {
+        val b = Habibi.requestBody("EGY (Egyptian, Saidi, etc.)", "/tmp/s.wav", "ref", "hello")
+        assertTrue("\"Unified\"" in b && "gradio.FileData" in b && "\"/tmp/s.wav\"" in b && "\"hello\"" in b && "EGY" in b)
+    }
+
+    @Test fun parsesCompleteAndErrorEvents() {
+        val done = Habibi.parseEvents("event: generating\ndata: null\n\nevent: complete\ndata: [{\"path\":\"/tmp/o.wav\",\"url\":null},\"r\",5]\n\n")
+        assertIs<Habibi.Event.Done>(done)
+        assertEquals("https://h/gradio_api/file=/tmp/o.wav", Habibi.audioUrl("https://h", done.data.first()))
+        assertTrue((Habibi.parseEvents("event: error\ndata: null\n") as Habibi.Event.Error).message.contains("busy"))
+        assertNull(Habibi.parseEvents("event: heartbeat\ndata: null\n"))
+    }
+
+    @Test fun generateJoinsPieces() {
+        val http = Fake("event: complete\ndata: [{\"path\":\"/o.wav\"}]\n", wav(4))
+        val text = "جملة قصيرة هنا. ".repeat(40)
+        val r = assertIs<TtsResult.Ok>(Habibi.generate(http, "h.example/", voice, ByteArray(1), text))
+        assertTrue(http.posted.size > 1)
+        assertEquals(4 * http.posted.size, Wav.decode(r.wav)!!.data.size)
+    }
+
+    @Test fun serverErrorIsReported() {
+        val r = Habibi.generate(Fake("event: error\ndata: \"quota\"\n", ByteArray(0)), Habibi.PUBLIC_SPACE, voice, ByteArray(1), "x")
+        assertEquals("Habibi: quota", assertIs<TtsResult.Failed>(r).message)
+    }
+}
