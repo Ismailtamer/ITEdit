@@ -74,6 +74,12 @@ internal suspend fun findLyrics(engines: SongEngines, hint: String, clue: String
             },
             parse = { text, sources -> LyricsLookup.parse(text, sources) },
         )
-        LyricsOutcome(hit?.let { it.value.copy(lyrics = LyricsMatch.clean(it.value.lyrics), via = it.via) }, notes, links.distinctBy { it.second })
+        var found = hit?.let { it.value.copy(lyrics = LyricsMatch.clean(it.value.lyrics), via = it.via) }
+        // A result from the web or memory still gets the database's other entries as "see other results" (songs only; one quick call).
+        if (found != null && found.others.isEmpty() && !speech && found.via != LyricsRoute.Via.LRCLIB) {
+            val name = listOf(found.title, found.artist).filter { it.isNotBlank() }.joinToString(" ").ifBlank { hint.trim() }
+            if (name.isNotBlank()) found = found.copy(others = LyricsMatch.others(clues + found.lyrics, LyricsRoute.lrclibAll(transport, name), found))
+        }
+        LyricsOutcome(found, notes, links.distinctBy { it.second })
     }
 }

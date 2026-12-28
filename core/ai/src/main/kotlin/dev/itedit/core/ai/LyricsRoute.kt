@@ -187,16 +187,22 @@ object LyricsRoute {
      * LRCLIB (free, no key): looks at up to ten search hits and keeps the one whose lyrics fit [clues] (see [LyricsMatch]); an
      * entry with the right title but another song's text is rejected. Null on any failure or when nothing fits.
      */
-    fun lrclib(transport: HttpTransport, query: String, clues: List<String> = emptyList()): LyricsLookup.Found? = runCatching {
+    fun lrclib(transport: HttpTransport, query: String, clues: List<String> = emptyList()): LyricsLookup.Found? {
+        val all = lrclibAll(transport, query)
+        val best = LyricsMatch.best(clues, all) ?: return null
+        return best.copy(others = LyricsMatch.others(clues, all, best))
+    }
+
+    /** Every usable LRCLIB entry for [query] (up to ten); empty on any failure. */
+    fun lrclibAll(transport: HttpTransport, query: String): List<LyricsLookup.Found> = runCatching {
         val q = URLEncoder.encode(query.trim().take(120), "UTF-8")
         val res = transport.post(HttpCall("https://lrclib.net/api/search?q=$q", mapOf("User-Agent" to "ITEdit (Android video editor)"), "", method = "GET"))
-        if (res.code !in 200..299) return@runCatching null
-        val found = (Json.parseToJsonElement(res.body) as JsonArray).map { it as JsonObject }.take(10).mapNotNull { o ->
+        if (res.code !in 200..299) return@runCatching emptyList()
+        (Json.parseToJsonElement(res.body) as JsonArray).map { it as JsonObject }.take(10).mapNotNull { o ->
             val lyrics = o["plainLyrics"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             if (lyrics.isEmpty()) null else LyricsLookup.Found(
                 o["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty(), o["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty(), lyrics,
             )
         }
-        LyricsMatch.best(clues, found)
-    }.getOrNull()
+    }.getOrDefault(emptyList())
 }
