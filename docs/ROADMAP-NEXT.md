@@ -116,7 +116,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [x] N-02 1-tap noise cleanup: FFmpeg `afftdn` spectral denoiser (LGPL) rendered to a cleaned copy, strength
       chips; voice isolation preset (denoise + band-pass).
 - [x] N-03 Find beats: onset detection on the waveform (pure JVM, tested) -> beat markers on music clips, snap.
-- [x] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip.
+- [x] N-04 Text-to-speech voiceover (Android TTS, offline voices) as a normal audio clip. Online Arabic voices: Gemini TTS and Groq Orpheus Arabic (Saudi) via the user's keys (`core:ai CloudTts`, TtsSheet engine chips).
 - [x] N-05 Voice effects (robot, chipmunk, deep, echo, radio) via FFmpeg filters.
 - [ ] N-06 Loudness normalize to LUFS target at export (-14 / -16 / -23) with true-peak limit (done); constant-power crossfades, pan (open).
 
