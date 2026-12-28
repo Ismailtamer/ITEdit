@@ -67,3 +67,24 @@ tick which to adopt; adopted looks sit under Trending. Other style/plugin repos 
 Publish styles from a repo: `itedit-styles.json` in the repo root, an array (or `{"styles": [...]}`) of
 `{"id","name","lang","why","wordFx","wordsOnScreen","color","outline","outlineFraction","highlight","box","glow","gradient","shadow","uppercase","bold","sizeFraction","reveal","camera","sparkle"}`.
 Names come from the app's own `WordFx`, `TextReveal`, `TextCamera`, `TextSparkle`; colours are `#RRGGBB`. Data only.
+
+# Voice engine plugins (My voices)
+
+Text to speech > My voices > engine chips. Habibi, Lahgtna OmniVoice and SILMA are built in as data (`VoiceEngines.BUILT_IN`);
+each shows its licence, a link to the original project and **Check for updates** (the original's last change date from the
+GitHub or Hugging Face API, remembered per engine). Add your own with **+ Engine**: paste a GitHub repo link and ITEdit reads
+`itedit-voice.json` (one object or an array) from the default branch. ITEdit never runs repo code; it only sends your sample
+and text to the Gradio server you choose (https, or http on your own network).
+
+```json
+{
+  "itedit": 1, "id": "my-tts", "name": "My TTS", "repo": "https://github.com/me/my-tts", "license": "Apache 2.0",
+  "server": "https://me-my-tts.hf.space", "api": "do_inference",
+  "inputs": ["ref_audio", "ref_text", "text"], "refTextRequired": false, "maxChars": 250
+}
+```
+
+`inputs` are the endpoint's arguments in order (names are in the Space's `/gradio_api/info`). Tokens: `text`, `ref_audio`,
+`ref_text`, `lang` (from `langs`, a map of dialect code such as EGY to the engine's value, else `langDefault`), `gender`,
+`age`, `pitch` (only for `designApi`/`designInputs`, a second endpoint that designs a voice with no sample), `null`,
+`=literal`, `#number`, `?true`/`?false`. Rules are in `VoiceEngines.problem`.

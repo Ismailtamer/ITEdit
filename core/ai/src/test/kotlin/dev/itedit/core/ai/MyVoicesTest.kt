@@ -7,21 +7,26 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MyVoicesTest {
-    private val voice = MyVoice("1", "جدي", Habibi.DIALECTS[3], "نص العينة", "a.wav", true)
+    private val voice = MyVoice("1", "جدي", Gradio.DIALECTS[3], "نص العينة", "a.wav", true)
+    private val habibi = VoiceEngines.BUILT_IN[0]
+    private val lahgtna = VoiceEngines.BUILT_IN[1]
+    private val silma = VoiceEngines.BUILT_IN[2]
     private fun wav(n: Int) = Wav.encode(Pcm(24000, 1, ByteArray(n)))
 
-    private class Fake(val stream: String, val audio: ByteArray) : GradioHttp {
-        val posted = mutableListOf<String>()
+    private open class Fake(val stream: String = "event: complete\ndata: [{\"path\":\"/o.wav\"}]\n", val audio: ByteArray = ByteArray(0)) : GradioHttp {
+        val posted = mutableListOf<String>(); val urls = mutableListOf<String>()
         override fun upload(base: String, name: String, bytes: ByteArray) = "/tmp/gradio/x/sample.wav"
-        override fun postJson(url: String, body: String): String { posted += body; return """{"event_id":"abc"}""" }
+        override fun postJson(url: String, body: String): String { urls += url; posted += body; return """{"event_id":"abc"}""" }
         override fun getText(url: String) = stream
         override fun getBytes(url: String) = audio
     }
 
     @Test fun indexRoundTripAndBadInput() {
-        val book = MyVoiceBook("https://x.example", listOf(voice))
+        val book = MyVoiceBook(listOf(voice), VoiceEngines.SILMA, mapOf("silma" to "https://x.example"))
         assertEquals(book, MyVoiceIndex.decode(MyVoiceIndex.encode(book)))
         assertEquals(MyVoiceBook(), MyVoiceIndex.decode("not json"))
+        assertEquals("https://x.example", book.activeServer)
+        assertEquals(VoiceEngines.BUILT_IN[0], MyVoiceBook(engine = "gone").active)
     }
 
     @Test fun savingNeedsSampleTextAndConsent() {
@@ -30,72 +35,81 @@ class MyVoicesTest {
         assertTrue(MyVoiceIndex.problem("", "t", true, true)!!.contains("name"))
         assertTrue(MyVoiceIndex.problem("n", " ", true, true)!!.contains("exactly"))
         assertTrue(MyVoiceIndex.problem("n", "t", true, false)!!.contains("sample"))
-    }
-
-    @Test fun requestCarriesDialectSampleAndTexts() {
-        val b = Habibi.requestBody("EGY (Egyptian, Saidi, etc.)", "/tmp/s.wav", "ref", "hello")
-        assertTrue("\"Unified\"" in b && "gradio.FileData" in b && "\"/tmp/s.wav\"" in b && "\"hello\"" in b && "EGY" in b)
-    }
-
-    @Test fun parsesCompleteAndErrorEvents() {
-        val done = Habibi.parseEvents("event: generating\ndata: null\n\nevent: complete\ndata: [{\"path\":\"/tmp/o.wav\",\"url\":null},\"r\",5]\n\n")
-        assertIs<Habibi.Event.Done>(done)
-        assertEquals("https://h/gradio_api/file=/tmp/o.wav", Habibi.audioUrl("https://h", done.data.first()))
-        assertTrue((Habibi.parseEvents("event: error\ndata: null\n") as Habibi.Event.Error).message.contains("busy"))
-        assertNull(Habibi.parseEvents("event: heartbeat\ndata: null\n"))
-    }
-
-    @Test fun generateJoinsPieces() {
-        val http = Fake("event: complete\ndata: [{\"path\":\"/o.wav\"}]\n", wav(4))
-        val text = "جملة قصيرة هنا. ".repeat(40)
-        val r = assertIs<TtsResult.Ok>(Habibi.generate(http, "h.example/", voice, ByteArray(1), text))
-        assertTrue(http.posted.size > 1)
-        assertEquals(4 * http.posted.size, Wav.decode(r.wav)!!.data.size)
-    }
-
-    @Test fun serverErrorIsReported() {
-        val r = Habibi.generate(Fake("event: error\ndata: \"quota\"\n", ByteArray(0)), Habibi.PUBLIC_SPACE, voice, ByteArray(1), "x")
-        assertEquals("Habibi: quota", assertIs<TtsResult.Failed>(r).message)
-    }
-
-    @Test fun lahgtnaCloneAndDesignBodies() {
-        val c = Lahgtna.cloneBody("Egyptian Lahgtna", "/tmp/s.wav", "", "مرحبا")
-        assertTrue("Egyptian Lahgtna" in c && "gradio.FileData" in c && "null" in c)
-        val d = Lahgtna.designBody("Auto", "مرحبا", Lahgtna.GENDERS[0], Lahgtna.AGES[4], Lahgtna.PITCHES[1])
-        assertTrue("Elderly / كبير السن" in d && "Male / ذكر" in d && "\"Auto\"" in d)
-        assertEquals("Egyptian Lahgtna", Lahgtna.lang(Habibi.DIALECTS[3]))
-        assertEquals("Auto", Lahgtna.lang(Habibi.DIALECTS[0]))
-    }
-
-    @Test fun lahgtnaCallsUnderscoreEndpoints() {
-        val http = object : GradioHttp {
-            val urls = mutableListOf<String>()
-            override fun upload(base: String, name: String, bytes: ByteArray) = "/p.wav"
-            override fun postJson(url: String, body: String): String { urls += url; return """{"event_id":"e"}""" }
-            override fun getText(url: String) = "event: complete\ndata: [{\"url\":\"https://h/a.wav\"},\"ok\"]\n"
-            override fun getBytes(url: String) = wav(4)
-        }
-        assertIs<TtsResult.Ok>(Lahgtna.clone(http, "h", voice.copy(refText = ""), ByteArray(1), "x"))
-        assertIs<TtsResult.Ok>(Lahgtna.design(http, "h", "Auto", Lahgtna.GENDERS[1], Lahgtna.AGES[4], Lahgtna.PITCHES[2], "x"))
-        assertEquals(listOf("https://h/gradio_api/call/_clone_fn", "https://h/gradio_api/call/_design_fn"), http.urls)
-    }
-
-    @Test fun habibiNeedsSampleTextButLahgtnaDoesNot() {
-        assertIs<TtsResult.Failed>(Habibi.generate(Fake("", ByteArray(0)), "h", voice.copy(refText = ""), ByteArray(1), "x"))
         assertNull(MyVoiceIndex.problem("n", "", true, true, needsText = false))
     }
 
-    @Test fun silmaCallsDoInferenceWithThreeInputs() {
-        val http = object : GradioHttp {
-            val bodies = mutableListOf<String>(); val urls = mutableListOf<String>()
-            override fun upload(base: String, name: String, bytes: ByteArray) = "/p.wav"
-            override fun postJson(url: String, body: String): String { urls += url; bodies += body; return """{"event_id":"e"}""" }
-            override fun getText(url: String) = "event: complete\ndata: [{\"url\":\"https://h/a.wav\"}]\n"
-            override fun getBytes(url: String) = wav(4)
-        }
-        assertIs<TtsResult.Ok>(Silma.generate(http, "h", voice.copy(refText = ""), ByteArray(1), "مرحبا"))
-        assertEquals("https://h/gradio_api/call/do_inference", http.urls.single())
-        assertTrue("gradio.FileData" in http.bodies.single() && "مرحبا" in http.bodies.single())
-        assertEquals(Silma.PUBLIC_SPACE, MyVoiceBook(engine = MyVoiceIndex.SILMA).activeServer)
+    @Test fun parsesCompleteAndErrorEvents() {
+        val done = Gradio.parseEvents("event: generating\ndata: null\n\nevent: complete\ndata: [{\"path\":\"/tmp/o.wav\",\"url\":null},\"r\",5]\n\n")
+        assertIs<Gradio.Event.Done>(done)
+        assertEquals("https://h/gradio_api/file=/tmp/o.wav", Gradio.audioUrl("https://h", done.data.first()))
+        assertTrue((Gradio.parseEvents("event: error\ndata: null\n") as Gradio.Event.Error).message.contains("busy"))
+        assertNull(Gradio.parseEvents("event: heartbeat\ndata: null\n"))
+    }
+
+    @Test fun habibiBodyCarriesDialectSampleAndTexts() {
+        val b = VoiceEngines.body(habibi.inputs, VoiceEngines.Fill("hello", "/tmp/s.wav", "ref", VoiceEngines.lang(habibi, voice.dialect)))
+        assertTrue("\"Unified\"" in b && "gradio.FileData" in b && "\"/tmp/s.wav\"" in b && "\"hello\"" in b && "EGY (Egyptian" in b && "true,0" in b, b)
+    }
+
+    @Test fun lahgtnaBodiesAndDialectMapping() {
+        assertEquals("Egyptian Lahgtna", VoiceEngines.lang(lahgtna, voice.dialect))
+        assertEquals("Auto", VoiceEngines.lang(lahgtna, Gradio.DIALECTS[0]))
+        val c = VoiceEngines.body(lahgtna.inputs, VoiceEngines.Fill("مرحبا", "/p", "", "Auto"))
+        assertTrue("gradio.FileData" in c && "null" in c && "32,2.0,true,1.0,null,true,true" in c, c)
+        val d = VoiceEngines.body(lahgtna.designInputs, VoiceEngines.Fill("مرحبا", lang = "Auto", gender = VoiceEngines.GENDERS[0], age = VoiceEngines.AGES[4], pitch = VoiceEngines.PITCHES[1]))
+        assertTrue("Elderly / كبير السن" in d && "Male / ذكر" in d && "\"Auto\",\"Auto\",\"Auto\"" in d, d)
+    }
+
+    @Test fun generateJoinsPiecesAndUsesApiNames() {
+        val http = Fake(audio = wav(4))
+        val text = "جملة قصيرة هنا. ".repeat(40)
+        val r = assertIs<TtsResult.Ok>(VoiceEngines.generate(http, silma, "h.example/", voice.copy(refText = ""), ByteArray(1), text))
+        assertTrue(http.posted.size > 1 && http.urls.all { it == "https://h.example/gradio_api/call/do_inference" })
+        assertEquals(4 * http.posted.size, Wav.decode(r.wav)!!.data.size)
+        val http2 = Fake(audio = wav(4))
+        assertIs<TtsResult.Ok>(VoiceEngines.design(http2, lahgtna, "h", "Auto", VoiceEngines.GENDERS[1], VoiceEngines.AGES[4], VoiceEngines.PITCHES[2], "x"))
+        assertEquals("https://h/gradio_api/call/_design_fn", http2.urls.single())
+    }
+
+    @Test fun habibiNeedsSampleTextButOthersDoNot() {
+        assertIs<TtsResult.Failed>(VoiceEngines.generate(Fake(), habibi, "h", voice.copy(refText = ""), ByteArray(1), "x"))
+        assertIs<TtsResult.Ok>(VoiceEngines.generate(Fake(audio = wav(4)), lahgtna, "h", voice.copy(refText = ""), ByteArray(1), "x"))
+        assertIs<TtsResult.Failed>(VoiceEngines.design(Fake(), silma, "h", "", "", "", "", "x"))
+    }
+
+    @Test fun serverErrorIsReported() {
+        val r = VoiceEngines.generate(Fake("event: error\ndata: \"quota\"\n"), habibi, habibi.server, voice, ByteArray(1), "x")
+        assertEquals("Habibi: quota", assertIs<TtsResult.Failed>(r).message)
+    }
+
+    private val custom = """{"id":"mine-1","name":"Mine","repo":"https://github.com/a/b","server":"https://x.hf.space","api":"tts","inputs":["text","ref_audio"]}"""
+
+    @Test fun customEnginesFromJson() {
+        val e = VoiceEngines.decode("[$custom]").single()
+        assertNull(VoiceEngines.problem(e, VoiceEngines.BUILT_IN.map { it.id }.toSet()))
+        assertEquals(1, VoiceEngines.decode(custom).size)
+        assertEquals(emptyList(), VoiceEngines.decode("nope"))
+        assertEquals("https://raw.githubusercontent.com/a/b/HEAD/itedit-voice.json", VoiceEngines.descriptorUrl("https://github.com/a/b/"))
+        assertNull(VoiceEngines.descriptorUrl("https://example.com/a/b"))
+    }
+
+    @Test fun badCustomEnginesAreRefused() {
+        val e = VoiceEngines.decode(custom).single()
+        val taken = setOf("habibi")
+        assertTrue(VoiceEngines.problem(e.copy(id = "habibi"), taken)!!.contains("exists"))
+        assertTrue(VoiceEngines.problem(e.copy(server = "http://example.com"), taken)!!.contains("https"))
+        assertNull(VoiceEngines.problem(e.copy(server = "http://192.168.1.5:7860"), taken))
+        assertTrue(VoiceEngines.problem(e.copy(inputs = listOf("ref_audio")), taken)!!.contains("text"))
+        assertTrue(VoiceEngines.problem(e.copy(repo = "https://evil.example/a/b"), taken)!!.contains("repo"))
+        assertTrue(VoiceEngines.problem(e.copy(itedit = 2), taken)!!.contains("newer"))
+    }
+
+    @Test fun updateCheckReadsGithubAndHuggingFace() {
+        assertEquals("https://api.github.com/repos/SWivid/Habibi-TTS/commits?per_page=1", VoiceEngines.updateUrl(habibi.repo))
+        assertEquals("https://huggingface.co/api/spaces/silma-ai/demo", VoiceEngines.updateUrl("https://huggingface.co/spaces/silma-ai/demo"))
+        assertEquals("https://huggingface.co/api/models/o/r", VoiceEngines.updateUrl("https://huggingface.co/o/r"))
+        assertEquals("2026-12-20", VoiceEngines.parseUpdated("""[{"commit":{"committer":{"date":"2026-12-20T10:00:00Z"}}}]"""))
+        assertEquals("2026-11-02", VoiceEngines.parseUpdated("""{"lastModified":"2026-11-02T08:00:00.000Z"}"""))
+        assertNull(VoiceEngines.parseUpdated("{}"))
     }
 }

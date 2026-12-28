@@ -5,6 +5,8 @@ import android.net.Uri
 import dev.itedit.core.ai.MyVoice
 import dev.itedit.core.ai.MyVoiceBook
 import dev.itedit.core.ai.MyVoiceIndex
+import dev.itedit.core.ai.VoiceEngine
+import dev.itedit.core.ai.VoiceEngines
 import java.io.File
 
 /** Saved voice samples (My voices): `files/myvoices/voices.json` plus one sample file per voice. Private to the app. */
@@ -36,12 +38,17 @@ internal class MyVoiceStore(context: Context) {
     }
 
     /** Saves the server address of the active engine. */
-    fun setServer(url: String) = load().let { b ->
-        val u = url.trim()
-        save(when (b.engine) { MyVoiceIndex.LAHGTNA -> b.copy(lahgtnaServer = u); MyVoiceIndex.SILMA -> b.copy(silmaServer = u); else -> b.copy(server = u) })
+    fun setServer(url: String) = load().let { b -> save(b.copy(servers = b.servers + (b.engine to url.trim()))) }
+
+    fun setEngine(id: String) = load().let { save(it.copy(engine = id)) }
+
+    fun addEngine(e: VoiceEngine) = load().let { b -> save(b.copy(custom = b.custom.filter { it.id != e.id } + e, engine = e.id)) }
+
+    fun removeEngine(id: String) = load().let { b ->
+        save(b.copy(custom = b.custom.filter { it.id != id }, engine = if (b.engine == id) VoiceEngines.HABIBI else b.engine))
     }
 
-    fun setEngine(engine: String) = load().let { save(it.copy(engine = engine)) }
+    fun markSeen(id: String, date: String) = load().let { b -> save(b.copy(seen = b.seen + (id to date))) }
 
     private companion object { const val MAX_SAMPLE_BYTES = 8 * 1024 * 1024 }
 }
