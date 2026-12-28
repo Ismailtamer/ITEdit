@@ -42,4 +42,13 @@ object LyricsMatch {
         return cleaned.map { f -> f to clues.maxOf { coverage(it, f.lyrics) } }
             .filter { it.second >= min }.maxByOrNull { it.second }?.first
     }
+
+    /** Other database entries worth a look beside [main]: same checks as [best] but a lower bar, best first, without a copy of [main]. */
+    fun others(clues: List<String>, candidates: List<LyricsLookup.Found>, main: LyricsLookup.Found, max: Int = 4, min: Double = 0.3): List<LyricsLookup.Found> {
+        val cleaned = candidates.map { it.copy(lyrics = clean(it.lyrics)) }.filter { it.lyrics.isNotBlank() }
+        val mainKey = words(main.lyrics).take(12)
+        return cleaned.map { f -> f to (clues.maxOfOrNull { coverage(it, f.lyrics) } ?: 0.0) }
+            .filter { it.second >= min && words(it.first.lyrics).take(12) != mainKey }
+            .sortedByDescending { it.second }.take(max).map { it.first.copy(via = LyricsRoute.Via.LRCLIB) }
+    }
 }

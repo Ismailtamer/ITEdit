@@ -42,4 +42,12 @@ class LyricsMatchTest {
     @Test fun noUsableClueAcceptsFirst() {
         assertEquals("جادك الغيث", LyricsMatch.best(listOf("x"), listOf(good))?.title)
     }
+
+    @Test fun othersListsLowerRankedEntriesWithoutTheMain() {
+        val main = LyricsLookup.Found("a", "", "أذكر الأيام يا حلو الهوى\nفي ليالي الغاب عند الجدول")
+        val alt = LyricsLookup.Found("b", "", "أذكر الأيام يا حلو الهوى\nلحن آخر مختلف تماما هنا")
+        val other = LyricsLookup.Found("c", "", "كلمات مختلفة كليا لا علاقة لها")
+        val got = LyricsMatch.others(listOf("أذكر الأيام يا حلو الهوى"), listOf(main, alt, other), main)
+        assertEquals(listOf("b"), got.map { it.title })
+    }
 }

@@ -322,13 +322,22 @@ internal fun AutoCaptionSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Paste Gemini app's answer") }
-            foundSong?.let { f ->
+            foundSong?.let { main ->
+                // The main result first; small arrows step through the other results (when the search found several).
+                val options = listOf(main) + main.others
+                var pick by remember(main) { mutableStateOf(0) }
+                val f = options[pick]
                 var edited by remember(f) { mutableStateOf(f.lyrics) }
                 AlertDialog(
                     onDismissRequest = { foundSong = null },
                     title = { Text(if (speechMode) "Is this the speech?" else "Is this the song?") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (options.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { pick = (pick - 1 + options.size) % options.size }) { Text("◀") }
+                                Text("Result ${pick + 1} of ${options.size}" + if (pick == 0) " (best match)" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { pick = (pick + 1) % options.size }) { Text("▶") }
+                            }
                             Text(listOf(f.title, f.artist).filter { it.isNotEmpty() }.joinToString(" - ").ifEmpty { "Unnamed song" }, style = MaterialTheme.typography.titleSmall)
                             f.via?.let { v -> Text("Found by: " + v.label, style = MaterialTheme.typography.bodySmall, color = if (v.fromWeb) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) }
                             if (f.sources.isNotEmpty()) Text("From: " + f.sources.take(3).joinToString(", "), style = MaterialTheme.typography.bodySmall)
