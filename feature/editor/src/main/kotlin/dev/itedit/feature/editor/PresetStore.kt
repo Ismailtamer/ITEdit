@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.VideoLooks
 import java.io.File
 
 /** Saved clip presets (P2-14) as JSON files in app storage `files/presets`. Call off the main thread. */
@@ -13,6 +14,7 @@ internal class PresetStore(private val context: Context) {
     fun list(): List<ClipPreset> = dir.listFiles { f -> f.extension == "json" }.orEmpty()
         .mapNotNull { f -> runCatching { Presets.decode(f.readText()) }.getOrNull() }
         .sortedBy { it.name.lowercase() }
+        .let { saved -> VideoLooks.all + saved.filterNot { VideoLooks.isBuiltIn(it.name) } }
 
     fun save(preset: ClipPreset) = fileFor(preset.name).writeText(Presets.encode(preset))
 

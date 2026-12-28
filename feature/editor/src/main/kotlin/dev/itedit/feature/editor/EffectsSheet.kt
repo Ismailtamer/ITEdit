@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.VideoLooks
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipEffect
@@ -154,7 +155,7 @@ private fun PresetSection(vm: EditorViewModel, clip: Clip) {
                 TextButton(onClick = { vm.applyPreset(clip.id, p, wholeTrack = false) }) { Text("Apply") }
                 TextButton(onClick = { vm.applyPreset(clip.id, p, wholeTrack = true) }) { Text("Apply to track") }
                 TextButton(onClick = { exporting = p; exportLauncher.launch(p.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "_") + ".itpreset.json") }) { Text("Export") }
-                DeleteButton { vm.deletePreset(p.name) }
+                if (!VideoLooks.isBuiltIn(p.name)) DeleteButton { vm.deletePreset(p.name) }
             }
         }
     }
