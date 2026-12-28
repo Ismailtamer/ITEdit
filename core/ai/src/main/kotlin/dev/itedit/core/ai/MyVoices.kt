@@ -32,7 +32,15 @@ data class MyVoice(
 )
 
 @Serializable
-data class MyVoiceBook(val server: String = Habibi.PUBLIC_SPACE, val voices: List<MyVoice> = emptyList())
+data class MyVoiceBook(
+    val server: String = Habibi.PUBLIC_SPACE,
+    val voices: List<MyVoice> = emptyList(),
+    /** Which engine speaks: [MyVoiceIndex.HABIBI] or [MyVoiceIndex.LAHGTNA]. */
+    val engine: String = MyVoiceIndex.HABIBI,
+    val lahgtnaServer: String = Lahgtna.PUBLIC_SPACE,
+) {
+    val activeServer: String get() = if (engine == MyVoiceIndex.LAHGTNA) lahgtnaServer else server
+}
 
 object MyVoiceIndex {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -40,10 +48,14 @@ object MyVoiceIndex {
     fun decode(text: String?): MyVoiceBook = runCatching { json.decodeFromString(MyVoiceBook.serializer(), text.orEmpty()) }.getOrDefault(MyVoiceBook())
 
     /** A voice can be saved only with a name, an exact transcript of the sample and the consent box ticked. */
-    fun problem(name: String, refText: String, consent: Boolean, hasSample: Boolean): String? = when {
+    const val HABIBI = "habibi"
+    const val LAHGTNA = "lahgtna"
+
+    /** [needsText]: Habibi needs the sample's words; Lahgtna can transcribe the sample itself. */
+    fun problem(name: String, refText: String, consent: Boolean, hasSample: Boolean, needsText: Boolean = true): String? = when {
         !hasSample -> "Pick a clean 10 to 30 second sample first"
         name.isBlank() -> "Give the voice a name"
-        refText.isBlank() -> "Type exactly what is said in the sample"
+        needsText && refText.isBlank() -> "Type exactly what is said in the sample"
         !consent -> "Only use your own voice, or a speaker who agreed to it"
         else -> null
     }
@@ -152,24 +164,94 @@ object Habibi {
 
     /** Speaks [text] in [voice] (its [sample] bytes), piece by piece. Returns one WAV, or the audio as the server sent it when it isn't a WAV. */
     fun generate(http: GradioHttp, server: String, voice: MyVoice, sample: ByteArray, text: String): TtsResult {
-        val base = normalizeServer(server)
-        val pieces = CloudTts.chunks(text, 250)
-        if (pieces.isEmpty()) return TtsResult.Failed("Type some text first")
-        return try {
-            val path = http.upload(base, "sample.wav", sample)
-            val outputs = pieces.map { piece ->
-                val id = Json.parseToJsonElement(http.postJson("$base/gradio_api/call/$API", requestBody(voice.dialect, path, voice.refText, piece)))
-                    .jsonObject["event_id"]?.jsonPrimitive?.contentOrNull ?: return TtsResult.Failed("Habibi: no job id from the server")
-                when (val e = parseEvents(http.getText("$base/gradio_api/call/$API/$id"))) {
-                    is Event.Done -> http.getBytes(audioUrl(base, e.data.firstOrNull()) ?: return TtsResult.Failed("Habibi: no audio in the reply"))
-                    is Event.Error -> return TtsResult.Failed("Habibi: ${e.message}")
-                    null -> return TtsResult.Failed("Habibi: the server ended without an answer")
-                }
-            }
-            val wav = if (outputs.size == 1) outputs[0] else Wav.join(outputs) ?: return TtsResult.Failed("Habibi: the audio pieces didn't match")
-            TtsResult.Ok(wav, "Habibi · ${voice.name}")
-        } catch (e: Exception) {
-            TtsResult.Failed("Habibi: can't reach $base (${e.message ?: e.javaClass.simpleName})")
+        if (voice.refText.isBlank()) return TtsResult.Failed("Habibi needs the words of the sample. Delete this voice and add it again with the text, or switch to Lahgtna.")
+        return GradioRun.run(http, normalizeServer(server), API, text, 250, "Habibi · ${voice.name}", sample) { path, piece ->
+            requestBody(voice.dialect, path, voice.refText, piece)
         }
     }
+}
+
+/** Calls a Gradio endpoint once per text piece and joins the audio. */
+internal object GradioRun {
+    /** [sample] is uploaded once when given; [body] builds the JSON for one piece from the uploaded path. */
+    fun run(
+        http: GradioHttp, base: String, api: String, text: String, maxChars: Int, via: String,
+        sample: ByteArray?, body: (path: String, piece: String) -> String,
+    ): TtsResult {
+        val pieces = CloudTts.chunks(text, maxChars)
+        if (pieces.isEmpty()) return TtsResult.Failed("Type some text first")
+        val name = via.substringBefore(" ·")
+        return try {
+            val path = sample?.let { http.upload(base, "sample.wav", it) }.orEmpty()
+            val outputs = pieces.map { piece ->
+                val id = Json.parseToJsonElement(http.postJson("$base/gradio_api/call/$api", body(path, piece)))
+                    .jsonObject["event_id"]?.jsonPrimitive?.contentOrNull ?: return TtsResult.Failed("$name: no job id from the server")
+                when (val e = Habibi.parseEvents(http.getText("$base/gradio_api/call/$api/$id"))) {
+                    is Habibi.Event.Done -> http.getBytes(Habibi.audioUrl(base, e.data.firstOrNull()) ?: return TtsResult.Failed("$name: no audio in the reply"))
+                    is Habibi.Event.Error -> return TtsResult.Failed("$name: ${e.message}")
+                    null -> return TtsResult.Failed("$name: the server ended without an answer")
+                }
+            }
+            val wav = if (outputs.size == 1) outputs[0] else Wav.join(outputs) ?: return TtsResult.Failed("$name: the audio pieces didn't match")
+            TtsResult.Ok(wav, via)
+        } catch (e: Exception) {
+            TtsResult.Failed("$name: can't reach $base (${e.message ?: e.javaClass.simpleName})")
+        }
+    }
+}
+
+/**
+ * Lahgtna OmniVoice (Arabic dialect fine-tune of k2-fsa OmniVoice, 13 dialects) through the demo Space or your own server.
+ * Two modes: copy a sample (`_clone_fn`; the sample's words are optional, the model transcribes it itself when blank) or
+ * design a voice from gender, age (including "Elderly") and pitch (`_design_fn`, no sample). Licence: the GitHub code is
+ * Apache 2.0; the model page declares none, so nothing is bundled: the user picks the server.
+ */
+object Lahgtna {
+    const val PUBLIC_SPACE = "https://oddadmix-lahgtna-omnivoice-demo.hf.space"
+    val GENDERS = listOf("Male / ذكر", "Female / أنثى")
+    val AGES = listOf("Child / طفل", "Teenager / مراهق", "Young Adult / شاب", "Middle-aged / منتصف العمر", "Elderly / كبير السن")
+    val PITCHES = listOf(
+        "Very Low Pitch / درجة صوت منخفضة جداً", "Low Pitch / درجة صوت منخفضة", "Moderate Pitch / درجة صوت معتدلة",
+        "High Pitch / درجة صوت عالية", "Very High Pitch / درجة صوت عالية جداً",
+    )
+
+    /** The dialect a voice's Habibi dialect label maps to; "Auto" when Lahgtna has no such dialect (MSA, Emirati, Omani). */
+    fun lang(habibiDialect: String): String = when (habibiDialect.substringBefore(" (")) {
+        "EGY" -> "Egyptian Lahgtna"; "SAU" -> "Saudi Lahgtna"; "MAR" -> "Moroccan Lahgtna"; "IRQ" -> "Iraqi Lahgtna"
+        "LEV" -> "Lebanese Lahgtna"; "TUN" -> "Tunisian Lahgtna"; "ALG" -> "Algerian Lahgtna"; "LBY" -> "Libyan Lahgtna"
+        "SDN" -> "Sudanese Lahgtna"; else -> "Auto"
+    }
+
+    private fun kotlinx.serialization.json.JsonArrayBuilder.common() {
+        add(JsonPrimitive(32)); add(JsonPrimitive(2.0)); add(JsonPrimitive(true)); add(JsonPrimitive(1.0))
+        add(JsonNull) // duration: left empty so the model picks it (untested against the live Space)
+        add(JsonPrimitive(true)); add(JsonPrimitive(true))
+    }
+
+    fun cloneBody(lang: String, serverPath: String, refText: String, text: String): String = buildJsonObject {
+        put("data", buildJsonArray {
+            add(JsonPrimitive(text)); add(JsonPrimitive(lang))
+            add(buildJsonObject { put("path", serverPath); put("meta", buildJsonObject { put("_type", "gradio.FileData") }) })
+            add(JsonPrimitive(refText)); add(JsonPrimitive("")); common()
+        })
+    }.toString()
+
+    fun designBody(lang: String, text: String, gender: String, age: String, pitch: String): String = buildJsonObject {
+        put("data", buildJsonArray {
+            add(JsonPrimitive(text)); add(JsonPrimitive(lang)); common()
+            add(JsonPrimitive(gender)); add(JsonPrimitive(age)); add(JsonPrimitive(pitch))
+            add(JsonPrimitive("Auto")); add(JsonPrimitive("Auto")); add(JsonPrimitive("Auto"))
+        })
+    }.toString()
+
+    fun clone(http: GradioHttp, server: String, voice: MyVoice, sample: ByteArray, text: String): TtsResult =
+        GradioRun.run(http, Habibi.normalizeServer(server), "_clone_fn", text, 250, "Lahgtna · ${voice.name}", sample) { path, piece ->
+            cloneBody(lang(voice.dialect), path, voice.refText, piece)
+        }
+
+    /** A designed voice has no sample, so long text is cut in bigger pieces to keep the voice from changing too often. */
+    fun design(http: GradioHttp, server: String, dialect: String, gender: String, age: String, pitch: String, text: String): TtsResult =
+        GradioRun.run(http, Habibi.normalizeServer(server), "_design_fn", text, 500, "Lahgtna · ${age.substringBefore(" /")} ${gender.substringBefore(" /").lowercase()}", null) { _, piece ->
+            designBody(lang(dialect), piece, gender, age, pitch)
+        }
 }

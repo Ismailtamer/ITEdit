@@ -57,4 +57,31 @@ class MyVoicesTest {
         val r = Habibi.generate(Fake("event: error\ndata: \"quota\"\n", ByteArray(0)), Habibi.PUBLIC_SPACE, voice, ByteArray(1), "x")
         assertEquals("Habibi: quota", assertIs<TtsResult.Failed>(r).message)
     }
+
+    @Test fun lahgtnaCloneAndDesignBodies() {
+        val c = Lahgtna.cloneBody("Egyptian Lahgtna", "/tmp/s.wav", "", "مرحبا")
+        assertTrue("Egyptian Lahgtna" in c && "gradio.FileData" in c && "null" in c)
+        val d = Lahgtna.designBody("Auto", "مرحبا", Lahgtna.GENDERS[0], Lahgtna.AGES[4], Lahgtna.PITCHES[1])
+        assertTrue("Elderly / كبير السن" in d && "Male / ذكر" in d && "\"Auto\"" in d)
+        assertEquals("Egyptian Lahgtna", Lahgtna.lang(Habibi.DIALECTS[3]))
+        assertEquals("Auto", Lahgtna.lang(Habibi.DIALECTS[0]))
+    }
+
+    @Test fun lahgtnaCallsUnderscoreEndpoints() {
+        val http = object : GradioHttp {
+            val urls = mutableListOf<String>()
+            override fun upload(base: String, name: String, bytes: ByteArray) = "/p.wav"
+            override fun postJson(url: String, body: String): String { urls += url; return """{"event_id":"e"}""" }
+            override fun getText(url: String) = "event: complete\ndata: [{\"url\":\"https://h/a.wav\"},\"ok\"]\n"
+            override fun getBytes(url: String) = wav(4)
+        }
+        assertIs<TtsResult.Ok>(Lahgtna.clone(http, "h", voice.copy(refText = ""), ByteArray(1), "x"))
+        assertIs<TtsResult.Ok>(Lahgtna.design(http, "h", "Auto", Lahgtna.GENDERS[1], Lahgtna.AGES[4], Lahgtna.PITCHES[2], "x"))
+        assertEquals(listOf("https://h/gradio_api/call/_clone_fn", "https://h/gradio_api/call/_design_fn"), http.urls)
+    }
+
+    @Test fun habibiNeedsSampleTextButLahgtnaDoesNot() {
+        assertIs<TtsResult.Failed>(Habibi.generate(Fake("", ByteArray(0)), "h", voice.copy(refText = ""), ByteArray(1), "x"))
+        assertNull(MyVoiceIndex.problem("n", "", true, true, needsText = false))
+    }
 }

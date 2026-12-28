@@ -35,7 +35,12 @@ internal class MyVoiceStore(context: Context) {
         load().let { save(it.copy(voices = it.voices.filter { x -> x.id != v.id })) }
     }
 
-    fun setServer(url: String) = load().let { save(it.copy(server = url.trim())) }
+    /** Saves the server address of the active engine. */
+    fun setServer(url: String) = load().let { b ->
+        save(if (b.engine == MyVoiceIndex.LAHGTNA) b.copy(lahgtnaServer = url.trim()) else b.copy(server = url.trim()))
+    }
+
+    fun setEngine(engine: String) = load().let { save(it.copy(engine = engine)) }
 
     private companion object { const val MAX_SAMPLE_BYTES = 8 * 1024 * 1024 }
 }

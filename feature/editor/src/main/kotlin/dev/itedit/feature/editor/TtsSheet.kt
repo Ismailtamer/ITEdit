@@ -42,6 +42,7 @@ import dev.itedit.core.ai.AiProvider
 import android.net.Uri
 import dev.itedit.core.ai.CloudTts
 import dev.itedit.core.ai.Habibi
+import dev.itedit.core.ai.Lahgtna
 import dev.itedit.core.ai.MyVoice
 import dev.itedit.core.ai.MyVoiceIndex
 import dev.itedit.core.ai.UrlGradioHttp
@@ -111,17 +112,32 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
     var newRef by rememberSaveable { mutableStateOf("") }
     var newDialect by rememberSaveable { mutableStateOf(Habibi.DIALECTS.first()) }
     var consent by rememberSaveable { mutableStateOf(false) }
+    // Lahgtna can also design a voice with no sample (gender, age, pitch), e.g. an elderly man or woman.
+    var design by rememberSaveable { mutableStateOf(false) }
+    var gender by rememberSaveable { mutableStateOf(Lahgtna.GENDERS[0]) }
+    var age by rememberSaveable { mutableStateOf(Lahgtna.AGES[4]) }
+    var pitch by rememberSaveable { mutableStateOf(Lahgtna.PITCHES[1]) }
+    var designDialect by rememberSaveable { mutableStateOf(Habibi.DIALECTS.first()) }
     var sampleUri by rememberSaveable { mutableStateOf<String?>(null) }
     val pickSample = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> sampleUri = uri?.toString() }
 
     /** Renders the text online, or reuses the last render of exactly the same text, voice and style. */
     suspend fun renderCloud(): File? {
         if (mine) {
-            val v = myVoice ?: run { error = "Add a voice first"; return null }
-            val key = "mine|${v.id}|${book.server}|${text.trim()}"
+            val lahgtna = book.engine == MyVoiceIndex.LAHGTNA
+            val designed = lahgtna && design
+            val v = myVoice
+            if (!designed && v == null) { error = "Add a voice first"; return null }
+            val key = "mine|${book.engine}|${if (designed) "$designDialect$gender$age$pitch" else v?.id}|${book.activeServer}|${text.trim()}"
             rendered?.takeIf { it.first == key && it.second.isFile }?.let { return it.second }
-            val sample = store.sample(v) ?: run { error = "That voice's sample file is missing. Delete it and add it again."; return null }
-            val r = withContext(Dispatchers.IO) { Habibi.generate(UrlGradioHttp(), book.server, v, sample, text.trim()) }
+            val r = withContext(Dispatchers.IO) {
+                if (designed) Lahgtna.design(UrlGradioHttp(), book.activeServer, designDialect, gender, age, pitch, text.trim())
+                else {
+                    val sample = store.sample(v!!) ?: return@withContext TtsResult.Failed("That voice's sample file is missing. Delete it and add it again.")
+                    if (lahgtna) Lahgtna.clone(UrlGradioHttp(), book.activeServer, v, sample, text.trim())
+                    else Habibi.generate(UrlGradioHttp(), book.activeServer, v, sample, text.trim())
+                }
+            }
             return when (r) {
                 is TtsResult.Failed -> { error = r.message; null }
                 is TtsResult.Ok -> withContext(Dispatchers.IO) { SpeechFiles.save(context, r.wav) }.also { rendered = key to it }
@@ -163,6 +179,10 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                     onSelect = { myId = it.id }, onAdd = { adding = true },
                     onDelete = { v -> store.remove(v); book = store.load() },
                     onServer = { store.setServer(it); book = store.load() },
+                    onEngine = { store.setEngine(it); book = store.load() },
+                    design = design, onDesign = { design = it }, gender = gender, onGender = { gender = it },
+                    age = age, onAge = { age = it }, pitch = pitch, onPitch = { pitch = it },
+                    designDialect = designDialect, onDesignDialect = { designDialect = it },
                     newName = newName, onName = { newName = it.take(40) }, newRef = newRef, onRef = { newRef = it.take(300) },
                     newDialect = newDialect, onDialect = { newDialect = it }, consent = consent, onConsent = { consent = it },
                     hasSample = sampleUri != null, onPick = { pickSample.launch(arrayOf("audio/*")) },
@@ -218,7 +238,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
             if (mine && adding) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { adding = false; error = null }) { Text("Cancel") }
                 Button(onClick = {
-                    val problem = MyVoiceIndex.problem(newName, newRef, consent, sampleUri != null)
+                    val problem = MyVoiceIndex.problem(newName, newRef, consent, sampleUri != null, needsText = book.engine != MyVoiceIndex.LAHGTNA)
                     if (problem != null) { error = problem; return@Button }
                     val v = store.add(newName, newDialect, newRef, Uri.parse(sampleUri.orEmpty()))
                     if (v == null) { error = "Couldn't read that sample (audio under 8 MB)."; return@Button }
@@ -265,25 +285,52 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
 @Composable
 private fun MyVoicesPanel(
     book: dev.itedit.core.ai.MyVoiceBook, selected: MyVoice?, adding: Boolean,
-    onSelect: (MyVoice) -> Unit, onAdd: () -> Unit, onDelete: (MyVoice) -> Unit, onServer: (String) -> Unit,
+    onSelect: (MyVoice) -> Unit, onAdd: () -> Unit, onDelete: (MyVoice) -> Unit, onServer: (String) -> Unit, onEngine: (String) -> Unit,
+    design: Boolean, onDesign: (Boolean) -> Unit, gender: String, onGender: (String) -> Unit, age: String, onAge: (String) -> Unit,
+    pitch: String, onPitch: (String) -> Unit, designDialect: String, onDesignDialect: (String) -> Unit,
     newName: String, onName: (String) -> Unit, newRef: String, onRef: (String) -> Unit,
     newDialect: String, onDialect: (String) -> Unit, consent: Boolean, onConsent: (Boolean) -> Unit,
     hasSample: Boolean, onPick: () -> Unit,
 ) {
-    var server by remember(book.server) { mutableStateOf(book.server) }
+    var server by remember(book.activeServer) { mutableStateOf(book.activeServer) }
+    val lahgtna = book.engine == MyVoiceIndex.LAHGTNA
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (adding) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = !lahgtna, onClick = { onEngine(MyVoiceIndex.HABIBI) }, label = { Text("Habibi") })
+            FilterChip(selected = lahgtna, onClick = { onEngine(MyVoiceIndex.LAHGTNA) }, label = { Text("Lahgtna (13 dialects)") })
+        }
+        if (lahgtna && !adding) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = design, onCheckedChange = onDesign)
+                Text("Design a voice instead of copying a sample", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (lahgtna && design && !adding) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Lahgtna.GENDERS.forEach { g -> FilterChip(selected = g == gender, onClick = { onGender(g) }, label = { Text(g.substringBefore(" /")) }) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Lahgtna.AGES.forEach { a -> FilterChip(selected = a == age, onClick = { onAge(a) }, label = { Text(a.substringBefore(" /")) }) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Lahgtna.PITCHES.forEach { pt -> FilterChip(selected = pt == pitch, onClick = { onPitch(pt) }, label = { Text(pt.substringBefore(" Pitch")) }) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Habibi.DIALECTS.forEach { d -> FilterChip(selected = d == designDialect, onClick = { onDesignDialect(d) }, label = { Text(d.substringBefore(" (")) }) }
+            }
+            Text("No sample needed. Each piece of long text may sound a little different. Arabic with diacritics works best.", style = MaterialTheme.typography.bodySmall)
+        } else if (adding) {
             OutlinedTextField(newName, onName, Modifier.fillMaxWidth(), label = { Text("Voice name") }, singleLine = true)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Habibi.DIALECTS.forEach { d -> FilterChip(selected = d == newDialect, onClick = { onDialect(d) }, label = { Text(d.substringBefore(" (")) }) }
             }
             OutlinedButton(onClick = onPick) { Text(if (hasSample) "Sample picked (tap to change)" else "Pick a 10–30 s audio sample") }
-            OutlinedTextField(newRef, onRef, Modifier.fillMaxWidth().heightIn(min = 72.dp), label = { Text("Exactly what the sample says") })
+            OutlinedTextField(newRef, onRef, Modifier.fillMaxWidth().heightIn(min = 72.dp), label = { Text(if (lahgtna) "What the sample says (optional, Lahgtna can transcribe it; Habibi needs it)" else "Exactly what the sample says") })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = consent, onCheckedChange = onConsent)
                 Text("This is my own voice, or the speaker agreed to a synthetic copy.", style = MaterialTheme.typography.bodySmall)
             }
-            Text("The sample and your text are sent to the Habibi server below to make the audio.", style = MaterialTheme.typography.bodySmall)
+            Text("The sample and your text are sent to the server below to make the audio.", style = MaterialTheme.typography.bodySmall)
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 book.voices.forEach { v -> FilterChip(selected = v.id == selected?.id, onClick = { onSelect(v) }, label = { Text(v.name) }) }
@@ -299,8 +346,8 @@ private fun MyVoicesPanel(
         }
         OutlinedTextField(
             server, { server = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Habibi server (public Space, or your own PC or Colab)") },
-            trailingIcon = { TextButton(onClick = { onServer(Habibi.normalizeServer(server)) }, enabled = server.isNotBlank() && server != book.server) { Text("Save") } },
+            label = { Text(if (lahgtna) "Lahgtna server (public Space, or your own PC or Colab)" else "Habibi server (public Space, or your own PC or Colab)") },
+            trailingIcon = { TextButton(onClick = { onServer(Habibi.normalizeServer(server)) }, enabled = server.isNotBlank() && server != book.activeServer) { Text("Save") } },
         )
         Text("Free, but the shared Space can queue for minutes. Results vary with the sample.", style = MaterialTheme.typography.bodySmall)
     }
