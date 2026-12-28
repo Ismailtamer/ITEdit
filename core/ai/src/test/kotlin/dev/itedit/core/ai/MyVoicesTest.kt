@@ -84,4 +84,18 @@ class MyVoicesTest {
         assertIs<TtsResult.Failed>(Habibi.generate(Fake("", ByteArray(0)), "h", voice.copy(refText = ""), ByteArray(1), "x"))
         assertNull(MyVoiceIndex.problem("n", "", true, true, needsText = false))
     }
+
+    @Test fun silmaCallsDoInferenceWithThreeInputs() {
+        val http = object : GradioHttp {
+            val bodies = mutableListOf<String>(); val urls = mutableListOf<String>()
+            override fun upload(base: String, name: String, bytes: ByteArray) = "/p.wav"
+            override fun postJson(url: String, body: String): String { urls += url; bodies += body; return """{"event_id":"e"}""" }
+            override fun getText(url: String) = "event: complete\ndata: [{\"url\":\"https://h/a.wav\"}]\n"
+            override fun getBytes(url: String) = wav(4)
+        }
+        assertIs<TtsResult.Ok>(Silma.generate(http, "h", voice.copy(refText = ""), ByteArray(1), "مرحبا"))
+        assertEquals("https://h/gradio_api/call/do_inference", http.urls.single())
+        assertTrue("gradio.FileData" in http.bodies.single() && "مرحبا" in http.bodies.single())
+        assertEquals(Silma.PUBLIC_SPACE, MyVoiceBook(engine = MyVoiceIndex.SILMA).activeServer)
+    }
 }

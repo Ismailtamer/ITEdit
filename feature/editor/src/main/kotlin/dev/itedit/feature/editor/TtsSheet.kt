@@ -44,6 +44,7 @@ import dev.itedit.core.ai.CloudTts
 import dev.itedit.core.ai.Habibi
 import dev.itedit.core.ai.Lahgtna
 import dev.itedit.core.ai.MyVoice
+import dev.itedit.core.ai.Silma
 import dev.itedit.core.ai.MyVoiceIndex
 import dev.itedit.core.ai.UrlGradioHttp
 import dev.itedit.core.ai.ProviderConfig
@@ -135,6 +136,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                 else {
                     val sample = store.sample(v!!) ?: return@withContext TtsResult.Failed("That voice's sample file is missing. Delete it and add it again.")
                     if (lahgtna) Lahgtna.clone(UrlGradioHttp(), book.activeServer, v, sample, text.trim())
+                    else if (book.engine == MyVoiceIndex.SILMA) Silma.generate(UrlGradioHttp(), book.activeServer, v, sample, text.trim())
                     else Habibi.generate(UrlGradioHttp(), book.activeServer, v, sample, text.trim())
                 }
             }
@@ -238,7 +240,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
             if (mine && adding) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { adding = false; error = null }) { Text("Cancel") }
                 Button(onClick = {
-                    val problem = MyVoiceIndex.problem(newName, newRef, consent, sampleUri != null, needsText = book.engine != MyVoiceIndex.LAHGTNA)
+                    val problem = MyVoiceIndex.problem(newName, newRef, consent, sampleUri != null, needsText = book.engine == MyVoiceIndex.HABIBI)
                     if (problem != null) { error = problem; return@Button }
                     val v = store.add(newName, newDialect, newRef, Uri.parse(sampleUri.orEmpty()))
                     if (v == null) { error = "Couldn't read that sample (audio under 8 MB)."; return@Button }
@@ -296,7 +298,8 @@ private fun MyVoicesPanel(
     val lahgtna = book.engine == MyVoiceIndex.LAHGTNA
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = !lahgtna, onClick = { onEngine(MyVoiceIndex.HABIBI) }, label = { Text("Habibi") })
+            FilterChip(selected = book.engine == MyVoiceIndex.HABIBI, onClick = { onEngine(MyVoiceIndex.HABIBI) }, label = { Text("Habibi") })
+            FilterChip(selected = book.engine == MyVoiceIndex.SILMA, onClick = { onEngine(MyVoiceIndex.SILMA) }, label = { Text("SILMA (formal Arabic)") })
             FilterChip(selected = lahgtna, onClick = { onEngine(MyVoiceIndex.LAHGTNA) }, label = { Text("Lahgtna (13 dialects)") })
         }
         if (lahgtna && !adding) {
@@ -325,11 +328,12 @@ private fun MyVoicesPanel(
                 Habibi.DIALECTS.forEach { d -> FilterChip(selected = d == newDialect, onClick = { onDialect(d) }, label = { Text(d.substringBefore(" (")) }) }
             }
             OutlinedButton(onClick = onPick) { Text(if (hasSample) "Sample picked (tap to change)" else "Pick a 10–30 s audio sample") }
-            OutlinedTextField(newRef, onRef, Modifier.fillMaxWidth().heightIn(min = 72.dp), label = { Text(if (lahgtna) "What the sample says (optional, Lahgtna can transcribe it; Habibi needs it)" else "Exactly what the sample says") })
+            OutlinedTextField(newRef, onRef, Modifier.fillMaxWidth().heightIn(min = 72.dp), label = { Text(if (book.engine != MyVoiceIndex.HABIBI) "What the sample says (optional, this engine can transcribe it; Habibi needs it)" else "Exactly what the sample says") })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = consent, onCheckedChange = onConsent)
                 Text("This is my own voice, or the speaker agreed to a synthetic copy.", style = MaterialTheme.typography.bodySmall)
             }
+            if (book.engine == MyVoiceIndex.SILMA) Text("SILMA works best with a sample under about 8 seconds.", style = MaterialTheme.typography.bodySmall)
             Text("The sample and your text are sent to the server below to make the audio.", style = MaterialTheme.typography.bodySmall)
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +350,7 @@ private fun MyVoicesPanel(
         }
         OutlinedTextField(
             server, { server = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(if (lahgtna) "Lahgtna server (public Space, or your own PC or Colab)" else "Habibi server (public Space, or your own PC or Colab)") },
+            label = { Text("${book.engine.replaceFirstChar { it.uppercase() }} server (public Space, or your own PC or Colab)") },
             trailingIcon = { TextButton(onClick = { onServer(Habibi.normalizeServer(server)) }, enabled = server.isNotBlank() && server != book.activeServer) { Text("Save") } },
         )
         Text("Free, but the shared Space can queue for minutes. Results vary with the sample.", style = MaterialTheme.typography.bodySmall)

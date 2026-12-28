@@ -37,7 +37,8 @@ internal class MyVoiceStore(context: Context) {
 
     /** Saves the server address of the active engine. */
     fun setServer(url: String) = load().let { b ->
-        save(if (b.engine == MyVoiceIndex.LAHGTNA) b.copy(lahgtnaServer = url.trim()) else b.copy(server = url.trim()))
+        val u = url.trim()
+        save(when (b.engine) { MyVoiceIndex.LAHGTNA -> b.copy(lahgtnaServer = u); MyVoiceIndex.SILMA -> b.copy(silmaServer = u); else -> b.copy(server = u) })
     }
 
     fun setEngine(engine: String) = load().let { save(it.copy(engine = engine)) }

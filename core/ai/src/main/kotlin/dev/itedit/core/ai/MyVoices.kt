@@ -35,11 +35,12 @@ data class MyVoice(
 data class MyVoiceBook(
     val server: String = Habibi.PUBLIC_SPACE,
     val voices: List<MyVoice> = emptyList(),
-    /** Which engine speaks: [MyVoiceIndex.HABIBI] or [MyVoiceIndex.LAHGTNA]. */
+    /** Which engine speaks: [MyVoiceIndex.HABIBI], [MyVoiceIndex.LAHGTNA] or [MyVoiceIndex.SILMA]. */
     val engine: String = MyVoiceIndex.HABIBI,
     val lahgtnaServer: String = Lahgtna.PUBLIC_SPACE,
+    val silmaServer: String = Silma.PUBLIC_SPACE,
 ) {
-    val activeServer: String get() = if (engine == MyVoiceIndex.LAHGTNA) lahgtnaServer else server
+    val activeServer: String get() = when (engine) { MyVoiceIndex.LAHGTNA -> lahgtnaServer; MyVoiceIndex.SILMA -> silmaServer; else -> server }
 }
 
 object MyVoiceIndex {
@@ -50,8 +51,9 @@ object MyVoiceIndex {
     /** A voice can be saved only with a name, an exact transcript of the sample and the consent box ticked. */
     const val HABIBI = "habibi"
     const val LAHGTNA = "lahgtna"
+    const val SILMA = "silma"
 
-    /** [needsText]: Habibi needs the sample's words; Lahgtna can transcribe the sample itself. */
+    /** [needsText]: Habibi needs the sample's words; Lahgtna and SILMA can transcribe the sample themselves. */
     fun problem(name: String, refText: String, consent: Boolean, hasSample: Boolean, needsText: Boolean = true): String? = when {
         !hasSample -> "Pick a clean 10 to 30 second sample first"
         name.isBlank() -> "Give the voice a name"
@@ -253,5 +255,27 @@ object Lahgtna {
     fun design(http: GradioHttp, server: String, dialect: String, gender: String, age: String, pitch: String, text: String): TtsResult =
         GradioRun.run(http, Habibi.normalizeServer(server), "_design_fn", text, 500, "Lahgtna · ${age.substringBefore(" /")} ${gender.substringBefore(" /").lowercase()}", null) { _, piece ->
             designBody(lang(dialect), piece, gender, age, pitch)
+        }
+}
+
+/**
+ * SILMA TTS v1 (150M, Modern Standard Arabic and English, handles text with or without diacritics) through its public
+ * Space `silma-ai/silma-tts-v1-demo` (`/do_inference`) or your own `silma-tts-app`. Weights Apache 2.0, code MIT. Its
+ * built-in demo reference voice is demo-only, so ITEdit always sends the user's own sample. Works best with a clip under
+ * about 8 seconds; the sample's words may be left blank (the model transcribes them).
+ */
+object Silma {
+    const val PUBLIC_SPACE = "https://silma-ai-silma-tts-v1-demo.hf.space"
+
+    fun body(serverPath: String, refText: String, text: String): String = buildJsonObject {
+        put("data", buildJsonArray {
+            add(buildJsonObject { put("path", serverPath); put("meta", buildJsonObject { put("_type", "gradio.FileData") }) })
+            add(JsonPrimitive(refText)); add(JsonPrimitive(text))
+        })
+    }.toString()
+
+    fun generate(http: GradioHttp, server: String, voice: MyVoice, sample: ByteArray, text: String): TtsResult =
+        GradioRun.run(http, Habibi.normalizeServer(server), "do_inference", text, 250, "SILMA · ${voice.name}", sample) { path, piece ->
+            body(path, voice.refText, piece)
         }
 }
