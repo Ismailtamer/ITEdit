@@ -45,22 +45,23 @@ internal suspend fun songClue(vm: EditorViewModel, clipIds: Set<String>, listen:
 }
 
 /** What a lookup returned: the lyrics (or null), the per-route notes for a Details tap, and whether listening could still help. */
-internal class LyricsOutcome(val found: LyricsLookup.Found?, val notes: List<String>) {
+internal class LyricsOutcome(val found: LyricsLookup.Found?, val notes: List<String>, val links: List<Pair<String, String>> = emptyList()) {
     val plain: String get() = LyricsRoute.plainMiss(listenOffered = false)
 }
 
 /** Finds lyrics by every free route in turn, checking open-database hits against the clues. */
-internal suspend fun findLyrics(engines: SongEngines, hint: String, clue: String, listened: LyricsLookup.Listened?, speech: Boolean = false): LyricsOutcome {
+internal suspend fun findLyrics(engines: SongEngines, hint: String, clue: String, listened: LyricsLookup.Listened?, speech: Boolean = false, onStep: (String) -> Unit = {}): LyricsOutcome {
     if (!engines.any) return LyricsOutcome(null, listOf("Add a free Gemini, Groq or Tavily key first (AI > Engines)."))
     val transport = UrlConnectionTransport()
     val req = LyricsLookup.request(hint, clue, speech)
     val query = (hint.trim().ifEmpty { clue.take(100) }) + if (speech) " speech transcript" else " lyrics"
     // Each clue is scored on its own against a database entry, so misheard captions cannot sink a match made by the typed words.
     val clues = listOfNotNull(hint, clue, listened?.heard, listened?.printed, listened?.guess).filter { it.isNotBlank() }
+    val links = mutableListOf<Pair<String, String>>()
     return withContext(Dispatchers.IO) {
         val (hit, notes) = LyricsRoute.search(
             transport, engines.gemini, engines.groq, req,
-            tavily = engines.tavily, readers = engines.readers, query = query,
+            tavily = engines.tavily, readers = engines.readers, query = query, links = links, onStep = onStep,
             between = {
                 if (speech) return@search null
                 val song = listened?.guess?.takeIf { it.isNotBlank() } ?: hint.trim().takeIf { it.isNotEmpty() } ?: listened?.printed?.lineSequence()?.firstOrNull { it.isNotBlank() }
@@ -73,6 +74,6 @@ internal suspend fun findLyrics(engines: SongEngines, hint: String, clue: String
             },
             parse = { text, sources -> LyricsLookup.parse(text, sources) },
         )
-        LyricsOutcome(hit?.let { it.value.copy(lyrics = LyricsMatch.clean(it.value.lyrics), via = it.via) }, notes)
+        LyricsOutcome(hit?.let { it.value.copy(lyrics = LyricsMatch.clean(it.value.lyrics), via = it.via) }, notes, links.distinctBy { it.second })
     }
 }

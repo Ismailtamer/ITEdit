@@ -122,6 +122,17 @@ object ProviderCalls {
             ?.distinct().orEmpty()
     }.getOrDefault(emptyList())
 
+    /** Pages Gemini's search used (title, link), even when its reply declined to give the text. */
+    fun groundingLinks(body: String): List<Pair<String, String>> = runCatching {
+        Json.parseToJsonElement(body).jsonObject["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("groundingMetadata")?.jsonObject?.get("groundingChunks")?.jsonArray
+            ?.mapNotNull {
+                val w = (it as? JsonObject)?.get("web")?.jsonObject ?: return@mapNotNull null
+                val uri = w["uri"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                (w["title"]?.jsonPrimitive?.contentOrNull ?: uri) to uri
+            }?.distinctBy { it.second }.orEmpty()
+    }.getOrDefault(emptyList())
+
     /** Authorization header for [key]; none when blank (self-hosted engines without a key). */
     fun bearer(key: String): Map<String, String> =
         if (key.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer ${key.trim()}")

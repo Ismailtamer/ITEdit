@@ -101,4 +101,9 @@ class LyricsRouteTest {
     @Test fun tavilyIsNotAChatEngine() {
         assertTrue(!AiProvider.TAVILY.chat && EngineSetup.fields(AiProvider.TAVILY) == listOf(EngineSetup.Field.KEY))
     }
+
+    @Test fun groundingLinksSurviveARefusal() {
+        val body = """{"candidates":[{"content":{"parts":[{"text":"I cannot give the full lyrics."}]},"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://x.test/a","title":"x.test"}},{"web":{"uri":"https://x.test/a","title":"dup"}}]}}]}"""
+        assertEquals(listOf("x.test" to "https://x.test/a"), ProviderCalls.groundingLinks(body))
+    }
 }

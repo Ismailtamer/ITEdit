@@ -122,17 +122,30 @@ object LyricsRoute {
         tavily: ProviderConfig? = null,
         readers: List<ProviderConfig> = emptyList(),
         query: String = "",
+        links: MutableList<Pair<String, String>>? = null,
+        budgetMs: Long = 45_000,
+        onStep: (String) -> Unit = {},
         parse: (text: String, sources: List<String>) -> T?,
     ): Pair<Hit<T>?, List<String>> {
         val notes = mutableListOf<String>()
+        val end = System.currentTimeMillis() + budgetMs
+        var late = false
+        /** True once the time budget is spent: no new route starts, and the notes say so once. */
+        fun out(): Boolean {
+            if (!late && System.currentTimeMillis() > end) { late = true; notes += "Stopped after ${budgetMs / 1000} s: the remaining routes were skipped." }
+            return late
+        }
         if (gemini != null) {
-            val r = GeminiSearch.run(transport, gemini, req)
+            onStep("Gemini web search")
+            val r = GeminiSearch.run(transport, gemini, req, maxTries = 3)
+            r.ok?.let { links?.addAll(ProviderCalls.groundingLinks(it.body)) }
             val text = r.ok?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
             val hit = text?.let { parse(it, ProviderCalls.groundingSources(r.ok!!.body)) }
             if (hit != null) return Hit(hit, Via.GEMINI_SEARCH) to notes
             notes += if (r.ok == null) r.failure() else "Gemini searched but found no song."
         }
-        if (groq != null) {
+        if (groq != null && !out()) {
+            onStep("Groq web search")
             var res = runCatching { transport.post(groqSearch(groq, req)) }.getOrNull()
             // A 400 may be the optional fields (tool_choice, reasoning_effort): retry once with the bare tool request.
             if (res?.code == 400) res = runCatching { transport.post(groqSearch(groq, req, minimal = true)) }.getOrNull() ?: res
@@ -143,9 +156,11 @@ object LyricsRoute {
                 if (it.code in 200..299) "found no song" else "HTTP ${it.code} ${errorText(it.body)}".trim()
             } ?: "no connection")
         }
-        if (tavily != null && readers.isNotEmpty() && query.isNotBlank()) {
+        if (tavily != null && readers.isNotEmpty() && query.isNotBlank() && !out()) {
+            onStep("Tavily web search")
             val res = runCatching { transport.post(tavilySearch(tavily, query)) }.getOrNull()
             val pages = res?.takeIf { it.code in 200..299 }?.let { parseTavily(it.body) }.orEmpty()
+            links?.addAll(pages.filter { it.url.isNotBlank() }.map { it.title.ifBlank { it.url } to it.url })
             if (pages.isEmpty()) {
                 notes += "Tavily search: " + (res?.let { if (it.code in 200..299) "no pages found" else "HTTP ${it.code} ${errorText(it.body)}".trim() } ?: "no connection")
             } else {
@@ -156,8 +171,10 @@ object LyricsRoute {
                 notes += "Tavily pages read by an AI engine: " + ((read as? AiResult.Failed)?.message?.lineSequence()?.firstOrNull() ?: "no match in the pages")
             }
         }
-        between?.invoke()?.let { return it to notes }
-        if (memory && gemini != null) {
+        if (!out()) onStep("Lyrics database")
+        if (!late) between?.invoke()?.let { return it to notes }
+        if (memory && gemini != null && !out()) {
+            onStep("Gemini from memory")
             val res = GeminiSearch.plain(transport, gemini, memoryOf(req))
             val text = res?.takeIf { it.code in 200..299 }?.let { ProviderCalls.parse(AiProvider.GEMINI, it.body) }
             text?.let { parse(it, emptyList()) }?.let { return Hit(it, Via.MEMORY) to notes }

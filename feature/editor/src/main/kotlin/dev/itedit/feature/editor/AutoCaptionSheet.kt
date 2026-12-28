@@ -82,6 +82,9 @@ internal fun AutoCaptionSheet(
     var songHint by rememberSaveable { mutableStateOf("") }
     var listen by rememberSaveable { mutableStateOf(false) }
     var lookingUp by remember { mutableStateOf(false) }
+    var lookupStep by remember { mutableStateOf("") }
+    var lookupJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var lookupLinks by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var lookupNote by remember { mutableStateOf<String?>(null) }
     var lookupDetails by remember { mutableStateOf<List<String>>(emptyList()) }
     var showDetails by remember { mutableStateOf(false) }
@@ -244,13 +247,14 @@ internal fun AutoCaptionSheet(
             }
             OutlinedTextField(songHint, { songHint = it }, Modifier.fillMaxWidth(), label = { Text(if (speechMode) "Speaker or title (optional clue)" else "Song or singer (optional clue)") }, singleLine = true)
             fun runLookup(withListening: Boolean) {
-                lookingUp = true; lookupNote = null; lookupDetails = emptyList(); showDetails = false
+                lookingUp = true; lookupNote = null; lookupDetails = emptyList(); showDetails = false; lookupLinks = emptyList(); lookupStep = "Starting"
                 if (withListening) listen = true
-                lookupScope.launch {
+                lookupJob = lookupScope.launch {
                     val engines = songEngines(store).only(searchWith)
                     val (clue, listened) = songClue(vm, clipIds, listen || withListening, heardText, engines.gemini)
-                    val out = findLyrics(engines, songHint, clue, listened, speechMode)
+                    val out = findLyrics(engines, songHint, clue, listened, speechMode) { lookupStep = it }
                     foundSong = out.found
+                    lookupLinks = out.links
                     if (out.found == null) {
                         lookupNote = if (engines.any) LyricsRoute.plainMiss(listenOffered = !(listen || withListening) && engines.gemini != null) else out.notes.first()
                         lookupDetails = if (engines.any) out.notes else emptyList()
@@ -261,7 +265,8 @@ internal fun AutoCaptionSheet(
             OutlinedButton(
                 onClick = { runLookup(false) },
                 enabled = !lookingUp && anyKey, modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (lookingUp) "Listening and searching…" else if (speechMode) "Find the speech text online" else "Find lyrics online") }
+            ) { Text(if (lookingUp) "Searching: $lookupStep…" else if (speechMode) "Find the speech text online" else "Find lyrics online") }
+            if (lookingUp) OutlinedButton(onClick = { lookupJob?.cancel(); lookingUp = false }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
             OutlinedButton(onClick = { chatting = true }, enabled = anyKey, modifier = Modifier.fillMaxWidth()) { Text(if (speechMode) "Chat about the speech" else "Chat about the song") }
             if (geminiKey) Row(Modifier.fillMaxWidth().clickable { listen = !listen }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(listen, { listen = it })
@@ -275,6 +280,18 @@ internal fun AutoCaptionSheet(
             lookupNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             if (lookupNote != null && !listen && geminiKey) OutlinedButton(onClick = { runLookup(true) }, enabled = !lookingUp, modifier = Modifier.fillMaxWidth()) {
                 Text("Try again, letting Gemini listen (sends 30 s audio and 2 frames to Google)")
+            }
+            if (lookupNote != null) {
+                // No model has to recite the text: open a page the search found (or a web search) and copy the words from it.
+                val open = { url: String ->
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+                Text("Or open a page, copy the words, and paste them in the box above:", style = MaterialTheme.typography.bodySmall)
+                lookupLinks.take(5).forEach { (title, url) -> TextButton(onClick = { open(url) }, modifier = Modifier.fillMaxWidth()) { Text(title, maxLines = 1) } }
+                val q = java.net.URLEncoder.encode(songHint.ifBlank { heardText.take(80) } + if (speechMode) " نص" else " كلمات", "UTF-8")
+                TextButton(onClick = { open("https://www.google.com/search?q=$q") }, modifier = Modifier.fillMaxWidth()) { Text("Search the web for it") }
             }
             if (lookupDetails.isNotEmpty()) {
                 TextButton(onClick = { showDetails = !showDetails }) { Text(if (showDetails) "Hide details" else "Details") }
