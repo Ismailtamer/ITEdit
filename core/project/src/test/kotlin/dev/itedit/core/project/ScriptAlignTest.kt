@@ -39,4 +39,20 @@ class ScriptAlignTest {
     @Test fun nothingHeardGivesNothing() {
         assertTrue(ScriptAlign.align("hi", emptyList()).isEmpty())
     }
+
+    @Test fun onlySungDropsVersesBeforeAndAfterButKeepsMissedLinesBetween() {
+        val script = "one two three\nfour five six\nseven eight nine\nten eleven twelve\nsing along now"
+        val h = heard(
+            Triple(0L, 100L, "four"), Triple(100L, 200L, "five"), Triple(200L, 300L, "six"),
+            Triple(600L, 700L, "ten"), Triple(700L, 800L, "eleven"), Triple(800L, 900L, "twelve"),
+        )
+        val lines = ScriptAlign.align(script, h, onlySung = true).map { it.text }
+        assertEquals(listOf("four five six", "seven eight nine", "ten eleven twelve"), lines)
+    }
+
+    @Test fun onlySungKeepsEverythingWhenNothingIsRecognised() {
+        val script = "one two three\nfour five six"
+        val h = heard(Triple(0L, 100L, "zzz"), Triple(100L, 200L, "yyy"))
+        assertEquals(2, ScriptAlign.align(script, h, onlySung = true).size)
+    }
 }

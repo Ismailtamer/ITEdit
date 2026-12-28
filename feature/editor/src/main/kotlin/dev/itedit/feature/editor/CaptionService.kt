@@ -217,7 +217,7 @@ class CaptionService : Service() {
             }
             AutoCaptions.update(AutoCaptions.Status.Done(
                 request.docId,
-                request.script?.let { script -> results.mapValues { (_, heard) -> ScriptAlign.align(script, heard) } } ?: results,
+                request.script?.let { script -> results.mapValues { (_, heard) -> ScriptAlign.align(script, heard, onlySung = true) } } ?: results,
                 request.keepFillers,
             ))
         } catch (e: CancellationException) {

@@ -35,9 +35,12 @@ object ScriptAlign {
 
     /**
      * Returns one segment per non-blank script line, with every script word timed. Empty when the engine heard
-     * nothing or the script has no words.
+     * nothing or the script has no words. With [onlySung], a script longer than the clip (a whole song pasted for a part of it) is
+     * cut first to the span from its first to its last line that the engine actually heard, so unsung verses before and after
+     * are not captioned; lines the engine missed inside that span stay. If no line can be recognised, nothing is cut.
      */
-    fun align(script: String, heard: List<Transcripts.Segment>): List<Transcripts.Segment> {
+    fun align(script: String, heard: List<Transcripts.Segment>, onlySung: Boolean = false): List<Transcripts.Segment> {
+        if (onlySung) sungSpan(script, heard)?.let { return align(it, heard) }
         val lines = plainText(script).lines().map { l -> l.split(Regex("\\s+")).filter { it.isNotEmpty() } }.filter { it.isNotEmpty() }
         val words = lines.flatten()
         val ears = heard.flatMap { seg ->
@@ -93,6 +96,27 @@ object ScriptAlign {
             val ws = line.map { Transcripts.Word(start[n], stop[n], " " + it).also { n++ } }
             Transcripts.Segment(ws.first().startMs, ws.last().endMs, line.joinToString(" "), ws)
         }
+    }
+
+    /** The script cut to its first..last heard line, or null when every line is kept or none is recognised. */
+    private fun sungSpan(script: String, heard: List<Transcripts.Segment>): String? {
+        val lines = plainText(script).lines().filter { it.isNotBlank() }
+        val ears = heard.flatMap { seg ->
+            if (seg.words.isNotEmpty()) seg.words.map { key(it.text) } else seg.text.split(Regex("\\s+")).map(::key)
+        }.filter { it.isNotEmpty() }
+        if (lines.size < 2 || ears.isEmpty()) return null
+        val perLine = lines.map { l -> l.split(Regex("\\s+")).filter { it.isNotEmpty() }.map(::key) }
+        val match = matches(perLine.flatten(), ears)
+        var n = 0
+        val sung = perLine.map { ws ->
+            val hit = ws.indices.count { match[n + it] >= 0 }
+            n += ws.size
+            hit >= minOf(2, ws.size) && hit * 10 >= ws.size * 4
+        }
+        val first = sung.indexOf(true)
+        val last = sung.lastIndexOf(true)
+        if (first < 0 || (first == 0 && last == lines.lastIndex)) return null
+        return lines.subList(first, last + 1).joinToString("\n")
     }
 
     /** For each script word the index of the heard word it lines up with, or -1 (Needleman-Wunsch on the folded text). */
