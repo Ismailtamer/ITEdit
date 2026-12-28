@@ -93,7 +93,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
     suspend fun renderCloud(): File? {
         val c = cloud ?: return null
         val v = activeVoice ?: return null
-        val cfg = configs.firstOrNull { it.provider == c } ?: return null
+        val cfg = configs.firstOrNull { it.provider == c } ?: ProviderConfig(c)
         val key = "$engine|${v.id}|$style|${text.trim()}"
         rendered?.takeIf { it.first == key && it.second.isFile }?.let { return it.second }
         val result = withContext(Dispatchers.IO) {
@@ -179,7 +179,8 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                             busy = false
                             if (file != null) {
                                 player[0]?.release()
-                                player[0] = runCatching { MediaPlayer().apply { setDataSource(file.path); prepare(); start() } }.getOrNull()
+                                val mp = MediaPlayer()
+                                player[0] = runCatching { mp.apply { setDataSource(file.path); prepare(); start() } }.getOrElse { mp.release(); null }
                                 if (player[0] == null) error = "Couldn't play the preview. Try Add at playhead instead."
                             }
                         }
