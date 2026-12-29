@@ -42,7 +42,7 @@ object EditSteps {
     fun blocker(doc: ProjectDocument, step: Step): String? = when (step) {
         RemoveSilences -> if (doc.timeline.tracks.none { it.kind == TrackKind.VIDEO && it.clips.isNotEmpty() }) "No clips on the main track" else null
         is RemoveFillers -> if (doc.words.isEmpty()) "Needs auto captions first" else null
-        is CaptionLook -> if (Captions.primaryTrack(doc) == null) "Needs captions first" else null
+        is CaptionLook -> if (Captions.primaryTrack(doc)?.clips.isNullOrEmpty()) "Needs captions first" else null
     }
 
     /** Runs the steps in order; each sees the result of the one before. Steps with a [blocker] are skipped. */
