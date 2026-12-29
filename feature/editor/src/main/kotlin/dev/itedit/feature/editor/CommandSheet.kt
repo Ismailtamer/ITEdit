@@ -77,7 +77,7 @@ internal fun CommandSheet(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var askedClaude by remember { mutableStateOf(false) }
+    var askedClaude by rememberSaveable { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -141,7 +141,7 @@ internal fun CommandSheet(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        text, { text = it; plan = null; error = null },
+                        text, { text = it; plan = null; error = null; askedClaude = false },
                         Modifier.weight(1f),
                         label = { Text("Type or say it, Arabic or English") },
                         minLines = 2,
@@ -153,7 +153,7 @@ internal fun CommandSheet(
                     }) { Text("Say") }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EXAMPLES.forEach { ex -> AssistChip(onClick = { text = ex; plan = null; error = null }, label = { Text(ex) }) }
+                    EXAMPLES.forEach { ex -> AssistChip(onClick = { text = ex; plan = null; error = null; askedClaude = false }, label = { Text(ex) }) }
                 }
                 if (askedClaude && plan == null) {
                     Text("Question copied. Ask it in the Claude app, copy the whole answer, then come back and tap Paste.", style = MaterialTheme.typography.bodyMedium)
