@@ -715,6 +715,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Filler-word cuts (P3-03): the ticked "um"/"uh" ranges, cut and closed up in one undo step. */
     fun cutFillers(cuts: List<Fillers.Cut>) = edit { Fillers.apply(it, cuts, ::newId) }
 
+    /** The ticked steps of a typed or spoken command, as one undo step. */
+    fun runSteps(steps: List<dev.itedit.core.project.EditSteps.Step>, silences: (Timeline) -> List<Silences.Cut>) =
+        docEdit { dev.itedit.core.project.EditSteps.apply(it, steps, ::newId, silences) }
+
     /** Script to rough cut (P3-03): the chosen takes become main-track clips in script order, in one undo step. */
     fun buildRoughCut(takes: List<RoughCut.Take>, replace: Boolean) =
         docEdit { it.copy(timeline = RoughCut.build(it, takes, replace, ::newId)) }
