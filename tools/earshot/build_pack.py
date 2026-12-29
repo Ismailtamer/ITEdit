@@ -15,10 +15,14 @@ for ln in lines:
     if m: items.append({"id": m[1], "ms": int(float(m[2]) * 1000), "desc": m[3].strip()})
 print(len(items), "designs")
 
+failed = []
+
 def render(it):
     f = out / "s" / (it["id"].replace("/", "__") + ".ogg")
     r = subprocess.run(["earshot", "make", "--sound", it["id"], "--mono", "-o", str(f)], capture_output=True, text=True)
-    return it if r.returncode == 0 and f.is_file() and f.stat().st_size > 0 else None
+    if r.returncode == 0 and f.is_file() and f.stat().st_size > 0: return it
+    if len(failed) < 3: failed.append(it["id"]); print("FAILED", it["id"], r.returncode, (r.stderr or r.stdout)[-600:], flush=True)
+    return None
 
 with cf.ThreadPoolExecutor(max_workers=2) as ex:
     done = [r for r in ex.map(render, items) if r]
