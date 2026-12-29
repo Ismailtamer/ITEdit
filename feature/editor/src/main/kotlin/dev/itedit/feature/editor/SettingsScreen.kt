@@ -6,6 +6,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +65,11 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     var grid by remember { mutableStateOf(vm.homeGrid) }
     var sort by remember { mutableStateOf(vm.homeSort) }
     val accent = Personalization.selected(context)
+    val palette = Personalization.palette(context)
+    val corners = Personalization.corners(context)
+    val serif = Personalization.serifTitles(context)
+    var launcherIcon by remember { mutableIntStateOf(LauncherIcons.current(context)) }
+    var pendingIcon by remember { mutableIntStateOf(-1) }
     val mode = Personalization.mode(context)
     val changeFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setProjectsFolder) }
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
@@ -63,6 +80,19 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     if (showAi) AiConfigSheet(vm.captionAi, onDismiss = { showAi = false })
     if (showAddOns) AddOnsSheet(onDismiss = { showAddOns = false })
     if (showTrends) TrendsSheet(vm.captionAi.settings, onAdopted = {}, onDismiss = { showTrends = false })
+
+    if (pendingIcon >= 0) AlertDialog(
+        onDismissRequest = { pendingIcon = -1 },
+        title = { Text("Change the app icon?") },
+        text = { Text("Some phones briefly drop the home-screen shortcut or close ITEdit when the icon changes. If the shortcut disappears, open ITEdit from the app drawer and add it to the home screen again. Your projects are not affected.") },
+        confirmButton = {
+            TextButton({
+                runCatching { LauncherIcons.set(context, pendingIcon); launcherIcon = pendingIcon }
+                pendingIcon = -1
+            }) { Text("Change icon") }
+        },
+        dismissButton = { TextButton({ pendingIcon = -1 }) { Text("Cancel") } },
+    )
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
@@ -77,16 +107,60 @@ internal fun SettingsScreen(vm: EditorViewModel) {
                     }
                 }
                 HorizontalDivider()
+                Text("Colour theme", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Palettes.forEachIndexed { i, p ->
+                        val bg = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) p.darkBg else p.lightBg
+                        val text = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) p.darkText else p.lightText
+                        Column(
+                            Modifier.width(88.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+                                .border(if (i == palette) 3.dp else 1.dp, if (i == palette) p.accent else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                                .clickable(onClickLabel = p.name) { Personalization.setPalette(context, i) }.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(p.accent))
+                            Box(Modifier.fillMaxWidth(0.6f).height(6.dp).clip(CircleShape).background(text.copy(alpha = 0.7f)))
+                            Text(p.name, style = MaterialTheme.typography.labelMedium, color = text, maxLines = 1)
+                        }
+                    }
+                }
                 Text("Accent colour", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(accent < 0, { Personalization.select(context, -1) }, label = { Text("Theme") })
                     Personalization.accents.forEachIndexed { i, (name, color) ->
-                        androidx.compose.foundation.layout.Box(
+                        Box(
                             Modifier.size(36.dp).clip(CircleShape).background(color)
                                 .then(if (i == accent) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
                                 .clickable(onClickLabel = name) { Personalization.select(context, i) },
                         )
                     }
                 }
+                Text("Corners", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CornerStyles.forEachIndexed { i, label -> FilterChip(corners == i, { Personalization.setCorners(context, i) }, label = { Text(label) }) }
+                }
+                Text("Titles", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(serif, { Personalization.setSerifTitles(context, true) }, label = { Text("Serif") })
+                    FilterChip(!serif, { Personalization.setSerifTitles(context, false) }, label = { Text("Sans") })
+                }
+                Text("App icon", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LauncherIcons.all.forEachIndexed { i, icon ->
+                        Column(
+                            Modifier.clickable(onClickLabel = icon.name) { if (i != launcherIcon) pendingIcon = i },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(icon.bg)
+                                    .border(if (i == launcherIcon) 3.dp else 1.dp, if (i == launcherIcon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Filled.PlayArrow, null, tint = icon.fg, modifier = Modifier.size(28.dp)) }
+                            Text(icon.name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+                OutlinedButton({ Personalization.reset(context); if (launcherIcon != 0) pendingIcon = 0 }) { Text("Reset to Cinema Reel") }
                 HorizontalDivider()
                 Text("Projects on Home", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
