@@ -51,7 +51,7 @@ object EditSteps {
     fun label(step: Step): String = when (step) {
         is Transitions -> "Add \"${step.kind.label}\" transitions between clips"
         SnapToBeats -> "Move cuts onto the beat"
-        is CutSentences -> "Cut ${step.numbers.size} sentence${if (step.numbers.size == 1) "" else "s"}",
+        is CutSentences -> "Cut ${step.numbers.size} sentence${if (step.numbers.size == 1) "" else "s"}"
         RemoveSilences -> "Remove silent pauses"
         is RemoveFillers -> if (step.tics) "Remove \"um\", \"uh\" and tics like \"you know\"" else "Remove \"um\" and \"uh\""
         is CaptionLook -> "Change caption look: " + listOfNotNull(
