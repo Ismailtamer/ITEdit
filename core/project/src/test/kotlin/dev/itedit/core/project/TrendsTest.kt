@@ -24,6 +24,20 @@ class TrendsTest {
         assertEquals(false, s.live); assertEquals(true, Trends.markLive(listOf(s)).single().live)
     }
 
+    @Test fun arabicGroupIsAlwaysArabicAndUnknownGroupIsTrend() {
+        val l = Trends.parse("""[{"id":"a","name":"A","group":"ARABIC","lang":"en"},{"id":"b","name":"B","group":"x"}]""")
+        assertEquals("ar", l[0].lang); assertEquals("arabic", l[0].group); assertEquals("trend", l[1].group)
+    }
+
+    @Test fun depthAndKineticApplyButLetterMotionIsDroppedForArabic() {
+        val depth = Depth3D.PRESETS.first().first; val letters = KineticFx.PRESETS.first { it.second.unit == KineticUnit.LETTER }.first
+        val en = Trends.parse("""[{"id":"e","name":"E","lang":"en","depth":"$depth","kinetic":"$letters"}]""").single()
+        assertTrue(Trends.apply(SubtitleStyle(), en).fx!!.kinetic.isOn)
+        val ar = en.copy(lang = "ar")
+        val out = Trends.apply(SubtitleStyle(), ar).fx
+        assertTrue(out!!.depth.isOn); assertEquals(false, out.kinetic.isOn)
+    }
+
     @Test fun badReplyGivesNothing() { assertTrue(Trends.parse("sorry, I can't").isEmpty()) }
 
     @Test fun balanceKeepsArabicAtHalf() {

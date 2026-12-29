@@ -35,6 +35,11 @@ data class TrendStyle(
     val reveal: String? = null,
     val camera: String? = null,
     val sparkle: String? = null,
+    /** "trend" (what is popular now), "creative" (out-of-the-box, inventive) or "arabic" (Arabic-text specific, always lang ar). */
+    val group: String = "trend",
+    /** Optional 3D look and kinetic motion, by the names in [Depth3D.PRESETS] and [KineticFx.PRESETS]. */
+    val depth: String? = null,
+    val kinetic: String? = null,
     /** Found by a live web search (true) or written from the AI's memory / a repo (false). Set by the app, not trusted from the reply. */
     val live: Boolean = false,
 )
@@ -52,17 +57,25 @@ object Trends {
     fun languageName(code: String) = LANGUAGES.firstOrNull { it.first == code }?.second ?: code.uppercase()
 
     /** The AI request: ~half Arabic, only values the app can draw. */
+    val GROUPS = listOf("arabic" to "Arabic text", "creative" to "Out of the box", "trend" to "Trending")
+
     fun prompt(count: Int, platforms: List<String>, live: Boolean = false): Pair<String, String> {
         val system = "You are a short-form video trend scout for a caption editor. Reply with a JSON array only, no prose."
         val fx = WordFx.entries.filter { it != WordFx.NONE }.joinToString(",") { it.name }
-        val prompt = """${if (live) "Search the web for what is trending right now (this month). " else ""}List $count caption/text styles that are trending now on: ${platforms.joinToString(", ")}.
-Roughly half must suit Arabic videos (lang "ar"); the rest spread over en, es, fr, tr, hi, id, pt, ru, ur.
+        val depth = Depth3D.PRESETS.joinToString(",") { it.first }
+        val kinetic = KineticFx.PRESETS.joinToString(",") { it.first }
+        val a = count * 2 / 5; val c = count / 4; val t = count - a - c
+        val prompt = """${if (live) "Search the web for what is trending right now (this month). " else ""}List $count caption/text styles for: ${platforms.joinToString(", ")}, in three groups (key "group"):
+- "arabic" ($a items, lang "ar"): styles made for Arabic TEXT: calligraphy-inspired looks (naskh, thuluth, diwani, kufi, ruq'ah colour and glow schemes), Ramadan/Eid, Quran and nasheed captions, khutba/dawah, Khaleeji/Egyptian/Levant/Maghrebi social-media styles, Arabic song lyrics, poetry (shi'r) and quote cards.
+- "creative" ($c items): out-of-the-box, inventive, unusual combinations that are not the usual yellow-highlight look (neon signs, glitch, ink/paper, chrome, hologram, gradient fire, handwritten), any language.
+- "trend" ($t items): the most popular styles now; at least half lang "ar", the rest over en, es, fr, tr, hi, id, pt, ru, ur.
 Only describe looks you really know; do not invent names. Each item is an object with keys:
-id (short lowercase slug), name, lang, source (the platform), why (one short sentence),
+id (short lowercase slug), name, lang, group, source (the platform or scene), why (one short sentence),
 wordFx (one of NONE,$fx), wordsOnScreen (0-5), color, outline, outlineFraction (0-0.02), highlight, box, glow, gradient
 (colours as #RRGGBB, or null), shadow, uppercase, bold (true/false), sizeFraction (0.04-0.12),
-reveal (NONE|TRACE|BLUEPRINT), camera (NONE|PUSH_IN|PULL_OUT), sparkle (NONE|SHIMMER|PULSE|EMERGE|SCAN|BLOOM|EDGE).
-Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar"."""
+reveal (NONE|TRACE|BLUEPRINT), camera (NONE|PUSH_IN|PULL_OUT), sparkle (NONE|SHIMMER|PULSE|EMERGE|SCAN|BLOOM|EDGE),
+depth (null or one of $depth), kinetic (null or one of $kinetic).
+Keep Arabic text joined: never suggest letter-by-letter effects or letter spacing for lang "ar"."""
         return system to prompt
     }
 
@@ -84,8 +97,10 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
     private fun clean(t: TrendStyle, defaultSource: String?): TrendStyle? {
         val id = t.id.lowercase().replace(Regex("[^a-z0-9_-]"), "-").trim('-').take(40)
         if (id.isEmpty() || t.name.isBlank()) return null
+        val group = t.group.lowercase().takeIf { g -> GROUPS.any { it.first == g } } ?: "trend"
         return t.copy(
-            id = id, name = t.name.trim().take(40), lang = t.lang.lowercase().take(3).ifBlank { "en" },
+            id = id, name = t.name.trim().take(40), group = group,
+            lang = if (group == "arabic") "ar" else t.lang.lowercase().take(3).ifBlank { "en" },
             source = (defaultSource ?: t.source.takeIf { it != EXPLAINER_SOURCE } ?: "AI").trim().take(60).ifBlank { "AI" }, why = t.why.trim().take(160),
             wordsOnScreen = t.wordsOnScreen.coerceIn(0, 5), outlineFraction = t.outlineFraction.coerceIn(0f, 0.02f),
             sizeFraction = t.sizeFraction.coerceIn(0.03f, 0.14f), live = false,
@@ -106,7 +121,13 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
 
     /** The look on top of [current], keeping its font, position, speaker setting and type styling like a library preset. */
     fun apply(current: SubtitleStyle, t: TrendStyle): SubtitleStyle {
+        val arabic = t.lang == "ar"
+        val kineticFx = KineticFx.PRESETS.firstOrNull { it.first.equals(t.kinetic?.trim(), true) }?.second
+            // Arabic letters must stay joined, so a per-letter motion is dropped for Arabic.
+            ?.takeIf { !(arabic && it.unit == KineticUnit.LETTER) }
         val fx = TextFx(
+            kinetic = kineticFx ?: KineticFx(),
+            depth = Depth3D.PRESETS.firstOrNull { it.first.equals(t.depth?.trim(), true) }?.second ?: Depth3D(),
             reveal = enumOf<TextReveal>(t.reveal) ?: TextReveal.NONE,
             camera = enumOf<TextCamera>(t.camera) ?: TextCamera.NONE,
             sparkle = enumOf<TextSparkle>(t.sparkle)?.takeIf { !it.legacy } ?: TextSparkle.NONE,
@@ -122,7 +143,7 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
             ), CaptionPresets.Category.TRENDING,
         )
         val applied = CaptionPresets.apply(current, preset)
-        return applied.copy(bold = t.bold, fx = (current.fx?.copy(reveal = fx.reveal, camera = fx.camera, sparkle = fx.sparkle) ?: fx).takeIf { it.isOn }, presetId = preset.id)
+        return applied.copy(bold = t.bold, fx = (current.fx?.copy(reveal = fx.reveal, camera = fx.camera, sparkle = fx.sparkle, kinetic = fx.kinetic, depth = fx.depth) ?: fx).takeIf { it.isOn }, presetId = preset.id)
     }
 
     fun markLive(styles: List<TrendStyle>): List<TrendStyle> = styles.map { it.copy(live = true) }
