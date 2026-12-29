@@ -1,12 +1,12 @@
 name: Record screenshots
 
-# Manual: re-records the Home reference images and uploads them. Commit them to feature/editor/src/test/snapshots.
+# Manual: re-records the Home reference images and commits them to the branch it runs on (feature/editor/src/test/snapshots).
 # Normal CI (./gradlew test) already draws every screenshot test, so a layout that fails to render turns CI red.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   record:
@@ -20,8 +20,9 @@ jobs:
         with:
           cache-read-only: true
       - run: ./gradlew :feature:editor:recordPaparazziDebug --console=plain
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshot-snapshots
-          path: feature/editor/src/test/snapshots/**
-          retention-days: 7
+      - name: Commit the new snapshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feature/editor/src/test/snapshots
+          git diff --cached --quiet || (git commit -m "Record Home screenshot snapshots" && git push)
