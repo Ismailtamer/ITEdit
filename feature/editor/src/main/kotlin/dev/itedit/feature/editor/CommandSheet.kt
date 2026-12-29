@@ -2,6 +2,8 @@ package dev.itedit.feature.editor
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,9 +35,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiRouter
+import dev.itedit.core.ai.ClipboardBridge
 import dev.itedit.core.ai.CommandAi
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.EditSteps
@@ -72,6 +76,8 @@ internal fun CommandSheet(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var askedClaude by rememberSaveable { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -82,6 +88,31 @@ internal fun CommandSheet(
         if (r.resultCode == Activity.RESULT_OK) {
             r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { text = it; plan = null; error = null }
         }
+    }
+
+    fun show(reply: String) {
+        val p = CommandAi.parse(reply)
+        if (p == null) error = "The answer wasn't understood. Copy Claude's whole reply and tap Paste again."
+        else {
+            plan = p
+            ticked = p.steps.filter { EditSteps.blocker(doc, it) == null }.toSet()
+        }
+    }
+
+    /** Works with no key at all: copy the question, ask in the Claude app, paste the JSON answer back. */
+    fun askClaude() {
+        if (text.isBlank()) return
+        val q = ClipboardBridge.prompt(CommandAi.request(text, EditSteps.sentences(doc)))
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("ITEdit question", q))
+        askedClaude = true
+        error = null
+        context.packageManager.getLaunchIntentForPackage("com.anthropic.claude")?.let { runCatching { context.startActivity(it) } }
+    }
+
+    fun pasteClaude() {
+        val pasted = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+        if (pasted.isBlank()) error = "Nothing to paste yet: copy Claude's answer first." else show(pasted)
     }
 
     fun makePlan() {
@@ -95,15 +126,8 @@ internal fun CommandSheet(
             busy = false
             when (result) {
                 is AiResult.Failed -> error = result.message
-                is AiResult.Clipboard -> error = "This needs an engine with a key (Gemini is free). Set one up in AI, Engines."
-                is AiResult.Ok -> {
-                    val p = CommandAi.parse(result.text)
-                    if (p == null) error = "The AI's answer wasn't understood. Try again or say it differently."
-                    else {
-                        plan = p
-                        ticked = p.steps.filter { EditSteps.blocker(doc, it) == null }.toSet()
-                    }
-                }
+                is AiResult.Clipboard -> askClaude()
+                is AiResult.Ok -> show(result.text)
             }
         }
     }
@@ -117,7 +141,7 @@ internal fun CommandSheet(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        text, { text = it; plan = null; error = null },
+                        text, { text = it; plan = null; error = null; askedClaude = false },
                         Modifier.weight(1f),
                         label = { Text("Type or say it, Arabic or English") },
                         minLines = 2,
@@ -129,7 +153,10 @@ internal fun CommandSheet(
                     }) { Text("Say") }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EXAMPLES.forEach { ex -> AssistChip(onClick = { text = ex; plan = null; error = null }, label = { Text(ex) }) }
+                    EXAMPLES.forEach { ex -> AssistChip(onClick = { text = ex; plan = null; error = null; askedClaude = false }, label = { Text(ex) }) }
+                }
+                if (askedClaude && plan == null) {
+                    Text("Question copied. Ask it in the Claude app, copy the whole answer, then come back and tap Paste.", style = MaterialTheme.typography.bodyMedium)
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 plan?.let { p ->
@@ -154,8 +181,16 @@ internal fun CommandSheet(
             }
             val p = plan
             if (p == null) {
-                Button(onClick = ::makePlan, enabled = text.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (busy) "Thinking…" else "Show me the plan")
+                if (askedClaude) {
+                    Button(onClick = ::pasteClaude, modifier = Modifier.fillMaxWidth()) { Text("Paste Claude's answer") }
+                    OutlinedButton(onClick = { askedClaude = false }, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+                } else {
+                    Button(onClick = ::makePlan, enabled = text.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (busy) "Thinking…" else "Show me the plan")
+                    }
+                    OutlinedButton(onClick = ::askClaude, enabled = text.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ask in the Claude app instead (no key needed)")
+                    }
                 }
             } else {
                 val run = p.steps.filter { it in ticked }

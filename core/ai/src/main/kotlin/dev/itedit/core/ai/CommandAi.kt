@@ -77,7 +77,7 @@ Reply with JSON only: {"steps":[...],"unsupported":["short phrase for each part 
         else -> TransitionKind.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
     }
 
-    private fun step(o: JsonObject): EditSteps.Step? {
+    internal fun step(o: JsonObject): EditSteps.Step? {
         fun str(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
         fun bool(k: String) = (o[k] as? JsonPrimitive)?.booleanOrNull
         return when (str("id")) {
