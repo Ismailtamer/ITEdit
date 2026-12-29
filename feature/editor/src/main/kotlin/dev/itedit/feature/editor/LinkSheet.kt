@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -158,7 +157,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
                     FilterChip(selected = engine == "cobalt", onClick = { engine = "cobalt" }, label = { Text("Cobalt server") })
                 }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) ProgressLine("Downloading…", null)
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Button(onClick = { download() }, enabled = !busy && link.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Download and add") }

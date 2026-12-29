@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -208,7 +207,7 @@ internal fun MusicSheet(vm: EditorViewModel, playheadUs: Long, initialQuery: Str
                 keyboardActions = KeyboardActions(onSearch = { search() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) ProgressLine("Searching…", null)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (showingCache && results.isEmpty()) {
                 Text("Search above. Free tracks that allow use in monetised videos, from Openverse, Jamendo and Freesound, or a GitHub catalog you add. Every result shows its licence.", style = MaterialTheme.typography.bodySmall)

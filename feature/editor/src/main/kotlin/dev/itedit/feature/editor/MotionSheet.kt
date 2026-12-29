@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SecondaryTabRow
@@ -162,8 +161,7 @@ private fun ParallaxPanel(vm: EditorViewModel, clip: Clip, media: MediaRef) {
         }
     }
     busy?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall)
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        ProgressLine(it, null)
     }
     val depths = if (layered) layerDepths(pics.size) else listOf(0.5f)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -201,8 +199,7 @@ private fun SubjectZoomPanel(vm: EditorViewModel, clip: Clip, media: MediaRef) {
     var repick by remember(z?.matteId) { mutableStateOf(false) }
     val progress = busy
     if (progress != null) {
-        Text("Finding the subject… $progress%", style = MaterialTheme.typography.bodySmall)
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        ProgressLine("Finding the subject…", progress)
         return
     }
     if (z == null || repick) {

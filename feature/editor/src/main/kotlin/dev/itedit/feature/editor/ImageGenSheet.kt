@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -78,7 +77,7 @@ internal fun ImageGenSheet(gen: ImageGenController, settings: AiSettingsStore, o
             }
             when (val s = state) {
                 is ImageGenController.State.Working -> {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    ProgressLine("Generating…", null)
                     OutlinedButton(onClick = gen::dismiss) { Text("Cancel") }
                 }
                 is ImageGenController.State.Ready -> {

@@ -17,7 +17,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -247,7 +246,7 @@ private fun EngineForm(ai: CaptionAiController, saved: AiSettingsStore.Saved) {
             problems.filter { it != EngineSetup.keyProblem(p, key, saved.hasKey) || key.isEmpty() }.forEach {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            if (testing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (testing) ProgressLine("Testing…", null)
             test?.let { (ok, msg) ->
                 Text(
                     (if (ok) "✓ " else "✗ ") + msg,
@@ -306,7 +305,7 @@ private fun GitHubFinder(ai: CaptionAiController) {
     }
     if (!linkOk) Text("Use a github.com link", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     when (val s = search) {
-        CaptionAiController.EngineSearch.Busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        CaptionAiController.EngineSearch.Busy -> ProgressLine("Searching…", null)
         is CaptionAiController.EngineSearch.Failed ->
             Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         is CaptionAiController.EngineSearch.Found -> s.engines.forEach { e ->
