@@ -13,6 +13,6 @@ class AddOnsTest {
     @Test fun everyVoiceEngineIsListed() {
         assertEquals(VoiceEngines.BUILT_IN.map { it.id }, AddOns.inGroup(AddOnGroup.VOICE).map { it.id })
         assertEquals(listOf("ytdlp", "cobalt"), AddOns.inGroup(AddOnGroup.DOWNLOADER).map { it.id })
-        assertEquals(listOf("openverse", "realsfx"), AddOns.inGroup(AddOnGroup.SOUND).map { it.id })
+        assertEquals(listOf("openverse", "realsfx", "earshot"), AddOns.inGroup(AddOnGroup.SOUND).map { it.id })
     }
 }

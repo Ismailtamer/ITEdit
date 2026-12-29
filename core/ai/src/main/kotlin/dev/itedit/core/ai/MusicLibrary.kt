@@ -87,6 +87,7 @@ object MusicLibrary {
         OPENVERSE("Openverse", null),
         JAMENDO("Jamendo", "https://devportal.jamendo.com/"),
         FREESOUND("Freesound", "https://freesound.org/apiv2/apply/"),
+        EARSHOT("Earshot", null),
     }
 
     /** Licences that let a track be used in a monetised video: no NonCommercial, no NoDerivatives. */
@@ -129,6 +130,29 @@ object MusicLibrary {
             track("jamendo", str("id"), str("name"), str("artist_name"), (o["duration"]?.let { runCatching { it.jsonPrimitive.longOrNull }.getOrNull() } ?: 0L) * 1000,
                 str("audiodownload").ifEmpty { str("audio") }, lic, ver, str("shareurl"))?.copy(fileType = "mp3")
         }
+    }
+
+    /** Earshot (github.com/Leonxlnx/earshot, MIT) designs rendered monthly by CI onto this branch; sounds download one by one. */
+    const val EARSHOT_BASE = "https://raw.githubusercontent.com/Ismailtamer/ITEdit/earshot-pack/"
+
+    /** `index.json`: [{id, desc, ms}]. Every sound is CC0-derived; the credits file sits next to the index. */
+    fun parseEarshot(body: String): List<LibraryTrack> =
+        json.parseToJsonElement(body).jsonArray.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun str(k: String) = o[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
+            val id = str("id").takeIf { it.isNotEmpty() && it.all { c -> c.isLetterOrDigit() || c in "/_-" } } ?: return@mapNotNull null
+            LibraryTrack(
+                id = "earshot-" + id.replace("/", "__"), title = id + (str("desc").takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                creator = "Earshot", durationMs = o["ms"]?.let { runCatching { it.jsonPrimitive.longOrNull }.getOrNull() } ?: 0L,
+                url = EARSHOT_BASE + "s/" + id.replace("/", "__") + ".ogg", fileType = "ogg", license = "cc0",
+                pageUrl = "https://github.com/Leonxlnx/earshot", source = "earshot",
+            )
+        }
+
+    /** Words in [query] must all appear in the title (id and description); blank returns the first [PAGE_SIZE]. */
+    fun filterEarshot(tracks: List<LibraryTrack>, query: String): List<LibraryTrack> {
+        val words = query.lowercase().split(Regex("\\W+")).filter { it.isNotEmpty() }
+        return tracks.filter { t -> val h = t.title.lowercase(); words.all { it in h } }
     }
 
     fun freesoundUrl(query: String, key: String, page: Int = 1): String =
@@ -197,6 +221,7 @@ object MusicLibrary {
         Source.OPENVERSE -> parse(get(searchUrl(query, kind, page)))
         Source.JAMENDO -> parseJamendo(get(jamendoUrl(query, key, page)))
         Source.FREESOUND -> parseFreesound(get(freesoundUrl(query, key, page)))
+        Source.EARSHOT -> filterEarshot(parseEarshot(get(EARSHOT_BASE + "index.json")), query).drop((page - 1) * PAGE_SIZE).take(PAGE_SIZE)
     }
 
     /** Blocking: loads a catalog repo link; null link means it isn't a GitHub link. */

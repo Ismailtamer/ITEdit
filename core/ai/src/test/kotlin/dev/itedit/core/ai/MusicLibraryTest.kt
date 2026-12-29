@@ -85,4 +85,14 @@ class MusicLibraryTest {
         assertEquals(1, MusicLibrary.filterCatalog(t, "CALM").size)
         assertEquals(0, MusicLibrary.filterCatalog(t, "zzz").size)
     }
+
+    @Test fun earshotIndexIsParsedAndSearchedByWords() {
+        val body = """[{"id":"step/pebbles","ms":510,"desc":"steps on gravel"},{"id":"door/shut","ms":2120,"desc":"a door closing"},{"id":"bad id!","ms":1,"desc":"x"}]"""
+        val tracks = MusicLibrary.parseEarshot(body)
+        assertEquals(2, tracks.size)
+        assertEquals("earshot-step__pebbles", tracks[0].id)
+        assertEquals(MusicLibrary.EARSHOT_BASE + "s/step__pebbles.ogg", tracks[0].url)
+        assertEquals(listOf("door/shut"), MusicLibrary.filterEarshot(tracks, "Door closing").map { it.title.substringBefore(" ") })
+        assertEquals(2, MusicLibrary.filterEarshot(tracks, "").size)
+    }
 }

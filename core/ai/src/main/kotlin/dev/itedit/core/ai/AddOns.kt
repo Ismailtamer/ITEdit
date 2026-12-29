@@ -30,9 +30,15 @@ object AddOns {
         "https://github.com/Clipwing/skills", "Skill: see repo; sounds: CC0 (uisfx)",
     )
 
+    val EARSHOT = AddOn(
+        "earshot", AddOnGroup.SOUND, "Earshot (sounds from words)",
+        "922 sound designs (footsteps, doors, UI, whooshes, ambience) searched by words in the Music sheet. Rendered monthly by GitHub, downloaded one at a time, no key.",
+        "https://github.com/Leonxlnx/earshot", "MIT code; sounds from CC0 recordings",
+    )
+
     val all: List<AddOn> = VoiceEngines.BUILT_IN.map {
         AddOn(it.id, AddOnGroup.VOICE, it.name, it.note, it.repo, it.license)
-    } + YTDLP + COBALT + OPENVERSE + REAL_SFX
+    } + YTDLP + COBALT + OPENVERSE + REAL_SFX + EARSHOT
 
     fun inGroup(g: AddOnGroup) = all.filter { it.group == g }
 }
