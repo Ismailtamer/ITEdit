@@ -113,17 +113,15 @@ object CloudTts {
     val GEMINI_MODELS = listOf("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
     const val GROQ_MODEL = "canopylabs/orpheus-arabic-saudi"
 
-    /** Voices by Google's own voice list; the tone word is Google's description. Any voice reads Arabic. */
+    /** Google's 30 prebuilt voices, with Google's tone word. Any voice reads Arabic. The man or woman label follows the common listing, Google's page doesn't state it. */
     val GEMINI_VOICES = listOf(
-        CloudVoice("Gacrux", "Gacrux (mature, woman)", true), CloudVoice("Charon", "Charon (informative, man)", false),
-        CloudVoice("Algieba", "Algieba (smooth, man)", false), CloudVoice("Sulafat", "Sulafat (warm, woman)", true),
-        CloudVoice("Vindemiatrix", "Vindemiatrix (gentle, woman)", true), CloudVoice("Rasalgethi", "Rasalgethi (informative, man)", false),
-        CloudVoice("Orus", "Orus (firm, man)", false), CloudVoice("Kore", "Kore (firm, woman)", true),
-        CloudVoice("Iapetus", "Iapetus (clear, man)", false), CloudVoice("Umbriel", "Umbriel (easy-going, man)", false),
-        CloudVoice("Puck", "Puck (upbeat, man)", false), CloudVoice("Zephyr", "Zephyr (bright, woman)", true),
-        CloudVoice("Fenrir", "Fenrir (man)", false), CloudVoice("Leda", "Leda (woman)", true),
-        CloudVoice("Aoede", "Aoede (woman)", true), CloudVoice("Achird", "Achird (man)", false),
-    )
+        "Gacrux:Mature:F", "Charon:Informative:M", "Algieba:Smooth:M", "Sulafat:Warm:F", "Vindemiatrix:Gentle:F", "Rasalgethi:Informative:M",
+        "Orus:Firm:M", "Kore:Firm:F", "Iapetus:Clear:M", "Umbriel:Easy-going:M", "Alnilam:Firm:M", "Schedar:Even:M",
+        "Sadaltager:Knowledgeable:M", "Achird:Friendly:M", "Zubenelgenubi:Casual:M", "Algenib:Gravelly:M", "Enceladus:Breathy:M",
+        "Puck:Upbeat:M", "Fenrir:Excitable:M", "Sadachbia:Lively:M",
+        "Zephyr:Bright:F", "Leda:Youthful:F", "Aoede:Breezy:F", "Callirrhoe:Easy-going:F", "Autonoe:Bright:F", "Despina:Smooth:F",
+        "Erinome:Clear:F", "Laomedeia:Upbeat:F", "Achernar:Soft:F", "Pulcherrima:Forward:F",
+    ).map { val (n, tone, g) = it.split(":"); CloudVoice(n, "$n ($tone, ${if (g == "F") "woman" else "man"})", g == "F") }
 
     val GROQ_VOICES = listOf(
         CloudVoice("abdullah", "Abdullah (man)", false), CloudVoice("fahad", "Fahad (man)", false), CloudVoice("sultan", "Sultan (man)", false),

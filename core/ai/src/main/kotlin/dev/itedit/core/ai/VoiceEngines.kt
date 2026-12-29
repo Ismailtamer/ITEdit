@@ -18,9 +18,13 @@ import kotlinx.serialization.json.put
  * code from the engine's repo; it only sends the user's sample and text to the [server] the user picks.
  *
  * [inputs] lists the endpoint's arguments in order. Tokens: `text`, `ref_audio` (the uploaded sample), `ref_text`,
- * `lang` (from [langs] by dialect code), `gender`, `age`, `pitch` (designed voices), `null`, `=literal text`,
+ * `lang` (from [langs] by dialect code), `style` (the voice description), `gender`, `age`, `pitch` (designed voices), `null`, `=literal text`,
  * `#number`, `?true` / `?false`.
  */
+/** A ready-made delivery for an engine that makes a voice from a written description instead of a sample. */
+@Serializable
+data class VoiceStyle(val label: String, val caption: String)
+
 @Serializable
 data class VoiceEngine(
     val id: String,
@@ -42,13 +46,19 @@ data class VoiceEngine(
     val refTextRequired: Boolean = false,
     val maxChars: Int = 250,
     val note: String = "",
+    /** Ready voices for an engine that takes a written description (`style` token) and needs no sample. */
+    val styles: List<VoiceStyle> = emptyList(),
     val itedit: Int = 1,
-)
+) {
+    /** True for engines that speak from a description alone, so no sample or consent is involved. */
+    val noSample: Boolean get() = "ref_audio" !in inputs && "style" in inputs
+}
 
 object VoiceEngines {
     const val HABIBI = "habibi"
     const val LAHGTNA = "lahgtna"
     const val SILMA = "silma"
+    const val ARAB3 = "arab3"
 
     val GENDERS = listOf("Male / ذكر", "Female / أنثى")
     val AGES = listOf("Child / طفل", "Teenager / مراهق", "Young Adult / شاب", "Middle-aged / منتصف العمر", "Elderly / كبير السن")
@@ -89,12 +99,36 @@ object VoiceEngines {
             listOf("ref_audio", "ref_text", "text"),
             note = "Formal Arabic and English. Best with a sample under about 8 seconds. Sample words optional.",
         ),
+        VoiceEngine(
+            ARAB3, "3arab voices (MSA)", "https://huggingface.co/sherif1313/3arab-TTS-500M-v2-VoiceDesign",
+            "Apache 2.0.",
+            "https://sherif1313-3arab-tts-voicedesign-v2.hf.space", "gradio_inference",
+            listOf(
+                "text", "style", "#40", "#1", "=7", "=", "#1.0", "=linear", "#-1.0", "=independent", "#3.0", "#4.0", "=", "#0.5", "#1.0", "?true",
+                "=", "=", "=", "=", "=",
+            ),
+            maxChars = 200,
+            note = "Arabic only, strongest in formal Arabic (MSA). No sample needed: pick a ready voice or describe one in Arabic. The seed is fixed so long text keeps the same voice.",
+            styles = listOf(
+                VoiceStyle("News anchor", "مثل المذيع، فهو يتحدث بوضوح وواقعية"),
+                VoiceStyle("Calm narrator", "تحدث بنبرة جادة و صوت ثابت ، مثل الراوي"),
+                VoiceStyle("Slow and low", "هادئ ومنخفض النبرة. يتحدث ببطء، ويفصل بين كل كلمة"),
+                VoiceStyle("Deep and solemn", "صوت عميق . قراءة ببطء وجدية في جو مهيب"),
+                VoiceStyle("Clear and fast", "نغمة سريعة بعض الشيء وصوت واضح"),
+                VoiceStyle("Storyteller", "أسلوب يشبه السرد يتم من خلاله سرد القصة ببطء"),
+                VoiceStyle("Sermon style", "بنبرة واضحة. صوت جاد وحازم مثل الخطبة"),
+                VoiceStyle("Gentle and kind", "صوت هادئ ولطيف. تحدث وبامتنان. جو هادئ تحدث بأدب"),
+                VoiceStyle("Sad, whispered", "عاطفي،حزين,مناجاة،همس،قراءة الشعر"),
+                VoiceStyle("Woman, calm (untested)", "صوت أنثى هادئ وواضح. تتحدث بلطف وبنبرة ثابتة"),
+                VoiceStyle("Woman, news (untested)", "صوت أنثى مثل المذيعة، تتحدث بوضوح وواقعية"),
+            ),
+        ),
     )
 
     /** What the arguments of one call are filled with. */
     class Fill(
         val text: String, val path: String = "", val refText: String = "", val lang: String = "",
-        val gender: String = "", val age: String = "", val pitch: String = "",
+        val gender: String = "", val age: String = "", val pitch: String = "", val style: String = "",
     )
 
     private fun arg(token: String, f: Fill): JsonElement = when {
@@ -102,6 +136,7 @@ object VoiceEngines {
         token == "ref_audio" -> buildJsonObject { put("path", f.path); put("meta", buildJsonObject { put("_type", "gradio.FileData") }) }
         token == "ref_text" -> JsonPrimitive(f.refText)
         token == "lang" -> JsonPrimitive(f.lang)
+        token == "style" -> JsonPrimitive(f.style)
         token == "gender" -> JsonPrimitive(f.gender)
         token == "age" -> JsonPrimitive(f.age)
         token == "pitch" -> JsonPrimitive(f.pitch)
@@ -131,6 +166,15 @@ object VoiceEngines {
         val api = e.designApi ?: return TtsResult.Failed("${e.name} can't design a voice")
         return GradioRun.run(http, Gradio.normalizeServer(server), api, text, e.maxChars * 2, "${e.name} · ${age.substringBefore(" /")} ${gender.substringBefore(" /").lowercase()}", null) { _, piece ->
             body(e.designInputs, Fill(piece, lang = lang(e, dialect), gender = gender, age = age, pitch = pitch))
+        }
+    }
+
+    /** Speaks [text] from a written voice description. For engines with [VoiceEngine.noSample]. */
+    fun speakStyled(http: GradioHttp, e: VoiceEngine, server: String, caption: String, text: String): TtsResult {
+        if (!e.noSample) return TtsResult.Failed("${e.name} needs a sample")
+        val label = e.styles.firstOrNull { it.caption == caption }?.label ?: "custom"
+        return GradioRun.run(http, Gradio.normalizeServer(server), e.api, text, e.maxChars, "${e.name} · $label", null) { _, piece ->
+            body(e.inputs, Fill(piece, style = caption))
         }
     }
 

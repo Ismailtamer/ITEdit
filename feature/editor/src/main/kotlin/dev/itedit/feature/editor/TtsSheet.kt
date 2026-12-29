@@ -108,6 +108,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
     var newRef by rememberSaveable { mutableStateOf("") }
     var newDialect by rememberSaveable { mutableStateOf(Gradio.DIALECTS.first()) }
     var consent by rememberSaveable { mutableStateOf(false) }
+    var caption by rememberSaveable { mutableStateOf("") }
     var addingEngine by rememberSaveable { mutableStateOf(false) }
     var engineLink by rememberSaveable { mutableStateOf("") }
     var upstream by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -124,16 +125,19 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
     suspend fun renderCloud(): File? {
         if (mine) {
             val e = book.active
+            val said = text.trim().ifBlank { PREVIEW_TEXT }
+            val cap = caption.ifBlank { e.styles.firstOrNull()?.caption.orEmpty() }
             val designed = e.designApi != null && design
             val v = myVoice
-            if (!designed && v == null) { error = "Add a voice first"; return null }
-            val key = "mine|${e.id}|${if (designed) "$designDialect$gender$age$voicePitch" else v?.id}|${book.activeServer}|${text.trim()}"
+            if (!designed && !e.noSample && v == null) { error = "Add a voice first"; return null }
+            val key = "mine|${e.id}|${if (e.noSample) cap else if (designed) "$designDialect$gender$age$voicePitch" else v?.id}|${book.activeServer}|${said}"
             rendered?.takeIf { it.first == key && it.second.isFile }?.let { return it.second }
             val r = withContext(Dispatchers.IO) {
-                if (designed) VoiceEngines.design(UrlGradioHttp(), e, book.activeServer, designDialect, gender, age, voicePitch, text.trim())
+                if (e.noSample) VoiceEngines.speakStyled(UrlGradioHttp(), e, book.activeServer, cap, said)
+                else if (designed) VoiceEngines.design(UrlGradioHttp(), e, book.activeServer, designDialect, gender, age, voicePitch, said)
                 else {
                     val sample = store.sample(v!!) ?: return@withContext TtsResult.Failed("That voice's sample file is missing. Delete it and add it again.")
-                    VoiceEngines.generate(UrlGradioHttp(), e, book.activeServer, v, sample, text.trim())
+                    VoiceEngines.generate(UrlGradioHttp(), e, book.activeServer, v, sample, said)
                 }
             }
             return when (r) {
@@ -141,13 +145,14 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                 is TtsResult.Ok -> withContext(Dispatchers.IO) { SpeechFiles.save(context, r.wav) }.also { rendered = key to it }
             }
         }
+        val said = text.trim().ifBlank { PREVIEW_TEXT }
         val c = cloud ?: return null
         val v = activeVoice ?: return null
         val cfg = configs.firstOrNull { it.provider == c } ?: ProviderConfig(c)
-        val key = "$engine|${v.id}|$style|${text.trim()}"
+        val key = "$engine|${v.id}|$style|${said}"
         rendered?.takeIf { it.first == key && it.second.isFile }?.let { return it.second }
         val result = withContext(Dispatchers.IO) {
-            when (val r = CloudTts.generate(UrlConnectionBytesTransport(), cfg, v.id, text.trim(), style)) {
+            when (val r = CloudTts.generate(UrlConnectionBytesTransport(), cfg, v.id, said, style)) {
                 is TtsResult.Failed -> r.message to null
                 is TtsResult.Ok -> null to SpeechFiles.save(context, r.wav)
             }
@@ -174,6 +179,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                 )
                 if (mine) MyVoicesPanel(
                     book = book, selected = myVoice, adding = adding, addingEngine = addingEngine,
+                    caption = caption.ifBlank { book.active.styles.firstOrNull()?.caption.orEmpty() }, onCaption = { caption = it.take(300) },
                     onSelect = { myId = it.id }, onAdd = { adding = true },
                     onDelete = { v -> store.remove(v); book = store.load() },
                     onServer = { store.setServer(it); book = store.load() },
@@ -281,7 +287,7 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
                     newName = ""; newRef = ""; consent = false; sampleUri = null; adding = false; error = null
                 }) { Text("Save voice") }
             } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = text.isNotBlank() && !busy, onClick = {
+                OutlinedButton(enabled = (text.isNotBlank() || !phone) && !busy, onClick = {
                     error = null
                     if (phone) synth.preview(text, voice, rate, pitch) else {
                         busy = true
@@ -315,3 +321,6 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
         }
     }
 }
+
+/** Read when the text box is empty, so a voice can be compared without typing. */
+private const val PREVIEW_TEXT = "السلام عليكم ورحمة الله وبركاته. هذا اختبار قصير لجودة الصوت."
