@@ -328,6 +328,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showAutoCaptions by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
     var showScript by remember { mutableStateOf(false) }
+    var showQuran by remember { mutableStateOf(false) }
     var showImageGen by remember { mutableStateOf(false) }
     if (showAi) {
         AiSheet(
@@ -339,12 +340,17 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onTranscript = { showAi = false; showTranscript = true },
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
+            onQuran = { showAi = false; showQuran = true },
             onImageGen = { showAi = false; showImageGen = true },
             onDismiss = { showAi = false; aiStartTab = 0 },
         )
     }
     if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
     if (showScript) ScriptSheet(vm, doc, onDismiss = { showScript = false })
+    if (showQuran) {
+        val span = selectedMediaClip
+        QuranSheet(vm, doc, span?.startUs ?: 0L, span?.endUs ?: doc.timeline.durationUs, onDismiss = { showQuran = false })
+    }
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
     if (showTranscript) TranscriptSheet(vm, doc, onMakeCaptions = { showAutoCaptions = true }, onDismiss = { showTranscript = false })
     if (showReframe) {

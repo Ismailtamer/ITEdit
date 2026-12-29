@@ -73,6 +73,7 @@ internal fun AiSheet(
     onTranscript: () -> Unit,
     onReframe: () -> Unit,
     onScript: () -> Unit,
+    onQuran: () -> Unit,
     onImageGen: () -> Unit,
     onDismiss: () -> Unit,
     startTab: Int = 0,
@@ -144,6 +145,7 @@ internal fun AiSheet(
                     OutlinedButton(onClick = { showTrends = true }, modifier = Modifier.fillMaxWidth()) { Text("Update trending styles and effects") }
                     SectionTitle("Editing")
                     OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
+                    OutlinedButton(onClick = onQuran, modifier = Modifier.fillMaxWidth()) { Text("Quran verse captions (verified text)") }
                     OutlinedButton(onClick = onImageGen, modifier = Modifier.fillMaxWidth()) { Text("Generate image or sticker") }
                     OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
                     OutlinedButton(onClick = onHighlights, modifier = Modifier.fillMaxWidth()) { Text("Auto highlights from long footage (on this phone)") }

@@ -31,6 +31,8 @@ data class ProjectDocument(
     val titles: Map<String, TitleStyle> = emptyMap(),
     /** Spoken words by media id, in source time, kept by auto captions for filler cuts ([Fillers]). Additive. */
     val words: Map<String, List<SpokenWord>> = emptyMap(),
+    /** Quran verse captions by caption media id, value = the verse reference ("2:255"). Their text is verbatim from the Tanzil text and no edit or AI tool may change it ([QuranCaptions]). Additive. */
+    val quranCaptions: Map<String, String> = emptyMap(),
     /** Cover chosen in the editor ([VideoCover]); null uses the automatic cover. Additive: no schema bump. */
     val cover: VideoCover? = null,
 ) {

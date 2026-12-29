@@ -279,7 +279,7 @@ private fun CaptionList(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                         val who = Captions.speaker(doc, clip)?.let { " · $it" }.orEmpty()
                         Text("${formatTime(clip.startUs)} → ${formatTime(clip.endUs)}$who", style = MaterialTheme.typography.labelSmall)
                         if (inlineId == clip.id) {
-                            OutlinedTextField(inlineText, { inlineText = it }, Modifier.fillMaxWidth(), minLines = 2)
+                            OutlinedTextField(inlineText, { inlineText = it }, Modifier.fillMaxWidth(), minLines = 2, readOnly = Captions.isQuran(doc, clip))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(inlineAll, { inlineAll = it })
                                 Text("Apply to all with the same text", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -341,7 +341,8 @@ private fun CaptionEdit(
         OutlinedTextField(
             value = panel.draft,
             onValueChange = { panel.draft = it },
-            label = { Text("Caption") },
+            label = { Text(if (cues.getOrNull(index)?.let { Captions.isQuran(doc, it) } == true) "Quran verse (locked)" else "Caption") },
+            readOnly = cues.getOrNull(index)?.let { Captions.isQuran(doc, it) } == true,
             modifier = Modifier.fillMaxWidth(),
             maxLines = 3,
         )

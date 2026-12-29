@@ -41,6 +41,8 @@ import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.Presets
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.project.quran.QuranCaptions
+import dev.itedit.core.project.quran.VerseRange
 import dev.itedit.core.project.Reframe
 import dev.itedit.core.project.Relink
 import dev.itedit.core.project.RenderPlan
@@ -695,6 +697,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Script to rough cut (P3-03): the chosen takes become main-track clips in script order, in one undo step. */
     fun buildRoughCut(takes: List<RoughCut.Take>, replace: Boolean) =
         docEdit { it.copy(timeline = RoughCut.build(it, takes, replace, ::newId)) }
+
+    /**
+     * Quran verse captions (Q-01): [range] from the Tanzil text, timed to the audio between [startUs] and [endUs], on a
+     * new locked subtitle track in Amiri Quran (fetched once if the library has no copy yet).
+     */
+    fun addQuranCaptions(range: VerseRange, startUs: Long, endUs: Long, maxWords: Int) {
+        val doc = currentDoc() ?: return
+        val trackId = "quran-" + newId().take(8)
+        val font = fonts.fonts.value.firstOrNull { it.family == QuranCaptions.FONT.family }
+        val next = try {
+            val added = QuranCaptions.add(doc, QuranCaptions.build(doc, range, startUs, endUs, maxWords), range, trackId, ::newId)
+            Captions.setStyle(added, trackId, Captions.style(added, trackId).copy(fontKey = font?.key))
+        } catch (e: EditException) {
+            return toast(e.message ?: "Couldn't add the verses")
+        }
+        commit(next)
+        toast("Verses $range added. Their text is locked.")
+        if (font != null) return
+        viewModelScope.launch {
+            val saved = fonts.downloadOpen(QuranCaptions.FONT).saved.firstOrNull() ?: return@launch
+            docEdit { d ->
+                if (d.timeline.tracks.none { it.id == trackId }) d
+                else Captions.setStyle(d, trackId, Captions.style(d, trackId).copy(fontKey = saved.key))
+            }
+        }
+    }
 
     /** Moves a video clip's sound to its own audio clip, linked to it, and mutes the picture clip (P2-22). */
     fun splitAudio(clipId: String) = edit { Edits.splitAudio(it, clipId, ::newId).first }

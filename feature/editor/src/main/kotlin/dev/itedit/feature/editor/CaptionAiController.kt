@@ -80,7 +80,8 @@ internal class CaptionAiController(
     private fun source(ids: Set<String> = selection()): Source? {
         val d = doc() ?: return null
         val (track, picked) = Captions.pick(d, ids) ?: return null
-        val clips = picked.filter { Captions.text(d, it).isNotBlank() }
+        // Verse captions never go to a cleanup or translation tool.
+        val clips = picked.filter { Captions.text(d, it).isNotBlank() && !Captions.isQuran(d, it) }
         if (clips.isEmpty()) return null
         return Source(track.id, clips.map { it.id }, clips.map { SubtitleCue(it.startUs, it.endUs, Captions.text(d, it), Captions.speaker(d, it)) })
     }

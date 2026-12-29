@@ -92,6 +92,9 @@ object Captions {
 
     fun text(doc: ProjectDocument, clip: Clip): String = doc.captions[clip.mediaId].orEmpty()
 
+    /** Quran verse captions are locked: their text stays exactly as published ([QuranCaptions]). */
+    fun isQuran(doc: ProjectDocument, clip: Clip) = clip.mediaId in doc.quranCaptions
+
     fun speaker(doc: ProjectDocument, clip: Clip): String? = doc.captionSpeakers[clip.mediaId]
 
     /** What the viewer sees: [text] (or the caption's own), after "Speaker: " when the track shows speakers. */
@@ -109,7 +112,7 @@ object Captions {
     /** Cues of one subtitle track with their own text (no speaker prefix), for editing tools (N-32). */
     fun rawCues(doc: ProjectDocument, trackId: String): List<SubtitleCue> =
         doc.timeline.tracks.firstOrNull { it.id == trackId }?.sortedClips.orEmpty()
-            .filter(::isCaption)
+            .filter { isCaption(it) && !isQuran(doc, it) }
             .map { SubtitleCue(it.startUs, it.endUs, text(doc, it), speaker(doc, it)) }
 
     /**
@@ -121,7 +124,7 @@ object Captions {
             ?: throw EditException("No subtitle track $trackId")
         if (track.locked) throw EditException("Track ${track.id} is locked")
         val cleared = doc.copy(
-            timeline = doc.timeline.copy(tracks = doc.timeline.tracks.map { if (it.id == trackId) it.copy(clips = it.clips.filterNot(::isCaption)) else it }),
+            timeline = doc.timeline.copy(tracks = doc.timeline.tracks.map { if (it.id == trackId) it.copy(clips = it.clips.filterNot { c -> isCaption(c) && !isQuran(doc, c) }) else it }),
         )
         val (next, added) = import(cleared, cues, newId, trackId)
         return prune(next) to added
@@ -244,6 +247,7 @@ object Captions {
         val clip = clips.firstOrNull { it.id == clipId && isCaption(it) } ?: throw EditException("Not a caption")
         val track = doc.timeline.tracks.first { t -> t.clips.any { it.id == clipId } }
         if (track.locked) throw EditException("Track ${track.id} is locked")
+        if (isQuran(doc, clip)) return doc // verse text is never edited
         val shared = clips.count { it.mediaId == clip.mediaId } > 1
         if (!shared) return doc.copy(captions = doc.captions + (clip.mediaId to text))
         val mediaId = ProjectDocument.SUBTITLE_MEDIA_PREFIX + newId()
@@ -297,7 +301,8 @@ object Captions {
         val used = doc.timeline.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.mediaId } }
         val kept = doc.captions.filterKeys { it in used }
         val speakers = doc.captionSpeakers.filterKeys { it in used }
-        return if (kept.size == doc.captions.size && speakers.size == doc.captionSpeakers.size) doc
-        else doc.copy(captions = kept, captionSpeakers = speakers)
+        val quran = doc.quranCaptions.filterKeys { it in used }
+        return if (kept.size == doc.captions.size && speakers.size == doc.captionSpeakers.size && quran.size == doc.quranCaptions.size) doc
+        else doc.copy(captions = kept, captionSpeakers = speakers, quranCaptions = quran)
     }
 }
