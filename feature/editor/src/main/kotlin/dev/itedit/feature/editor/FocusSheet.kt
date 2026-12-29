@@ -146,7 +146,6 @@ internal fun FocusSheet(vm: EditorViewModel, clip: Clip, media: MediaRef, source
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { vm.buildFocus(clip, media, picked) }) { Text("Re-analyse") }
                             TextButton(onClick = {
-                                dev.itedit.core.media.FocusDepths.delete(context, focus.depthId)
                                 vm.setFocus(clip.id, null); onDismiss()
                             }) { Text("Remove focus") }
                         }

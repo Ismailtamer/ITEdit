@@ -1572,7 +1572,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs,
                     ) { _focusBusy.value = it }
                 }
-                clip.focus?.let { dev.itedit.core.media.FocusDepths.delete(getApplication(), it.depthId) }
                 setFocus(clip.id, (clip.focus ?: dev.itedit.core.timeline.Focus(id, depth = depth)).copy(depthId = id))
             } catch (e: CancellationException) {
                 throw e
