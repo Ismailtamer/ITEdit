@@ -179,6 +179,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // A single selected video or audio clip scopes captions and translation to it (several clips: pick one).
         _state.value.multiSelect.orEmpty().ifEmpty { singleMediaSelection() }
     } }
+    internal val shorts by lazy {
+        ShortsController(
+            app, viewModelScope, captionAi.settings, store,
+            doc = ::currentDoc, playable = { _state.value.playable },
+            saveCurrent = { save() }, rowOfCurrent = { currentDoc()?.let { rowOf(it.id) } },
+            takenNames = { recents.value.mapTo(HashSet()) { it.name } }, toast = ::toast,
+        )
+    }
     internal val imageGen by lazy { ImageGenController(app, viewModelScope, captionAi.settings, { addTitle(it) }, ::toast) }
     private val locator = MediaLocator(app)
 
@@ -293,7 +301,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openLoaded(uri: Uri, doc: ProjectDocument, note: String?, history: History<ProjectDocument> = History(present = doc)) {
         _state.value = EditorUiState(history = history, bundleUri = uri, message = note)
-        // New state starts at the default frame shape; keep the preview in step with it.
+        // New state starts at the default frame shape (or the one the project was made for, e.g. Shorts).
+        AspectRatio.entries.firstOrNull { it.name == doc.outputAspect }
+            ?.let { a -> _state.update { it.copy(exportSettings = it.exportSettings.copy(aspect = a)) } }
         syncOriginalFrame(doc)
         preview.setPlan(planFor(doc))
         preview.seekTo(0)
