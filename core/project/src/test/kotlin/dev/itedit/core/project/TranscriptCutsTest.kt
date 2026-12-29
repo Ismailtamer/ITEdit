@@ -56,7 +56,7 @@ class TranscriptCutsTest {
         val words = TranscriptCuts.words(doc(spoken, clip))
         val cuts = TranscriptCuts.cuts(words, setOf(0, 5))
         assertEquals(0L, cuts[0].startUs)
-        assertEquals(5 * s, cuts[1].startUs)
+        assertEquals(3_700_000L, cuts[1].startUs) // middle of the pause after "now" (ends 2.4 s)
         assertEquals(5_400_000L, cuts[1].endUs)
     }
 
