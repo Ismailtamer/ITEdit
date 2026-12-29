@@ -39,39 +39,46 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.itedit.core.timeline.QuickSuggest
 
 /** One quick action on a clip (P3-06b). */
 internal data class QuickAction(val glyph: String, val label: String, val run: () -> Unit)
 
 /**
- * How often each quick action is used (by label), kept on the device so the bubble puts the tools the user reaches
- * for most first. Counts only; nothing leaves the phone.
+ * How often each quick action is used per kind of selection (clip, caption, song...), kept on the device so the
+ * bubble can suggest the tools the user reaches for most. Counts only; nothing leaves the phone.
  */
 internal class QuickUsage(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("quick_usage", Context.MODE_PRIVATE)
     private val counts = mutableStateMapOf<String, Int>().apply { prefs.all.forEach { (k, v) -> if (v is Int) put(k, v) } }
 
-    fun count(label: String): Int = counts[label] ?: 0
+    private fun key(kind: String, label: String) = "$kind|$label"
 
-    fun hit(label: String) {
-        val n = count(label) + 1
-        counts[label] = n
-        prefs.edit().putInt(label, n).apply()
+    private fun hit(kind: String, label: String) {
+        val n = (counts[key(kind, label)] ?: 0) + 1
+        counts[key(kind, label)] = n
+        prefs.edit().putInt(key(kind, label), n).apply()
     }
 
-    /** [action] that counts a use when run. */
-    fun counted(action: QuickAction): QuickAction = action.copy(run = { hit(action.label); action.run() })
+    /** [action] that counts a use for [kind] when run. */
+    fun counted(kind: String, action: QuickAction): QuickAction = action.copy(run = { hit(kind, action.label); action.run() })
 
     /**
-     * The bubble's tools: [defaults] keep their slots on a new install; a tool from [extras] that was used more
-     * displaces the least used default. Ties keep the default order. [pinned] (Delete, Select, More) stay last.
+     * The bubble's tools. With [adaptive] on, the three suggested tools for [kind] come first (marked in
+     * [suggested]); the other [defaults] keep their order and every tool stays in the sheet and toolbar. [pinned]
+     * (Delete, Select, More) stay last.
      */
-    fun order(defaults: List<QuickAction>, extras: List<QuickAction>, pinned: List<QuickAction>): List<QuickAction> {
-        val known = defaults.map { it.label }.toSet() + pinned.map { it.label }
-        val pool = defaults + extras.filter { it.label !in known && count(it.label) > 0 }.distinctBy { it.label }
-        val top = pool.withIndex().sortedWith(compareByDescending<IndexedValue<QuickAction>> { count(it.value.label) }.thenBy { it.index })
-            .take(defaults.size).map { it.value }
-        return top.map(::counted) + pinned
+    fun order(
+        kind: String, defaults: List<QuickAction>, extras: List<QuickAction>, pinned: List<QuickAction>,
+        starters: List<String>, adaptive: Boolean,
+    ): Pair<List<QuickAction>, Set<String>> {
+        val pool = (defaults + extras).distinctBy { it.label }.filter { a -> pinned.none { it.label == a.label } }
+        val picks = if (adaptive) QuickSuggest.pick(
+            pool.associate { it.label to (counts[key(kind, it.label)] ?: 0) }, starters, pool.map { it.label },
+        ) else emptyList()
+        val first = picks.mapNotNull { l -> pool.firstOrNull { it.label == l } }
+        val rest = defaults.filter { it.label !in picks }
+        return (first + rest + pinned).map { counted(kind, it) } to picks.toSet()
     }
 }
 
@@ -99,7 +106,7 @@ internal fun ToolGlyph(glyph: String, label: String, size: Dp, tint: Color = Loc
  * "More" for the full list.
  */
 @Composable
-internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifier) {
+internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifier, suggested: Set<String> = emptySet()) {
     // A small arrow folds the bubble down to itself; the toolbar below keeps the full list of tools.
     var collapsed by rememberSaveable { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onPrimary
@@ -117,7 +124,9 @@ internal fun QuickBubble(actions: List<QuickAction>, modifier: Modifier = Modifi
         )
         if (!collapsed) for (a in actions) {
             Column(
-                Modifier.width(62.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = a.run).padding(vertical = 6.dp),
+                Modifier.width(62.dp).clip(RoundedCornerShape(10.dp))
+                    .then(if (a.label in suggested) Modifier.background(ink.copy(alpha = 0.18f)) else Modifier)
+                    .clickable(onClick = a.run).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
