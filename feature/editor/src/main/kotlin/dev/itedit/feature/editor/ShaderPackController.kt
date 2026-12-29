@@ -28,8 +28,15 @@ internal class ShaderPackController(private val context: Context, private val sc
     fun import(uri: Uri) {
         scope.launch {
             _checking.value = true
-            val result = withContext(Dispatchers.IO) { store.import(context, uri, displayName(uri)) }
-            _checking.value = false
+            val result = try {
+                withContext(Dispatchers.IO) { store.import(context, uri, displayName(uri)) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ShaderPackStore.Imported.Rejected("Could not read the file.")
+            } finally {
+                _checking.value = false
+            }
             when (result) {
                 is ShaderPackStore.Imported.Ok -> {
                     val p = result.pack

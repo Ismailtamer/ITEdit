@@ -24,11 +24,13 @@ class ShaderPackStore private constructor(private val dir: File) {
     }
 
     fun all(): List<ShaderPack> {
-        dir.listFiles { f -> f.extension == "json" }?.forEach { f -> load(f.nameWithoutExtension) }
+        val ids = dir.listFiles { f -> f.extension == "json" }?.map { it.nameWithoutExtension }.orEmpty().toSet()
+        cache.keys.retainAll(ids)
+        ids.forEach { if (it !in cache) load(it) }
         return cache.values.sortedBy { it.name.lowercase() }
     }
 
-    fun get(id: String): ShaderPack? = if (id.isBlank()) null else cache[id] ?: load(id)
+    fun get(id: String): ShaderPack? = if (!SAFE_ID.matches(id)) null else cache[id] ?: load(id)
 
     private fun load(id: String): ShaderPack? = runCatching {
         val f = File(dir, "$id.json")
@@ -37,6 +39,7 @@ class ShaderPackStore private constructor(private val dir: File) {
     }.getOrNull()
 
     fun delete(id: String) {
+        if (!SAFE_ID.matches(id)) return
         cache.remove(id)
         File(dir, "$id.json").delete()
     }
@@ -53,6 +56,17 @@ class ShaderPackStore private constructor(private val dir: File) {
         }
         val w = CHECK_W
         val h = CHECK_H
+        try { // a tiny frame first, so a runaway shader is caught before the real test
+            val t = ShaderRender.render(
+                ShaderPackFormat.fragment(pack), FxPreview.sample(32, 18), 32, 18, 1f, 1.5f, pack.values(emptyList()),
+                floatArrayOf(1f, 1f, 1f),
+            )
+            if (t.msPerFrame > 200f) return Imported.Rejected("Too slow, it would hang the editor.")
+        } catch (e: ShaderCompileException) {
+            return Imported.Rejected("It does not compile on this phone: " + e.message.orEmpty().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(160))
+        } catch (e: RuntimeException) {
+            return Imported.Rejected("Could not test the shader on this phone.")
+        }
         val out = try {
             ShaderRender.render(
                 ShaderPackFormat.fragment(pack), FxPreview.sample(w, h), w, h, 1f, 1.5f, pack.values(emptyList()),
@@ -66,8 +80,12 @@ class ShaderPackStore private constructor(private val dir: File) {
         if (out.msPerFrame > MAX_MS) {
             return Imported.Rejected("Too slow: ${out.msPerFrame.toInt()} ms for a small frame, so video would not play smoothly.")
         }
-        dir.mkdirs()
-        File(dir, "${pack.id}.json").writeText(json.encodeToString(ShaderPack.serializer(), pack))
+        try {
+            dir.mkdirs()
+            File(dir, "${pack.id}.json").writeText(json.encodeToString(ShaderPack.serializer(), pack))
+        } catch (e: java.io.IOException) {
+            return Imported.Rejected("Could not save the effect (is the phone full?).")
+        }
         cache[pack.id] = pack
         return Imported.Ok(pack)
     }
@@ -75,6 +93,7 @@ class ShaderPackStore private constructor(private val dir: File) {
     companion object {
         /** A 640x360 test frame; over this many milliseconds it would be roughly 9x slower at 1080p. */
         const val MAX_MS = 15f
+        private val SAFE_ID = Regex("[a-z0-9-]{1,64}")
         private const val CHECK_W = 640
         private const val CHECK_H = 360
         private const val CHECK_FRAMES = 8

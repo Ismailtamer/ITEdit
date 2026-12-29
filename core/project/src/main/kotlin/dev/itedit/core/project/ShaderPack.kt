@@ -64,9 +64,15 @@ object ShaderPackFormat {
         if (Regex("""\bwhile\b""").containsMatchIn(code)) return Result.Rejected("while loops are not supported; use for loops with fixed bounds.")
         val reads = Regex("""\btexture(2D)?\s*\(""").findAll(code).count()
         if (reads > MAX_TEXTURE_READS) return Result.Rejected("Too many picture reads ($reads), it would be too slow.")
-        val bigLoop = Regex("""for\s*\([^;]*;[^;<]*<=?\s*(\d+)\s*;""").findAll(code).any { (it.groupValues[1].toLongOrNull() ?: 0L) > MAX_LOOP }
-        if (bigLoop) return Result.Rejected("A loop runs more than $MAX_LOOP times, it would be too slow.")
-
+        val consts = HashMap<String, Double>()
+        Regex("""#define\s+(\w+)\s+(\d+(?:\.\d+)?)\b""").findAll(code).forEach { consts[it.groupValues[1]] = it.groupValues[2].toDouble() }
+        Regex("""\bconst\s+(?:int|float)\s+(\w+)\s*=\s*(\d+(?:\.\d+)?)\s*;""").findAll(code).forEach { consts[it.groupValues[1]] = it.groupValues[2].toDouble() }
+        for (m in Regex("""\bfor\s*\(([^;]*);([^;]*);""").findAll(code)) {
+            val cond = Regex("""^\s*\w+\s*<=?\s*(\w+(?:\.\d+)?)\s*$""").find(m.groupValues[2])
+            val bound = cond?.groupValues?.get(1)?.let { it.toDoubleOrNull() ?: consts[it] }
+            if (bound == null) return Result.Rejected("Every for loop needs a fixed bound like i < 32.")
+            if (bound > MAX_LOOP) return Result.Rejected("A loop runs more than $MAX_LOOP times, it would be too slow.")
+        }
         val tags = HashMap<String, String>()
         val params = ArrayList<ShaderParam>()
         for (line in code.lines().takeWhile { it.isBlank() || it.trimStart().startsWith("//") || it.trimStart().startsWith("/*") || it.trimStart().startsWith("*") }) {
@@ -92,7 +98,7 @@ object ShaderPackFormat {
             else -> "Unknown licence"
         }
         val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "fx" }
-        val id = slug + "-" + Integer.toHexString(code.hashCode())
+        val id = slug.take(24).trim('-').ifBlank { "fx" } + "-" + java.security.MessageDigest.getInstance("SHA-256").digest(code.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
         return Result.Ok(ShaderPack(id, name, tags["author"].orEmpty().ifBlank { "Unknown author" }.take(60), shownLicence.take(80), source.take(200), commercial, params, code))
     }
 

@@ -69,6 +69,14 @@ class ShaderPackTest {
         assertTrue(rejected("// @param uTime 0 1 0.5\n$toy").contains("not allowed"))
     }
 
+    @Test fun loopsNeedAFixedBound() {
+        assertTrue(rejected(toy.replace("vec2 uv", "for (;;) {}\nvec2 uv")).contains("bound"))
+        assertTrue(rejected(toy.replace("vec2 uv", "for (int i = 0; i < 5000.0; i++) {}\nvec2 uv")).contains("loop"))
+        assertTrue(rejected(toy.replace("vec2 uv", "for (int i = 0; i < n; i++) {}\nvec2 uv")).contains("bound"))
+        ok(toy.replace("vec2 uv", "for (int i = 0; i < N; i++) {}\nvec2 uv").replace("void mainImage", "#define N 30\nvoid mainImage"))
+        assertTrue(rejected(toy.replace("vec2 uv", "for (int i = 0; i < N; i++) {}\nvec2 uv").replace("void mainImage", "const int N = 900;\nvoid mainImage")).contains("loop"))
+    }
+
     @Test fun acceptsBoundedLoops() {
         ok(toy.replace("vec2 uv", "for (int i = 0; i < 64; i++) {}\nvec2 uv"))
     }
