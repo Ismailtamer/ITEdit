@@ -112,4 +112,23 @@ class MyVoicesTest {
         assertEquals("2026-11-02", VoiceEngines.parseUpdated("""{"lastModified":"2026-11-02T08:00:00.000Z"}"""))
         assertNull(VoiceEngines.parseUpdated("{}"))
     }
+
+    @Test fun arabVoicesSpeakFromDescriptionWithoutSample() {
+        val e = VoiceEngines.BUILT_IN.first { it.id == VoiceEngines.ARAB3 }
+        assertTrue(e.noSample && e.styles.size >= 8 && !habibi.noSample)
+        assertEquals(21, e.inputs.size)
+        val http = Fake(audio = wav(4))
+        val r = assertIs<TtsResult.Ok>(VoiceEngines.speakStyled(http, e, e.server, e.styles[0].caption, "مرحبا"))
+        assertTrue(r.via.endsWith("News anchor"))
+        assertEquals("https://sherif1313-3arab-tts-voicedesign-v2.hf.space/gradio_api/call/gradio_inference", http.urls.single())
+        assertTrue(e.styles[0].caption in http.posted.single() && "\"linear\"" in http.posted.single())
+        assertIs<TtsResult.Failed>(VoiceEngines.speakStyled(http, habibi, "h", "x", "y"))
+    }
+
+    @Test fun geminiHasAllThirtyVoicesBothGenders() {
+        val v = CloudTts.GEMINI_VOICES
+        assertEquals(30, v.size)
+        assertEquals(30, v.map { it.id }.toSet().size)
+        assertEquals(14, v.count { it.female == true })
+    }
 }

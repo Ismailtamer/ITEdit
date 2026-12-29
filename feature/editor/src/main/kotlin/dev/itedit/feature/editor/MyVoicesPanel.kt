@@ -35,7 +35,7 @@ import dev.itedit.core.ai.VoiceEngines
  */
 @Composable
 internal fun MyVoicesPanel(
-    book: MyVoiceBook, selected: MyVoice?, adding: Boolean, addingEngine: Boolean,
+    book: MyVoiceBook, selected: MyVoice?, adding: Boolean, addingEngine: Boolean, caption: String, onCaption: (String) -> Unit,
     onSelect: (MyVoice) -> Unit, onAdd: () -> Unit, onDelete: (MyVoice) -> Unit, onServer: (String) -> Unit, onEngine: (String) -> Unit,
     onAddEngine: () -> Unit, onRemoveEngine: (String) -> Unit, engineLink: String, onEngineLink: (String) -> Unit,
     upstream: Map<String, String>, onCheck: (VoiceEngine) -> Unit,
@@ -67,7 +67,16 @@ internal fun MyVoicesPanel(
         }
         upstream[engine.id]?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (engine.license.isNotBlank()) Text("Licence: ${engine.license}", style = MaterialTheme.typography.labelSmall)
-        if (canDesign && !adding) {
+        if (engine.noSample) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                engine.styles.forEach { st -> FilterChip(selected = st.caption == caption, onClick = { onCaption(st.caption) }, label = { Text(st.label) }) }
+            }
+            OutlinedTextField(
+                caption, onCaption, Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                label = { Text("Voice description (Arabic). Edit it to change the voice") },
+            )
+            Text("Leave the text box empty and tap Listen to hear a short test sentence.", style = MaterialTheme.typography.bodySmall)
+        } else if (canDesign && !adding) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = design, onCheckedChange = onDesign)
                 Text("Design a voice instead of copying a sample", style = MaterialTheme.typography.bodySmall)
@@ -87,6 +96,8 @@ internal fun MyVoicesPanel(
                 Gradio.DIALECTS.forEach { d -> FilterChip(selected = d == designDialect, onClick = { onDesignDialect(d) }, label = { Text(d.substringBefore(" (")) }) }
             }
             Text("No sample needed. Each piece of long text may sound a little different. Arabic with diacritics works best.", style = MaterialTheme.typography.bodySmall)
+        } else if (engine.noSample) {
+            // no sample, nothing to add
         } else if (adding) {
             OutlinedTextField(newName, onName, Modifier.fillMaxWidth(), label = { Text("Voice name") }, singleLine = true)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
