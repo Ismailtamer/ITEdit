@@ -117,6 +117,7 @@ internal object AppIcons {
         "♪" to { MusicNote },
         "♫" to { VolumeUp },
         "⚓" to { Link },
+        "⛓" to { Link },
         "✂" to { ContentCut },
         "✎" to { Edit },
         "✧" to { AutoFixHigh },

@@ -898,8 +898,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onWidth = { timelineWidth = it },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (anyClip != null) {
-                val (bubbleActions, suggested) = quickUsage.order(
+            val picked = state.multiSelect
+            val (bubbleActions, suggested) = quickUsage.order(
                         kind = selectionKind,
                         starters = when (selectionKind) {
                             "caption" -> listOf("Edit", "List", "Position to all")
@@ -921,19 +921,24 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                             QuickAction("⋯", "More") { showMore = true },
                         ),
                     )
+            if (anyClip != null && picked == null) {
                 QuickBubble(bubbleActions, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), suggested)
             }
-            val picked = state.multiSelect
             if (picked != null) {
                 MultiSelectBar(
                     count = picked.size,
-                    actions = listOf(
+                    actions = ((
+                        // One picked video/photo/audio clip gets its full clip tools (Split, Speed, Filters...), as on a tap.
+                        if (anyClip != null) bubbleActions.filter { it.label !in setOf("Select", "Delete", "More", "Duplicate") }
+                        else if (picked.size > 1 && picked.all { id -> doc.timeline.tracks.any { t -> t.kind != TrackKind.SUBTITLE && t.clips.any { it.id == id } } }) listOf(QuickAction("✂", "Split", vm::splitMulti))
+                        else emptyList()
+                    ) + listOf(
                         QuickAction("CC", "Captions") { showSubtitles = true },
                         QuickAction("⛓", "Link/Unlink", vm::linkMulti),
                         QuickAction("⧉", "Duplicate", vm::duplicateMulti),
                         QuickAction("📋", "Paste style", vm::pasteStyleToMulti),
                         QuickAction("⌫", "Delete", vm::deleteMulti),
-                    ),
+                    )).distinctBy { it.label },
                     onAll = vm::selectAllInLane,
                     onAllCaptions = { vm.selectAllMulti(setOf(TrackKind.SUBTITLE)) },
                     onDone = vm::endMultiSelect,
