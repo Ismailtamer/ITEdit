@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,7 @@ internal object BrandColors {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () -> Unit) {
+internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () -> Unit, placing: Boolean = true) {
     LaunchedEffect(Unit) { vm.loadBrandKit() }
     val kit by vm.brandKit.collectAsState()
     val suggested by vm.logoColors.collectAsState()
@@ -76,25 +77,32 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
     var wholeVideo by rememberSaveable { mutableStateOf(true) }
     var dropperKey by rememberSaveable { mutableStateOf<String?>(null) }
     var input by rememberSaveable { mutableStateOf("") }
+    var making by rememberSaveable { mutableStateOf(false) }
+    var logoText by rememberSaveable { mutableStateOf("") }
+    var logoColor by rememberSaveable { mutableStateOf(0xFFFFFFFF.toInt()) }
+    var logoBold by rememberSaveable { mutableStateOf(true) }
     val parsed = Branding.parseColor(input)
     fun addColor(c: Int) {
         if (c !in kit.colors) vm.setBrandKit(kit.copy(colors = kit.colors + c))
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
         Column(
-            Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Brand kit", style = MaterialTheme.typography.titleMedium)
+            Text(if (placing) "Brand kit" else "Branding", style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Logos", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text("Whole video", style = MaterialTheme.typography.labelMedium)
-                Switch(wholeVideo, { wholeVideo = it }, Modifier.padding(start = 6.dp))
+                if (placing) {
+                    Text("Whole video", style = MaterialTheme.typography.labelMedium)
+                    Switch(wholeVideo, { wholeVideo = it }, Modifier.padding(start = 6.dp))
+                }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (logo in kit.logos) {
-                    LogoTile(vm, logo, onAdd = { vm.addLogo(logo, wholeVideo); onAdded() }, onRemove = {
+                    LogoTile(vm, logo, onAdd = { if (placing) { vm.addLogo(logo, wholeVideo); onAdded() } }, onRemove = {
                         vm.setBrandKit(kit.copy(logos = kit.logos - logo))
                     })
                 }
@@ -103,8 +111,28 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
                         .clickable { pick.launch(arrayOf("image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/*")) },
                     contentAlignment = Alignment.Center,
                 ) { Text("＋\nImport logo", style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                Box(
+                    Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Color.Gray, RoundedCornerShape(10.dp)).clickable { making = !making },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Aa\nText logo", style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             }
-            if (kit.logos.isEmpty()) Text("Import your logo once; it is kept for every project. Tap a logo to add it.", style = MaterialTheme.typography.bodySmall)
+            if (kit.logos.isEmpty()) Text("Import a logo or type one once; it is kept for every project." + if (placing) " Tap a logo to add it." else "", style = MaterialTheme.typography.bodySmall)
+            if (making) {
+                OutlinedTextField(
+                    value = logoText, onValueChange = { logoText = it }, label = { Text("Logo text (any language)") },
+                    modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Colour", style = MaterialTheme.typography.labelLarge)
+                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(logoColor)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(6.dp)))
+                    PickerSwatch(logoColor) { logoColor = it }
+                    Text(Branding.hex(logoColor), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    FilterChip(selected = logoBold, onClick = { logoBold = !logoBold }, label = { Text("Bold") })
+                }
+                if (kit.colors.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (c in kit.colors) Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(Color(c)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(6.dp)).clickable { logoColor = c or 0xFF000000.toInt() })
+                }
+            }
 
             Text("Credit video", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -156,6 +184,11 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
                 Eyedropper(vm, key) { input = Branding.hex(it) }
             }
         }
+        if (making) Button(
+            onClick = { vm.createTextLogo(logoText, logoColor, logoBold); logoText = ""; making = false },
+            enabled = logoText.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) { Text("Save text logo") }
+        }
     }
 }
 
@@ -164,7 +197,7 @@ private fun rememberLogo(vm: EditorViewModel, key: String): Bitmap? =
     produceState<Bitmap?>(null, key) { value = withContext(Dispatchers.IO) { vm.brand.logo(key) } }.value
 
 @Composable
-private fun LogoTile(vm: EditorViewModel, logo: BrandLogo, onAdd: () -> Unit, onRemove: () -> Unit) {
+internal fun LogoTile(vm: EditorViewModel, logo: BrandLogo, onAdd: () -> Unit, onRemove: () -> Unit) {
     val bitmap = rememberLogo(vm, logo.key)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(84.dp)) {
         Box(

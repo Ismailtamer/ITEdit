@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +73,9 @@ internal fun ElementsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     var section by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var offline by remember { mutableStateOf(false) }
+    var showBrand by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadBrandKit() }
+    if (showBrand) BrandSheet(vm, onAdded = { showBrand = false; onDismiss() }, onDismiss = { showBrand = false })
     LaunchedEffect(Unit) { offline = !lib.load() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -96,9 +100,11 @@ internal fun ElementsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                     FilterChip(selected = sec.id == current, onClick = { section = sec.id }, label = { Text(label) })
                 }
                 FilterChip(selected = current == CLASSIC, onClick = { section = CLASSIC }, label = { Text("Classic") })
+                FilterChip(selected = current == LOGOS, onClick = { section = LOGOS }, label = { Text("Logos") })
             }
             val sec = c?.sections?.firstOrNull { it.id == current }
             when {
+                query.isBlank() && current == LOGOS -> LogoSection(vm, onDismiss) { showBrand = true }
                 c == null -> Text("Loading…")
                 query.isNotBlank() -> StickerGrid(vm, c, c.search(query), onDismiss)
                 current == CLASSIC -> ClassicGrid(vm, onDismiss)
@@ -114,6 +120,18 @@ internal fun ElementsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
 }
 
 private const val CLASSIC = "classic"
+private const val LOGOS = "logos"
+
+/** The saved brand-kit logos (P3-08): tap to add at the playhead; the kit sheet imports, types and edits them. */
+@Composable
+private fun LogoSection(vm: EditorViewModel, onDismiss: () -> Unit, onManage: () -> Unit) {
+    val kit by vm.brandKit.collectAsState()
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (logo in kit.logos) LogoTile(vm, logo, onAdd = { vm.addLogo(logo, false); onDismiss() }, onRemove = { vm.setBrandKit(kit.copy(logos = kit.logos - logo)) })
+    }
+    if (kit.logos.isEmpty()) Text("No saved logos yet. Import one or type one, and it is kept for every project.", style = MaterialTheme.typography.bodySmall)
+    Button(onClick = onManage, modifier = Modifier.fillMaxWidth()) { Text("Import or create a logo, brand colours") }
+}
 
 @Composable
 private fun StickerGrid(vm: EditorViewModel, catalog: ElementCatalog, items: List<ElementCatalog.Item>, onDismiss: () -> Unit) {

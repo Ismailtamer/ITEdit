@@ -123,4 +123,25 @@ class BrandingTest {
         val d4 = Branding.restyle(d3, id, bigger.copy(logoSpot = LogoSpot.TOP_LEFT), 1f, ids())
         assertTrue(d4.timeline.findClip(id).second.props.x.value < 0f)
     }
+
+    @Test fun cornerTourLoopsBackToTheStart() {
+        val style = Branding.defaultStyle("k", 1f).copy(logoSpot = LogoSpot.BOTTOM_RIGHT, logoMotion = LogoMotion.CORNERS)
+        val p = Branding.placed(ClipProps(), style, 1.78f, 0, 12_000_000)
+        assertTrue(p.x.isAnimated && p.y.isAnimated)
+        assertEquals(p.x.keys.first().value, p.x.keys.last().value)
+        assertEquals(12_000_000, p.x.keys.last().sourceUs)
+        assertTrue(p.x.keys.map { it.value }.distinct().size >= 2)
+    }
+
+    @Test fun driftStaysNearItsSpot() {
+        val style = Branding.defaultStyle("k", 1f).copy(logoMotion = LogoMotion.DRIFT)
+        val p = Branding.placed(ClipProps(), style, 1.78f, 0, 3_000_000)
+        assertEquals(p.x.keys.first().value, p.x.keys.last().value)
+        assertTrue(p.x.keys.all { kotlin.math.abs(it.value - p.x.value) <= 0.13f })
+    }
+
+    @Test fun noMotionStaysFixed() {
+        val p = Branding.placed(ClipProps(), Branding.defaultStyle("k", 1f), 1.78f, 0, 5_000_000)
+        assertFalse(p.x.isAnimated)
+    }
 }
