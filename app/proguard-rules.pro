@@ -24,3 +24,5 @@
 -keep class com.google.protobuf.** { *; }
 -dontwarn com.google.android.datatransport.**
 -dontwarn com.google.ai.edge.litertlm.**
+-dontwarn com.google.auto.value.**
+-dontwarn com.google.mediapipe.proto.**
