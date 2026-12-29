@@ -674,6 +674,8 @@ fun TimelineView(
                     }
                 }
                 // Fixed center playhead.
+                // Cinema Reel: a soft accent glow under a bright core. Two strokes only, no blur, so scrolling stays smooth.
+                drawLine(colors.primary.copy(alpha = 0.3f), Offset(centerX, 0f), Offset(centerX, size.height), strokeWidth = 14f)
                 drawLine(Color.White, Offset(centerX, 0f), Offset(centerX, size.height), strokeWidth = 4f)
             }
         }
