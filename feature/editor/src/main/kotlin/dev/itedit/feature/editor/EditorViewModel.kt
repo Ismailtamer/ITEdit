@@ -2130,13 +2130,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Auto-reframe step and its percent across all clips (null before the first frame is read). */
     data class ReframeProgress(val label: String, val percent: Int?)
+
+    /** The object auto-reframe follows instead of faces: what was picked on the clip's picture at source time [pickUs]. */
+    data class ReframeFollow(val pickUs: Long, val prompt: dev.itedit.core.project.ObjectSelect.Prompt)
     private var reframeJob: Job? = null
 
     /**
      * Follows the subject in main-track videos ([onlyClipId], or all) for the [target] frame shape: sets the shape,
      * then writes a cover zoom and smooth position keyframes to each clip, in one undo step.
      */
-    fun autoReframe(target: AspectRatio, onlyClipId: String?, smoothing: Reframe.Smoothing) {
+    fun autoReframe(target: AspectRatio, onlyClipId: String?, smoothing: Reframe.Smoothing, follow: ReframeFollow? = null) {
         if (reframeJob?.isActive == true) return
         val doc = currentDoc() ?: return
         val playable = _state.value.playable ?: return
@@ -2155,7 +2158,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val m = playable.mediaById(c.mediaId) ?: return@forEachIndexed
                     val aspect = ReframeAnalyzer.displayAspect(m) ?: return@forEachIndexed
                     val horizontal = Reframe.pansX(c.props.crop.aspect(aspect), out)
-                    val samples = ReframeAnalyzer.analyze(getApplication(), Uri.parse(m.originalUri), m, c.sourceStartUs, c.sourceEndUs, horizontal) { p ->
+                    val samples = if (follow != null && onlyClipId != null) {
+                        ReframeAnalyzer.analyzeObject(getApplication(), Uri.parse(m.originalUri), m, c.sourceStartUs, c.sourceEndUs, follow.pickUs, follow.prompt, horizontal) { p ->
+                            _reframe.value = ReframeProgress("Following the object", p)
+                        }
+                    } else ReframeAnalyzer.analyze(getApplication(), Uri.parse(m.originalUri), m, c.sourceStartUs, c.sourceEndUs, horizontal) { p ->
                         _reframe.value = ReframeProgress("Finding the subject in clip ${i + 1} of ${clips.size}", (i * 100 + p) / clips.size)
                     }
                     Reframe.plan(c.props, aspect, out, samples, smoothing)?.let { plans[c.id] = it }
