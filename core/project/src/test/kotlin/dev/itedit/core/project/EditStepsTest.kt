@@ -31,4 +31,16 @@ class EditStepsTest {
         val (withCaps, _) = Captions.import(doc, listOf(SubtitleCue(0, 1_000_000, "Hi")), ids)
         assertNull(EditSteps.blocker(withCaps, EditSteps.CaptionLook(bold = true)))
     }
+
+    @Test fun newStepsAreBlockedOnAnEmptyProjectAndSkipped() {
+        val doc = empty()
+        val steps = listOf(
+            EditSteps.Transitions(dev.itedit.core.timeline.TransitionKind.FADE_BLACK),
+            EditSteps.SnapToBeats,
+            EditSteps.CutSentences(listOf(1)),
+        )
+        steps.forEach { assertNotNull(EditSteps.blocker(doc, it)) }
+        assertEquals(doc, EditSteps.apply(doc, steps, ids) { emptyList() })
+        assertEquals(emptyList(), EditSteps.sentences(doc))
+    }
 }

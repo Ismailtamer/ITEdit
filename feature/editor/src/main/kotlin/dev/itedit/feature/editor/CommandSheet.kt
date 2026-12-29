@@ -53,6 +53,8 @@ private val EXAMPLES = listOf(
     "Captions at the top, large",
     "احذف الفراغات والتردد",
     "اجعل الترجمة صفراء وكبيرة",
+    "Add fade transitions and cut to the beat",
+    "Cut the sentence about the price",
 )
 
 /**
@@ -88,7 +90,7 @@ internal fun CommandSheet(
         error = null
         plan = null
         scope.launch {
-            val request = CommandAi.request(text)
+            val request = CommandAi.request(text, EditSteps.sentences(doc))
             val result = withContext(Dispatchers.IO) { AiRouter(UrlConnectionTransport()).complete(settings.configs(), request) }
             busy = false
             when (result) {
@@ -173,5 +175,10 @@ private fun found(doc: ProjectDocument, step: EditSteps.Step, silences: (Timelin
         if (c.isEmpty()) "No long pauses found (sound may still be loading)" else "${c.size} pauses, ${"%.1f".format(c.sumOf { it.durationUs } / 1e6)} s"
     }
     is EditSteps.RemoveFillers -> Fillers.find(doc, step.tics).let { c -> if (c.isEmpty()) "None found" else "${c.size} found" }
+    is EditSteps.Transitions -> "On every cut of the main track"
+    EditSteps.SnapToBeats -> "Cuts within half a second of a beat mark move onto it"
+    is EditSteps.CutSentences -> EditSteps.sentences(doc).let { all ->
+        step.numbers.mapNotNull { all.getOrNull(it - 1) }.joinToString("\n") { "“" + it.take(60) + if (it.length > 60) "…”" else "”" }
+    }
     is EditSteps.CaptionLook -> "Applies to all captions on the main caption track"
 }

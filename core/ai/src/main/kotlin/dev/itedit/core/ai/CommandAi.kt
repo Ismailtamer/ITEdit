@@ -1,11 +1,13 @@
 package dev.itedit.core.ai
 
 import dev.itedit.core.project.EditSteps
+import dev.itedit.core.timeline.TransitionKind
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -20,10 +22,25 @@ object CommandAi {
 - {"id":"remove_silences"}: cut silent pauses.
 - {"id":"remove_fillers","tics":false}: cut "um"/"uh"; "tics":true also cuts "like", "you know", "I mean".
 - {"id":"caption_style", ...any of: "color","highlight" (colour name or #RRGGBB), "position" ("top"|"middle"|"bottom"), "size" ("small"|"medium"|"large"), "bold" (true|false), "uppercase" (true|false)}: change how captions look.
+- {"id":"transitions","kind":"fade"|"flash"|"zoom_in"|"zoom_out"|"spin"|"slide_left"|"slide_up"|"blur"|"glitch"}: the same transition between all clips.
+- {"id":"snap_to_beats"}: move cuts onto the music beat.
+- {"id":"cut_sentences","numbers":[3,4]}: delete the numbered spoken sentences (only when a numbered transcript is given below; pick only sentences the request names or clearly describes).
+Not available (put in "unsupported"): making captions, reframing, volume, noise cleanup, and anything else not listed.
 Reply with JSON only: {"steps":[...],"unsupported":["short phrase for each part of the request no step can do"]}. Never invent steps. The request may be in Arabic or English."""
 
-    fun request(command: String): AiRequest =
-        AiRequest("You turn a video-editing request into a list of steps for an editor app.\n$CATALOG", command.trim().take(500))
+    const val MAX_TRANSCRIPT_CHARS = 8_000
+
+    /** [sentences] is the numbered transcript (see EditSteps.sentences); sentences past the size cap are left out. */
+    fun request(command: String, sentences: List<String> = emptyList()): AiRequest {
+        val sb = StringBuilder()
+        for ((i, t) in sentences.withIndex()) {
+            val line = "${i + 1}. $t\n"
+            if (sb.length + line.length > MAX_TRANSCRIPT_CHARS) break
+            sb.append(line)
+        }
+        val transcript = if (sb.isEmpty()) "" else "\n\nNumbered transcript:\n$sb"
+        return AiRequest("You turn a video-editing request into a list of steps for an editor app.\n$CATALOG", command.trim().take(500) + transcript)
+    }
 
     private val COLORS = mapOf(
         "white" to 0xFFFFFFFF, "black" to 0xFF000000, "yellow" to 0xFFFFE14D, "red" to 0xFFFF3B30, "green" to 0xFF34C759,
@@ -68,6 +85,10 @@ Reply with JSON only: {"steps":[...],"unsupported":["short phrase for each part 
                 bold = bool("bold"),
                 uppercase = bool("uppercase"),
             ).takeIf { it != EditSteps.CaptionLook() }
+            "transitions" -> TransitionKind.entries.firstOrNull { it.name.equals(str("kind"), ignoreCase = true) }?.let { EditSteps.Transitions(it) }
+            "snap_to_beats" -> EditSteps.SnapToBeats
+            "cut_sentences" -> ((o["numbers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }.filter { it > 0 }.distinct().sorted())
+                .takeIf { it.isNotEmpty() }?.let { EditSteps.CutSentences(it) }
             else -> null
         }
     }
