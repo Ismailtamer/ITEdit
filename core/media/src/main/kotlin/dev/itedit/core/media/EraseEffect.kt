@@ -110,7 +110,7 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
             try {
                 program.use()
                 // Tracked watermark: the mask is read where the mark has moved to (texture y runs up, drift runs down).
-                val (dx, dy) = erase.offsetAt(clock.sourceUs(presentationTimeUs))
+                val (dx, dy) = if (matte != null) 0f to 0f else erase.offsetAt(clock.sourceUs(presentationTimeUs))
                 program.setFloatsUniform("uOff", floatArrayOf(dx, -dy))
                 if (matte != null) upload(matte, clock.sourceUs(presentationTimeUs))
                 // Object erase: the matte edge is eaten into a little so no outline of the object is left behind.

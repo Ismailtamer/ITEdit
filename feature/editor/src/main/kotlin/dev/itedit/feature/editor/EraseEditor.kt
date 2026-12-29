@@ -101,7 +101,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
     var erase by remember(clip.id) { mutableStateOf(clip.erase ?: Erase()) }
     val undo = remember(clip.id) { mutableStateListOf<Erase>() }
     // Marks that moved make the AI picture stale.
-    fun change(next: Erase) { undo += erase; erase = if (next.areas != erase.areas || next.strokes != erase.strokes) next.copy(patch = null) else next }
+    fun change(next: Erase) { undo += erase; erase = if (next.areas != erase.areas || next.strokes != erase.strokes) next.copy(patch = null, matteId = null) else next }
     var tool by remember { mutableStateOf(EraseTool.BOX) }
     var brush by remember { mutableStateOf(0.025f) }
     var preview by remember { mutableStateOf(false) }
@@ -113,7 +113,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
     // Tap or box an object: EdgeTAM finds it on this frame and follows it through the clip (a background job with a percentage).
     fun pickObject(prompt: ObjectSelect.Prompt) {
         if (tam != EdgeTamController.State.Ready) return vm.say("Download the EdgeTAM model first (button below).")
-        vm.eraseObject(clip, media, sourceUs, prompt) { id -> undo += erase; erase = erase.copy(matteId = id, patch = null) }
+        vm.eraseObject(clip, media, sourceUs, prompt) { id -> undo += erase; erase = Erase(feather = erase.feather, matteId = id) }
     }
     val filled by produceState<Bitmap?>(null, frame, erase, preview) {
         val src = frame
@@ -374,8 +374,8 @@ private fun fillPreview(context: Context, src: Bitmap, erase: Erase, sourceUs: L
     val small = Bitmap.createScaledBitmap(src, w, h, true)
     val px = IntArray(w * h)
     small.getPixels(px, 0, w, 0, 0, w, h)
-    val mask = Erasing.mask(erase, w, h)
-    // Object erase: the matte for this frame is added to the marks (a little widened, like the export).
+    // Object erase replaces drawn marks (like the export): only the matte for this frame, a little widened.
+    val mask = if (erase.matteId != null) FloatArray(w * h) else Erasing.mask(erase, w, h)
     erase.matteId?.let { CutoutMattes.load(context, it) }?.let { m ->
         val at = CutoutMath.frameAt(sourceUs, m.startUs, m.stepUs, m.count)
         val side = m.side
