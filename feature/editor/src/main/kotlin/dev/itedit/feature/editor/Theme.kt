@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.lerp
@@ -20,8 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun ITEditTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val palette = Personalization.palette(context)
     val accent = Personalization.accent(context)
     val dark = when (Personalization.mode(context)) {
         Personalization.MODE_DARK -> true
@@ -47,26 +47,48 @@ fun ITEditTheme(content: @Composable () -> Unit) {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
     }
-    MaterialTheme(colorScheme = (if (dark) Colors else LightColors).withAccent(accent, dark), typography = Type, shapes = Shapes, content = content)
+    val base = remember(palette, dark) {
+        if (palette == 0) (if (dark) Colors else LightColors) else Palettes[palette].let { if (dark) it.darkScheme() else it.lightScheme() }
+    }
+    MaterialTheme(
+        colorScheme = base.withAccent(accent, dark),
+        typography = if (Personalization.serifTitles(context)) Type else SansType,
+        shapes = cornerShapes(Personalization.corners(context)),
+        content = content,
+    )
 }
 
-/** Settings > Personalization: the app's accent colour, remembered between launches. */
+/** Settings > Personalization: theme, accent, feel and launcher icon, remembered between launches. */
 internal object Personalization {
     val accents = listOf(
         "Amber" to Color(0xFFFFB347), "Teal" to Color(0xFF6FD8C9), "Sky" to Color(0xFF8AB4FF),
         "Rose" to Color(0xFFFF8AB8), "Lime" to Color(0xFF9BE37F), "Violet" to Color(0xFFC3A1FF),
     )
-    private var index by mutableIntStateOf(-1)
+    private var paletteIndex by mutableIntStateOf(-1)
+    private var accentIndex by mutableIntStateOf(-2) // -1 = the theme's own accent
     private var modeIndex by mutableIntStateOf(-1)
+    private var cornerIndex by mutableIntStateOf(-1)
+    private var serifIndex by mutableIntStateOf(-1)
     const val MODE_SYSTEM = 0
     const val MODE_DARK = 1
     const val MODE_LIGHT = 2
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("personalization", Context.MODE_PRIVATE)
 
+    fun palette(context: Context): Int {
+        if (paletteIndex < 0) paletteIndex = prefs(context).getInt("palette", 0).coerceIn(Palettes.indices)
+        return paletteIndex
+    }
+
+    fun setPalette(context: Context, i: Int) {
+        paletteIndex = i
+        prefs(context).edit().putInt("palette", i).apply()
+    }
+
+    /** Index into [accents], or -1 for the theme's own accent (older installs stored their pick under "accent"). */
     fun selected(context: Context): Int {
-        if (index < 0) index = prefs(context).getInt("accent", 0).coerceIn(accents.indices)
-        return index
+        if (accentIndex == -2) accentIndex = prefs(context).getInt("accent2", -1).coerceIn(-1, accents.lastIndex)
+        return accentIndex
     }
 
     fun mode(context: Context): Int {
@@ -79,11 +101,36 @@ internal object Personalization {
         prefs(context).edit().putInt("mode", mode).apply()
     }
 
-    fun accent(context: Context) = accents[selected(context)].second
+    fun accent(context: Context) = selected(context).let { if (it < 0) Palettes[palette(context)].accent else accents[it].second }
 
     fun select(context: Context, i: Int) {
-        index = i
-        prefs(context).edit().putInt("accent", i).apply()
+        accentIndex = i
+        prefs(context).edit().putInt("accent2", i).apply()
+    }
+
+    fun corners(context: Context): Int {
+        if (cornerIndex < 0) cornerIndex = prefs(context).getInt("corners", 1).coerceIn(CornerStyles.indices)
+        return cornerIndex
+    }
+
+    fun setCorners(context: Context, i: Int) {
+        cornerIndex = i
+        prefs(context).edit().putInt("corners", i).apply()
+    }
+
+    fun serifTitles(context: Context): Boolean {
+        if (serifIndex < 0) serifIndex = prefs(context).getInt("serif", 1)
+        return serifIndex == 1
+    }
+
+    fun setSerifTitles(context: Context, serif: Boolean) {
+        serifIndex = if (serif) 1 else 0
+        prefs(context).edit().putInt("serif", serifIndex).apply()
+    }
+
+    /** Back to Cinema Reel with the warm amber, classic corners and serif titles. Light/dark mode stays as chosen. */
+    fun reset(context: Context) {
+        setPalette(context, 0); select(context, -1); setCorners(context, 1); setSerifTitles(context, true)
     }
 }
 
@@ -94,11 +141,11 @@ private fun androidx.compose.material3.ColorScheme.withAccent(accent: Color, dar
         primaryContainer = lerp(Color.White, accent, 0.45f),
         onPrimaryContainer = Color(0xFF241400),
     )
-    accent == Color(0xFFFFB347) -> this
+    accent == primary -> this
     else -> copy(
         primary = accent,
         onPrimary = Color(0xFF101010),
-        primaryContainer = lerp(Color(0xFF0A0807), accent, 0.3f),
+        primaryContainer = lerp(surface, accent, 0.3f),
         onPrimaryContainer = lerp(accent, Color.White, 0.6f),
     )
 }
@@ -161,9 +208,6 @@ private val Colors = darkColorScheme(
     outlineVariant = Color(0xFF2F261F),
 )
 
-/** Sheets get 26dp top corners (film look); other shapes keep Material defaults. */
-private val Shapes = Shapes(extraLarge = RoundedCornerShape(26.dp))
-
 private val Centered = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 private fun TextStyle.crisp(weight: FontWeight, tracking: TextUnit) =
@@ -191,3 +235,14 @@ private val Type = Typography(
     labelMedium = Base.labelMedium.crisp(FontWeight.Medium, 0.2.sp),
     labelSmall = Base.labelSmall.crisp(FontWeight.Medium, 0.2.sp),
 )
+
+/** Same scale with the sans-serif face for titles (Settings > Personalization > Titles). */
+private val SansType = Type.run {
+    copy(
+        displayLarge = displayLarge.sans(), displayMedium = displayMedium.sans(), displaySmall = displaySmall.sans(),
+        headlineLarge = headlineLarge.sans(), headlineMedium = headlineMedium.sans(), headlineSmall = headlineSmall.sans(),
+        titleLarge = titleLarge.sans(),
+    )
+}
+
+private fun TextStyle.sans() = copy(fontFamily = FontFamily.Default)
