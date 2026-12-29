@@ -40,6 +40,7 @@ import dev.itedit.core.project.HistoryCodec
 import dev.itedit.core.project.ImportPlanner
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
+import dev.itedit.core.project.PresetPart
 import dev.itedit.core.project.Presets
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.quran.QuranCaptions
@@ -801,6 +802,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             clip != null && currentDoc()?.mediaById(clip.mediaId) != null && !Captions.isCaption(clip)
         }
         return s.copy(multiSelect = picked, selectedClipId = only)
+    }
+
+    /**
+     * After a tool sheet edited [leadId], copies that one setting ([part]: speed, filters or audio) to the other picked
+     * clips in one undo step. Clips the setting can't apply to (a photo has no speed or audio) are skipped.
+     */
+    fun copyPartToPicked(leadId: String, part: PresetPart) {
+        val ids = _state.value.multiSelect.orEmpty() - leadId
+        if (ids.isEmpty()) return
+        val lead = currentDoc()?.timeline?.tracks?.flatMap { it.clips }?.firstOrNull { it.id == leadId } ?: return
+        val preset = Presets.capture("Batch", lead, setOf(part))
+        edit { tl ->
+            val targets = Batch.editable(tl, ids).filter { id -> !Captions.isCaption(tl.findClip(id).second) }
+            Presets.apply(tl, targets, preset)
+        }
+        toast("Applied to ${ids.size + 1} clips")
     }
 
     /** Splits every picked clip that spans the playhead (one undo step). */

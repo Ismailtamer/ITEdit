@@ -79,6 +79,7 @@ import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ClipProcess
 import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.PresetPart
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
@@ -455,6 +456,20 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     LaunchedEffect(textClip == null) { if (textClip == null) textPanel.close() }
     if (showSpeed && speedClip != null) {
         SpeedSheet(vm, speedClip, onDismiss = { showSpeed = false })
+    }
+    // Several clips picked: Speed, Filters and Volume open on the last picked clip, then copy that setting to the rest.
+    var batchTool by remember { mutableStateOf<PresetPart?>(null) }
+    val batchLead = state.multiSelect?.takeIf { it.size >= 2 }?.lastOrNull { id ->
+        doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == id } }?.let { c -> !Captions.isCaption(c) && doc.mediaById(c.mediaId) != null } == true
+    }?.let { id -> doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == id } } }
+    val batchPart = batchTool
+    if (batchPart != null && batchLead != null) {
+        val closeBatch = { vm.copyPartToPicked(batchLead.id, batchPart); batchTool = null }
+        when (batchPart) {
+            PresetPart.SPEED -> SpeedSheet(vm, batchLead, onDismiss = closeBatch)
+            PresetPart.COLOR -> ColorSheet(vm, batchLead, state.playheadUs, onDismiss = closeBatch)
+            else -> AudioSheet(vm, batchLead, canDuck = false, onDismiss = closeBatch)
+        }
     }
     if (state.showRelink && state.missingMedia.isNotEmpty()) {
         RelinkSheet(vm, state.missingMedia, onDismiss = { vm.showRelink(false) })
@@ -930,7 +945,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     actions = ((
                         // One picked video/photo/audio clip gets its full clip tools (Split, Speed, Filters...), as on a tap.
                         if (anyClip != null) bubbleActions.filter { it.label !in setOf("Select", "Delete", "More", "Duplicate") }
-                        else if (picked.size > 1 && picked.all { id -> doc.timeline.tracks.any { t -> t.kind != TrackKind.SUBTITLE && t.clips.any { it.id == id } } }) listOf(QuickAction("✂", "Split", vm::splitMulti))
+                        else if (picked.size > 1 && picked.all { id -> doc.timeline.tracks.any { t -> t.kind != TrackKind.SUBTITLE && t.clips.any { it.id == id } } }) listOf(
+                            QuickAction("✂", "Split", vm::splitMulti),
+                            QuickAction("⏩", "Speed") { batchTool = PresetPart.SPEED; vm.say("Speed applies to all ${picked.size} selected clips when you close") },
+                            QuickAction("🎨", "Filters") { batchTool = PresetPart.COLOR; vm.say("Filters apply to all ${picked.size} selected clips when you close") },
+                            QuickAction("♫", "Volume") { batchTool = PresetPart.AUDIO; vm.say("Volume applies to all ${picked.size} selected clips when you close") },
+                        )
                         else emptyList()
                     ) + listOf(
                         QuickAction("CC", "Captions") { showSubtitles = true },
