@@ -79,6 +79,7 @@ internal fun DubSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     val cloud = CloudTts.PROVIDERS.firstOrNull { it.name == engine }
     val cloudVoices = cloud?.let { CloudTts.voices(it) }.orEmpty()
     var duck by rememberSaveable { mutableStateOf("lower") }
+    var addCaptions by rememberSaveable { mutableStateOf(true) }
 
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
@@ -88,6 +89,13 @@ internal fun DubSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     val busy = job?.isActive == true
     val synth = remember { SpeechSynth(context) }
     DisposableEffect(Unit) { onDispose { synth.shutdown() } }
+
+    /** The translated lines as a new caption track above the original (kept below it), when asked for and changed. */
+    fun captionStep(): (dev.itedit.core.project.ProjectDocument) -> dev.itedit.core.project.ProjectDocument {
+        if (!addCaptions || texts.toList() == lines.map { it.text }) return { it }
+        val said = texts.toList()
+        return { d -> Dubbing.addTranslatedTrack(d, trackId, "s-" + java.util.UUID.randomUUID().toString().take(8), lines, said) { java.util.UUID.randomUUID().toString() } }
+    }
 
     /** One line's speech as a project audio file; null with [error] set when the voice fails. */
     suspend fun render(text: String, speaker: String): MediaRef? {
@@ -161,7 +169,7 @@ internal fun DubSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 val takes = refs.zip(fits) { r, f -> Dubbing.Take(r, f) }
                 val cut = fits.indices.filter { fits[it].cut }.map { spoken[it] + 1 }
                 if (cut.isEmpty()) {
-                    vm.addDub(takes, duckVolume(duck)); onDismiss()
+                    vm.addDub(takes, duckVolume(duck), captionStep()); onDismiss()
                 } else { ready = takes; tooLong = cut; status = "" }
             } catch (e: CancellationException) {
                 status = "Stopped. Finished lines are kept."; throw e
@@ -226,6 +234,10 @@ internal fun DubSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                             FilterChip(selected = duck == k, enabled = !busy, onClick = { duck = k }, label = { Text(l) })
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = addCaptions, enabled = !busy, onClick = { addCaptions = !addCaptions }, label = { Text("Also add the new lines as captions") })
+                    }
+                    Text("The new captions go on a track above; the original captions stay below it.", style = MaterialTheme.typography.bodySmall)
                     Text("A line that doesn't fit its time runs into the pause after it, then speeds up a little. Free voices have request limits, so long videos take a while.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -241,7 +253,7 @@ internal fun DubSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 else OutlinedButton(onClick = onDismiss) { Text("Close") }
                 val pending = ready
                 if (pending != null) {
-                    Button(enabled = !busy, onClick = { vm.addDub(pending, duckVolume(duck)); onDismiss() }) { Text("Add anyway") }
+                    Button(enabled = !busy, onClick = { vm.addDub(pending, duckVolume(duck), captionStep()); onDismiss() }) { Text("Add anyway") }
                 } else {
                     Button(enabled = !busy && lines.isNotEmpty() && (engine == "phone" && language.isNotBlank() || engine != "phone"), onClick = ::makeDub) {
                         Text(if (busy) "Working…" else "Make the dub")

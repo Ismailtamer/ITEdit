@@ -75,4 +75,26 @@ object Dubbing {
         }
         return doc.copy(timeline = tl)
     }
+
+    /**
+     * Adds the dubbed [texts] (one per [lines] entry) as a new caption track above [sourceTrackId]; the source track stays
+     * below it and can be shown again. Verse captions keep their exact text and their lock, so they are never translated.
+     */
+    fun addTranslatedTrack(
+        doc: ProjectDocument, sourceTrackId: String, newTrackId: String, lines: List<SubtitleCue>, texts: List<String>, newId: () -> String,
+    ): ProjectDocument {
+        val said = lines.zip(texts).associate { (cue, t) -> cue.startUs to t.trim() }
+        val source = doc.timeline.track(sourceTrackId).sortedClips.filter { Captions.isCaption(it) && Captions.text(doc, it).isNotBlank() }
+        val cues = source.map { c ->
+            val own = Captions.text(doc, c)
+            val text = if (Captions.isQuran(doc, c)) own else said[c.startUs]?.takeIf { it.isNotBlank() } ?: own
+            SubtitleCue(c.startUs, c.endUs, text, Captions.speaker(doc, c))
+        }
+        val next = Captions.addTrackAbove(doc, sourceTrackId, newTrackId, cues, newId)
+        val frames = doc.timeline.frameRate
+        val verses = source.filter { Captions.isQuran(doc, it) }.associate { frames.snap(it.startUs) to doc.quranCaptions.getValue(it.mediaId) }
+        if (verses.isEmpty()) return next
+        val locked = next.timeline.track(newTrackId).clips.mapNotNull { c -> verses[c.startUs]?.let { c.mediaId to it } }
+        return next.copy(quranCaptions = next.quranCaptions + locked)
+    }
 }
