@@ -39,6 +39,7 @@ internal object ClipEffects {
         item.erase?.let { out += EraseEffect(it, item) }
         item.retouch?.let { out += RetouchEffect(it) }
         item.cutout?.let { out += CutoutEffect(it, item, toBlack = true) }
+        item.focus?.let { out += FocusEffect(it, item) }
         // Photo motion moves the whole picture inside its own frame, before crop, mask and letterboxing (P3-07).
         out += PhotoMotionEffects.video(item)
         crop(props.crop)?.let { out += it }
@@ -67,7 +68,7 @@ internal object ClipEffects {
      * the compositor ([LayerCompositorSettings]), and no letterboxing, so the layer keeps its own shape.
      */
     fun overlayVideo(item: Segment.Item): List<Effect> =
-        listOfNotNull(item.erase?.let { EraseEffect(it, item) }, item.retouch?.let(::RetouchEffect), item.cutout?.let { CutoutEffect(it, item, toBlack = false) }) + PhotoMotionEffects.video(item) +
+        listOfNotNull(item.erase?.let { EraseEffect(it, item) }, item.retouch?.let(::RetouchEffect), item.cutout?.let { CutoutEffect(it, item, toBlack = false) }, item.focus?.let { FocusEffect(it, item) }) + PhotoMotionEffects.video(item) +
             listOfNotNull(crop(item.props.crop), item.chromaKey?.let(::ChromaKeyEffect)) + masks(item, toBlack = false)
 
     /** One pass per mask (N-30); only the last one turns coverage into black on the main track. */

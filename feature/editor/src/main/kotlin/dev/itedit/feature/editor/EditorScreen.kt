@@ -300,6 +300,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             ?.takeIf { it.id != colorClip.id }?.let { b -> state.playable?.mediaById(b.mediaId)?.let { b to it } }
         CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(playhead.value), keyClip != null, blendBase?.first?.let { b -> blendBase.second to b.sourceAt(playhead.value) }) { showCutout = false }
     }
+    var showFocus by remember { mutableStateOf(false) }
+    if (showFocus && colorClip != null && erasePlayable != null) {
+        FocusSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(playhead.value)) { showFocus = false }
+    }
     var showTrack by remember { mutableStateOf(false) }
     fun trackTarget(): Triple<Clip, Clip, MediaRef>? {
         val at = playhead.value
@@ -584,6 +588,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             add(QuickAction("⌧", "Remove text") { showErase = true })
             add(QuickAction("✂", "Cutout & blend") { showCutout = true })
             add(QuickAction("☺", "Retouch face") { showRetouch = true })
+            add(QuickAction("◎", "Cinematic focus") { showFocus = true })
         }
         if (keyClip != null) add(QuickAction("▩", "Green screen") { showKey = true })
         if (transitionClip != null) add(QuickAction("⧓", "Transition") { showTransition = true })

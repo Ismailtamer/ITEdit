@@ -63,6 +63,8 @@ data class RenderPlan(
             val erase: dev.itedit.core.timeline.Erase? = null,
             /** AI background removal (N-09). */
             val cutout: dev.itedit.core.timeline.Cutout? = null,
+            /** Cinematic focus. */
+            val focus: dev.itedit.core.timeline.Focus? = null,
             /** Face retouch (N-44). */
             val retouch: dev.itedit.core.timeline.Retouch? = null,
         ) : Segment {
@@ -155,6 +157,7 @@ data class RenderPlan(
                     extraMasks = if (clip.mask != null) clip.extraMasks else emptyList(),
                     erase = clip.erase,
                     cutout = clip.cutout,
+                    focus = clip.focus,
                     retouch = clip.retouch,
                     laneGain = laneGain,
                     blend = clip.blend,
