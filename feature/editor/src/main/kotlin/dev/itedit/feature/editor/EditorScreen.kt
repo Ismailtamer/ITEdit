@@ -370,7 +370,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onDismiss = { showAi = false; aiStartTab = 0 },
         )
     }
-    if (showAnimGen) AnimGenSheet(vm.animGen, onDismiss = { showAnimGen = false })
+    if (showAnimGen) AnimGenSheet(vm.animGen, { vm.elements.previewFont(it) }, onDismiss = { showAnimGen = false })
     if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
     if (showCommand) {
         val playable = state.playable ?: doc

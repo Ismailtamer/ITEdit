@@ -5,6 +5,7 @@ import dev.itedit.core.ai.AiProvider
 import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.LottieAi
+import dev.itedit.core.ai.TitleMotionAi
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.media.StickerFrames
 import dev.itedit.core.project.ElementCatalog
@@ -30,6 +31,7 @@ internal class AnimGenController(
     private val scope: CoroutineScope,
     private val settings: AiSettingsStore,
     private val add: (TitleStyle) -> Unit,
+    private val addTitleTemplate: (ElementCatalog.Template) -> Unit,
     private val toast: (String) -> Unit,
 ) {
     data class Made(val key: String, val name: String, val via: String)
@@ -40,6 +42,8 @@ internal class AnimGenController(
         /** The Claude-app path: copy [prompt], paste the reply back. */
         data class Paste(val prompt: String) : State
         data class Ready(val made: Made) : State
+        /** A normal editable title built from ITEdit's own looks and effects. */
+        data class ReadyTitle(val template: ElementCatalog.Template, val via: String) : State
         data class Failed(val message: String) : State
     }
 
@@ -53,15 +57,18 @@ internal class AnimGenController(
 
     private val router = AiRouter(UrlConnectionTransport())
     private var lastDescription = ""
+    private var lastTitle = false
 
-    fun generate(description: String, only: AiProvider? = null) {
+    /** [title]: a styled, animated text title instead of a shape sticker. */
+    fun generate(description: String, title: Boolean = false, only: AiProvider? = null) {
         if (job?.isActive == true || description.isBlank()) return
         lastDescription = description
+        lastTitle = title
         _state.value = State.Working
         job = scope.launch {
             _state.value = withContext(Dispatchers.IO) {
                 runCatching {
-                    when (val r = router.complete(settings.configs(), LottieAi.request(description), only)) {
+                    when (val r = router.complete(settings.configs(), if (title) TitleMotionAi.request(description) else LottieAi.request(description), only)) {
                         is AiResult.Clipboard -> State.Paste(r.prompt)
                         is AiResult.Failed -> State.Failed(r.message)
                         is AiResult.Ok -> fromReply(r.text, r.via)
@@ -81,6 +88,7 @@ internal class AnimGenController(
     }
 
     private fun fromReply(reply: String, via: String): State {
+        if (lastTitle) return TitleMotionAi.parse(reply)?.let { State.ReadyTitle(it, via) } ?: State.Failed("$via didn't send a usable title. Try again or reword it.")
         val (spec, lottie) = LottieAi.make(reply) ?: return State.Failed("$via didn't send a usable animation. Try again or reword it.")
         val key = "ai/${System.currentTimeMillis()}.json"
         File(dir, ElementCatalog.fileName(key)).writeText(lottie)
@@ -99,7 +107,13 @@ internal class AnimGenController(
         _state.value = State.Idle
     }
 
-    fun again() { if (lastDescription.isNotBlank()) { discard(); generate(lastDescription) } }
+    fun addTitleToTimeline() {
+        val t = (_state.value as? State.ReadyTitle)?.template ?: return
+        addTitleTemplate(t)
+        _state.value = State.Idle
+    }
+
+    fun again() { if (lastDescription.isNotBlank()) { discard(); generate(lastDescription, lastTitle) } }
 
     private fun discard() {
         (_state.value as? State.Ready)?.let { File(dir, ElementCatalog.fileName(it.made.key)).delete() }
