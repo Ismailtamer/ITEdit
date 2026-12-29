@@ -190,6 +190,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             takenNames = { recents.value.mapTo(HashSet()) { it.name } }, toast = ::toast,
         )
     }
+    internal val animGen by lazy { AnimGenController(app, viewModelScope, captionAi.settings, { addTitle(it) }, ::toast) }
     internal val imageGen by lazy { ImageGenController(app, viewModelScope, captionAi.settings, { addTitle(it) }, ::toast) }
     private val locator = MediaLocator(app)
 

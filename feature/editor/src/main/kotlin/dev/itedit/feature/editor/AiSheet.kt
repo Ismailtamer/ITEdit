@@ -77,6 +77,7 @@ internal fun AiSheet(
     onScript: () -> Unit,
     onQuran: () -> Unit,
     onImageGen: () -> Unit,
+    onAnimate: () -> Unit,
     onCommand: () -> Unit,
     onDismiss: () -> Unit,
     startTab: Int = 0,
@@ -151,6 +152,7 @@ internal fun AiSheet(
                     OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
                     OutlinedButton(onClick = onQuran, modifier = Modifier.fillMaxWidth()) { Text("Quran verse captions (verified text)") }
                     OutlinedButton(onClick = onImageGen, modifier = Modifier.fillMaxWidth()) { Text("Generate image or sticker") }
+                    OutlinedButton(onClick = onAnimate, modifier = Modifier.fillMaxWidth()) { Text("Describe an animation (Lottie sticker)") }
                     OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
                     OutlinedButton(onClick = onHighlights, modifier = Modifier.fillMaxWidth()) { Text("Auto highlights from long footage (on this phone)") }
                     OutlinedButton(onClick = onTranscript, modifier = Modifier.fillMaxWidth()) { Text("Edit by text: delete words to cut the video") }
