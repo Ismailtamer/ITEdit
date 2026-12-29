@@ -512,7 +512,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy {
             val refs = withContext(Dispatchers.IO) { dev.itedit.feature.editor.SoundDesignPack.refs(getApplication()) }
             var doc = currentDoc() ?: return@launchBusy
-            val fresh = refs.values.filter { r -> doc.media.none { it.id == r.id && it.bundledPath != null } }
             var placed = 0
             for (cue in cues) {
                 val ref = refs[cue.sound] ?: continue
@@ -526,6 +525,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 placed++
             }
             if (placed == 0) return@launchBusy toast("Couldn't place the sounds")
+            val fresh = refs.values.filter { r -> doc.media.any { it.id == r.id && it.bundledPath == null } }
             commit(doc)
             toast("$placed sounds placed on audio lanes")
             copyTemporary(MediaImporter.Batch(fresh, emptyList(), emptyList(), emptyList(), temporary = fresh.map { it.id }.toSet()))
