@@ -78,9 +78,13 @@ internal class ShortsController(
         if (!running) _state.value = State.Idle
     }
 
+    /** Shorts finished by the current [make] run, so a cancel can say how many exist already. */
+    private var made = 0
+
     fun cancel() {
         job?.cancel()
-        _state.value = State.Idle
+        _state.value = if (made > 0) State.Made(made) else State.Idle
+        made = 0
     }
 
     fun find(targetSeconds: Int, count: Int, useAi: Boolean) {
@@ -162,6 +166,7 @@ internal class ShortsController(
         val src = source ?: return
         val picked = found.items.filter { it.picked }.map { it.moment }
         if (picked.isEmpty()) return
+        made = 0
         job = scope.launch {
             try {
                 _state.value = State.Working("Saving this project", 0)
@@ -177,8 +182,10 @@ internal class ShortsController(
                     val (uri, copy) = store.duplicate(row, name, false)
                     val shaped = withContext(Dispatchers.Default) { shape(copy, src, m, name, followSubject, media) { p -> _state.value = State.Working("Short ${i + 1} of ${picked.size}: following the subject", (i * 100 + p) / picked.size) } }
                     withContext(Dispatchers.IO) { store.save(uri, shaped) }
+                    made++
                 }
                 _state.value = State.Made(picked.size)
+                made = 0
                 toast("Made ${picked.size} Shorts. Find them on the home screen")
             } catch (e: CancellationException) {
                 throw e
