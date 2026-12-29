@@ -190,6 +190,8 @@ fun TimelineView(
     val scope = rememberCoroutineScope()
     val decay = rememberSplineBasedDecay<Float>()
     val view = remember { ViewState() }
+    // Draw runs every frame while scrubbing: look media up in a map, not by scanning the list per clip.
+    val mediaIndex = remember(doc.media) { doc.media.associateBy { it.id } }
 
     val currentDoc by rememberUpdatedState(doc)
     val currentPlayhead by rememberUpdatedState(playheadUs)
@@ -549,7 +551,7 @@ fun TimelineView(
                     track.clips.forEach { clip ->
                         val l = usToX(clip.startUs)
                         val r = usToX(clip.endUs)
-                        val media = doc.mediaById(clip.mediaId)
+                        val media = mediaIndex[clip.mediaId]
                         if (r < -size.width || l > size.width * 2) return@forEach
                         if (r < 0 || l > size.width) {
                             // Off screen but close: warm the thumbnail cache so a fling lands on pictures.
@@ -641,14 +643,14 @@ fun TimelineView(
                                 }
                                 drawVolumeEnvelope(clip, l, r, top, h, pxPerSecond)
                             }
-                            val label = when {
-                                Captions.isCaption(clip) -> Captions.displayText(doc, track.id, clip).ifBlank { "Caption" }
-                                Titles.isTitle(clip) -> Titles.style(doc, clip).let { st ->
-                                    if (st.text.isBlank() && st.blocks.isNotEmpty()) "◆  " + st.blocks.first().shape.label else "T  " + st.text.ifBlank { "Title" }
-                                }
-                                else -> media?.displayName ?: "Missing media"
-                            }
                             if (r - l > 24f) {
+                                val label = when {
+                                    Captions.isCaption(clip) -> Captions.displayText(doc, track.id, clip).ifBlank { "Caption" }
+                                    Titles.isTitle(clip) -> Titles.style(doc, clip).let { st ->
+                                        if (st.text.isBlank() && st.blocks.isNotEmpty()) "◆  " + st.blocks.first().shape.label else "T  " + st.text.ifBlank { "Title" }
+                                    }
+                                    else -> media?.displayName ?: "Missing media"
+                                }
                                 drawText(
                                     measurer, label,
                                     topLeft = Offset(maxOf(l, 0f) + 6f, top + 4f),
@@ -860,7 +862,7 @@ private fun DrawScope.drawRuler(
         val x = centerX + (s - playheadUs / 1_000_000f) * pxPerSecond
         if (x > size.width) break
         drawLine(color, Offset(x, heightPx * 0.5f), Offset(x, heightPx), strokeWidth = 1.5f)
-        val label = if (step < 1f) "%.2f".format(s) else "%d:%02d".format(s.toInt() / 60, s.toInt() % 60)
+        val label = if (step < 1f) "%.2f".format(s) else s.toInt().let { sec -> "${sec / 60}:${if (sec % 60 < 10) "0" else ""}${sec % 60}" }
         drawText(measurer, label, topLeft = Offset(x + 3f, 0f), style = TextStyle(color = color, fontSize = 10.sp))
         s += step
     }
