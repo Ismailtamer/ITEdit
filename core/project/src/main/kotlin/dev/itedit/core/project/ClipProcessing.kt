@@ -13,6 +13,8 @@ enum class ClipProcess(val label: String, val audioOnly: Boolean = false, val im
     STABILIZE("Stabilize"),
     SMOOTH_SLOWMO("Smooth slow-mo"),
     CLEAN_AUDIO("Clean audio", audioOnly = true),
+    /** One-tap Polish (sound step): Clean audio plus one loudness for the clip. */
+    POLISH_SOUND("Polish sound", audioOnly = true),
     ISOLATE_VOICE("Isolate voice", audioOnly = true),
     NOISE_CANCEL("Noise cancel", audioOnly = true),
     REMOVE_WIND("Reduce wind", audioOnly = true),
@@ -94,6 +96,7 @@ object ClipProcessing {
      */
     fun audioFilter(process: ClipProcess): String = when (process) {
         ClipProcess.CLEAN_AUDIO -> "highpass=f=70,afftdn=nr=18:nf=-38:tn=1"
+        ClipProcess.POLISH_SOUND -> audioFilter(ClipProcess.CLEAN_AUDIO) + "," + FfmpegArgs.loudnessFilter(Polish.LOUDNESS_LUFS)
         ClipProcess.ISOLATE_VOICE ->
             "highpass=f=100,lowpass=f=8000,afftdn=nr=30:nf=-32:tn=1,agate=threshold=0.015:ratio=3:attack=5:release=250"
         // Strong cancel for steady noise (fans, hum, hiss, traffic): hum notches, two FFT passes, then non-local-means.

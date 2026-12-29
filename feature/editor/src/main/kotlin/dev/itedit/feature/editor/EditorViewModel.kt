@@ -240,7 +240,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             ClipJobs.status.collect { s ->
                 when (s) {
                     is ClipJobs.Status.Done -> applyClipJob(s)
-                    is ClipJobs.Status.Failed -> { toast("Couldn't finish: ${s.reason}"); ClipJobs.clear() }
+                    is ClipJobs.Status.Failed -> { toast("Couldn't finish: ${s.reason}"); ClipJobs.clear(); finishPolish() }
                     else -> Unit
                 }
             }
@@ -659,17 +659,117 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val clip = runCatching { doc.timeline.findClip(done.request.clipId).second }.getOrNull()
         if (clip == null || clip.sourceStartUs != done.request.sourceStartUs || clip.sourceEndUs != done.request.sourceEndUs ||
             clip.mediaId != done.request.media.id
-        ) return toast("The clip changed while it was processed; nothing was replaced")
+        ) { finishPolish(); return toast("The clip changed while it was processed; nothing was replaced") }
         val next = try {
             ClipProcessing.apply(doc, clip.id, done.media, keepRange = done.request.process.audioOnly)
         } catch (e: EditException) {
+            finishPolish()
             return toast(e.message ?: "Couldn't apply")
         }
         commit(next)
         toast("${done.request.process.label} done")
+        polishRun?.let { it.commits++; nextPolishStep() }
         viewModelScope.launch {
             copyTemporary(MediaImporter.Batch(listOf(done.media), emptyList(), emptyList(), emptyList(), temporary = setOf(done.media.id)))
         }
+    }
+
+    // ---- One-tap Polish: sound + colour (+ steady) in one undo step ----------------------------------------------
+
+    /** What the Polish sheet shows: the colour suggestion for [clipId] (null = already balanced), and the running step. */
+    data class PolishUi(
+        val clipId: String? = null, val analysing: Boolean = false, val suggestion: ColorAdjust? = null,
+        val previewing: Boolean = false, val stage: String? = null,
+    )
+
+    private class PolishRun(val clipId: String, val before: ProjectDocument, val steps: ArrayDeque<ClipProcess>, var commits: Int = 0)
+
+    val polishUi = MutableStateFlow(PolishUi())
+    private var polishRun: PolishRun? = null
+    private var polishBase: ProjectDocument? = null
+
+    /** Measures the clip's brightness and spread on this phone to suggest the colour step. */
+    fun polishAnalyse(clipId: String) {
+        val doc = currentDoc() ?: return
+        val clip = runCatching { doc.timeline.findClip(clipId).second }.getOrNull() ?: return
+        val media = _state.value.playable?.mediaById(clip.mediaId)?.takeIf { it.kind == MediaKind.VIDEO }
+        if (media == null) { polishUi.value = PolishUi(clipId); return }
+        polishUi.value = PolishUi(clipId, analysing = true)
+        viewModelScope.launch {
+            val suggestion = runCatching {
+                withContext(Dispatchers.Default) {
+                    val sigs = dev.itedit.core.media.SceneScanner.scan(getApplication(), Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs)
+                    dev.itedit.core.project.Polish.autoColor(sigs.map { it.luma }, clip.color)
+                }
+            }.getOrNull()
+            polishUi.update { if (it.clipId == clipId) it.copy(analysing = false, suggestion = suggestion) else it }
+        }
+    }
+
+    /** Shows (or removes) the suggested colour live on the preview; nothing is recorded until Polish runs. */
+    fun polishPreview(on: Boolean) {
+        val ui = polishUi.value
+        val id = ui.clipId ?: return
+        if (on) {
+            val colour = ui.suggestion ?: return
+            if (polishBase == null) polishBase = currentDoc()
+            previewEdit { Edits.setColor(it, id, colour) }
+        } else {
+            polishBase?.let { base -> _state.update { it.copy(history = it.history?.replace(base)) } }
+            polishBase = null
+        }
+        currentDoc()?.let { preview.setPlan(planFor(it)) }
+        polishUi.update { it.copy(previewing = on) }
+    }
+
+    /** Sheet closed: drop an unapplied colour preview. */
+    fun polishClose() {
+        if (polishUi.value.previewing) polishPreview(false)
+        if (polishRun == null) polishUi.value = PolishUi()
+    }
+
+    fun polish(clipId: String, choice: dev.itedit.core.project.Polish.Choice) {
+        if (polishRun != null || ClipJobs.isRunning) return toast("Another clip is still being processed")
+        if (polishUi.value.previewing) polishPreview(false)
+        val doc = currentDoc() ?: return
+        val (track, clip) = runCatching { doc.timeline.findClip(clipId) }.getOrNull() ?: return
+        if (track.locked) return toast("Track ${track.id} is locked")
+        val media = doc.mediaById(clip.mediaId) ?: return
+        val steps = ArrayDeque<ClipProcess>()
+        if (choice.steady && media.kind == MediaKind.VIDEO) steps += ClipProcess.STABILIZE
+        if (choice.sound && media.kind != MediaKind.IMAGE && media.audioSampleRate > 0) steps += ClipProcess.POLISH_SOUND
+        val colour = polishUi.value.suggestion.takeIf { choice.colour && polishUi.value.clipId == clipId }
+        if (steps.isEmpty() && colour == null) return toast("Nothing to polish: pick a step this clip can use")
+        flushSave()
+        val run = PolishRun(clipId, doc, steps)
+        polishRun = run
+        if (colour != null) {
+            commit(doc.copy(timeline = Edits.setColor(doc.timeline, clipId, colour)))
+            run.commits++
+        }
+        nextPolishStep()
+    }
+
+    private fun nextPolishStep() {
+        val run = polishRun ?: return
+        val doc = currentDoc() ?: return finishPolish()
+        val process = run.steps.removeFirstOrNull() ?: return finishPolish(done = true)
+        val clip = runCatching { doc.timeline.findClip(run.clipId).second }.getOrNull() ?: return finishPolish()
+        val media = doc.mediaById(clip.mediaId) ?: return finishPolish()
+        polishUi.update { it.copy(stage = process.label) }
+        ClipJobs.start(
+            getApplication(),
+            ClipJobs.Request(doc.id, clip.id, process, media, media.originalUri, clip.sourceStartUs, clip.sourceEndUs, clip.speed.factor.toDouble()),
+        )
+    }
+
+    /** Ends the run and folds everything it changed into one undo step (skipped when something else was edited meanwhile). */
+    private fun finishPolish(done: Boolean = false) {
+        val run = polishRun ?: return
+        polishRun = null
+        _state.update { s -> s.copy(history = s.history?.squash(run.commits, run.before)) }
+        polishUi.update { it.copy(stage = null) }
+        if (done) toast("Polished: one undo step takes it all back")
     }
 
     // ---- Quick / Pro mode (P2-15) ----------------------------------------------------------------------------

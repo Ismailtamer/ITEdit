@@ -17,6 +17,16 @@ data class History<T>(
     /** Replace the present without creating an undo step (e.g. live drag preview). */
     fun replace(next: T): History<T> = copy(present = next)
 
+    /**
+     * Merges the last [steps] pushes into one undo step: the state before the first of them stays, the ones in
+     * between go. Only when [before] really is that state; otherwise (something else was pushed) nothing changes.
+     */
+    fun squash(steps: Int, before: T): History<T> {
+        if (steps < 2) return this
+        val at = past.size - steps
+        return if (at >= 0 && past[at] == before) copy(past = past.take(at + 1)) else this
+    }
+
     fun undo(): History<T> = if (!canUndo) this else copy(past = past.dropLast(1), present = past.last(), future = listOf(present) + future)
 
     fun redo(): History<T> = if (!canRedo) this else copy(past = past + present, present = future.first(), future = future.drop(1))

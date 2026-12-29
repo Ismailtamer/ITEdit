@@ -422,6 +422,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         MatchSheet(vm, matchClip, onMusic = { q -> musicQuery = q; showMatch = false; showMusic = true },
             onStock = { q, at, len -> stockSpot = Triple(q, at, len); showMatch = false; showStock = true }, onDismiss = { showMatch = false })
     }
+    var showPolish by remember { mutableStateOf(false) }
+    val polishClip = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind.let { it == MediaKind.VIDEO || it == MediaKind.AUDIO } }
+    if (showPolish && polishClip != null) {
+        val m = doc.mediaById(polishClip.mediaId)
+        PolishSheet(vm, polishClip, hasSound = (m?.audioSampleRate ?: 0) > 0, isVideo = m?.kind == MediaKind.VIDEO, onDismiss = { showPolish = false })
+    }
     if (showStock) {
         StockSheet(vm, playhead.value, initialQuery = stockSpot?.first.orEmpty(), atUs = stockSpot?.second, maxUs = stockSpot?.third ?: 0, onDismiss = { showStock = false; stockSpot = null })
     }
@@ -599,6 +605,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
         if (audioClip != null) add(QuickAction("♫", "Volume") { showAudio = true })
         if (audioClip != null) add(QuickAction("♪", "Beats") { showBeats = true })
+        if (polishClip != null) add(QuickAction("✨", "Polish") { showPolish = true })
         if (matchClip != null) add(QuickAction("⚡", "Scenes & match") { showMatch = true })
         if (audioClip != null) add(QuickAction("✧", "Clean audio") { vm.processClip(audioClip.id, ClipProcess.CLEAN_AUDIO) })
         if (audioClip != null) add(QuickAction("🗣", "Isolate voice") { vm.processClip(audioClip.id, ClipProcess.ISOLATE_VOICE) })
