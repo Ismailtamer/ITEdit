@@ -391,7 +391,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showTranscript) TranscriptSheet(vm, doc, onMakeCaptions = { showAutoCaptions = true }, onDismiss = { showTranscript = false })
     if (showReframe) {
         val videoId = selectedMediaClip?.takeIf { selectedMedia?.kind == MediaKind.VIDEO }?.id
-        ReframeSheet(vm, state.exportSettings.aspect, videoId, onDismiss = { showReframe = false })
+        val pick = selectedMediaClip?.takeIf { videoId != null }?.let { c -> selectedMedia?.let { ReframePick(it, c.sourceAt(playhead.value).coerceIn(c.sourceStartUs, c.sourceEndUs)) } }
+        ReframeSheet(vm, state.exportSettings.aspect, videoId, pick, onDismiss = { showReframe = false })
     }
     if (showHighlights) {
         HighlightsSheet(vm, doc, state.playable ?: doc, waveforms, thumbVersion, onDismiss = { showHighlights = false })

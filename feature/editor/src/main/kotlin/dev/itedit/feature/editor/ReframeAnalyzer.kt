@@ -8,7 +8,10 @@ import android.graphics.PointF
 import android.media.FaceDetector
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import dev.itedit.core.media.EdgeTam
+import dev.itedit.core.media.SelfieSegmenter
 import dev.itedit.core.project.MediaRef
+import dev.itedit.core.project.ObjectSelect
 import dev.itedit.core.project.Reframe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -71,6 +74,64 @@ internal object ReframeAnalyzer {
         } finally {
             retriever.release()
         }
+    }
+
+    /**
+     * Follows the object [prompt] names on the picture at [pickUs] (EdgeTAM, the model download is the caller's job) and
+     * reports where it is, in the same samples as [analyze]. Frames where it is hidden give null, so the camera holds.
+     */
+    suspend fun analyzeObject(
+        context: Context,
+        uri: Uri,
+        media: MediaRef,
+        fromUs: Long,
+        toUs: Long,
+        pickUs: Long,
+        prompt: ObjectSelect.Prompt,
+        horizontal: Boolean,
+        onProgress: (Int) -> Unit,
+    ): List<Reframe.Sample> = withContext(Dispatchers.Default) {
+        val step = maxOf(STEP_US, (toUs - fromUs) / MAX_SAMPLES)
+        val times = generateSequence(fromUs) { it + step }.takeWhile { it < toUs }.toList()
+        val at = times.indexOfLast { it <= pickUs }.coerceAtLeast(0)
+        val landscape = (displayAspect(media) ?: 1f) >= 1f
+        val centers = arrayOfNulls<Float>(times.size)
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            EdgeTam.open(context).use { tam ->
+                var done = 0
+                // Forward from the pick frame, then back from it with a fresh start.
+                fun pass(order: IntProgression) {
+                    tam.reset()
+                    for ((n, i) in order.withIndex()) {
+                        kotlin.coroutines.coroutineContext.ensureActive()
+                        val raw = retriever.getScaledFrameAtTime(times[i], MediaMetadataRetriever.OPTION_CLOSEST, EdgeTam.SIDE, EdgeTam.SIDE)
+                            ?: throw IllegalStateException("Could not read the picture")
+                        val frame = upright(raw, media.rotationDegrees, landscape)
+                        val mask = if (n == 0) tam.select(prompt, frame, 0L) else tam.track(frame, n * 100L)
+                        frame.recycle()
+                        centers[i] = mask?.let { centroid(it, horizontal) }
+                        if (n == 0 && centers[i] == null) throw IllegalStateException("Nothing found there. Tap the object, or draw a line around it.")
+                        onProgress((++done * 100 / (times.size + 1)).coerceAtMost(100))
+                    }
+                }
+                pass(at until times.size)
+                if (at > 0) pass(at downTo 0)
+            }
+        } finally {
+            retriever.release()
+        }
+        times.mapIndexed { i, t -> Reframe.Sample(t, centers[i]) }
+    }
+
+    /** Middle of the mask along the pan axis, 0..1, or null when the mask is empty. */
+    private fun centroid(mask: FloatArray, horizontal: Boolean): Float? {
+        val side = SelfieSegmenter.SIDE
+        var sum = 0L
+        var n = 0
+        for (i in mask.indices) if (mask[i] > 0.5f) { sum += if (horizontal) i % side else i / side; n++ }
+        return if (n == 0) null else (sum.toFloat() / n + 0.5f) / side
     }
 
     /** Some devices hand back frames before rotation: turn them so they match the shown picture. */
