@@ -66,7 +66,7 @@ object Silences {
         cuts.sortedByDescending { it.startUs }.fold(timeline) { t, c -> Edits.rippleCut(t, c.startUs, c.endUs, newId) }
 
     /**
-     * Times (timeline µs) where sound starts after a quiet stretch of at least [minQuietUs] on the main track, in order.
+     * Times (timeline µs) where sound starts after a quiet stretch of at least [minQuietUs] on any video lane, in order.
      * The loudness limit follows each clip's own noise floor (3x its quietest tenth), never below [Settings.thresholdDb],
      * so steady background music or hiss does not hide the pauses. The first sound of the timeline counts as a start.
      */
@@ -76,7 +76,11 @@ object Silences {
         minQuietUs: Long = 250_000,
         settings: Settings = Settings(),
     ): List<Long> {
-        val main = timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO } ?: return emptyList()
+        return timeline.tracks.filter { it.kind == TrackKind.VIDEO }
+            .flatMap { trackSoundStarts(it, waveformOf, minQuietUs, settings) }.distinct().sorted()
+    }
+
+    private fun trackSoundStarts(main: dev.itedit.core.timeline.Track, waveformOf: (Clip) -> Waveform?, minQuietUs: Long, settings: Settings): List<Long> {
         val floorPeak = 10f.pow(settings.thresholdDb / 20f)
         val out = mutableListOf<Long>()
         var quietFor = Long.MAX_VALUE / 2

@@ -627,6 +627,14 @@ fun TimelineView(
                                 }
                             }
                         } else {
+                            if (track.kind == TrackKind.VIDEO && media != null && media.audioSampleRate > 0) {
+                                // Overlay video lane: waveform along the bottom of the lane, same split look as the main track.
+                                waveforms.get(media)?.let { wf ->
+                                    val bandH = h * 0.4f
+                                    drawRect(Color.Black.copy(alpha = 0.4f), Offset(l, top + h - bandH), Size(r - l, bandH))
+                                    drawWaveform(wf, clip, l, r, top + h - bandH, bandH, pxPerSecond)
+                                }
+                            }
                             if (track.kind == TrackKind.AUDIO && media != null) {
                                 waveforms.get(media)?.let { wf ->
                                     drawWaveform(wf, clip, l, r, top, h, pxPerSecond)
