@@ -1128,6 +1128,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Photo motion (P3-07) ------------------------------------------------------------------------------
 
     internal val photoMotion = PhotoMotionController(app, viewModelScope, ::toast)
+    internal val edgeTam = EdgeTamController(app, viewModelScope, ::toast)
 
     fun setClipMotion(
         clipId: String, kenBurns: dev.itedit.core.timeline.KenBurns?, parallax: dev.itedit.core.timeline.Parallax?,
@@ -1684,7 +1685,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Smart cutout: finds the object in [prompt] (box or tap) at source time [pickUs] and follows it through the clip. */
-    fun pickCutout(clip: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt, sensitivity: Float = 0.5f) {
+    fun pickCutout(clip: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt, sensitivity: Float = 0.5f, edgeTam: Boolean = false) {
         if (_cutoutBusy.value != null) return
         _cutoutBusy.value = 0
         viewModelScope.launch {
@@ -1692,7 +1693,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val id = withContext(Dispatchers.Default) {
                     CutoutMattes.buildPicked(
                         getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri),
-                        clip.sourceStartUs, clip.sourceEndUs, pickUs, prompt, sensitivity,
+                        clip.sourceStartUs, clip.sourceEndUs, pickUs, prompt, sensitivity, edgeTam = edgeTam,
                     ) { _cutoutBusy.value = it }
                 }
                 setCutout(clip.id, (clip.cutout ?: dev.itedit.core.timeline.Cutout(id)).copy(matteId = id))
