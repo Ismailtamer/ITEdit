@@ -11,10 +11,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.luminance
@@ -155,7 +154,13 @@ internal fun SettingsScreen(vm: EditorViewModel) {
                                 Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(icon.bg)
                                     .border(if (i == launcherIcon) 3.dp else 1.dp, if (i == launcherIcon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Filled.PlayArrow, null, tint = icon.fg, modifier = Modifier.size(28.dp)) }
+                            ) {
+                                Canvas(Modifier.size(52.dp)) {
+                                    // Same play triangle as the launcher drawables (42,32 / 78,54 / 42,76 on a 108 grid).
+                                    val k = size.width / 108f
+                                    drawPath(Path().apply { moveTo(42 * k, 32 * k); lineTo(78 * k, 54 * k); lineTo(42 * k, 76 * k); close() }, icon.fg)
+                                }
+                            }
                             Text(icon.name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
