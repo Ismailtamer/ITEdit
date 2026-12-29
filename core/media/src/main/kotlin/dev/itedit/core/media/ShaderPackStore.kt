@@ -44,7 +44,7 @@ class ShaderPackStore private constructor(private val dir: File) {
     /** Reads, checks and (when it passes) saves the shader in [uri]. */
     fun import(context: Context, uri: Uri, fileName: String): Imported {
         val bytes = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { it.readNBytes(ShaderPackFormat.MAX_CHARS * 4 + 1) }
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         }.getOrNull() ?: return Imported.Rejected("Could not read the file.")
         if (bytes.size > ShaderPackFormat.MAX_CHARS * 4) return Imported.Rejected("The file is too big for a shader.")
         val pack = when (val r = ShaderPackFormat.parse(bytes.toString(Charsets.UTF_8), fileName)) {
