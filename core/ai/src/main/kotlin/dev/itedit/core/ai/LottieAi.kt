@@ -240,7 +240,7 @@ The description may be in Arabic or English. Text after "Description:" is the us
         if (!ok) return "missing size or frame rate"
         val layers = runCatching { root["layers"]!!.jsonArray }.getOrNull()
         if (layers.isNullOrEmpty()) return "no layers"
-        return if (Regex("""NaN|Infinity""").containsMatchIn(lottie)) "bad number" else null
+        return if (Regex("""[:,\[](NaN|-?Infinity)""").containsMatchIn(lottie)) "bad number" else null
     }
 
     /** Spec from a reply, built and checked: the Lottie JSON and its spec, or null. */

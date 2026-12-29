@@ -73,7 +73,11 @@ internal class AnimGenController(
 
     /** The reply pasted back from the Claude app. */
     fun usePasted(reply: String) {
-        scope.launch { _state.value = withContext(Dispatchers.IO) { fromReply(reply, "Claude app") } }
+        scope.launch {
+            _state.value = withContext(Dispatchers.IO) {
+                runCatching { fromReply(reply, "Claude app") }.getOrElse { State.Failed("Couldn't save it: ${it.message ?: it.javaClass.simpleName}") }
+            }
+        }
     }
 
     private fun fromReply(reply: String, via: String): State {
