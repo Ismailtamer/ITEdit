@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -41,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +87,7 @@ import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Track
 import dev.itedit.core.timeline.TrackKind
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -168,7 +168,8 @@ private class ViewState {
 @Composable
 fun TimelineView(
     doc: ProjectDocument,
-    playheadUs: Long,
+    /** Read while drawing and in gestures only, so playback redraws the canvas without recomposing the editor. */
+    playheadUs: () -> Long,
     pxPerSecond: Float,
     selectedClipId: String?,
     thumbnails: ThumbnailCache,
@@ -194,14 +195,17 @@ fun TimelineView(
     val mediaIndex = remember(doc.media) { doc.media.associateBy { it.id } }
 
     val currentDoc by rememberUpdatedState(doc)
-    val currentPlayhead by rememberUpdatedState(playheadUs)
     val currentPps by rememberUpdatedState(pxPerSecond)
     val currentSelected by rememberUpdatedState(selectedClipId)
     val currentMulti by rememberUpdatedState(multiSelected)
 
     // Hand the view back to the view model once it shows what the gesture left behind (or after a moment).
-    SideEffect { if (view.holding && playheadUs == view.us && pxPerSecond == view.pps) view.holding = false }
-    LaunchedEffect(view.holding) { if (view.holding) { delay(400); view.holding = false } }
+    LaunchedEffect(view.holding) {
+        if (view.holding) {
+            withTimeoutOrNull(400) { snapshotFlow { playheadUs() == view.us && currentPps == view.pps }.first { it } }
+            view.holding = false
+        }
+    }
 
     val rulerPx = with(density) { RULER.toPx() }
     val gapPx = with(density) { GAP.toPx() }
@@ -265,7 +269,7 @@ fun TimelineView(
                         }
                         val doc0 = currentDoc
                         val pps0 = if (view.active || view.holding) view.pps else currentPps
-                        val playhead0 = if (view.active || view.holding) view.us else currentPlayhead
+                        val playhead0 = if (view.active || view.holding) view.us else playheadUs()
                         val centerX = size.width / 2f
                         fun xToUs(x: Float): Long = playhead0 + ((x - centerX) / pps0 * 1_000_000f).toLong()
                         fun usToX(t: Long): Float = centerX + (t - playhead0) / 1_000_000f * pps0
@@ -516,10 +520,10 @@ fun TimelineView(
             ) {
                 if (thumbnailVersion() < 0) return@Canvas // read so the canvas redraws when thumbnails arrive
                 val owned = view.active || view.holding
-                val playheadUs = if (owned) view.us else currentPlayhead
+                val playheadNow = if (owned) view.us else playheadUs()
                 val pxPerSecond = if (owned) view.pps else currentPps
                 val centerX = size.width / 2f
-                fun usToX(t: Long): Float = centerX + (t - playheadUs) / 1_000_000f * pxPerSecond
+                fun usToX(t: Long): Float = centerX + (t - playheadNow) / 1_000_000f * pxPerSecond
 
                 val tops = rowTops(doc.timeline.tracks)
                 val contentBottom = (tops.lastOrNull()?.let { it.first + it.second } ?: rulerPx) + gapPx + addLanePx
@@ -686,7 +690,7 @@ fun TimelineView(
                 }
                 } }
 
-                drawRuler(playheadUs, pxPerSecond, rulerPx, colors.onSurfaceVariant, measurer)
+                drawRuler(playheadNow, pxPerSecond, rulerPx, colors.onSurfaceVariant, measurer)
                 // Markers (P2-17): a flag on the ruler and a thin line through the tracks.
                 for (m in doc.timeline.markers) {
                     val mx = usToX(m.timeUs)

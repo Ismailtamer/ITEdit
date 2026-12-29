@@ -111,6 +111,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -201,6 +202,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
+
+    /**
+     * [state] with the playhead zeroed: the screen collects this so a playing video (the playhead moves ~60 times a
+     * second) doesn't rebuild the whole editor. Whatever follows the playhead reads [playhead] instead.
+     */
+    val screenState: StateFlow<EditorUiState> = _state
+        .map { if (it.playheadUs == 0L) it else it.copy(playheadUs = 0L) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, _state.value)
+    val playhead: StateFlow<Long> = _state.map { it.playheadUs }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
     val recents: StateFlow<List<RecentProject>> =
         store.recents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
