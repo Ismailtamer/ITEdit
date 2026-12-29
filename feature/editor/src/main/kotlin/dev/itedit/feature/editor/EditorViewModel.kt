@@ -497,6 +497,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearSceneMarks() = edit(dev.itedit.core.project.SceneMarks::clear)
 
+    /** Real SFX add-on: a sound from the bundled CC0 pack on every change found by the last scan of [clipId], on audio lanes. */
+    fun addSoundDesign(clipId: String) {
+        val clip = currentDoc()?.let { d -> runCatching { d.timeline.findClip(clipId).second }.getOrNull() } ?: return
+        val result = sceneScan.value.takeIf { it.clipId == clipId }?.result ?: return toast("Scan the clip first")
+        val tl = currentDoc()!!.timeline
+        val span = clip.startUs until clip.endUs
+        val titles = tl.tracks.filter { it.kind == dev.itedit.core.timeline.TrackKind.TEXT }.flatMap { t -> t.clips.map { it.startUs } }.filter { it in span }
+        val transitions = tl.tracks.filter { it.kind == dev.itedit.core.timeline.TrackKind.VIDEO }.flatMap { t ->
+            t.clips.flatMap { c -> listOfNotNull(c.transitionOut?.let { c.endUs - it.durationUs / 2 }, c.transitionHead?.let { c.startUs }) }
+        }.filter { it in span }
+        val cues = dev.itedit.core.project.SoundDesign.plan(result.changes, { clip.timelineAt(it) }, dev.itedit.core.project.SoundDesign.extraEvents(titles, transitions))
+        if (cues.isEmpty()) return toast("No changes found to put sounds on")
+        launchBusy {
+            val refs = withContext(Dispatchers.IO) { dev.itedit.feature.editor.SoundDesignPack.refs(getApplication()) }
+            var doc = currentDoc() ?: return@launchBusy
+            var placed = 0
+            for (cue in cues) {
+                val ref = refs[cue.sound] ?: continue
+                val r = try {
+                    dev.itedit.core.project.ImportPlanner.place(doc, listOf(ref), cue.timeUs) { UUID.randomUUID().toString() }
+                } catch (e: EditException) {
+                    continue
+                }
+                val id = r.newClipIds.firstOrNull() ?: continue
+                doc = r.document.copy(timeline = dev.itedit.core.timeline.Edits.setProp(r.document.timeline, id, dev.itedit.core.timeline.Prop.VOLUME, cue.timeUs, cue.volume))
+                placed++
+            }
+            if (placed == 0) return@launchBusy toast("Couldn't place the sounds")
+            val fresh = refs.values.filter { r -> doc.media.any { it.id == r.id && it.bundledPath == null } }
+            commit(doc)
+            toast("$placed sounds placed on audio lanes")
+            copyTemporary(MediaImporter.Batch(fresh, emptyList(), emptyList(), emptyList(), temporary = fresh.map { it.id }.toSet()))
+        }
+    }
+
 
     /** Cut to beats: main-track cuts within half a second of a beat mark move onto it (one undo step). */
     fun snapCutsToBeats() {

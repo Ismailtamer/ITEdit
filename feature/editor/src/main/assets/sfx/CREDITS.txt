@@ -1,0 +1,1 @@
+Sounds: "swipe", "snap", "close", "press", "open" from the UI SFX "minimal" pack by Yuki Capital (https://github.com/romainsimon/uisfx), CC0 1.0. Used by the Real SFX add-on (https://github.com/Clipwing/skills).
