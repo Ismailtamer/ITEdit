@@ -627,6 +627,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         uiPrefs.edit().putBoolean("pro", pro).apply()
     }
 
+    private val _adaptiveTools = MutableStateFlow(uiPrefs.getBoolean("adaptive_tools", true))
+    val adaptiveTools: StateFlow<Boolean> = _adaptiveTools.asStateFlow()
+    private val _focusMode = MutableStateFlow(uiPrefs.getBoolean("focus_mode", true))
+    val focusMode: StateFlow<Boolean> = _focusMode.asStateFlow()
+
+    fun setAdaptiveTools(on: Boolean) { _adaptiveTools.value = on; uiPrefs.edit().putBoolean("adaptive_tools", on).apply() }
+    fun setFocusMode(on: Boolean) { _focusMode.value = on; uiPrefs.edit().putBoolean("focus_mode", on).apply() }
+
     /** Adds a marker at the playhead, or removes the one there (P2-17). */
     fun toggleMarker() = edit { Edits.toggleMarker(it, _state.value.playheadUs, java.util.UUID.randomUUID().toString()) }
 

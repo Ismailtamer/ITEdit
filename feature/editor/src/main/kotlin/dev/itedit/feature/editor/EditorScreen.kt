@@ -478,6 +478,14 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val anyClip = doc.timeline.tracks.flatMap { it.clips }.firstOrNull { it.id == state.selectedClipId }
     val anyTrack = anyClip?.let { c -> doc.timeline.tracks.firstOrNull { t -> t.clips.any { it.id == c.id } } }
     val quickUsage = remember { QuickUsage(context) }
+    val adaptiveTools by vm.adaptiveTools.collectAsStateWithLifecycle()
+    val focusMode by vm.focusMode.collectAsStateWithLifecycle()
+    val selectionKind = when {
+        selectedCaption != null -> "caption"
+        titleClip != null -> "text"
+        anyTrack?.kind == TrackKind.AUDIO -> "song"
+        else -> "clip"
+    }
     val editActions = buildList {
         when {
             selectedCaption != null -> {
@@ -588,7 +596,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         QuickActionSheet(
             name,
             listOf("Edit" to editActions, "Style" to styleActions, "Video & audio" to videoActions, "Arrange" to arrangeActions)
-                .map { (g, list) -> g to list.map(quickUsage::counted) },
+                .map { (g, list) -> g to list.map { quickUsage.counted(selectionKind, it) } },
             onDismiss = { showMore = false },
         )
     }
@@ -656,12 +664,16 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     // Height cap of the preview in portrait; the handle under it drags this (video grows, timeline shrinks).
     var previewMaxDp by rememberSaveable { mutableStateOf(420f) }
     val maxPreviewDp = LocalConfiguration.current.screenHeightDp * 0.62f
-    EditorFrame(landscape, left = {
+    var showEditorSettings by remember { mutableStateOf(false) }
+    if (showEditorSettings) EditorSettingsDialog(vm, adaptiveTools, focusMode) { showEditorSettings = false }
+    val focusHidden = rememberFocusHidden(focusMode, state.isPlaying, blocked = captionPanel.open || textClip != null)
+    EditorFrame(landscape, focusHidden, left = {
         // Top bar: back, name, mode, undo, redo, export.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().focusFade(focusHidden).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { captionPanel.close(vm); vm.close() }) { Text("‹ Back") }
             Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Quick/Pro (P2-15): same project, simpler or full tool set.
+            TextButton(onClick = { showEditorSettings = true }) { Text("⚙", fontSize = 16.sp) }
             TextButton(onClick = { vm.setProMode(!proMode) }) { Text(if (proMode) "Pro" else "Quick", fontSize = 12.sp) }
             TextButton(onClick = { captionPanel.commit(vm); textPanel.draft = null; vm.undo(); captionPanel.reload(vm) }, enabled = state.history?.canUndo == true) { Text("↶", fontSize = 20.sp) }
             TextButton(onClick = { captionPanel.commit(vm); textPanel.draft = null; vm.redo(); captionPanel.reload(vm) }, enabled = state.history?.canRedo == true) { Text("↷", fontSize = 20.sp) }
@@ -854,8 +866,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 modifier = Modifier.fillMaxSize(),
             )
             if (anyClip != null) {
-                QuickBubble(
-                    quickUsage.order(
+                val (bubbleActions, suggested) = quickUsage.order(
+                        kind = selectionKind,
+                        starters = when (selectionKind) {
+                            "caption" -> listOf("Edit", "List", "Position to all")
+                            "text" -> listOf("Edit", "Text style", "Animate")
+                            "song" -> listOf("Volume", "Beats", "Clean audio")
+                            else -> listOf("Adjust", "Split", "Speed")
+                        },
+                        adaptive = adaptiveTools,
                         defaults = editActions.take(if (selectedCaption != null) 2 else 1) + listOfNotNull(
                             if (motionPhoto != null) QuickAction("🎞", "Motion") { showMotion = true } else null,
                             QuickAction("◆", "Keyframe", vm::quickKeyframe),
@@ -868,9 +887,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                             QuickAction("☑", "Select", vm::startMultiSelect),
                             QuickAction("⋯", "More") { showMore = true },
                         ),
-                    ),
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
-                )
+                    )
+                QuickBubble(bubbleActions, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), suggested)
             }
             val picked = state.multiSelect
             if (picked != null) {
@@ -979,16 +997,16 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
 /** Portrait: one column. Landscape: two columns side by side, each filling the height. */
 @Composable
-private fun EditorFrame(landscape: Boolean, left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
+private fun EditorFrame(landscape: Boolean, focusHidden: Boolean, left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
     if (landscape) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight(), content = left)
-            Column(Modifier.weight(1f).fillMaxHeight(), content = right)
+            Column(Modifier.weight(1f).fillMaxHeight().focusFade(focusHidden), content = right)
         }
     } else {
         Column(Modifier.fillMaxSize()) {
             left()
-            right()
+            Column(Modifier.weight(1f).fillMaxWidth().focusFade(focusHidden), content = right)
         }
     }
 }
