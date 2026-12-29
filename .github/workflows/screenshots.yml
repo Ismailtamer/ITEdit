@@ -22,7 +22,7 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Generate reference images
-        run: ./gradlew :feature:editor:updateDebugScreenshotTestDefaultTestSuite --console=plain
+        run: ./gradlew :feature:editor:updateDebugScreenshotTestDefaultTestSuite -Pandroid.nonTransitiveRClass=false --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: screenshot-references
