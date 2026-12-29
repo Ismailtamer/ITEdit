@@ -34,6 +34,8 @@ android {
             dependencies {
                 implementation(libs.androidx.compose.ui.tooling)
                 implementation(libs.screenshot.validation.api)
+                // Layoutlib needs this library's resource class on the render classpath.
+                implementation(libs.androidx.customview.poolingcontainer)
             }
         }
     }
