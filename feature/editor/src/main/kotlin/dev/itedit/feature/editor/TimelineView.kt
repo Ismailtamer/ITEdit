@@ -670,7 +670,7 @@ fun TimelineView(
                     drawRect(mc, Offset(mx, 2f), Size(14f, 10f))
                     drawLine(mc, Offset(mx, 2f), Offset(mx, rulerPx), strokeWidth = 2f)
                     if (m.label.isNotEmpty()) {
-                        drawText(measurer, m.label, topLeft = Offset(mx + 16f, 0f), style = TextStyle(color = mc, fontSize = 9.sp), maxLines = 1)
+                        drawText(measurer, m.label, topLeft = Offset(mx + 16f, 0f), style = TextStyle(color = mc, fontSize = 10.sp), maxLines = 1)
                     }
                 }
                 // Fixed center playhead.
@@ -829,7 +829,7 @@ private fun DrawScope.drawRuler(
         if (x > size.width) break
         drawLine(color, Offset(x, heightPx * 0.5f), Offset(x, heightPx), strokeWidth = 1.5f)
         val label = if (step < 1f) "%.2f".format(s) else "%d:%02d".format(s.toInt() / 60, s.toInt() % 60)
-        drawText(measurer, label, topLeft = Offset(x + 3f, 0f), style = TextStyle(color = color, fontSize = 9.sp))
+        drawText(measurer, label, topLeft = Offset(x + 3f, 0f), style = TextStyle(color = color, fontSize = 10.sp))
         s += step
     }
 }

@@ -82,10 +82,9 @@ internal fun CoverSheet(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
     }
     val (w, h) = vm.state.value.exportSettings.size
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Save stays pinned below the scrolling options so it is always visible.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Cover", style = MaterialTheme.typography.titleLarge)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
@@ -146,6 +145,7 @@ internal fun CoverSheet(vm: EditorViewModel, doc: ProjectDocument, playheadUs: L
                 "Added to MP4 and M4A exports as cover art (the gallery thumbnail) and used on the home screen.",
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (doc.cover != null) OutlinedButton(onClick = { vm.setVideoCover(null); onDismiss() }) { Text("Automatic") }
                 Spacer(Modifier.weight(1f))
