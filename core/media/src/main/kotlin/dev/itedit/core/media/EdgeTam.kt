@@ -61,7 +61,7 @@ class EdgeTam private constructor(private val tracker: MaskTracker) : Closeable 
         val buf = ByteBufferExtractor.extract(mask).also { it.rewind() }
         val side = SelfieSegmenter.SIDE
         val values = FloatArray(w * h)
-        when (mask.imageFormat) {
+        when (mask.containedImageProperties.firstOrNull()?.imageFormat) {
             MPImage.IMAGE_FORMAT_VEC32F1 -> {
                 val f = buf.asFloatBuffer()
                 for (i in values.indices) values[i] = f.get(i)
