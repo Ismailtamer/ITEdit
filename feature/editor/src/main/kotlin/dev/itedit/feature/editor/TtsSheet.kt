@@ -161,10 +161,13 @@ internal fun TtsSheet(vm: EditorViewModel, playheadUs: Long, onDismiss: () -> Un
         return result.second?.also { rendered = key to it }
     }
 
+    var showDub by rememberSaveable { mutableStateOf(false) }
+    if (showDub) { DubSheet(vm, onDismiss = { showDub = false; onDismiss() }); return }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Text to speech", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = { showDub = true }) { Text("Dub the captions into another language") }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = phone, onClick = { engine = "phone" }, label = { Text("Phone voices") })
                     FilterChip(selected = mine, onClick = { engine = "mine" }, label = { Text("My voices") })
