@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -97,7 +96,7 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
         }
         NavigationBar {
             NavigationBarItem(tab == 0, { tab = 0 }, { Icon(HomeIcons.Folder, null) }, label = { Text("Projects") })
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Surface(onClick = onNewProject, shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(HomeIcons.Add, "New project", tint = MaterialTheme.colorScheme.onPrimary) }
                 }
