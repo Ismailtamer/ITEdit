@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.paparazzi)
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
 }
@@ -25,19 +26,6 @@ android {
     }
     buildFeatures {
         compose = true
-    }
-    testOptions {
-        // Preview screenshot tests (src/screenshotTest). Test-only: never part of the release APK.
-        screenshotTests.create("screenshotTest") {
-            engineVersion = libs.versions.screenshotEngine.get()
-            targetVariants.add("debug")
-            dependencies {
-                implementation(libs.androidx.compose.ui.tooling)
-                implementation(libs.screenshot.validation.api)
-                // Layoutlib needs this library's resource class on the render classpath.
-                implementation(libs.androidx.customview.poolingcontainer)
-            }
-        }
     }
 }
 
@@ -70,4 +58,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.media3.ui.compose)
+
+    testImplementation(libs.junit)
 }

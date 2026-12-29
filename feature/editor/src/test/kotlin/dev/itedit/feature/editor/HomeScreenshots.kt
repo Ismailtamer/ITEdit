@@ -11,18 +11,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.tooling.preview.Preview
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import org.junit.Rule
+import org.junit.Test
 import androidx.compose.ui.unit.dp
-import com.android.tools.screenshot.PreviewTest
 import dev.itedit.core.project.LibraryItem
 import java.time.ZoneId
 
 /**
- * Screenshot tests for Home (the screen whose bottom bar once filled the whole phone). Reference images live in
- * src/screenshotTestDefaultDebug/reference; a layout change shows up as a pixel diff in the CI report.
+ * Paparazzi screenshot tests for Home (the screen whose bottom bar once filled the whole phone). Reference images live in
+ * src/test/snapshots; a layout change shows up as a pixel diff in the CI report.
  */
 private const val NOW = 1_800_000_000_000L
 private val ITEMS = listOf(
@@ -58,14 +63,14 @@ private fun HomeFrame(dark: Boolean, grid: Boolean) {
     }
 }
 
-@PreviewTest @Preview(name = "home-grid-dark", showBackground = true, widthDp = 411, heightDp = 891)
-@Composable fun HomeGridDark() = HomeFrame(dark = true, grid = true)
+class HomeScreenshots {
+    @get:Rule
+    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
-@PreviewTest @Preview(name = "home-grid-light", showBackground = true, widthDp = 411, heightDp = 891)
-@Composable fun HomeGridLight() = HomeFrame(dark = false, grid = true)
-
-@PreviewTest @Preview(name = "home-list-light", showBackground = true, widthDp = 411, heightDp = 891)
-@Composable fun HomeListLight() = HomeFrame(dark = false, grid = false)
-
-@PreviewTest @Preview(name = "home-list-dark-arabic", showBackground = true, widthDp = 411, heightDp = 891, locale = "ar")
-@Composable fun HomeListDarkArabic() = HomeFrame(dark = true, grid = false)
+    @Test fun homeGridDark() = paparazzi.snapshot { HomeFrame(dark = true, grid = true) }
+    @Test fun homeGridLight() = paparazzi.snapshot { HomeFrame(dark = false, grid = true) }
+    @Test fun homeListLight() = paparazzi.snapshot { HomeFrame(dark = false, grid = false) }
+    @Test fun homeListDarkArabic() = paparazzi.snapshot {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { HomeFrame(dark = true, grid = false) }
+    }
+}

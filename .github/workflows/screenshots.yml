@@ -1,8 +1,7 @@
-name: Screenshot tests
+name: Record screenshots
 
-# Manual only for now: layoutlib fails to render in this library module (missing androidx.customview.poolingcontainer R class).
-# Compose preview screenshot tests (feature/editor/src/screenshotTest). Manual run: regenerates the reference
-# images and uploads them as an artifact. Commit them to feature/editor/src/screenshotTestDefaultDebug/reference.
+# Manual: re-records the Home reference images and uploads them. Commit them to feature/editor/src/test/snapshots.
+# Normal CI (./gradlew test) already draws every screenshot test, so a layout that fails to render turns CI red.
 on:
   workflow_dispatch:
 
@@ -10,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  screenshots:
+  record:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -19,23 +18,10 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Generate reference images
-        run: ./gradlew :feature:editor:updateDebugScreenshotTestDefaultTestSuite -Pandroid.nonTransitiveRClass=false --console=plain
+          cache-read-only: true
+      - run: ./gradlew :feature:editor:recordPaparazziDebug --console=plain
       - uses: actions/upload-artifact@v4
         with:
-          name: screenshot-references
-          path: feature/editor/src/screenshotTest*/reference/**
-          retention-days: 7
-      - name: Show why rendering failed
-        if: failure()
-        run: grep -rh -A12 "<pre id=\"root-0-test-failure" feature/editor/build/reports/tests | cut -c1-260 | head -45
-      - name: Upload test results on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshot-test-results
-          path: |
-            feature/editor/build/test-results/**
-            feature/editor/build/reports/tests/**
+          name: screenshot-snapshots
+          path: feature/editor/src/test/snapshots/**
           retention-days: 7
