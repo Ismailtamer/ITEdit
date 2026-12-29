@@ -99,6 +99,8 @@ internal fun ShortsSheet(vm: EditorViewModel, doc: ProjectDocument, onMakeCaptio
                         }
                         // Faces stay the default; this follows an object the user taps instead (same spot at the start of each Short).
                         val first = s.items.firstOrNull { it.picked }?.moment?.startUs
+                        // A tap belongs to the picture it was made on: a different first moment means choosing again.
+                        androidx.compose.runtime.LaunchedEffect(first) { objectPrompt = null }
                         val clip = first?.let { t -> doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { t in it } }
                         val pickMedia = clip?.let { doc.mediaById(it.mediaId) }?.takeIf { it.kind == dev.itedit.core.project.MediaKind.VIDEO && it.bundledPath == null }
                         if (follow && clip != null && pickMedia != null) {
