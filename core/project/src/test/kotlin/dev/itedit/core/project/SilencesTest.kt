@@ -41,4 +41,16 @@ class SilencesTest {
         assertTrue(removed in 1_700_000L..1_800_000L, "removed $removed")
         assertEquals(3 * sec + sec / 2 - removed, after.tracks[1].clips.single().startUs)
     }
+
+    @Test
+    fun soundStartsSkipPausesAndIgnoreSteadyNoise() {
+        // Quiet-ish hiss (level 10) everywhere, speech (200) at 0-1 s and 3-4 s.
+        val noisy = Waveform(50, ByteArray(200) { i -> if (i in 50 until 150) 10 else 200.toByte() })
+        val t = Timeline(listOf(Track("v", TrackKind.VIDEO, listOf(Clip("c", "m", 0, 0, 4 * sec)))))
+        val starts = Silences.soundStarts(t, { noisy })
+        assertEquals(listOf(0L, 3 * sec), starts)
+        assertEquals(3 * sec, Silences.nextSoundStart(starts, 1 * sec))
+        assertEquals(0L, Silences.prevSoundStart(starts, 1 * sec))
+        assertEquals(null, Silences.nextSoundStart(starts, 3 * sec))
+    }
 }

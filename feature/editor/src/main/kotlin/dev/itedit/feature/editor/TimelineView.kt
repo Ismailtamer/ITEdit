@@ -603,6 +603,14 @@ fun TimelineView(
                                         }
                                     }
                                 }
+                                // Sound under the frames: the waveform in the lower third on a dark band, so thumbnails
+                                // stay readable above it and Split points are visible without separating the audio.
+                                if (media.audioSampleRate > 0) waveforms.get(media)?.let { wf ->
+                                    val bandH = h * 0.34f
+                                    val bandTop = top + h - bandH - 3f
+                                    drawRect(Color.Black.copy(alpha = 0.45f), Offset(l, bandTop), Size(r - l, bandH))
+                                    drawWaveform(wf, clip, l, r, bandTop, bandH, pxPerSecond)
+                                }
                                 // Cinema Reel film edges: dark rails with small sprocket holes, drawn only for the visible span
                                 // (a few dozen rects) and thin enough that the thumbnails stay readable.
                                 val edge = (h * 0.1f).coerceIn(3f, 7f)

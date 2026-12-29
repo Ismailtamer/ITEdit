@@ -82,6 +82,7 @@ import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.Titles
+import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Animated
 import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.timeline.Edits
@@ -835,6 +836,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 ToolPill("◀", { vm.jumpToMarker(forward = false) })
                 ToolPill("⚑ Marker", vm::toggleMarker)
                 ToolPill("▶", { vm.jumpToMarker(forward = true) })
+                val waveOf = { c: Clip -> (state.playable ?: doc).mediaById(c.mediaId)?.takeIf { it.audioSampleRate > 0 }?.let(waveforms::get) }
+                ToolPill("⇤ Sound", { vm.jumpToSound(false, waveOf) })
+                ToolPill("Sound ⇥", { vm.jumpToSound(true, waveOf) })
                 ToolPill("Ripple", { vm.edit { Edits.setRipple(it, !it.rippleEnabled) } }, selected = doc.timeline.rippleEnabled)
                 ToolPill("🔗 Link", vm::toggleLinkSelected, selected = state.selectedClipId?.let { id -> runCatching { doc.timeline.findClip(id).second.linkId != null }.getOrNull() } == true, enabled = state.selectedClipId != null)
             }
