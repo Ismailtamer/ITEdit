@@ -37,7 +37,8 @@ internal object TrendFinder {
     private fun search(q: String): List<Pair<Repo, String>> {
         val url = "https://api.github.com/search/repositories?sort=updated&per_page=10&q=" + java.net.URLEncoder.encode(q, "UTF-8")
         val items = JSONObject(get(url) ?: return emptyList()).optJSONArray("items") ?: return emptyList()
-        return (0 until items.length()).map { items.getJSONObject(it) }.map { o ->
+        return (0 until items.length()).map { items.getJSONObject(it) }
+            .filter { Trends.repoLooksSafe(it.optString("name"), it.optString("description", "")) }.map { o ->
             Repo(o.getString("full_name"), o.optString("description", "").take(140), o.optInt("stargazers_count"), o.getString("html_url")) to
                 o.optString("default_branch", "main")
         }
