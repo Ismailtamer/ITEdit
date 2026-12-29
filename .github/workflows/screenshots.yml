@@ -1,11 +1,10 @@
 name: Screenshot tests
 
+# Manual only for now: layoutlib fails to render in this library module (missing androidx.customview.poolingcontainer R class).
 # Compose preview screenshot tests (feature/editor/src/screenshotTest). Manual run: regenerates the reference
 # images and uploads them as an artifact. Commit them to feature/editor/src/screenshotTestDefaultDebug/reference.
 on:
   workflow_dispatch:
-  pull_request:
-    paths: ['feature/editor/**', 'gradle/libs.versions.toml', '.github/workflows/screenshots.yml']
 
 permissions:
   contents: read
