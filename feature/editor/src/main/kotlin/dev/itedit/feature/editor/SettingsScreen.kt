@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Path
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
@@ -67,6 +68,7 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     val palette = Personalization.palette(context)
     val corners = Personalization.corners(context)
     val serif = Personalization.serifTitles(context)
+    val iconsFilled = Personalization.iconsFilled(context)
     var launcherIcon by remember { mutableIntStateOf(LauncherIcons.current(context)) }
     var pendingIcon by remember { mutableIntStateOf(-1) }
     val mode = Personalization.mode(context)
@@ -142,6 +144,16 @@ internal fun SettingsScreen(vm: EditorViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(serif, { Personalization.setSerifTitles(context, true) }, label = { Text("Serif") })
                     FilterChip(!serif, { Personalization.setSerifTitles(context, false) }, label = { Text("Sans") })
+                }
+                Text("Icons", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf(false to "Outline", true to "Filled").forEach { (f, label) ->
+                        FilterChip(iconsFilled == f, { Personalization.setIconsFilled(context, f) }, label = { Text(label) })
+                    }
+                    // Live preview of the tool icons in the chosen style.
+                    listOf("✂" to "Split", "♪" to "Audio", "Aa" to "Text", "◐" to "Adjust").forEach { (g, l) ->
+                        AppIcons.of(g, l)?.let { Icon(it, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface) }
+                    }
                 }
                 Text("App icon", style = MaterialTheme.typography.titleSmall)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -36,6 +36,7 @@ fun ITEditTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val palette = Personalization.palette(context)
     val accent = Personalization.accent(context)
+    Personalization.iconsFilled(context) // loads the saved icon style before any tool icon is drawn
     val dark = when (Personalization.mode(context)) {
         Personalization.MODE_DARK -> true
         Personalization.MODE_LIGHT -> false
@@ -69,6 +70,7 @@ internal object Personalization {
     private var modeIndex by mutableIntStateOf(-1)
     private var cornerIndex by mutableIntStateOf(-1)
     private var serifIndex by mutableIntStateOf(-1)
+    private var iconsLoaded = false
     const val MODE_SYSTEM = 0
     const val MODE_DARK = 1
     const val MODE_LIGHT = 2
@@ -128,9 +130,20 @@ internal object Personalization {
         prefs(context).edit().putInt("serif", serifIndex).apply()
     }
 
+    fun iconsFilled(context: Context): Boolean {
+        if (!iconsLoaded) { iconsLoaded = true; AppIcons.filled = prefs(context).getBoolean("icons_filled", false) }
+        return AppIcons.filled
+    }
+
+    fun setIconsFilled(context: Context, filled: Boolean) {
+        iconsLoaded = true
+        AppIcons.filled = filled
+        prefs(context).edit().putBoolean("icons_filled", filled).apply()
+    }
+
     /** Back to Cinema Reel with the warm amber, classic corners and serif titles. Light/dark mode stays as chosen. */
     fun reset(context: Context) {
-        setPalette(context, 0); select(context, -1); setCorners(context, 1); setSerifTitles(context, true)
+        setPalette(context, 0); select(context, -1); setCorners(context, 1); setSerifTitles(context, true); setIconsFilled(context, false)
     }
 }
 

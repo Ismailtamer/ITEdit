@@ -1,5 +1,8 @@
 package dev.itedit.feature.editor
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -147,5 +150,18 @@ internal object AppIcons {
     )
 
     /** The icon for a tool, or null to draw the glyph as text. */
-    fun of(glyph: String, label: String): ImageVector? = (byLabel[label] ?: byGlyph[glyph])?.invoke()
+    fun of(glyph: String, label: String): ImageVector? {
+        val outline = (byLabel[label] ?: byGlyph[glyph])?.invoke() ?: return null
+        return if (filled) filledVariants.getOrPut(outline.name) { filledOf(outline) } else outline
+    }
+
+    /** Settings > Personalization > Icons: false = the rounded outline set above, true = the filled set. */
+    var filled by mutableStateOf(false)
+
+    private val filledVariants = HashMap<String, ImageVector>()
+
+    private fun filledOf(outline: ImageVector): ImageVector {
+        val (grid24, path) = FilledIconPaths.byName[outline.name] ?: return outline
+        return if (grid24) icon24(outline.name, path) else icon(outline.name, path)
+    }
 }
