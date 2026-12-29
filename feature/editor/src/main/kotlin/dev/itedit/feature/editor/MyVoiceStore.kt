@@ -40,6 +40,9 @@ internal class MyVoiceStore(context: Context) {
     /** Saves the server address of the active engine. */
     fun setServer(url: String) = load().let { b -> save(b.copy(servers = b.servers + (b.engine to url.trim()))) }
 
+    /** Saves the server address of engine [id] without switching the active engine. */
+    fun setServerFor(id: String, url: String) = load().let { b -> save(b.copy(servers = b.servers + (id to url.trim()))) }
+
     fun setEngine(id: String) = load().let { save(it.copy(engine = id)) }
 
     fun addEngine(e: VoiceEngine) = load().let { b -> save(b.copy(custom = b.custom.filter { it.id != e.id } + e, engine = e.id)) }
