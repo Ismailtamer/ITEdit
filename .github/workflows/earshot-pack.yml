@@ -1,0 +1,39 @@
+# Renders all Earshot designs (github.com/Leonxlnx/earshot, MIT) into a pack on the `earshot-pack` branch.
+# The app (Music sheet > Earshot) fetches index.json and downloads single sounds on demand. Monthly and on demand.
+name: Earshot pack
+
+on:
+  schedule:
+    - cron: "23 5 1 * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tools/earshot/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: earshot-pack
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install "earshot @ git+https://github.com/Leonxlnx/earshot@613c86743cc912c1dbbbf7a8c54ac472184b5b05"
+      - run: python tools/earshot/build_pack.py out
+      - name: Publish to earshot-pack branch
+        run: |
+          cd out
+          git init -q -b earshot-pack
+          git config user.name "itedit-earshot-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Earshot pack $(date -u +%F)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" earshot-pack

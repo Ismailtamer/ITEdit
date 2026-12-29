@@ -95,3 +95,12 @@ Idea from github.com/Clipwing/skills (real-sfx). In ITEdit: Scenes & match > Sca
 sound on every cut, flash, fade and sudden motion (`SoundDesign.plan`, 0.4 s apart, at most 40, louder for stronger
 changes) on audio lanes. Five sounds (swipe, snap, close, press, open; open for titles, swipe also for transitions) are bundled in `assets/sfx`, CC0, from the uisfx
 "minimal" pack (credits in `assets/sfx/CREDITS.txt`). Offline. Later: more sounds, library sounds from the Music sheet.
+
+# Earshot add-on (sounds from words)
+
+github.com/Leonxlnx/earshot (MIT) is a Python sound maker (922 designs, rendered by code) that needs ~350 MB of
+numpy/numba, so it cannot run on the phone. `.github/workflows/earshot-pack.yml` runs `tools/earshot/build_pack.py`
+monthly: every design is rendered once (mono ogg, about 30 MB in all) onto the `earshot-pack` branch with `index.json`
+and `CREDITS.md` (learned sounds come from CC0 recordings). The app lists the index in Music sheet > Earshot (words
+must all match the id or description) and downloads only the sounds you add. Lost against live Earshot: new takes,
+`build`, pitch edits, kits.
