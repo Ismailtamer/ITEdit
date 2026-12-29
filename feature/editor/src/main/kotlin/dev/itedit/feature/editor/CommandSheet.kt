@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import dev.itedit.core.ai.AiResult
 import dev.itedit.core.ai.AiRouter
 import dev.itedit.core.ai.CommandAi
+import dev.itedit.core.ai.OfflineCommands
 import dev.itedit.core.ai.UrlConnectionTransport
 import dev.itedit.core.project.EditSteps
 import dev.itedit.core.project.Fillers
@@ -76,6 +77,7 @@ internal fun CommandSheet(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var plan by remember { mutableStateOf<EditSteps.Plan?>(null) }
+    var offline by remember { mutableStateOf(false) }
     var ticked by remember { mutableStateOf(emptySet<EditSteps.Step>()) }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -89,13 +91,22 @@ internal fun CommandSheet(
         busy = true
         error = null
         plan = null
+        offline = false
         scope.launch {
             val request = CommandAi.request(text, EditSteps.sentences(doc))
             val result = withContext(Dispatchers.IO) { AiRouter(UrlConnectionTransport()).complete(settings.configs(), request) }
             busy = false
+            // No engine, no key or no internet: understand the request offline from keywords (Arabic and English).
+            val local = if (result is AiResult.Ok) null else OfflineCommands.parse(text, EditSteps.sentences(doc)).takeIf { it.steps.isNotEmpty() }
+            if (local != null) {
+                offline = true
+                plan = local
+                ticked = local.steps.filter { EditSteps.blocker(doc, it) == null }.toSet()
+                return@launch
+            }
             when (result) {
                 is AiResult.Failed -> error = result.message
-                is AiResult.Clipboard -> error = "This needs an engine with a key (Gemini is free). Set one up in AI, Engines."
+                is AiResult.Clipboard -> error = "This needs an engine with a key (Gemini is free), or use simpler words like \"remove pauses\" or \"captions yellow\" to work offline."
                 is AiResult.Ok -> {
                     val p = CommandAi.parse(result.text)
                     if (p == null) error = "The AI's answer wasn't understood. Try again or say it differently."
@@ -133,6 +144,7 @@ internal fun CommandSheet(
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 plan?.let { p ->
+                    if (offline) Text("Understood offline from keywords (no internet or key needed). Check the steps below.", style = MaterialTheme.typography.bodySmall)
                     if (p.steps.isEmpty()) Text("Nothing in the editor's tool list matches that request.", style = MaterialTheme.typography.bodyMedium)
                     p.steps.forEach { step ->
                         val blocked = EditSteps.blocker(doc, step)
