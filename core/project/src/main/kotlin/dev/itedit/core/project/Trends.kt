@@ -125,6 +125,11 @@ Keep Arabic text joined: never suggest letter-by-letter effects for lang "ar".""
         return applied.copy(bold = t.bold, fx = (current.fx?.copy(reveal = fx.reveal, camera = fx.camera, sparkle = fx.sparkle) ?: fx).takeIf { it.isOn }, presetId = preset.id)
     }
 
+    private val PIRACY = Regex("crack|keygen|key ?gen|nulled|warez|torrent|pirat|activat|patcher|license ?key|serial ?(key|number)|free ?(download|full)|full ?version|premium ?(free|unlocked)|setup[- ]free|[- ]free[- ]setup|mod ?apk|cheat|hack(ed)?\\b", RegexOption.IGNORE_CASE)
+
+    /** False for repos whose name or description looks like cracked or pirated software (a common malware lure). */
+    fun repoLooksSafe(name: String, description: String): Boolean = !PIRACY.containsMatchIn("$name $description")
+
     fun markLive(styles: List<TrendStyle>): List<TrendStyle> = styles.map { it.copy(live = true) }
 
     fun encode(styles: List<TrendStyle>): String = json.encodeToString(ListSerializer(TrendStyle.serializer()), styles)

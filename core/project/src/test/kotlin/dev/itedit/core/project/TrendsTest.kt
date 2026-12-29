@@ -24,6 +24,12 @@ class TrendsTest {
         assertEquals(false, s.live); assertEquals(true, Trends.markLive(listOf(s)).single().live)
     }
 
+    @Test fun piracyReposAreHidden() {
+        assertEquals(false, Trends.repoLooksSafe("premiere-pro-setup-free", "Adobe Premiere Pro crack download"))
+        assertEquals(false, Trends.repoLooksSafe("x", "Free full version activation"))
+        assertEquals(true, Trends.repoLooksSafe("subtitle-style-presets", "Caption presets for Premiere (MOGRT)"))
+    }
+
     @Test fun badReplyGivesNothing() { assertTrue(Trends.parse("sorry, I can't").isEmpty()) }
 
     @Test fun balanceKeepsArabicAtHalf() {
