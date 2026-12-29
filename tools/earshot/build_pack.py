@@ -23,7 +23,7 @@ def render(it):
 with cf.ThreadPoolExecutor(max_workers=2) as ex:
     done = [r for r in ex.map(render, items) if r]
 print(len(done), "rendered")
-if len(done) < len(items) * 0.9: sys.exit("too many designs failed")
+if not items or len(done) < len(items) * 0.9: sys.exit("too many designs failed")
 (out / "index.json").write_text(json.dumps(done, ensure_ascii=False, separators=(",", ":")))
 spec = importlib.util.find_spec("earshot")
 credits = []
