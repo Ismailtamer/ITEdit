@@ -172,7 +172,7 @@ class ClipJobService : Service() {
                 ClipProcess.STABILIZE -> Ffmpeg.run(ClipProcessing.stabilizeArgs(input(), out.absolutePath, from, to, bitrate), length) { p ->
                     report(request, (p * 100).toInt())
                 }
-                ClipProcess.CLEAN_AUDIO, ClipProcess.ISOLATE_VOICE, ClipProcess.NOISE_CANCEL, ClipProcess.REMOVE_WIND, ClipProcess.VOICE_ROBOT, ClipProcess.VOICE_CHIPMUNK,
+                ClipProcess.CLEAN_AUDIO, ClipProcess.POLISH_SOUND, ClipProcess.ISOLATE_VOICE, ClipProcess.NOISE_CANCEL, ClipProcess.REMOVE_WIND, ClipProcess.VOICE_ROBOT, ClipProcess.VOICE_CHIPMUNK,
                 ClipProcess.VOICE_DEEP, ClipProcess.VOICE_ECHO, ClipProcess.VOICE_RADIO ->
                     Ffmpeg.run(ClipProcessing.audioArgs(input(), out.absolutePath, request.process, hasVideo), request.media.durationUs.takeIf { it > 0 } ?: length) { p ->
                         report(request, (p * 100).toInt())
