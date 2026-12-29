@@ -38,13 +38,15 @@ object OfflineCommands {
         TransitionKind.GLITCH to listOf("glitch", "خلل"),
     )
 
+    private val UM = Regex("\\b(u+m+s?|u+h+s?|er+m*)\\b")
+
     fun parse(command: String, sentences: List<String> = emptyList()): EditSteps.Plan {
         val t = normalize(command)
         val steps = mutableListOf<EditSteps.Step>()
 
         cutSentences(t, sentences)?.let { steps += it }
         if (has(t, "silence", "pause", "dead air", "فراغ", "صمت", "سكت", "وقفه", "وقفات")) steps += EditSteps.RemoveSilences
-        if (has(t, "filler", "hesitat", "umm", "uhh", " um", " uh", "um ", "uh ", "تردد", "حشو", "احم", "اممم")) {
+        if (has(t, "filler", "hesitat", "تردد", "حشو", "احم", "اممم") || UM.containsMatchIn(t)) {
             steps += EditSteps.RemoveFillers(has(t, "you know", "i mean", "tics", "tic ", "verbal", "تكرار", "تعابير"))
         }
 
