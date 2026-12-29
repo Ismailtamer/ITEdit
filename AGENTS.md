@@ -50,6 +50,7 @@ Details live in `docs/`; read only the doc your task needs.
 ```bash
 ./gradlew :core:timeline:test :core:subtitle:test :core:project:test   # fast, no Android SDK
 ./gradlew test assembleDebug                        # what CI runs on every PR
+./gradlew :feature:editor:verifyPaparazziDebug      # Home screenshot tests (CI runs it); after an intended layout change run the "Record screenshots" workflow on your branch
 ```
 
 ## Workflow for agents

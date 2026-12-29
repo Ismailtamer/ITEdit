@@ -39,7 +39,7 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Unit tests, lint and debug APK
-        run: ./gradlew test lintDebug assembleDebug --console=plain
+        run: ./gradlew test lintDebug assembleDebug :feature:editor:verifyPaparazziDebug --console=plain
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

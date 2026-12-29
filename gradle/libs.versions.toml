@@ -3,6 +3,7 @@
 # Do not bump versions casually: see CLAUDE.md "Dependency policy".
 
 [versions]
+paparazzi = "2.0.0-alpha05"
 # whisper.cpp v1.9.6 release commit (P3-01); fetched by core/whisper CMake.
 whisperCpp = "96ec4d9823e9d0211944172da35f9f29134af990"
 # sherpa-onnx prebuilt Android libraries (speaker tags, P3-01d); fetched by core/whisper from the GitHub release.
@@ -112,6 +113,7 @@ brotli-dec = { module = "org.brotli:dec", version.ref = "brotli" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]
+paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

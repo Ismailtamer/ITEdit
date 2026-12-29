@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.paparazzi)
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
 }
@@ -57,4 +58,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.media3.ui.compose)
+
+    testImplementation(libs.junit)
 }
