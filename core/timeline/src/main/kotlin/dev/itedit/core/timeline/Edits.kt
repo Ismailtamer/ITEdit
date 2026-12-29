@@ -145,6 +145,14 @@ object Edits {
         return timeline.replaceClip(track, clip.copy(cutout = cutout))
     }
 
+    /** Cinematic focus; null removes it. */
+    fun setFocus(timeline: Timeline, clipId: String, focus: Focus?): Timeline {
+        val (track, clip) = timeline.findClip(clipId)
+        requireUnlocked(track)
+        if (focus != null && track.kind != TrackKind.VIDEO && track.kind != TrackKind.OVERLAY) throw EditException("Focus works on picture clips")
+        return timeline.replaceClip(track, clip.copy(focus = focus))
+    }
+
     /**
      * Pins a layer to a tracked subject (N-10): replaces its X and Y keyframes so it follows [samples]. The layer
      * keeps its offset from the subject at the first sample. [yDown] is true for text and sticker layers.

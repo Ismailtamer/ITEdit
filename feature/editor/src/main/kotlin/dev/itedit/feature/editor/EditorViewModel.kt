@@ -1653,6 +1653,36 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCutout(clipId: String, cutout: dev.itedit.core.timeline.Cutout?) = edit { Edits.setCutout(it, clipId, cutout) }
 
+    // ---- Cinematic focus ---------------------------------------------------------------------------------
+
+    /** Percent done while the depth is being analysed, or null. */
+    private val _focusBusy = MutableStateFlow<Int?>(null)
+    val focusBusy: StateFlow<Int?> = _focusBusy.asStateFlow()
+
+    fun setFocus(clipId: String, focus: dev.itedit.core.timeline.Focus?) = edit { Edits.setFocus(it, clipId, focus) }
+
+    /** Runs the depth model over the clip's source range and sets focus at nearness [depth] (keeping the old settings on a redo). */
+    fun buildFocus(clip: Clip, media: MediaRef, depth: Float) {
+        if (_focusBusy.value != null) return
+        _focusBusy.value = 0
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.Default) {
+                    dev.itedit.core.media.FocusDepths.build(
+                        getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs,
+                    ) { _focusBusy.value = it }
+                }
+                setFocus(clip.id, (clip.focus ?: dev.itedit.core.timeline.Focus(id, depth = depth)).copy(depthId = id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Focus analysis failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _focusBusy.value = null
+            }
+        }
+    }
+
     /** Smart cutout: finds the object in [prompt] (box or tap) at source time [pickUs] and follows it through the clip. */
     fun pickCutout(clip: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt, sensitivity: Float = 0.5f) {
         if (_cutoutBusy.value != null) return
