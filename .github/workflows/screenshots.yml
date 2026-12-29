@@ -1,0 +1,30 @@
+name: Screenshot tests
+
+# Compose preview screenshot tests (feature/editor/src/screenshotTest). Manual run: regenerates the reference
+# images and uploads them as an artifact. Commit them to feature/editor/src/screenshotTestDefaultDebug/reference.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['feature/editor/**', 'gradle/libs.versions.toml', '.github/workflows/screenshots.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Generate reference images
+        run: ./gradlew :feature:editor:updateDebugScreenshotTestDefaultTestSuite --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-references
+          path: feature/editor/src/screenshotTest*/reference/**
+          retention-days: 7

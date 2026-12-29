@@ -26,6 +26,17 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Preview screenshot tests (src/screenshotTest). Test-only: never part of the release APK.
+        screenshotTests.create("screenshotTest") {
+            engineVersion = libs.versions.screenshotEngine.get()
+            targetVariants.add("debug")
+            dependencies {
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation(libs.screenshot.validation.api)
+            }
+        }
+    }
 }
 
 dependencies {

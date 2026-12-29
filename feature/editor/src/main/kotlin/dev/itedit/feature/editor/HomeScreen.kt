@@ -89,19 +89,25 @@ import java.time.ZoneId
 internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val holder = rememberSaveableStateHolder()
+    // The holder keeps each tab's saved state (folder, search, view) while the other tab is showing.
+    HomeScaffold(tab, { tab = it }, onNewProject) {
+        holder.SaveableStateProvider(tab) { if (tab == 0) LibraryPane(vm, onNewProject) else SettingsScreen(vm) }
+    }
+}
+
+/** Home's frame: the tab content fills the space above the bottom bar (screenshot-tested). */
+@Composable
+internal fun HomeScaffold(tab: Int, onTab: (Int) -> Unit, onNewProject: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        // The holder keeps each tab's saved state (folder, search, view) while the other tab is showing.
-        Box(Modifier.weight(1f)) {
-            holder.SaveableStateProvider(tab) { if (tab == 0) LibraryPane(vm, onNewProject) else SettingsScreen(vm) }
-        }
+        Box(Modifier.weight(1f)) { content() }
         NavigationBar {
-            NavigationBarItem(tab == 0, { tab = 0 }, { Icon(HomeIcons.Folder, null) }, label = { Text("Projects") })
+            NavigationBarItem(tab == 0, { onTab(0) }, { Icon(HomeIcons.Folder, null) }, label = { Text("Projects") })
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Surface(onClick = onNewProject, shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(HomeIcons.Add, "New project", tint = MaterialTheme.colorScheme.onPrimary) }
                 }
             }
-            NavigationBarItem(tab == 1, { tab = 1 }, { Icon(HomeIcons.Settings, null) }, label = { Text("Settings") })
+            NavigationBarItem(tab == 1, { onTab(1) }, { Icon(HomeIcons.Settings, null) }, label = { Text("Settings") })
         }
     }
 }
@@ -285,7 +291,7 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
                         items(group.items, key = { it.id }) { item ->
                             Box(Modifier.recede(gridState, item.id)) {
                                 ProjectCard(
-                                    vm, item, grid, now, zone,
+                                    { m -> Cover(vm, item, m) }, item, grid, now, zone,
                                     isSelected = item.id in selection, selecting = selecting,
                                     onClick = { open(item) }, onLongClick = { toggle(item.id) }, onMore = { sheetFor = item.id },
                                 )
@@ -369,8 +375,8 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
 }
 
 @Composable
-private fun ProjectCard(
-    vm: EditorViewModel,
+internal fun ProjectCard(
+    cover: @Composable (Modifier) -> Unit,
     item: LibraryItem,
     grid: Boolean,
     now: Long,
@@ -389,7 +395,7 @@ private fun ProjectCard(
     if (grid) {
         Column(click) {
             Box {
-                Cover(vm, item, Modifier.fillMaxWidth().aspectRatio(1f))
+                cover(Modifier.fillMaxWidth().aspectRatio(1f))
                 SelectMark(selecting, isSelected, Modifier.align(Alignment.TopStart).padding(6.dp))
                 if (!selecting) MoreButton(onMore, Modifier.align(Alignment.TopEnd))
             }
@@ -399,7 +405,7 @@ private fun ProjectCard(
     } else {
         Row(click.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Cover(vm, item, Modifier.size(width = 112.dp, height = 84.dp))
+                cover(Modifier.size(width = 112.dp, height = 84.dp))
                 SelectMark(selecting, isSelected, Modifier.align(Alignment.TopStart).padding(4.dp))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

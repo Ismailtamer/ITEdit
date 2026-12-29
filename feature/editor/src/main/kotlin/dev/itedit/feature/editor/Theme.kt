@@ -259,3 +259,9 @@ private val SansType = Type.run {
 }
 
 private fun TextStyle.sans() = copy(fontFamily = FontFamily.Default)
+
+/** Fixed light or dark look without reading saved settings, for screenshot tests. */
+@Composable
+internal fun ITEditPreviewTheme(dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) Colors else LightColors, typography = Type, content = content)
+}
