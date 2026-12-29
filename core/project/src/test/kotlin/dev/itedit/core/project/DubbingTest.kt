@@ -31,6 +31,11 @@ class DubbingTest {
         assertEquals(Dubbing.MAX_SPEED, f.speed); assertTrue(f.cut)
     }
 
+    @Test fun touchingCuesStayApart() {
+        val f = Dubbing.fit(SubtitleCue(0, 2_000_000, "A"), 2_000_000, 2_000_000)
+        assertTrue(f.lengthUs <= 2_000_000 - Dubbing.GAP_US)
+    }
+
     @Test fun lastLineMayRunOnPastItsCue() {
         assertFalse(Dubbing.fit(cue, null, 3_500_000).cut)
     }

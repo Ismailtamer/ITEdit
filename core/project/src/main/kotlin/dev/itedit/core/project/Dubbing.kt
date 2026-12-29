@@ -20,6 +20,7 @@ object Dubbing {
     const val GAP_US = 80_000L
     /** How far the last line may run on past its cue. */
     const val TAIL_US = 2_000_000L
+    private const val MIN_US = 100_000L
 
     /** One take's timing: where it starts, how fast it plays and whether it still had to be cut. */
     data class Fit(val startUs: Long, val speed: Float, val lengthUs: Long, val cut: Boolean)
@@ -31,7 +32,8 @@ object Dubbing {
     /** Fits a take of [speechUs] to [cue], given where the next line starts. */
     fun fit(cue: SubtitleCue, nextStartUs: Long?, speechUs: Long): Fit {
         val cueLen = (cue.endUs - cue.startUs).coerceAtLeast(1)
-        val room = (nextStartUs?.let { it - GAP_US - cue.startUs } ?: (cueLen + TAIL_US)).coerceAtLeast(cueLen)
+        // Never past the next line, even when cues touch or overlap, so takes on one lane can't collide.
+        val room = (nextStartUs?.let { it - GAP_US - cue.startUs } ?: (cueLen + TAIL_US)).coerceAtLeast(MIN_US)
         if (speechUs <= room) return Fit(cue.startUs, 1f, speechUs, false)
         val needed = speechUs.toDouble() / room
         if (needed <= MAX_SPEED) return Fit(cue.startUs, needed.toFloat().coerceAtLeast(1f), room, false)
@@ -48,9 +50,13 @@ object Dubbing {
     /** Puts [takes] on one new audio lane [trackId]; the files are added to the project's media. */
     fun place(doc: ProjectDocument, takes: List<Take>, trackId: String, newId: () -> String): ProjectDocument {
         val frames = doc.timeline.frameRate
-        val clips = takes.map { (ref, fit) ->
-            val srcLen = (fit.lengthUs * fit.speed).toLong().coerceIn(1, ref.durationUs.coerceAtLeast(1))
-            Clip(newId(), ref.id, frames.snap(fit.startUs), 0, srcLen, speed = Speed(factor = fit.speed))
+        val starts = takes.map { frames.snap(it.fit.startUs) }
+        val clips = takes.mapIndexed { i, (ref, fit) ->
+            // Frame snapping must not push a take into the next one.
+            val room = starts.getOrNull(i + 1)?.let { it - starts[i] } ?: Long.MAX_VALUE
+            val length = minOf(fit.lengthUs, room).coerceAtLeast(1)
+            val srcLen = (length * fit.speed).toLong().coerceIn(1, ref.durationUs.coerceAtLeast(1))
+            Clip(newId(), ref.id, starts[i], 0, srcLen, speed = Speed(factor = fit.speed))
         }
         if (clips.isEmpty()) return doc
         val known = doc.media.map { it.id }.toSet()

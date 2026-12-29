@@ -65,9 +65,10 @@ internal fun DubSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val doc = vm.state.collectAsState().value.document
     val tracks = doc?.timeline?.tracks.orEmpty().filter { it.kind == TrackKind.SUBTITLE && it.clips.isNotEmpty() }
-    var trackId by rememberSaveable { mutableStateOf(tracks.firstOrNull()?.id.orEmpty()) }
-    val lines = remember(trackId, doc == null) { doc?.let { Dubbing.lines(it, trackId) }.orEmpty() }
-    val texts = remember(trackId, doc == null) { mutableStateListOf<String>().apply { addAll(lines.map { it.text }) } }
+    var pickedTrack by rememberSaveable { mutableStateOf("") }
+    val trackId = pickedTrack.ifEmpty { tracks.firstOrNull()?.id.orEmpty() }
+    val lines = remember(trackId) { doc?.let { Dubbing.lines(it, trackId) }.orEmpty() }
+    val texts = remember(trackId) { mutableStateListOf<String>().apply { addAll(lines.map { it.text }) } }
     val speakers = lines.map { it.speaker.orEmpty() }.distinct()
 
     var language by rememberSaveable { mutableStateOf("") }
@@ -176,7 +177,7 @@ internal fun DubSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                     Text("Make auto captions first. The dub follows the caption lines and their timing.")
                 } else {
                     if (tracks.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        tracks.forEachIndexed { i, t -> FilterChip(selected = t.id == trackId, enabled = !busy, onClick = { trackId = t.id }, label = { Text("Captions ${i + 1}") }) }
+                        tracks.forEachIndexed { i, t -> FilterChip(selected = t.id == trackId, enabled = !busy, onClick = { pickedTrack = t.id }, label = { Text("Captions ${i + 1}") }) }
                     }
                     OutlinedTextField(
                         value = language, onValueChange = { language = it.take(30) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
