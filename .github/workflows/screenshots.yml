@@ -28,3 +28,12 @@ jobs:
           name: screenshot-references
           path: feature/editor/src/screenshotTest*/reference/**
           retention-days: 7
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-test-results
+          path: |
+            feature/editor/build/test-results/**
+            feature/editor/build/reports/tests/**
+          retention-days: 7
