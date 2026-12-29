@@ -43,6 +43,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,6 +81,7 @@ import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.Captions
 import dev.itedit.core.project.ClipProcess
 import dev.itedit.core.project.MediaKind
+import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.PresetPart
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.TitleStyle
@@ -97,7 +100,7 @@ import dev.itedit.core.timeline.TrackKind
 /** App root: the projects home when nothing is open, otherwise the editor. */
 @Composable
 fun ITEditRoot(vm: EditorViewModel = viewModel()) {
-    val state by vm.state.collectAsStateWithLifecycle()
+    val state by vm.screenState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
@@ -172,6 +175,10 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
 @Composable
 private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: ProjectDocument, onAddMedia: () -> Unit) {
     BackHandler { vm.close() }
+    // The playhead moves while playing, so only what must follow it reads it (the timeline in its draw phase, the
+    // timecode and the preview overlays in their own composables); `state` itself carries playheadUs = 0.
+    val playhead = vm.playhead.collectAsStateWithLifecycle()
+    val playheadNow: () -> Long = remember(playhead) { { playhead.value } }
     val context = LocalContext.current
     val density = LocalDensity.current
     var thumbVersion by remember { mutableIntStateOf(0) }
@@ -215,7 +222,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
     }
     var showCover by remember { mutableStateOf(false) }
-    if (showCover) CoverSheet(vm, doc, state.playheadUs, onDismiss = { showCover = false })
+    if (showCover) CoverSheet(vm, doc, playhead.value, onDismiss = { showCover = false })
     val saveCaptions = rememberCaptionSaver(vm)
     if (showExport) {
         ExportSheet(
@@ -245,16 +252,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     val selectedMediaClip = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && !Captions.isCaption(it) }
     val gestureClip by rememberUpdatedState(selectedMediaClip)
-    val gesturePlayhead by rememberUpdatedState(state.playheadUs)
     val titleLayersNow by rememberUpdatedState(remember(doc) { Titles.layers(doc) })
     if (showAdjust && selectedMediaClip != null) {
-        AdjustSheet(vm, doc, selectedMediaClip, state.playheadUs, onDismiss = { showAdjust = false })
+        AdjustSheet(vm, doc, selectedMediaClip, playhead.value, onDismiss = { showAdjust = false })
     }
     var showColor by remember { mutableStateOf(false) }
     val selectedMedia = selectedMediaClip?.let { doc.mediaById(it.mediaId) }
     val colorClip = selectedMediaClip?.takeIf { selectedMedia != null && selectedMedia.kind != MediaKind.AUDIO }
     if (showColor && colorClip != null) {
-        ColorSheet(vm, colorClip, state.playheadUs, onDismiss = { showColor = false })
+        ColorSheet(vm, colorClip, playhead.value, onDismiss = { showColor = false })
     }
     var showEffects by remember { mutableStateOf(false) }
     if (showEffects && colorClip != null) {
@@ -282,24 +288,29 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showErase by remember { mutableStateOf(false) }
     val erasePlayable = colorClip?.let { state.playable?.mediaById(it.mediaId) }
     if (showErase && colorClip != null && erasePlayable != null) {
-        EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), onDismiss = { showErase = false })
+        EraseEditor(vm, colorClip, erasePlayable, colorClip.sourceAt(playhead.value), onDismiss = { showErase = false })
     }
     var showRetouch by remember { mutableStateOf(false) }
     if (showRetouch && colorClip != null && erasePlayable != null) {
-        RetouchSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs)) { showRetouch = false }
+        RetouchSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(playhead.value)) { showRetouch = false }
     }
     var showCutout by remember { mutableStateOf(false) }
     if (showCutout && colorClip != null && erasePlayable != null) {
-        val blendBase = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { state.playheadUs in it }
+        val blendBase = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { playhead.value in it }
             ?.takeIf { it.id != colorClip.id }?.let { b -> state.playable?.mediaById(b.mediaId)?.let { b to it } }
-        CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(state.playheadUs), keyClip != null, blendBase?.first?.let { b -> blendBase.second to b.sourceAt(state.playheadUs) }) { showCutout = false }
+        CutoutSheet(vm, colorClip, erasePlayable, colorClip.sourceAt(playhead.value), keyClip != null, blendBase?.first?.let { b -> blendBase.second to b.sourceAt(playhead.value) }) { showCutout = false }
     }
     var showTrack by remember { mutableStateOf(false) }
-    val trackBase = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { state.playheadUs in it }
-    val trackMedia = trackBase?.let { state.playable?.mediaById(it.mediaId) }?.takeIf { it.kind == MediaKind.VIDEO }
-    val trackLayer = selectedMediaClip?.takeIf { c -> state.playheadUs in c && doc.timeline.tracks.any { t -> t.kind != TrackKind.VIDEO && t.kind != TrackKind.AUDIO && t.clips.any { it.id == c.id } } }
-    if (showTrack && trackLayer != null && trackBase != null && trackMedia != null) {
-        TrackEditor(vm, trackLayer, trackBase, trackMedia, state.playheadUs, onDismiss = { showTrack = false })
+    fun trackTarget(): Triple<Clip, Clip, MediaRef>? {
+        val at = playhead.value
+        val base = doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { at in it } ?: return null
+        val media = state.playable?.mediaById(base.mediaId)?.takeIf { it.kind == MediaKind.VIDEO } ?: return null
+        val layer = selectedMediaClip?.takeIf { c -> at in c && doc.timeline.tracks.any { t -> t.kind != TrackKind.VIDEO && t.kind != TrackKind.AUDIO && t.clips.any { it.id == c.id } } }
+            ?: return null
+        return Triple(layer, base, media)
+    }
+    if (showTrack) trackTarget()?.let { (layer, base, media) ->
+        TrackEditor(vm, layer, base, media, playhead.value, onDismiss = { showTrack = false })
     }
     var showAudio by remember { mutableStateOf(false) }
     var showVoiceFx by remember { mutableStateOf(false) }
@@ -320,7 +331,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         VoiceFxSheet(onPick = { vm.processClip(audioClip.id, it) }, onDismiss = { showVoiceFx = false })
     }
     var showScopes by remember { mutableStateOf(false) }
-    if (showScopes) ScopesSheet(doc, state.playable ?: doc, state.playheadUs, onDismiss = { showScopes = false })
+    if (showScopes) ScopesSheet(doc, state.playable ?: doc, playhead.value, onDismiss = { showScopes = false })
     var showAi by remember { mutableStateOf(false) }
     var aiStartTab by remember { mutableIntStateOf(0) }
     var showSilences by remember { mutableStateOf(false) }
@@ -412,19 +423,19 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onStock = { q, at, len -> stockSpot = Triple(q, at, len); showMatch = false; showStock = true }, onDismiss = { showMatch = false })
     }
     if (showStock) {
-        StockSheet(vm, state.playheadUs, initialQuery = stockSpot?.first.orEmpty(), atUs = stockSpot?.second, maxUs = stockSpot?.third ?: 0, onDismiss = { showStock = false; stockSpot = null })
+        StockSheet(vm, playhead.value, initialQuery = stockSpot?.first.orEmpty(), atUs = stockSpot?.second, maxUs = stockSpot?.third ?: 0, onDismiss = { showStock = false; stockSpot = null })
     }
     if (showMusic) {
-        MusicSheet(vm, state.playheadUs, initialQuery = musicQuery, onDismiss = { showMusic = false; musicQuery = "" })
+        MusicSheet(vm, playhead.value, initialQuery = musicQuery, onDismiss = { showMusic = false; musicQuery = "" })
     }
     if (showTts) {
-        TtsSheet(vm, state.playheadUs, onDismiss = { showTts = false })
+        TtsSheet(vm, playhead.value, onDismiss = { showTts = false })
     }
     if (showVoiceover) {
-        VoiceoverSheet(vm, state.playheadUs, onDismiss = { showVoiceover = false })
+        VoiceoverSheet(vm, playhead.value, onDismiss = { showVoiceover = false })
     }
     if (showMixer) {
-        MixerSheet(vm, doc, state.playable ?: doc, state.playheadUs, waveforms, onDismiss = { showMixer = false })
+        MixerSheet(vm, doc, state.playable ?: doc, playhead.value, waveforms, onDismiss = { showMixer = false })
     }
     var showCanvas by remember { mutableStateOf(false) }
     val canvasClip = colorClip?.takeIf { c -> doc.timeline.tracks.any { t -> t.kind == TrackKind.VIDEO && t.clips.any { it.id == c.id } } }
@@ -467,7 +478,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         val closeBatch = { vm.copyPartToPicked(batchLead.id, batchPart); batchTool = null }
         when (batchPart) {
             PresetPart.SPEED -> SpeedSheet(vm, batchLead, onDismiss = closeBatch)
-            PresetPart.COLOR -> ColorSheet(vm, batchLead, state.playheadUs, onDismiss = closeBatch)
+            PresetPart.COLOR -> ColorSheet(vm, batchLead, playhead.value, onDismiss = closeBatch)
             else -> AudioSheet(vm, batchLead, canDuck = false, onDismiss = closeBatch)
         }
     }
@@ -476,7 +487,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     var showSubtitles by remember { mutableStateOf(false) }
     var showSubtitleTools by remember { mutableStateOf(false) }
-    if (showSubtitleTools) SubtitleToolsSheet(vm, doc, state.playheadUs, onDismiss = { showSubtitleTools = false })
+    if (showSubtitleTools) SubtitleToolsSheet(vm, doc, playhead.value, onDismiss = { showSubtitleTools = false })
     val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
     if (showAutoCaptions) {
@@ -558,7 +569,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         if (titleClip != null) add(QuickAction("Aa", "Text style") { textPanel.open(titleClip.id) })
         if (anyClip != null && anyTrack != null && anyTrack.kind != TrackKind.VIDEO && anyTrack.kind != TrackKind.AUDIO && anyTrack.kind != TrackKind.SUBTITLE) {
             add(QuickAction("◎", "Track") {
-                if (trackLayer != null && trackBase != null && trackMedia != null) showTrack = true
+                if (trackTarget() != null) showTrack = true
                 else vm.say("Put the playhead on this layer, over a video clip, to track.")
             })
         }
@@ -731,15 +742,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         // Preview: tap to play/pause; drag, pinch and rotate the selected clip or layer.
         val frameAspect = state.exportSettings.frameAspect
         var captionDrag by remember { mutableStateOf<CaptionDrag?>(null) }
-        val activeCaption = rememberActiveCaption(doc, state.playheadUs, vm.fonts, captionPanel.override, captionDrag)
-        val activeCaptionNow by rememberUpdatedState(activeCaption)
+        // The caption under the playhead is worked out by PreviewOverlays (it follows the playhead); gestures read it here.
+        val activeRef = remember { ActiveCaptionRef() }
         var alignXs by remember { mutableStateOf<List<Float>>(emptyList()) }
         var alignYs by remember { mutableStateOf<List<Float>>(emptyList()) }
         val alignRenderer = remember { dev.itedit.core.media.CaptionRenderer() }
         fun titleBoxes(w: Int, h: Int, t: Long, except: String?) = titleLayersNow
             .filter { it.clipId.isNotEmpty() && it.clipId != except && it.isActive(t) }
             .map { dev.itedit.core.media.TitleRenderer.frameBounds(w, h, it, t, null).let { r -> androidx.compose.ui.geometry.Rect(r.left, r.top, r.right, r.bottom) } }
-        val selectedCaptionNow by rememberUpdatedState(selectedCaption != null && selectedCaption.id == activeCaption?.clipId)
+        val selectedCaptionId by rememberUpdatedState(selectedCaption?.id)
         // While a text or caption panel is open (keyboard up) the preview shrinks to its share, keeping its ratio,
         // so the panel and its text box always stay visible.
         val panelOpen = captionPanel.open || textClip != null
@@ -752,7 +763,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         Box(
             (if (landscape) Modifier.aspectRatio(frameAspect) else Modifier.heightIn(max = previewMaxDp.coerceIn(160f, maxPreviewDp).dp).aspectRatio(frameAspect, matchHeightConstraintsFirst = true))
                 .background(Color.Black)
-                .layerGestures(vm, { gestureClip }, { gesturePlayhead }, onTap = {
+                .layerGestures(vm, { gestureClip }, playheadNow, onTap = {
                     val now = System.currentTimeMillis()
                     if (now - TitleTap.at > 80) {
                         if (textPanel.open || captionPanel.open) {
@@ -773,22 +784,22 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                     },
                     others = { w, h, t ->
                         if (titleLayersNow.none { it.clipId == gestureClip?.id }) emptyList()
-                        else titleBoxes(w, h, t, gestureClip?.id) + listOfNotNull(activeCaptionNow?.let { captionFraction(alignRenderer, it, w, h, t) })
+                        else titleBoxes(w, h, t, gestureClip?.id) + listOfNotNull(activeRef.value?.let { captionFraction(alignRenderer, it, w, h, t) })
                     },
                     onAlign = { xs, ys -> alignXs = xs; alignYs = ys })
                 .titleGestures(
-                    layers = { titleLayersNow }, playhead = { gesturePlayhead }, selectedId = { gestureClip?.id },
+                    layers = { titleLayersNow }, playhead = playheadNow, selectedId = { gestureClip?.id },
                     onSelect = vm::select, onEdit = editClip,
                 )
                 .captionGestures(
-                    caption = { activeCaptionNow }, playhead = { gesturePlayhead }, selected = { selectedCaptionNow },
+                    caption = { activeRef.value }, playhead = playheadNow, selected = { selectedCaptionId != null && selectedCaptionId == activeRef.value?.clipId },
                     onSelect = vm::select, onEdit = editClip, onMore = { showMore = true },
                     onDrag = { captionDrag = it }, onCommit = { vm.setCaptionPlacement(it.clipId, it.placement) },
                     onGuide = { rotationGuide = it },
                     others = { w, h, t -> titleBoxes(w, h, t, null) },
                     onAlign = { xs, ys -> alignXs = xs; alignYs = ys },
                 )
-                .cornerGestures(vm, { doc }, { gestureClip }, { gesturePlayhead }, onEdit = editClip, onMore = { showMore = true }),
+                .cornerGestures(vm, { doc }, { gestureClip }, playheadNow, onEdit = editClip, onMore = { showMore = true }),
             contentAlignment = Alignment.Center,
         ) {
             if (onExternal) {
@@ -798,10 +809,10 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 // drawn at its old size, shifted to one side, after pressing Done.
                 key(panelOpen, landscape) { PlayerSurface(player = player, modifier = Modifier.fillMaxSize()) }
             }
-            TitlePreview(textPanel.previewDoc(doc, state.exportSettings.frameAspect), state.playheadUs, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize(), settledId = selectedMediaClip?.id)
-            CaptionOverlay(doc, state.playheadUs, vm.fonts, Modifier.fillMaxSize(), override = captionPanel.override, drag = captionDrag)
-            CaptionHandlesOverlay(activeCaption, state.playheadUs, selectedCaption?.id == activeCaption?.clipId, Modifier.fillMaxSize())
-            ClipSelectionOverlay(doc, selectedMediaClip, state.playheadUs, Modifier.fillMaxSize())
+            PreviewOverlays(
+                playhead, doc, textPanel.previewDoc(doc, state.exportSettings.frameAspect), vm, selectedMediaClip,
+                selectedCaption?.id, captionPanel.override, captionDrag, activeRef,
+            )
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
             if (motionPhoto != null) {
                 // Photo selected: make Motion impossible to miss.
@@ -847,10 +858,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
 
         // Transport: timecode, frame step, play, ripple toggle.
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${formatTime(state.playheadUs)} / ${formatTime(doc.timeline.durationUs)}",
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-            )
+            TimeReadout(playhead, doc.timeline.durationUs)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { vm.stepFrames(-1) }) { Text("◀|") }
             TextButton(onClick = vm::togglePlay) { Text(if (state.isPlaying) "❚❚" else "▶", fontSize = 18.sp) }
@@ -891,7 +899,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         // Caption editing replaces the timeline so the preview above shows every change live.
         if (captionPanel.open) {
             CaptionPanel(
-                vm, doc, state.playheadUs, captionPanel,
+                vm, doc, playhead.value, captionPanel,
                 onPickFont = { showFonts = true },
                 modifier = Modifier.weight(if (landscape) 1f else 1.5f).fillMaxWidth(),
             )
@@ -902,7 +910,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             Box(Modifier.weight(1f).fillMaxWidth()) {
             TimelineView(
                 doc = state.playable ?: doc,
-                playheadUs = state.playheadUs,
+                playheadUs = playheadNow,
                 pxPerSecond = state.pxPerSecond,
                 selectedClipId = state.selectedClipId,
                 multiSelected = state.multiSelect,
@@ -1243,4 +1251,38 @@ internal fun formatTime(us: Long): String {
     val s = (totalMs / 1_000) % 60
     val cs = (totalMs % 1_000) / 10
     return "%d:%02d.%02d".format(m, s, cs)
+}
+
+/** Set by [PreviewOverlays] on each frame; read by the preview gestures when a touch lands. */
+private class ActiveCaptionRef { var value: ActiveCaption? = null }
+
+/** The preview's overlays. They follow the playhead, so they read it here and the editor around them doesn't recompose. */
+@Composable
+private fun PreviewOverlays(
+    playhead: State<Long>,
+    doc: ProjectDocument,
+    titleDoc: ProjectDocument,
+    vm: EditorViewModel,
+    selectedClip: Clip?,
+    selectedCaptionId: String?,
+    override: CaptionOverride?,
+    drag: CaptionDrag?,
+    activeRef: ActiveCaptionRef,
+) {
+    val at = playhead.value
+    val active = rememberActiveCaption(doc, at, vm.fonts, override, drag)
+    SideEffect { activeRef.value = active }
+    TitlePreview(titleDoc, at, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize(), settledId = selectedClip?.id)
+    CaptionOverlay(doc, at, vm.fonts, Modifier.fillMaxSize(), override = override, drag = drag)
+    CaptionHandlesOverlay(active, at, selectedCaptionId == active?.clipId, Modifier.fillMaxSize())
+    ClipSelectionOverlay(doc, selectedClip, at, Modifier.fillMaxSize())
+}
+
+/** Timecode; the only transport text that follows the playhead. */
+@Composable
+private fun TimeReadout(playhead: State<Long>, durationUs: Long) {
+    Text(
+        "${formatTime(playhead.value)} / ${formatTime(durationUs)}",
+        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+    )
 }
