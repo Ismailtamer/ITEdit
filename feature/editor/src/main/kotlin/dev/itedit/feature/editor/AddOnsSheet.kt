@@ -31,6 +31,7 @@ import dev.itedit.core.ai.AddOnGroup
 import dev.itedit.core.ai.AddOns
 import dev.itedit.core.ai.CobaltPlugin
 import dev.itedit.core.ai.Gradio
+import dev.itedit.core.ai.StockClips
 import dev.itedit.core.ai.VoiceEngines
 import dev.itedit.core.ytdlp.YtDlpEngine
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ internal fun AddOnsSheet(onDismiss: () -> Unit) {
                                 ytdlpNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 Text("Use it from Add media > From link.", style = MaterialTheme.typography.bodySmall)
                             }
+                            AddOns.PEXELS.id, AddOns.PIXABAY.id -> StockKeySetup(StockClips.Provider.valueOf(a.id.uppercase()), store)
                             AddOns.OPENVERSE.id -> Text("Use it from the Music sheet in any project.", style = MaterialTheme.typography.bodySmall)
                             AddOns.EARSHOT.id -> Text("Use it from the Music sheet > Sound effects > Earshot chip. Type words like \"door shut\".", style = MaterialTheme.typography.bodySmall)
                             AddOns.REAL_SFX.id -> Text("Use it on a video clip: Scenes & match > Scan clip > Add sound design.", style = MaterialTheme.typography.bodySmall)
@@ -116,4 +118,21 @@ private fun AddOnCard(a: AddOn, setup: @Composable () -> Unit) {
             setup()
         }
     }
+}
+
+/** Key entry for a stock-clip provider, with the steps to get the free key. Without a key the Stock clips sheet shows the same steps. */
+@Composable
+private fun StockKeySetup(p: StockClips.Provider, store: AiSettingsStore) {
+    val uri = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var saved by remember { mutableStateOf(false) }
+    var key by remember { mutableStateOf("") }
+    LaunchedEffect(p) { saved = store.musicKey(p.name).isNotBlank() }
+    Text(if (saved) "Key saved on this phone. Use it from Stock clips in the editor's tool rail." else "No key yet. ${p.steps}", style = MaterialTheme.typography.bodySmall)
+    TextButton({ uri.openUri(p.keyPage) }) { Text("Get the free key") }
+    OutlinedTextField(
+        key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (saved) "Replace key" else "Key") },
+        visualTransformation = PasswordVisualTransformation(),
+        trailingIcon = { TextButton({ scope.launch { store.saveMusicKey(p.name, key); key = ""; saved = store.musicKey(p.name).isNotBlank() } }, enabled = key.isNotBlank()) { Text("Save") } },
+    )
 }
