@@ -2,7 +2,7 @@ package dev.itedit.feature.editor
 
 import android.content.Context
 import dev.itedit.core.media.EdgeTam
-import dev.itedit.core.media.WhisperModels
+import dev.itedit.core.whisper.WhisperModels
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
