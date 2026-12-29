@@ -1707,6 +1707,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Object erase: EdgeTAM finds the object in [prompt] at source time [pickUs] and follows it through [clip]; [done] gets the matte id. */
+    fun eraseObject(clip: Clip, media: MediaRef, pickUs: Long, prompt: dev.itedit.core.project.ObjectSelect.Prompt, done: (String) -> Unit) {
+        if (_cutoutBusy.value != null) return
+        _cutoutBusy.value = 0
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.Default) {
+                    CutoutMattes.buildPicked(
+                        getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri),
+                        clip.sourceStartUs, clip.sourceEndUs, pickUs, prompt, edgeTam = true,
+                    ) { _cutoutBusy.value = it }
+                }
+                done(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Object erase failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _cutoutBusy.value = null
+            }
+        }
+    }
+
     /**
      * Text behind a picture element: finds the object in [prompt] on [base] at source time [pickUs], follows it through the
      * clip, and hands back the [BehindSubject] for the title or caption style to carry.

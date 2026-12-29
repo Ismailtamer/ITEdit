@@ -25,9 +25,9 @@ import java.nio.ByteBuffer
  */
 @OptIn(UnstableApi::class)
 internal class EraseEffect(private val erase: Erase, private val item: Segment.Item) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(context, erase, SourceClock(item), useHdr)
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(context, erase, SourceClock(item), useHdr, erase.matteId?.let { CutoutMattes.load(context, it) })
 
-    private class Program(private val context: Context, private val erase: Erase, private val clock: SourceClock, useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
+    private class Program(private val context: Context, private val erase: Erase, private val clock: SourceClock, useHdr: Boolean, private val matte: Matte?) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
         private val program: GlProgram = try {
             GlProgram(VERTEX, FRAGMENT)
         } catch (e: GlUtil.GlException) {
@@ -35,6 +35,7 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
         }
         private var maskTex = 0
         private var patchTex = 0
+        private var uploaded = Float.NaN
 
         init {
             program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
@@ -42,6 +43,7 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             val (w, h) = Erasing.fit(inputWidth, inputHeight, MASK_SIDE)
+            uploaded = Float.NaN
             val coverage = Erasing.mask(erase, w, h)
             val bytes = ByteBuffer.allocateDirect(w * h)
             for (c in coverage) bytes.put((c * 255f + 0.5f).toInt().toByte())
@@ -81,12 +83,38 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
             return ids[0]
         }
 
+        /** Object erase: puts the object matte for [sourceUs] (blended between two samples) into the coverage texture. */
+        private fun upload(m: Matte, sourceUs: Long) {
+            val at = dev.itedit.core.project.CutoutMath.frameAt(sourceUs, m.startUs, m.stepUs, m.count)
+            val key = at.index + at.frac
+            if (key == uploaded) return
+            val side = m.side
+            val n = side * side
+            val a = at.index * n
+            val b = minOf(at.index + 1, m.count - 1) * n
+            val bytes = ByteBuffer.allocateDirect(n)
+            for (i in 0 until n) {
+                val x = m.data[a + i].toInt() and 255
+                val y = m.data[b + i].toInt() and 255
+                bytes.put((x + (y - x) * at.frac + 0.5f).toInt().toByte())
+            }
+            bytes.position(0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTex)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, side, side, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, bytes)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            uploaded = key
+        }
+
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
                 program.use()
                 // Tracked watermark: the mask is read where the mark has moved to (texture y runs up, drift runs down).
                 val (dx, dy) = erase.offsetAt(clock.sourceUs(presentationTimeUs))
                 program.setFloatsUniform("uOff", floatArrayOf(dx, -dy))
+                if (matte != null) upload(matte, clock.sourceUs(presentationTimeUs))
+                // Object erase: the matte edge is eaten into a little so no outline of the object is left behind.
+                program.setFloatUniform("uGrow", if (matte != null) GROW else 0f)
                 program.setFloatsUniform("uSeed", floatArrayOf((presentationTimeUs / 1000 % 997).toFloat()))
                 program.setSamplerTexIdUniform("uTex", inputTexId, 0)
                 program.setSamplerTexIdUniform("uMask", maskTex, 1)
@@ -117,6 +145,9 @@ internal class EraseEffect(private val erase: Erase, private val item: Segment.I
         /** Long side of the coverage texture: plenty for watermark edges, small enough to build on every resize. */
         const val MASK_SIDE = 512
 
+        /** How far (frame width fraction) the object matte is widened. */
+        const val GROW = 0.012f
+
         const val VERTEX = """
 attribute vec4 aFramePosition;
 varying vec2 vUv;
@@ -135,8 +166,20 @@ uniform float uUsePatch;
 uniform vec2 uStep;
 uniform vec2 uOff;
 uniform float uSeed;
+uniform float uGrow;
 varying vec2 vUv;
-float maskAt(vec2 p) { p -= uOff; return texture2D(uMask, vec2(p.x, 1.0 - p.y)).r; }
+float maskAt(vec2 p) {
+  p -= uOff;
+  float m = texture2D(uMask, vec2(p.x, 1.0 - p.y)).r;
+  if (uGrow > 0.0) {
+    m = max(m, texture2D(uMask, vec2(p.x + uGrow, 1.0 - p.y)).r);
+    m = max(m, texture2D(uMask, vec2(p.x - uGrow, 1.0 - p.y)).r);
+    m = max(m, texture2D(uMask, vec2(p.x, 1.0 - p.y + uGrow)).r);
+    m = max(m, texture2D(uMask, vec2(p.x, 1.0 - p.y - uGrow)).r);
+    m = clamp((m - 0.3) * 3.0, 0.0, 1.0);
+  }
+  return m;
+}
 float hash(vec2 p) { return fract(sin(dot(p + uSeed * 0.013, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec4 c = texture2D(uTex, vUv);

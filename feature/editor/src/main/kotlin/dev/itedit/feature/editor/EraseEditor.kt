@@ -28,6 +28,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,9 +53,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.itedit.core.media.CutoutMattes
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.Inpainter
 import dev.itedit.core.project.CleanPlate
+import dev.itedit.core.project.CutoutMath
+import dev.itedit.core.project.ObjectSelect
 import dev.itedit.core.project.Erasing
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
@@ -76,7 +80,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.min
 
-private enum class EraseTool(val label: String) { BOX("▭ Box"), OVAL("◯ Oval"), BRUSH("🖌 Brush") }
+private enum class EraseTool(val label: String) { BOX("▭ Box"), OVAL("◯ Oval"), BRUSH("🖌 Brush"), TAP("👆 Tap object") }
 
 /**
  * Remove text and watermarks (P3-08b): the clip's frame at the playhead; draw boxes, ovals or brush strokes over
@@ -104,10 +108,17 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
     var detecting by remember { mutableStateOf(false) }
     var tracking by remember { mutableStateOf(false) }
     var aiStatus by remember { mutableStateOf<String?>(null) }
+    val tam by vm.edgeTam.state.collectAsState()
+    val objectBusy by vm.cutoutBusy.collectAsState()
+    // Tap or box an object: EdgeTAM finds it on this frame and follows it through the clip (a background job with a percentage).
+    fun pickObject(prompt: ObjectSelect.Prompt) {
+        if (tam != EdgeTamController.State.Ready) return vm.say("Download the EdgeTAM model first (button below).")
+        vm.eraseObject(clip, media, sourceUs, prompt) { id -> undo += erase; erase = erase.copy(matteId = id, patch = null) }
+    }
     val filled by produceState<Bitmap?>(null, frame, erase, preview) {
         val src = frame
         value = if (!preview || src == null || erase.isEmpty) null else withContext(Dispatchers.Default) {
-            erase.patch?.let { BitmapFactory.decodeFile(Inpainter.patchFile(context, it).path) } ?: fillPreview(src, erase)
+            erase.patch?.let { BitmapFactory.decodeFile(Inpainter.patchFile(context, it).path) } ?: fillPreview(context, src, erase, sourceUs)
         }
     }
 
@@ -121,12 +132,24 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                 } else {
                     Box(Modifier.aspectRatio(bmp.width.toFloat() / bmp.height)) {
                         Image((filled ?: bmp).asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                        if (!preview) EraseCanvas(erase, tool, brush, bmp.width.toFloat() / bmp.height, ::change)
+                        if (!preview) EraseCanvas(erase, tool, brush, bmp.width.toFloat() / bmp.height, ::change) { prompt -> pickObject(prompt) }
                     }
+                }
+            }
+            objectBusy?.let { ProgressLine("Finding the object in every frame…", it) }
+            if (tool == EraseTool.TAP && !preview) {
+                when (val m = tam) {
+                    EdgeTamController.State.Missing -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tap an object to remove it from the whole clip. Needs the EdgeTAM model once (about ${dev.itedit.core.media.EdgeTam.APPROX_MB} MB).", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = vm.edgeTam::download) { Text("Download") }
+                    }
+                    is EdgeTamController.State.Downloading -> ProgressLine("Downloading EdgeTAM model", m.percent.takeIf { it >= 0 })
+                    EdgeTamController.State.Ready -> Text("Tap the object, or drag a box around it. It is followed through the clip and filled from its surroundings.", color = Color.White, style = MaterialTheme.typography.bodySmall)
                 }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (t in EraseTool.entries) FilterChip(selected = tool == t && !preview, onClick = { tool = t; preview = false }, label = { Text(t.label) })
+                if (erase.matteId != null) FilterChip(selected = true, onClick = { change(erase.copy(matteId = null)) }, label = { Text("👆 Object erase ✕") })
                 FilterChip(
                     selected = false,
                     enabled = !detecting,
@@ -186,7 +209,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                 )
                 FilterChip(
                     selected = erase.track.isNotEmpty(),
-                    enabled = !tracking && (erase.track.isNotEmpty() || !erase.isEmpty),
+                    enabled = !tracking && erase.matteId == null && (erase.track.isNotEmpty() || !erase.isEmpty),
                     onClick = {
                         if (erase.track.isNotEmpty()) change(erase.copy(track = emptyList(), trackOriginUs = 0L))
                         else {
@@ -203,7 +226,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                 )
                 FilterChip(
                     selected = erase.patch != null && erase.patch?.startsWith(PLATE_PREFIX) != true,
-                    enabled = aiStatus == null && frame != null && (erase.patch != null || !erase.isEmpty),
+                    enabled = aiStatus == null && frame != null && erase.matteId == null && (erase.patch != null || !erase.isEmpty),
                     onClick = {
                         val src = frame
                         if (erase.patch != null) change(erase.copy(patch = null))
@@ -221,7 +244,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
                 val isPlate = erase.patch?.startsWith(PLATE_PREFIX) == true
                 FilterChip(
                     selected = isPlate,
-                    enabled = cleaning == null && (isPlate || (!erase.isEmpty && erase.track.isEmpty())),
+                    enabled = cleaning == null && erase.matteId == null && (isPlate || (!erase.isEmpty && erase.track.isEmpty())),
                     onClick = {
                         if (isPlate) change(erase.copy(patch = null))
                         else scope.launch {
@@ -265,7 +288,7 @@ internal fun EraseEditor(vm: EditorViewModel, clip: Clip, media: MediaRef, playh
 
 /** Drawing layer: boxes and ovals by dragging corner to corner, brush strokes, tap to remove an area. */
 @Composable
-private fun EraseCanvas(erase: Erase, tool: EraseTool, brush: Float, aspect: Float, onChange: (Erase) -> Unit) {
+private fun EraseCanvas(erase: Erase, tool: EraseTool, brush: Float, aspect: Float, onChange: (Erase) -> Unit, onPickObject: (ObjectSelect.Prompt) -> Unit) {
     val current by rememberUpdatedState(erase)
     val currentTool by rememberUpdatedState(tool)
     val currentBrush by rememberUpdatedState(brush)
@@ -277,6 +300,7 @@ private fun EraseCanvas(erase: Erase, tool: EraseTool, brush: Float, aspect: Flo
             .pointerInput(Unit) {
                 detectTapGestures { p ->
                     val x = p.x / size.width; val y = p.y / size.height
+                    if (currentTool == EraseTool.TAP) return@detectTapGestures onPickObject(ObjectSelect.Prompt.Tap(x, y))
                     val hit = current.areas.lastOrNull { x in it.x..(it.x + it.w) && y in it.y..(it.y + it.h) }
                     if (hit != null) onChange(current.copy(areas = current.areas - hit))
                     else {
@@ -291,7 +315,11 @@ private fun EraseCanvas(erase: Erase, tool: EraseTool, brush: Float, aspect: Flo
                     onDragEnd = {
                         val a = dragStart; val b = dragEnd
                         val w = size.width.toFloat(); val h = size.height.toFloat()
-                        if (currentTool == EraseTool.BRUSH) {
+                        if (currentTool == EraseTool.TAP) {
+                            if (a != null && b != null && abs(a.x - b.x) > 12f && abs(a.y - b.y) > 12f) {
+                                onPickObject(ObjectSelect.Prompt.Box(a.x / w, a.y / h, b.x / w, b.y / h))
+                            }
+                        } else if (currentTool == EraseTool.BRUSH) {
                             val pts = stroke.flatMap { listOf((it.x / w).coerceIn(0f, 1f), (it.y / h).coerceIn(0f, 1f)) }
                             if (pts.size >= 2) onChange(current.copy(strokes = current.strokes + EraseStroke(pts, currentBrush)))
                         } else if (a != null && b != null) {
@@ -336,15 +364,33 @@ private fun EraseCanvas(erase: Erase, tool: EraseTool, brush: Float, aspect: Flo
     }
 }
 
+private const val EraseGrowPx = 0.012f
+
 private fun uriOf(media: MediaRef): Uri = Uri.parse(media.bundledPath ?: media.originalUri)
 
 /** The fill on a copy of [src] at most 640 px long, with the same math as the export. */
-private fun fillPreview(src: Bitmap, erase: Erase): Bitmap {
+private fun fillPreview(context: Context, src: Bitmap, erase: Erase, sourceUs: Long): Bitmap {
     val (w, h) = Erasing.fit(src.width, src.height, 640)
     val small = Bitmap.createScaledBitmap(src, w, h, true)
     val px = IntArray(w * h)
     small.getPixels(px, 0, w, 0, 0, w, h)
-    val out = Erasing.fill(px, w, h, Erasing.mask(erase, w, h))
+    val mask = Erasing.mask(erase, w, h)
+    // Object erase: the matte for this frame is added to the marks (a little widened, like the export).
+    erase.matteId?.let { CutoutMattes.load(context, it) }?.let { m ->
+        val at = CutoutMath.frameAt(sourceUs, m.startUs, m.stepUs, m.count)
+        val side = m.side
+        val grow = (EraseGrowPx * w).toInt().coerceAtLeast(1)
+        for (y in 0 until h) for (x in 0 until w) {
+            var hit = 0f
+            for ((dx, dy) in listOf(0 to 0, grow to 0, -grow to 0, 0 to grow, 0 to -grow)) {
+                val sx = ((x + dx).coerceIn(0, w - 1) * side / w)
+                val sy = ((y + dy).coerceIn(0, h - 1) * side / h)
+                hit = maxOf(hit, (m.data[at.index * side * side + sy * side + sx].toInt() and 255) / 255f)
+            }
+            if (hit > 0.3f) mask[y * w + x] = 1f
+        }
+    }
+    val out = Erasing.fill(px, w, h, mask)
     return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
 }
 
