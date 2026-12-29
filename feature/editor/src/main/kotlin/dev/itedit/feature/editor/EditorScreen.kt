@@ -86,6 +86,7 @@ import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.Animated
 import dev.itedit.core.timeline.EditMode
 import dev.itedit.core.timeline.Edits
+import dev.itedit.core.project.Silences
 import dev.itedit.core.timeline.Timeline
 import dev.itedit.core.timeline.Track
 import dev.itedit.core.project.ExportFormat
@@ -329,6 +330,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showReframe by remember { mutableStateOf(false) }
     var showScript by remember { mutableStateOf(false) }
     var showImageGen by remember { mutableStateOf(false) }
+    var showCommand by remember { mutableStateOf(false) }
     if (showAi) {
         AiSheet(
             vm.captionAi,
@@ -340,10 +342,19 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
             onImageGen = { showAi = false; showImageGen = true },
+            onCommand = { showAi = false; showCommand = true },
             onDismiss = { showAi = false; aiStartTab = 0 },
         )
     }
     if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
+    if (showCommand) {
+        val playable = state.playable ?: doc
+        CommandSheet(
+            vm, doc, vm.captionAi.settings,
+            silences = { t -> Silences.find(t, { c -> playable.mediaById(c.mediaId)?.takeIf { it.audioSampleRate > 0 }?.let(waveforms::get) }) },
+            onDismiss = { showCommand = false },
+        )
+    }
     if (showScript) ScriptSheet(vm, doc, onDismiss = { showScript = false })
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
     if (showTranscript) TranscriptSheet(vm, doc, onMakeCaptions = { showAutoCaptions = true }, onDismiss = { showTranscript = false })

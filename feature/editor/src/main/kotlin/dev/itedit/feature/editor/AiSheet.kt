@@ -74,6 +74,7 @@ internal fun AiSheet(
     onReframe: () -> Unit,
     onScript: () -> Unit,
     onImageGen: () -> Unit,
+    onCommand: () -> Unit,
     onDismiss: () -> Unit,
     startTab: Int = 0,
 ) {
@@ -143,6 +144,7 @@ internal fun AiSheet(
                     SectionTitle("Styles and effects")
                     OutlinedButton(onClick = { showTrends = true }, modifier = Modifier.fillMaxWidth()) { Text("Update trending styles and effects") }
                     SectionTitle("Editing")
+                    Button(onClick = onCommand, modifier = Modifier.fillMaxWidth()) { Text("Tell ITEdit what to do") }
                     OutlinedButton(onClick = onScript, modifier = Modifier.fillMaxWidth()) { Text("Script to rough cut") }
                     OutlinedButton(onClick = onImageGen, modifier = Modifier.fillMaxWidth()) { Text("Generate image or sticker") }
                     OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
