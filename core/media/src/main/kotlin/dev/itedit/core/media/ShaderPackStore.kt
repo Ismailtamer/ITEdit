@@ -26,7 +26,7 @@ class ShaderPackStore private constructor(private val dir: File) {
     fun all(): List<ShaderPack> {
         val ids = dir.listFiles { f -> f.extension == "json" }?.map { it.nameWithoutExtension }.orEmpty().toSet()
         cache.keys.retainAll(ids)
-        ids.forEach { if (it !in cache) load(it) }
+        ids.forEach { if (!cache.containsKey(it)) load(it) }
         return cache.values.sortedBy { it.name.lowercase() }
     }
 
