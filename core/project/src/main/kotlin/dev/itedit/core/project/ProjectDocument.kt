@@ -33,6 +33,8 @@ data class ProjectDocument(
     val words: Map<String, List<SpokenWord>> = emptyMap(),
     /** Cover chosen in the editor ([VideoCover]); null uses the automatic cover. Additive: no schema bump. */
     val cover: VideoCover? = null,
+    /** Frame shape (an AspectRatio name) a project starts with, e.g. PORTRAIT_9_16 for Shorts; null keeps the source shape. Additive. */
+    val outputAspect: String? = null,
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 

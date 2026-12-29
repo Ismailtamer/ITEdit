@@ -71,6 +71,7 @@ internal fun AiSheet(
     onHighlights: () -> Unit,
     onFillers: () -> Unit,
     onTranscript: () -> Unit,
+    onShorts: () -> Unit,
     onReframe: () -> Unit,
     onScript: () -> Unit,
     onImageGen: () -> Unit,
@@ -148,6 +149,7 @@ internal fun AiSheet(
                     OutlinedButton(onClick = onSilences, modifier = Modifier.fillMaxWidth()) { Text("Remove silences (on this phone)") }
                     OutlinedButton(onClick = onHighlights, modifier = Modifier.fillMaxWidth()) { Text("Auto highlights from long footage (on this phone)") }
                     OutlinedButton(onClick = onTranscript, modifier = Modifier.fillMaxWidth()) { Text("Edit by text: delete words to cut the video") }
+                    OutlinedButton(onClick = onShorts, modifier = Modifier.fillMaxWidth()) { Text("Shorts: turn a long video into vertical clips") }
                     OutlinedButton(onClick = onFillers, modifier = Modifier.fillMaxWidth()) { Text("Cut filler words: um, uh (on this phone)") }
                     OutlinedButton(onClick = onReframe, modifier = Modifier.fillMaxWidth()) { Text("Auto-reframe, e.g. 16:9 to 9:16 (on this phone)") }
                     Text(
