@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,12 +26,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +97,11 @@ internal fun HomeScreen(vm: EditorViewModel, onNewProject: () -> Unit) {
         }
         NavigationBar {
             NavigationBarItem(tab == 0, { tab = 0 }, { Icon(HomeIcons.Folder, null) }, label = { Text("Projects") })
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Surface(onClick = onNewProject, shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(HomeIcons.Add, "New project", tint = MaterialTheme.colorScheme.onPrimary) }
+                }
+            }
             NavigationBarItem(tab == 1, { tab = 1 }, { Icon(HomeIcons.Settings, null) }, label = { Text("Settings") })
         }
     }
@@ -206,13 +212,6 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             )
         }
-        if (view == LibraryView.PROJECTS && !selecting) {
-            Button(onClick = onNewProject, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Icon(HomeIcons.Add, null)
-                Spacer(Modifier.width(8.dp))
-                Text("New project")
-            }
-        }
         // ---- View and folder chips
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -258,13 +257,23 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
                 EmptyLibrary(view, query.isNotBlank(), Modifier.align(Alignment.Center))
             } else {
                 val wide = LocalConfiguration.current.screenWidthDp >= 600
+                val gridState = rememberLazyGridState()
+                val hero = if (view == LibraryView.PROJECTS && !selecting && query.isBlank() && folder == null) {
+                    groups.flatMap { it.items }.maxByOrNull { it.editedAtMs }
+                } else null
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = if (grid) GridCells.Adaptive(if (wide) 180.dp else 150.dp) else GridCells.Fixed(if (wide) 2 else 1),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    hero?.let { h ->
+                        item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
+                            ContinueHero(vm, h, now, zone, onClick = { open(h) })
+                        }
+                    }
                     groups.forEach { group ->
                         group.section?.let { section ->
                             item(key = "h-$section", span = { GridItemSpan(maxLineSpan) }) {
@@ -275,11 +284,13 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
                             }
                         }
                         items(group.items, key = { it.id }) { item ->
-                            ProjectCard(
-                                vm, item, grid, now, zone,
-                                isSelected = item.id in selection, selecting = selecting,
-                                onClick = { open(item) }, onLongClick = { toggle(item.id) }, onMore = { sheetFor = item.id },
-                            )
+                            Box(Modifier.recede(gridState, item.id)) {
+                                ProjectCard(
+                                    vm, item, grid, now, zone,
+                                    isSelected = item.id in selection, selecting = selecting,
+                                    onClick = { open(item) }, onLongClick = { toggle(item.id) }, onMore = { sheetFor = item.id },
+                                )
+                            }
                         }
                     }
                 }
@@ -464,7 +475,7 @@ private fun EmptyLibrary(view: LibraryView, searched: Boolean, modifier: Modifie
             searched -> "No projects match that search."
             view == LibraryView.TEMPLATES -> "No templates yet. Open ⋯ on a project and choose Save as template."
             view == LibraryView.TRASH -> "Nothing was deleted recently."
-            else -> "No projects yet. Tap New project to start, or import an .itedit archive from ⋮."
+            else -> "No projects yet. Tap + to start, or import an .itedit archive from ⋮."
         },
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(32.dp),
@@ -641,6 +652,7 @@ internal object HomeIcons {
         .build()
 
     val Add = TrackIcons.Add
+    val Play = icon("play", "M8,5v14l11,-7z")
     val Settings = icon("settings", "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z")
     val More = icon("more_horiz", "M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z")
     val MoreVert = icon("more_vert", "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z")
