@@ -37,6 +37,7 @@ object CaptionBatch {
      */
     fun split(doc: ProjectDocument, clipId: String, atUs: Long, newId: () -> String, textCut: Int? = null): Pair<ProjectDocument, String> {
         val (track, clip) = caption(doc, clipId)
+        if (Captions.isQuran(doc, clip)) throw EditException("Verse captions can't be split: add the verses again with fewer words per line")
         val cut = doc.timeline.frameRate.snap(atUs)
         if (cut <= clip.startUs || cut >= clip.endUs) throw EditException("Put the playhead inside the caption to split it")
         val text = Captions.text(doc, clip)
@@ -59,7 +60,7 @@ object CaptionBatch {
         return ordered(doc, clipIds).fold(doc) { d, id ->
             val (_, clip) = caption(d, id)
             val mid = fr.snap(clip.startUs + clip.durationUs / 2)
-            if (mid <= clip.startUs || mid >= clip.endUs) d else split(d, id, mid, newId).first
+            if (mid <= clip.startUs || mid >= clip.endUs || Captions.isQuran(d, clip)) d else split(d, id, mid, newId).first
         }
     }
 
@@ -143,6 +144,7 @@ object CaptionBatch {
     }
 
     private fun merge(doc: ProjectDocument, track: Track, first: Clip, second: Clip): ProjectDocument {
+        if (Captions.isQuran(doc, first) || Captions.isQuran(doc, second)) return doc
         // Reuse the first caption's text entry only if nothing else (on any track) shares it.
         val uses = doc.timeline.tracks.sumOf { t -> t.clips.count { it.mediaId == first.mediaId } }
         val mediaId = first.mediaId.takeIf { uses == 1 }
