@@ -14,6 +14,7 @@ import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
 import dev.itedit.core.media.SpectrumStore
+import dev.itedit.core.project.Dubbing
 import dev.itedit.core.project.ElementCatalog
 import dev.itedit.core.project.VideoCover
 import dev.itedit.core.project.AspectRatio
@@ -555,6 +556,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         commit(placed.document)
         placed.newClipIds.firstOrNull()?.let(::select)
         copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
+    }
+
+    /** Auto dubbing: the takes go on one new audio lane and the original sound is set to [duckTo] (null keeps it), one undo step. */
+    fun addDub(takes: List<Dubbing.Take>, duckTo: Float?) = launchBusy {
+        val doc = currentDoc() ?: return@launchBusy
+        var next = Dubbing.place(doc, takes, "dub-" + newId().take(6), ::newId)
+        if (duckTo != null) next = Dubbing.duckOriginal(next, duckTo)
+        commit(next)
+        copyTemporary(MediaImporter.Batch(takes.map { it.ref }, emptyList(), emptyList(), emptyList(), temporary = takes.map { it.ref.id }.toSet()))
+        toast("Dub added on its own audio lane")
     }
 
     /**
