@@ -30,7 +30,7 @@ jobs:
           retention-days: 7
       - name: Show why rendering failed
         if: failure()
-        run: grep -rh -A14 "<failure" feature/editor/build/test-results | cut -c1-300 | head -60
+        run: grep -rhiE "exception|caused by|error|message=" feature/editor/build/test-results feature/editor/build/reports/tests 2>/dev/null | cut -c1-300 | sort -u | head -40
       - name: Upload test results on failure
         if: failure()
         uses: actions/upload-artifact@v4
