@@ -49,6 +49,7 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     var showOnline by rememberSaveable { mutableStateOf(false) }
     var showAi by rememberSaveable { mutableStateOf(false) }
     var showTrends by rememberSaveable { mutableStateOf(false) }
+    var showAddOns by rememberSaveable { mutableStateOf(false) }
     var grid by remember { mutableStateOf(vm.homeGrid) }
     var sort by remember { mutableStateOf(vm.homeSort) }
     val accent = Personalization.selected(context)
@@ -60,6 +61,7 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     if (showBackup) BackupSheet(vm, onDismiss = { showBackup = false })
     if (showOnline) OnlineTemplatesSheet(vm, onDismiss = { showOnline = false })
     if (showAi) AiConfigSheet(vm.captionAi, onDismiss = { showAi = false })
+    if (showAddOns) AddOnsSheet(onDismiss = { showAddOns = false })
     if (showTrends) TrendsSheet(vm.captionAi.settings, onAdopted = {}, onDismiss = { showTrends = false })
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -105,6 +107,11 @@ internal fun SettingsScreen(vm: EditorViewModel) {
                 HorizontalDivider()
                 SettingRow("Update trending styles and effects", "Fetch the latest caption styles and effects") { showTrends = true }
             }
+        }
+
+        SectionTitle("Add-ons and connectors")
+        Card(Modifier.fillMaxWidth()) {
+            SettingRow("Add-ons and connectors", "Voice engines, link downloaders and sound libraries: set them up once, use them in any project") { showAddOns = true }
         }
 
         SectionTitle("Library and data")
