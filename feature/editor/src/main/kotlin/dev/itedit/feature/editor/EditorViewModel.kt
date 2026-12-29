@@ -673,7 +673,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _adaptiveTools = MutableStateFlow(uiPrefs.getBoolean("adaptive_tools", true))
     val adaptiveTools: StateFlow<Boolean> = _adaptiveTools.asStateFlow()
-    private val _focusMode = MutableStateFlow(uiPrefs.getBoolean("focus_mode", true))
+    private val _focusMode = MutableStateFlow(uiPrefs.getBoolean("focus_mode", false))
     val focusMode: StateFlow<Boolean> = _focusMode.asStateFlow()
 
     fun setAdaptiveTools(on: Boolean) { _adaptiveTools.value = on; uiPrefs.edit().putBoolean("adaptive_tools", on).apply() }
