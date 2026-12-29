@@ -15,8 +15,8 @@ object CaptionAi {
     private const val BREAK = " <br> "
     private val LINE = Regex("""^\s*(\d+)\s*[|:.)\]-]\s?(.*)$""")
 
-    /** Cues per request, so a reply fits in free-tier output limits. */
-    const val CHUNK = 120
+    /** Cues per request. Small enough that a reply is quick and parts can run side by side (reply time grows with its length). */
+    const val CHUNK = 40
 
     /**
      * [language] is the target and [from] the main source language ("" = detect each line); both may be names from
