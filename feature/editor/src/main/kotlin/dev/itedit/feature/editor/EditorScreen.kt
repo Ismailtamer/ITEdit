@@ -1123,8 +1123,10 @@ private fun ToolRail(
 
 @Composable
 private fun RailItem(glyph: String, label: String, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.width(72.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.pressScale(source).width(72.dp)
+            .clickable(source, androidx.compose.foundation.LocalIndication.current, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

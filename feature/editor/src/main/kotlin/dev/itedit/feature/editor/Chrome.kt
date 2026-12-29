@@ -3,6 +3,14 @@ package dev.itedit.feature.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,11 +77,12 @@ internal fun ToolPill(
         selected -> c.onPrimary
         else -> c.onSurface
     }
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.height(32.dp).clip(shape)
+        Modifier.pressScale(source).height(32.dp).clip(shape)
             .background(if (selected) c.primary else c.surfaceContainerHigh)
             .border(1.dp, if (selected) c.primary else c.outlineVariant, shape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(source, LocalIndication.current, enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -81,6 +90,24 @@ internal fun ToolPill(
         if (leading != null) CompositionLocalProvider(LocalContentColor provides fg, content = leading)
         Text(label, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
+}
+
+/**
+ * Springy press feedback: the control dips slightly while a finger is down. Skipped when the phone's animations are
+ * turned off (Settings > Accessibility > Remove animations), so it respects reduced motion. Pass the same [source] to clickable.
+ */
+@Composable
+internal fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val context = LocalContext.current
+    val animated = remember {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
+    val scale by animateFloatAsState(
+        if (pressed && animated) 0.94f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "press",
+    )
+    return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 /** Percent from a count, clamped to 0..100. */
