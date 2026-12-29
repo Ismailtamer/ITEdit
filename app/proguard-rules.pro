@@ -17,3 +17,10 @@
 -dontwarn com.fasterxml.jackson.databind.**
 -dontwarn java.beans.**
 -dontwarn org.w3c.dom.bootstrap.**
+
+# MediaPipe Mask Tracker (EdgeTAM): its JNI code looks up the Java classes and methods by name. The data transport
+# (telemetry) and language-model libraries are excluded from the build on purpose, so their references are not an error.
+-keep class com.google.mediapipe.** { *; }
+-keep class com.google.protobuf.** { *; }
+-dontwarn com.google.android.datatransport.**
+-dontwarn com.google.ai.edge.litertlm.**
