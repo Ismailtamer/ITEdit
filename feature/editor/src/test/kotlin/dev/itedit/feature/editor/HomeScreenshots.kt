@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -40,7 +41,7 @@ private val ITEMS = listOf(
 @Composable
 private fun HomeFrame(dark: Boolean, grid: Boolean) {
     ITEditPreviewTheme(dark) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             HomeScaffold(tab = 0, onTab = {}, onNewProject = {}) {
                 LazyVerticalGrid(
                     columns = if (grid) GridCells.Fixed(2) else GridCells.Fixed(1),
