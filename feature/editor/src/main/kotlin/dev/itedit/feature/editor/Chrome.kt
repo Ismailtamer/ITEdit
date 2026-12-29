@@ -86,31 +86,41 @@ internal fun ToolPill(
 /** Percent from a count, clamped to 0..100. */
 internal fun percentOf(done: Int, total: Int): Int = if (total <= 0) 0 else (done * 100 / total).coerceIn(0, 100)
 
+/** Time-based guess for a step that can't be measured: climbs fast, then slows, and never passes 95 before it ends. */
+internal fun estimatedPercent(elapsedMs: Long): Int = (95 * (1 - kotlin.math.exp(-elapsedMs / 20_000.0))).toInt()
+
 /**
  * A long job's progress: what is happening on the left, the percentage on the right, and the bar underneath.
- * A null [percent] means the step can't be measured, so the bar moves without a number.
+ * A null [percent] means the step can't be measured, so it shows a clearly marked estimate ("about N%").
  */
 @Composable
 internal fun ProgressLine(label: String, percent: Int?, modifier: Modifier = Modifier) {
+    var guess by remember { mutableStateOf(0) }
+    if (percent == null) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val start = System.currentTimeMillis()
+            while (true) {
+                guess = estimatedPercent(System.currentTimeMillis() - start)
+                kotlinx.coroutines.delay(500)
+            }
+        }
+    }
+    val shown = percent ?: guess
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (percent != null) {
+            run {
                 Text(
-                    "$percent%", Modifier.padding(start = 8.dp),
+                    if (percent != null) "$shown%" else "about $shown%", Modifier.padding(start = 8.dp),
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
-        if (percent != null) {
-            LinearProgressIndicator(progress = { percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
-        } else {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
+        LinearProgressIndicator(progress = { shown.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
     }
 }
 

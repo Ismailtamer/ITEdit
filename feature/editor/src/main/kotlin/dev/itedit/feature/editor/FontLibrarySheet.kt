@@ -24,7 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -195,7 +194,7 @@ private fun MyFonts(vm: EditorViewModel, state: EditorUiState, onImport: () -> U
             }
         }
     }
-    if (EditorViewModel.IMPORTING in state.fontsBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (EditorViewModel.IMPORTING in state.fontsBusy) ProgressLine("Importing fonts…", null)
     PullToRefreshBox(isRefreshing = state.fontsRefreshing, onRefresh = vm::refreshFonts, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize()) {
             if (fonts.isEmpty() && !state.fontsRefreshing) {
@@ -437,7 +436,7 @@ private fun WebFontsTab(vm: EditorViewModel, state: EditorUiState) {
         trailingIcon = { TextButton(onClick = scan, enabled = url.isNotBlank() && !loading) { Text("Find fonts") } },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
     )
-    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading) ProgressLine("Loading…", null)
     if (!found.isNullOrEmpty()) {
         OutlinedTextField(
             value = filter,
