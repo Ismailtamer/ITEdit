@@ -603,6 +603,19 @@ fun TimelineView(
                                         }
                                     }
                                 }
+                                // Cinema Reel film edges: dark rails with small sprocket holes, drawn only for the visible span
+                                // (a few dozen rects) and thin enough that the thumbnails stay readable.
+                                val edge = (h * 0.1f).coerceIn(3f, 7f)
+                                drawRect(Color.Black.copy(alpha = 0.6f), Offset(l, top), Size(r - l, edge))
+                                drawRect(Color.Black.copy(alpha = 0.6f), Offset(l, top + h - edge), Size(r - l, edge))
+                                val hole = edge * 0.5f
+                                var hx = maxOf(l, 0f) + edge
+                                val end = minOf(r, size.width) - edge
+                                while (hx < end) {
+                                    drawRect(Color.White.copy(alpha = 0.35f), Offset(hx, top + (edge - hole) / 2f), Size(hole, hole))
+                                    drawRect(Color.White.copy(alpha = 0.35f), Offset(hx, top + h - edge + (edge - hole) / 2f), Size(hole, hole))
+                                    hx += edge * 3f
+                                }
                             }
                         } else {
                             if (track.kind == TrackKind.AUDIO && media != null) {
