@@ -338,6 +338,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showHighlights by remember { mutableStateOf(false) }
     var showFillers by remember { mutableStateOf(false) }
     var showTranscript by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
     var showShorts by remember { mutableStateOf(false) }
     var showAutoCaptions by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
@@ -353,6 +354,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onHighlights = { showAi = false; showHighlights = true },
             onFillers = { showAi = false; showFillers = true },
             onTranscript = { showAi = false; showTranscript = true },
+            onSearch = { showAi = false; showSearch = true },
             onShorts = { showAi = false; showShorts = true },
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
@@ -378,6 +380,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     }
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
     if (showShorts) ShortsSheet(vm, doc, onMakeCaptions = { showAutoCaptions = true }, onDismiss = { showShorts = false })
+    if (showSearch) FootageSearchSheet(vm, doc, onMakeCaptions = { showAutoCaptions = true }, onDismiss = { showSearch = false })
     if (showTranscript) TranscriptSheet(vm, doc, onMakeCaptions = { showAutoCaptions = true }, onDismiss = { showTranscript = false })
     if (showReframe) {
         val videoId = selectedMediaClip?.takeIf { selectedMedia?.kind == MediaKind.VIDEO }?.id
