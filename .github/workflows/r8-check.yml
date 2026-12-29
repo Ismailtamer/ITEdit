@@ -1,0 +1,26 @@
+# The normal PR build never runs R8, so a dependency or keep-rule change can break only the release build on main.
+# When such files change, run the minified release build (no signing needed) before merge.
+name: R8 release check
+on:
+  pull_request:
+    paths:
+      - "gradle/libs.versions.toml"
+      - "**/build.gradle.kts"
+      - "app/proguard-rules.pro"
+      - ".github/workflows/r8-check.yml"
+concurrency:
+  group: r8-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  r8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-read-only: true }
+      - run: ./gradlew :app:minifyReleaseWithR8 --console=plain
