@@ -84,6 +84,7 @@ internal fun AddOnsSheet(onDismiss: () -> Unit) {
                                 Text("Use it from Add media > From link.", style = MaterialTheme.typography.bodySmall)
                             }
                             AddOns.OPENVERSE.id -> Text("Use it from the Music sheet in any project.", style = MaterialTheme.typography.bodySmall)
+                            AddOns.REAL_SFX.id -> Text("Use it on a video clip: Scenes & match > Scan clip > Add sound design.", style = MaterialTheme.typography.bodySmall)
                             else -> book.engines.firstOrNull { it.id == a.id }?.let { e ->
                                 var server by remember(book) { mutableStateOf(book.serverFor(e)) }
                                 OutlinedTextField(

@@ -78,6 +78,10 @@ internal fun MatchSheet(vm: EditorViewModel, clip: Clip, onMusic: (String) -> Un
                 )
                 val moves = result.scenes.groupBy { it.move }.mapValues { (_, v) -> v.sumOf { it.durationUs } }.entries.sortedByDescending { it.value }.take(3)
                 Text("Camera: " + moves.joinToString(", ") { it.key.label.lowercase() }, style = MaterialTheme.typography.bodySmall)
+                if (result.changes.isNotEmpty()) {
+                    OutlinedButton(onClick = { vm.addSoundDesign(clip.id); onDismiss() }) { Text("Add sound design (Real SFX)") }
+                    Text("Puts a short real sound on every change, on audio lanes you can edit. CC0 sounds, offline.", style = MaterialTheme.typography.bodySmall)
+                }
             }
             OutlinedTextField(
                 value = script, onValueChange = { script = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,

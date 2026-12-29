@@ -24,9 +24,15 @@ object AddOns {
         "https://github.com/WordPress/openverse", "Mixed Creative Commons, shown per track",
     )
 
+    val REAL_SFX = AddOn(
+        "realsfx", AddOnGroup.SOUND, "Real SFX (auto sound design)",
+        "Finds the cuts, flashes, fades and sudden motion in a clip and puts a short real sound on each, on audio lanes you can edit. Bundled CC0 sounds, works offline.",
+        "https://github.com/Clipwing/skills", "Skill: see repo; sounds: CC0 (uisfx)",
+    )
+
     val all: List<AddOn> = VoiceEngines.BUILT_IN.map {
         AddOn(it.id, AddOnGroup.VOICE, it.name, it.note, it.repo, it.license)
-    } + YTDLP + COBALT + OPENVERSE
+    } + YTDLP + COBALT + OPENVERSE + REAL_SFX
 
     fun inGroup(g: AddOnGroup) = all.filter { it.group == g }
 }
