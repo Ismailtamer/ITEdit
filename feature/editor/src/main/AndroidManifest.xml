@@ -25,6 +25,11 @@
             android:name=".ProxyService"
             android:exported="false"
             android:foregroundServiceType="mediaProcessing|dataSync" />
+        <!-- Keeps caption translation/cleanup running when the user leaves the app. -->
+        <service
+            android:name=".AiJobService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Library backup to a file in Google Drive (or anywhere the user picked). -->
         <service
             android:name=".BackupService"

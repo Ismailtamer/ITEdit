@@ -69,9 +69,13 @@ internal class CaptionAiController(
         data class ScriptPicks(val picks: Map<Int, RoughCut.Take>, val via: String) : State
     }
 
-    private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
-    private var job: Job? = null
+
+    private companion object {
+        // Shared by every controller, so a job started before the editor was closed shows its result on return.
+        val _state = MutableStateFlow<State>(State.Idle)
+        @Volatile var job: Job? = null
+    }
 
     private fun source(ids: Set<String> = selection()): Source? {
         val d = doc() ?: return null
@@ -92,7 +96,9 @@ internal class CaptionAiController(
     ) {
         if (job?.isActive == true) return
         val src = source(ids ?: selection()) ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
-        job = scope.launch {
+        job = AiJobs.scope.launch {
+            AiJobs.begin(context, "Working on captions")
+            try {
             // Added translation engines (P3-01f) go first for translation.
             val configs = withContext(Dispatchers.IO) {
                 if (task == CaptionAi.Task.TRANSLATE) settings.translationConfigs() + settings.configs() else settings.configs()
@@ -131,6 +137,9 @@ internal class CaptionAiController(
                 }
             }
             review(src, CaptionAi.compare(src.cues, edited), via, newTrack)
+            } finally {
+                AiJobs.end()
+            }
         }
     }
 
@@ -138,7 +147,8 @@ internal class CaptionAiController(
     fun translateOnDevice(language: String, newTrack: Boolean, ids: Set<String>? = null) {
         if (job?.isActive == true) return
         val src = source(ids ?: selection()) ?: return toast(if (selection().isEmpty()) "Add captions first" else "The selection has no captions; make auto captions for it first")
-        job = scope.launch {
+        job = AiJobs.scope.launch {
+            AiJobs.begin(context, "Translating captions")
             try {
                 val out = GoogleTranslate.translate(src.cues.map { it.text }, language) { i -> _state.value = State.Working(i, src.cues.size) }
                 val edited = src.cues.mapIndexed { i, c -> c.copy(text = out[i]) }
@@ -147,6 +157,8 @@ internal class CaptionAiController(
                 throw e
             } catch (e: Exception) {
                 fail(e.message ?: "Google translation failed")
+            } finally {
+                AiJobs.end()
             }
         }
     }
@@ -219,6 +231,7 @@ internal class CaptionAiController(
             toast("No changes suggested")
         } else {
             _state.value = State.Review(src, parsed, via, newTrack)
+            AiJobs.notifyReady(context, "Captions ready to review", "Open ITEdit to check the ${parsed.changes.size} changes.")
         }
     }
 
