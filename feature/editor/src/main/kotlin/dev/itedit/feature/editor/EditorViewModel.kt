@@ -570,12 +570,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
     }
 
-    /** Auto dubbing: the takes go on one new audio lane and the original sound is set to [duckTo] (null keeps it), one undo step. */
-    fun addDub(takes: List<Dubbing.Take>, duckTo: Float?) = launchBusy {
+    /** Auto dubbing: the takes go on one new audio lane and the original sound is set to [duckTo] (null keeps it), one undo step. [also] may change the document too (the translated captions). */
+    fun addDub(takes: List<Dubbing.Take>, duckTo: Float?, also: (ProjectDocument) -> ProjectDocument = { it }) = launchBusy {
         val doc = currentDoc() ?: return@launchBusy
         var next = Dubbing.place(doc, takes, "dub-" + newId().take(6), ::newId)
         if (duckTo != null) next = Dubbing.duckOriginal(next, duckTo)
-        commit(next)
+        commit(also(next))
         copyTemporary(MediaImporter.Batch(takes.map { it.ref }, emptyList(), emptyList(), emptyList(), temporary = takes.map { it.ref.id }.toSet()))
         toast("Dub added on its own audio lane")
     }

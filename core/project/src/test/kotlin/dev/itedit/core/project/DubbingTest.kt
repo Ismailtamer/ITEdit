@@ -60,4 +60,19 @@ class DubbingTest {
         assertEquals(0.2f, out.timeline.findClip("v").second.props.volume.at(0))
         assertEquals(1f, out.timeline.findClip("a").second.props.volume.at(0))
     }
+
+    @Test fun translatedTrackKeepsVersesAndSource() {
+        var n = 0
+        val ids = { "id${n++}" }
+        val empty = ProjectDocument(id = "p", name = "P", createdAtMs = 0, modifiedAtMs = 0, timeline = Timeline.empty())
+        val (doc0, _) = Captions.import(empty, listOf(SubtitleCue(0, 1_000_000, "Hello"), SubtitleCue(1_000_000, 2_000_000, "VERSE")), ids)
+        val verse = doc0.timeline.track("s1").sortedClips[1]
+        val doc = doc0.copy(quranCaptions = mapOf(verse.mediaId to "1:1"))
+        val lines = Dubbing.lines(doc, "s1")
+        assertEquals(listOf("Hello"), lines.map { it.text })
+        val out = Dubbing.addTranslatedTrack(doc, "s1", "s2", lines, listOf("Bonjour"), ids)
+        assertEquals(listOf("Bonjour", "VERSE"), out.timeline.track("s2").sortedClips.map { Captions.text(out, it) })
+        assertTrue(Captions.isQuran(out, out.timeline.track("s2").sortedClips[1]))
+        assertEquals(listOf("Hello", "VERSE"), out.timeline.track("s1").sortedClips.map { Captions.text(out, it) })
+    }
 }
