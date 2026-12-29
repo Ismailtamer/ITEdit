@@ -28,13 +28,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.itedit.core.project.ObjectSelect
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.timeline.TrackKind
 
 /**
  * One-tap Shorts: pick a length and how many, review the moments found (play, untick, rename, move the edges by a
@@ -49,6 +52,9 @@ internal fun ShortsSheet(vm: EditorViewModel, doc: ProjectDocument, onMakeCaptio
     var count by rememberSaveable { mutableIntStateOf(5) }
     var useAi by rememberSaveable { mutableStateOf(true) }
     var follow by rememberSaveable { mutableStateOf(true) }
+    var objectOpen by rememberSaveable { mutableStateOf(false) }
+    var objectPrompt by remember { mutableStateOf<ObjectSelect.Prompt?>(null) }
+    val tam by vm.edgeTam.state.collectAsState()
     val hasWords = c.hasWords(doc)
     DisposableEffect(Unit) { onDispose { c.reset() } }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -91,6 +97,28 @@ internal fun ShortsSheet(vm: EditorViewModel, doc: ProjectDocument, onMakeCaptio
                             Text("Follow the subject in each Short", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             Switch(follow, { follow = it })
                         }
+                        // Faces stay the default; this follows an object the user taps instead (same spot at the start of each Short).
+                        val first = s.items.firstOrNull { it.picked }?.moment?.startUs
+                        val clip = first?.let { t -> doc.timeline.tracks.firstOrNull { it.kind == TrackKind.VIDEO }?.clips?.firstOrNull { t in it } }
+                        val pickMedia = clip?.let { doc.mediaById(it.mediaId) }?.takeIf { it.kind == dev.itedit.core.project.MediaKind.VIDEO && it.bundledPath == null }
+                        if (follow && clip != null && pickMedia != null) {
+                            FilterChip(selected = objectOpen, onClick = { objectOpen = !objectOpen; if (!objectOpen) objectPrompt = null }, label = { Text("Follow a chosen object instead of faces") })
+                            if (objectOpen) when (val m = tam) {
+                                EdgeTamController.State.Missing -> {
+                                    Text("Needs the EdgeTAM model once (about ${dev.itedit.core.media.EdgeTam.APPROX_MB} MB).", style = MaterialTheme.typography.bodySmall)
+                                    Button(onClick = vm.edgeTam::download) { Text("Download EdgeTAM model") }
+                                }
+                                is EdgeTamController.State.Downloading -> ProgressLine("Downloading EdgeTAM model", m.percent.takeIf { it >= 0 })
+                                EdgeTamController.State.Ready -> {
+                                    Text(
+                                        if (objectPrompt == null) "Tap the object on the first Short's opening picture. Each Short uses the same spot at its start, so this suits a subject that stays about where it is."
+                                        else "Object chosen. Tap again to change it.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    PickFrame(pickMedia, clip.sourceAt(first ?: 0L)) { prompt, _ -> objectPrompt = prompt }
+                                }
+                            }
+                        }
                     }
                     is ShortsController.State.Made -> Text("Made ${s.count} Shorts. Open them from the home screen. This project was not changed.")
                     else -> {
@@ -117,7 +145,7 @@ internal fun ShortsSheet(vm: EditorViewModel, doc: ProjectDocument, onMakeCaptio
                 is ShortsController.State.Working -> OutlinedButton({ c.cancel() }, Modifier.fillMaxWidth()) { Text("Cancel") }
                 is ShortsController.State.Found -> {
                     val n = s.items.count { it.picked }
-                    Button({ c.make(follow) }, enabled = n > 0, modifier = Modifier.fillMaxWidth()) { Text(if (n == 0) "Tick a moment" else "Make $n Shorts") }
+                    Button({ c.make(follow, objectPrompt.takeIf { objectOpen && follow }) }, enabled = n > 0, modifier = Modifier.fillMaxWidth()) { Text(if (n == 0) "Tick a moment" else "Make $n Shorts") }
                 }
                 is ShortsController.State.Made -> Button(onDismiss, Modifier.fillMaxWidth()) { Text("Done") }
                 else -> Button(

@@ -10,6 +10,7 @@ import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.ProjectDocument
+import dev.itedit.core.media.EdgeTam
 import dev.itedit.core.project.Reframe
 import dev.itedit.core.project.Shorts
 import dev.itedit.core.project.TitleStyle
@@ -160,7 +161,7 @@ internal class ShortsController(
     /** Where to play a moment from, on the open project's timeline. */
     fun startOf(index: Int): Long? = (_state.value as? State.Found)?.items?.getOrNull(index)?.moment?.startUs
 
-    fun make(followSubject: Boolean) {
+    fun make(followSubject: Boolean, objectPrompt: dev.itedit.core.project.ObjectSelect.Prompt? = null) {
         if (running) return
         val found = _state.value as? State.Found ?: return
         val src = source ?: return
@@ -180,7 +181,7 @@ internal class ShortsController(
                     taken += name
                     _state.value = State.Working("Short ${i + 1} of ${picked.size}: $name", i * 100 / picked.size)
                     val (uri, copy) = store.duplicate(row, name, false)
-                    val shaped = withContext(Dispatchers.Default) { shape(copy, src, m, name, followSubject, media) { p -> _state.value = State.Working("Short ${i + 1} of ${picked.size}: following the subject", (i * 100 + p) / picked.size) } }
+                    val shaped = withContext(Dispatchers.Default) { shape(copy, src, m, name, followSubject, objectPrompt, media) { p -> _state.value = State.Working("Short ${i + 1} of ${picked.size}: following the subject", (i * 100 + p) / picked.size) } }
                     withContext(Dispatchers.IO) { store.save(uri, shaped) }
                     made++
                 }
@@ -197,7 +198,7 @@ internal class ShortsController(
 
     /** The copy cut down to [m], in 9:16 with a title; every main clip fills the frame, following the subject if asked. */
     private suspend fun shape(
-        copy: ProjectDocument, src: Source, m: Shorts.Moment, name: String, follow: Boolean, media: ProjectDocument, onProgress: (Int) -> Unit,
+        copy: ProjectDocument, src: Source, m: Shorts.Moment, name: String, follow: Boolean, objectPrompt: dev.itedit.core.project.ObjectSelect.Prompt?, media: ProjectDocument, onProgress: (Int) -> Unit,
     ): ProjectDocument {
         val cuts = Shorts.cuts(src.words, src.sentences, m, copy.timeline.durationUs)
         var timeline = Fillers.apply(copy.timeline, cuts) { UUID.randomUUID().toString() }
@@ -209,7 +210,12 @@ internal class ShortsController(
             val aspect = ReframeAnalyzer.displayAspect(ref) ?: return@forEachIndexed
             val horizontal = Reframe.pansX(c.props.crop.aspect(aspect), out)
             val samples = if (follow && ref.kind == MediaKind.VIDEO && ref.bundledPath == null) {
-                ReframeAnalyzer.analyze(context, Uri.parse(ref.originalUri), ref, c.sourceStartUs, c.sourceEndUs, horizontal) { p -> onProgress((i * 100 + p) / clips.size) }
+                suspend fun faces() = ReframeAnalyzer.analyze(context, Uri.parse(ref.originalUri), ref, c.sourceStartUs, c.sourceEndUs, horizontal) { p -> onProgress((i * 100 + p) / clips.size) }
+                // A chosen object: the same spot at the clip's start names it. If it is not found there, faces are used for that clip.
+                if (objectPrompt != null && EdgeTam.installed(context)) {
+                    runCatching { ReframeAnalyzer.analyzeObject(context, Uri.parse(ref.originalUri), ref, c.sourceStartUs, c.sourceEndUs, c.sourceStartUs, objectPrompt, horizontal) { p -> onProgress((i * 100 + p) / clips.size) } }
+                        .getOrElse { if (it is CancellationException) throw it else faces() }
+                } else faces()
             } else {
                 listOf(Reframe.Sample(c.sourceStartUs, null), Reframe.Sample(c.sourceEndUs, null))
             }
