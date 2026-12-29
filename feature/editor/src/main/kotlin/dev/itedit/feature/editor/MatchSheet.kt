@@ -80,7 +80,7 @@ internal fun MatchSheet(vm: EditorViewModel, clip: Clip, onMusic: (String) -> Un
                 Text("Camera: " + moves.joinToString(", ") { it.key.label.lowercase() }, style = MaterialTheme.typography.bodySmall)
                 if (result.changes.isNotEmpty()) {
                     OutlinedButton(onClick = { vm.addSoundDesign(clip.id); onDismiss() }) { Text("Add sound design (Real SFX)") }
-                    Text("Puts a short real sound on every change, on audio lanes you can edit. CC0 sounds, offline.", style = MaterialTheme.typography.bodySmall)
+                    Text("Puts a short real sound on every change, title and transition in this clip, on audio lanes you can edit. CC0 sounds, offline.", style = MaterialTheme.typography.bodySmall)
                 }
             }
             OutlinedTextField(

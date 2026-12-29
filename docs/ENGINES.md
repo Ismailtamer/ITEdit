@@ -93,5 +93,5 @@ and text to the Gradio server you choose (https, or http on your own network).
 
 Idea from github.com/Clipwing/skills (real-sfx). In ITEdit: Scenes & match > Scan clip > Add sound design puts a short
 sound on every cut, flash, fade and sudden motion (`SoundDesign.plan`, 0.4 s apart, at most 40, louder for stronger
-changes) on audio lanes. Four sounds (swipe, snap, close, press) are bundled in `assets/sfx`, CC0, from the uisfx
+changes) on audio lanes. Five sounds (swipe, snap, close, press, open; open for titles, swipe also for transitions) are bundled in `assets/sfx`, CC0, from the uisfx
 "minimal" pack (credits in `assets/sfx/CREDITS.txt`). Offline. Later: more sounds, library sounds from the Music sheet.

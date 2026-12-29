@@ -26,7 +26,7 @@ object AddOns {
 
     val REAL_SFX = AddOn(
         "realsfx", AddOnGroup.SOUND, "Real SFX (auto sound design)",
-        "Finds the cuts, flashes, fades and sudden motion in a clip and puts a short real sound on each, on audio lanes you can edit. Bundled CC0 sounds, works offline.",
+        "Puts a short real sound on every cut, flash, fade, title and transition in a clip, on audio lanes you can edit. Bundled CC0 sounds, works offline.",
         "https://github.com/Clipwing/skills", "Skill: see repo; sounds: CC0 (uisfx)",
     )
 

@@ -32,4 +32,11 @@ class SoundDesignTest {
         assertTrue(SoundDesign.volumeFor(1f) > SoundDesign.volumeFor(0f))
         assertTrue(SoundDesign.volumeFor(5f) <= SoundDesign.volumeFor(1f))
     }
+
+    @Test fun titlesAndTransitionsGetSounds() {
+        val extra = SoundDesign.extraEvents(listOf(2_000_000L), listOf(5_000_000L))
+        val cues = SoundDesign.plan(listOf(c(1.0)), { it }, extra)
+        assertEquals(listOf("swipe", "open", "swipe"), cues.map { it.sound })
+        assertEquals(listOf(1_000_000L, 2_000_000L, 5_000_000L), cues.map { it.timeUs })
+    }
 }

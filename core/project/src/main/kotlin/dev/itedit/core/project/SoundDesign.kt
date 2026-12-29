@@ -13,7 +13,8 @@ object SoundDesign {
     const val SNAP = "snap"
     const val CLOSE = "close"
     const val PRESS = "press"
-    val SOUNDS = listOf(SWIPE, SNAP, CLOSE, PRESS)
+    const val OPEN = "open"
+    val SOUNDS = listOf(SWIPE, SNAP, CLOSE, PRESS, OPEN)
 
     data class Cue(val timeUs: Long, val sound: String, val volume: Float)
 
@@ -30,19 +31,27 @@ object SoundDesign {
     /** Level from the change's strength: -16 dB (weak) to -6 dB (strong), as a volume factor. */
     fun volumeFor(strength: Float): Float = 10.0.pow((-16.0 + 10.0 * strength.coerceIn(0f, 1f)) / 20.0).toFloat()
 
+    /** Something to put a sound on, at timeline time. */
+    data class Event(val timeUs: Long, val sound: String, val strength: Float)
+
+    /** Where titles and stickers appear ([OPEN]) and where transitions happen ([SWIPE], fairly strong). */
+    fun extraEvents(titleStartsUs: List<Long>, transitionTimesUs: List<Long>): List<Event> =
+        titleStartsUs.map { Event(it, OPEN, 0.5f) } + transitionTimesUs.map { Event(it, SWIPE, 0.7f) }
+
     /**
-     * One cue per change, at [toTimeline] of its time. Changes closer than 0.4 s to the last kept cue are dropped
-     * (the stronger one wins); at most [MAX_CUES] of the strongest are kept.
+     * One cue per change (at [toTimeline] of its time) and per [extra] event. Events closer than 0.4 s to the last
+     * kept cue are dropped (the stronger one wins); at most [MAX_CUES] of the strongest are kept.
      */
-    fun plan(changes: List<SceneChanges.Change>, toTimeline: (Long) -> Long): List<Cue> {
-        val kept = ArrayList<SceneChanges.Change>()
-        for (c in changes.sortedBy { it.timeUs }) {
+    fun plan(changes: List<SceneChanges.Change>, toTimeline: (Long) -> Long, extra: List<Event> = emptyList()): List<Cue> {
+        val all = changes.map { Event(toTimeline(it.timeUs).coerceAtLeast(0), soundFor(it.kind), it.strength) } + extra
+        val kept = ArrayList<Event>()
+        for (e in all.sortedBy { it.timeUs }) {
             val last = kept.lastOrNull()
-            if (last != null && c.timeUs - last.timeUs < MIN_GAP_US) {
-                if (c.strength > last.strength) kept[kept.lastIndex] = c
-            } else kept += c
+            if (last != null && e.timeUs - last.timeUs < MIN_GAP_US) {
+                if (e.strength > last.strength) kept[kept.lastIndex] = e
+            } else kept += e
         }
         return kept.sortedByDescending { it.strength }.take(MAX_CUES).sortedBy { it.timeUs }
-            .map { Cue(toTimeline(it.timeUs).coerceAtLeast(0), soundFor(it.kind), volumeFor(it.strength)) }
+            .map { Cue(it.timeUs, it.sound, volumeFor(it.strength)) }
     }
 }

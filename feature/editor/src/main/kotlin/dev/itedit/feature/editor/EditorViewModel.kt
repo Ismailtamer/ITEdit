@@ -501,7 +501,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addSoundDesign(clipId: String) {
         val clip = currentDoc()?.let { d -> runCatching { d.timeline.findClip(clipId).second }.getOrNull() } ?: return
         val result = sceneScan.value.takeIf { it.clipId == clipId }?.result ?: return toast("Scan the clip first")
-        val cues = dev.itedit.core.project.SoundDesign.plan(result.changes) { clip.timelineAt(it) }
+        val tl = currentDoc()!!.timeline
+        val span = clip.startUs until clip.endUs
+        val titles = tl.tracks.filter { it.kind == dev.itedit.core.timeline.TrackKind.TEXT }.flatMap { t -> t.clips.map { it.startUs } }.filter { it in span }
+        val transitions = tl.tracks.filter { it.kind == dev.itedit.core.timeline.TrackKind.VIDEO }.flatMap { t ->
+            t.clips.flatMap { c -> listOfNotNull(c.transitionOut?.let { c.endUs - it.durationUs / 2 }, c.transitionHead?.let { c.startUs }) }
+        }.filter { it in span }
+        val cues = dev.itedit.core.project.SoundDesign.plan(result.changes, { clip.timelineAt(it) }, dev.itedit.core.project.SoundDesign.extraEvents(titles, transitions))
         if (cues.isEmpty()) return toast("No changes found to put sounds on")
         launchBusy {
             val refs = withContext(Dispatchers.IO) { dev.itedit.feature.editor.SoundDesignPack.refs(getApplication()) }
