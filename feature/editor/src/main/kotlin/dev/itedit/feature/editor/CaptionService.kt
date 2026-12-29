@@ -220,6 +220,7 @@ class CaptionService : Service() {
                 request.script?.let { script -> results.mapValues { (_, heard) -> ScriptAlign.align(script, heard, onlySung = true) } } ?: results,
                 request.keepFillers,
             ))
+            AiJobs.notifyReady(this, "Captions are ready", "Open ITEdit to add them to your project.")
         } catch (e: CancellationException) {
             AutoCaptions.update(AutoCaptions.Status.Idle)
         } catch (e: Throwable) {
