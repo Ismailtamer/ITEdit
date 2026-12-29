@@ -96,6 +96,7 @@ internal object ReframeAnalyzer {
         val at = times.indexOfLast { it <= pickUs }.coerceAtLeast(0)
         val landscape = (displayAspect(media) ?: 1f) >= 1f
         val centers = arrayOfNulls<Float>(times.size)
+        val ctx = kotlin.coroutines.coroutineContext
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
@@ -105,7 +106,7 @@ internal object ReframeAnalyzer {
                 fun pass(order: IntProgression) {
                     tam.reset()
                     for ((n, i) in order.withIndex()) {
-                        kotlin.coroutines.coroutineContext.ensureActive()
+                        ctx.ensureActive()
                         val raw = retriever.getScaledFrameAtTime(times[i], MediaMetadataRetriever.OPTION_CLOSEST, EdgeTam.SIDE, EdgeTam.SIDE)
                             ?: throw IllegalStateException("Could not read the picture")
                         val frame = upright(raw, media.rotationDegrees, landscape)
