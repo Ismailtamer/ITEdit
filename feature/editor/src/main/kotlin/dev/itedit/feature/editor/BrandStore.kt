@@ -82,7 +82,7 @@ internal class BrandStore(private val context: Context) {
             textSize = 160f
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
-        val width = text.lines().maxOf { android.text.StaticLayout.getDesiredWidth(it, paint) }.toInt().coerceIn(1, MAX_SIDE)
+        val width = text.lines().maxOf { android.text.StaticLayout.getDesiredWidth(it, paint) }.let { kotlin.math.ceil(it).toInt() }.coerceIn(1, MAX_SIDE)
         val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
         val pad = 12

@@ -126,7 +126,7 @@ object Branding {
     /** x/y stops of one lap, first = last = the logo's own spot. */
     private fun motionStops(style: TitleStyle, motion: LogoMotion, frameAspect: Float, scale: Float, home: Pair<Float, Float>): List<Pair<Float, Float>> =
         if (motion == LogoMotion.DRIFT) {
-            // Nudge about 6% of the frame toward the centre and back.
+            // Nudge about 6% (6 to 12% half-frame units) toward the centre and back.
             fun nudge(v: Float) = if (kotlin.math.abs(v) < 0.01f) 0.06f else -kotlin.math.sign(v) * 0.12f
             val dx = nudge(home.first)
             val dy = nudge(home.second)
