@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.ShaderPack
 import dev.itedit.core.project.VideoLooks
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.timeline.Clip
@@ -48,8 +49,14 @@ import kotlin.math.roundToInt
  */
 /** The extra controls an effect offers (speed, size, direction, colour), as listed in [EffectKind.params]. */
 @Composable
-private fun FxAdjustments(vm: EditorViewModel, clipId: String, index: Int, e: ClipEffect) {
+private fun FxAdjustments(vm: EditorViewModel, clipId: String, index: Int, e: ClipEffect, pack: ShaderPack?) {
     Column(Modifier.padding(start = 8.dp)) {
+        pack?.params?.forEachIndexed { i, p ->
+            val norm = e.args.getOrNull(i) ?: p.defaultNorm
+            FxSlider(p.label, norm, 0f..1f, "%.2f".format(p.value(norm))) { v ->
+                vm.updateClipEffect(clipId, index, args = List(pack.params.size) { j -> if (j == i) v else e.args.getOrNull(j) ?: pack.params[j].defaultNorm })
+            }
+        }
         for (p in e.kind.params) when (p) {
             FxParam.SPEED -> FxSlider("Speed", e.speed, 0.25f..3f, "${"%.1f".format(e.speed)}x") { vm.updateClipEffect(clipId, index, speed = it) }
             FxParam.SIZE -> FxSlider("Size", e.size, 0f..1f, "${(e.size * 200).roundToInt()}%") { vm.updateClipEffect(clipId, index, size = it) }
@@ -82,8 +89,11 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
         ) {
             Text("Effects", style = MaterialTheme.typography.titleLarge)
             Text("Tap an effect to add it to the stack.", style = MaterialTheme.typography.bodySmall)
+            LaunchedEffect(Unit) { vm.shaderPacks.load() }
+            val packs by vm.shaderPacks.packs.collectAsState()
+            val checking by vm.shaderPacks.checking.collectAsState()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (kind in EffectKind.entries) {
+                for (kind in EffectKind.entries.filter { it != EffectKind.CUSTOM }) {
                     val id = FxThumbnails.effect(kind)
                     FxTile(
                         label = kind.label,
@@ -93,12 +103,13 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
                     ) { vm.fxThumb(clip, id) }
                 }
             }
+            CommunitySection(vm, clip, packs, checking)
             if (clip.effects.isNotEmpty()) Text("Stack (applied top to bottom)", style = MaterialTheme.typography.titleSmall)
             clip.effects.forEachIndexed { i, e ->
                 var drag by remember(clip.id, i, e) { mutableFloatStateOf(e.intensity) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.width(88.dp)) {
-                        Text(e.kind.label, style = MaterialTheme.typography.labelLarge)
+                        Text(if (e.kind == EffectKind.CUSTOM) packs.firstOrNull { it.id == e.pack }?.name ?: "Missing effect" else e.kind.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         Text("${(drag * 100).roundToInt()}", style = MaterialTheme.typography.labelSmall)
                     }
                     Slider(
@@ -113,10 +124,46 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
                     TextButton(onClick = { vm.moveClipEffect(clip.id, i, i + 1) }, enabled = i < clip.effects.lastIndex) { Text("▼") }
                     IconButton(onClick = { vm.removeClipEffect(clip.id, i) }) { DeleteMark() }
                 }
-                if (e.enabled) FxAdjustments(vm, clip.id, i, e)
+                if (e.enabled) FxAdjustments(vm, clip.id, i, e, packs.firstOrNull { it.id == e.pack })
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             PresetSection(vm, clip)
+        }
+    }
+}
+
+/** Effects imported from shader files made by other people: import button, tiles with licence, remove. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CommunitySection(vm: EditorViewModel, clip: Clip, packs: List<ShaderPack>, checking: Boolean) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm.shaderPacks::import) }
+    Text("Community effects", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "Import a shader file (ShaderToy style .glsl or .frag). It is tested first; slow or broken ones are refused.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !checking) { Text(if (checking) "Checking effect…" else "Import effect file…") }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (p in packs) {
+            val id = FxThumbnails.pack(p.id)
+            FxTile(
+                label = p.name,
+                selected = clip.effects.any { it.pack == p.id && it.enabled },
+                key = Triple(clip.mediaId, clip.sourceStartUs + clip.sourceEndUs, id),
+                onClick = { vm.addCommunityEffect(clip.id, p) },
+            ) { vm.fxThumb(clip, id) }
+        }
+    }
+    for (p in packs) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(p.name, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "by ${p.author} · ${p.license}" + if (p.commercialOk) "" else " · personal use only",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            IconButton(onClick = { vm.shaderPacks.delete(p.id) }) { DeleteMark() }
         }
     }
 }

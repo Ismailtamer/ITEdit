@@ -24,7 +24,7 @@ class FxPreviewTest {
     }
 
     @Test fun everyEffectChangesTheSampleAndKeepsItsSize() {
-        for (kind in EffectKind.entries - setOf(EffectKind.SKIN_SMOOTH, EffectKind.SOFT_GLOW, EffectKind.SHARPEN, EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR)) {
+        for (kind in EffectKind.entries - setOf(EffectKind.CUSTOM, EffectKind.SKIN_SMOOTH, EffectKind.SOFT_GLOW, EffectKind.SHARPEN, EffectKind.MOTION_BLUR, EffectKind.ZOOM_BLUR)) {
             val out = FxPreview.effect(sample, w, h, kind)
             assertEquals(sample.size, out.size, kind.name)
             assertTrue(out.indices.count { out[it] != sample[it] } > sample.size / 20, "${kind.name} shows no change")

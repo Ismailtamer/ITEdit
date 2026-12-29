@@ -231,10 +231,14 @@ object Edits {
     fun addEffect(timeline: Timeline, clipId: String, kind: EffectKind, intensity: Float = 0.6f): Timeline =
         updateEffects(timeline, clipId) { it + ClipEffect(kind, intensity.coerceIn(0f, 1f)) }
 
+    /** Adds an imported community effect [pack] with its sliders at [args] (0..1 each). */
+    fun addCustomEffect(timeline: Timeline, clipId: String, pack: String, args: List<Float>): Timeline =
+        updateEffects(timeline, clipId) { it + ClipEffect(EffectKind.CUSTOM, 0.8f, pack = pack, args = args) }
+
     /** Changes the effect at [index]; null arguments keep the current value. */
     fun updateEffect(
         timeline: Timeline, clipId: String, index: Int, intensity: Float? = null, enabled: Boolean? = null,
-        speed: Float? = null, size: Float? = null, angle: Float? = null, color: Int? = null,
+        speed: Float? = null, size: Float? = null, angle: Float? = null, color: Int? = null, args: List<Float>? = null,
     ): Timeline =
         updateEffects(timeline, clipId) { list ->
             val e = list.getOrNull(index) ?: throw EditException("No effect $index")
@@ -243,6 +247,7 @@ object Edits {
                     intensity = intensity?.coerceIn(0f, 1f) ?: e.intensity, enabled = enabled ?: e.enabled,
                     speed = speed?.coerceIn(0.1f, 5f) ?: e.speed, size = size?.coerceIn(0f, 1f) ?: e.size,
                     angle = angle?.coerceIn(-360f, 360f) ?: e.angle, color = color ?: e.color,
+                    args = args?.map { it.coerceIn(0f, 1f) }?.take(4) ?: e.args,
                 )
             }
         }

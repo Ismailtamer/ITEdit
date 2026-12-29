@@ -47,6 +47,9 @@ enum class EffectKind(val label: String, val params: Set<FxParam> = emptySet(), 
     QUAD_MIRROR("Quad mirror"),
     EDGES("Neon edges", setOf(FxParam.COLOR), 0xFF33E6FF.toInt()),
     NIGHT_VISION("Night vision", setOf(FxParam.COLOR), 0xFF1AFF33.toInt()),
+
+    /** An imported community shader; [ClipEffect.pack] says which one and [ClipEffect.args] holds its own sliders. */
+    CUSTOM("Community effect", setOf(FxParam.SPEED)),
 }
 
 /**
@@ -63,10 +66,13 @@ data class ClipEffect(
     val size: Float = 0.5f,
     val angle: Float = 0f,
     val color: Int = 0,
+    val pack: String = "",
+    val args: List<Float> = emptyList(),
 ) {
     init {
         require(intensity in 0f..1f) { "Effect intensity $intensity out of range" }
         require(speed in 0.1f..5f && size in 0f..1f && angle in -360f..360f) { "Effect setting out of range" }
+        require(args.size <= 4 && args.all { it in 0f..1f }) { "Effect slider out of range" }
     }
 
     /** Size as a multiplier: 1 at the default slider position, 0 to 2 over the slider. */

@@ -18,6 +18,8 @@ import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.RgbMatrix
 import dev.itedit.core.project.ColorGrade
 import dev.itedit.core.project.EffectMath
+import dev.itedit.core.project.ShaderPack
+import dev.itedit.core.project.ShaderPackFormat
 import dev.itedit.core.timeline.ClipEffect
 import dev.itedit.core.timeline.ColorAdjust
 import dev.itedit.core.timeline.EffectKind
@@ -63,7 +65,7 @@ internal object FxEffects {
             EffectKind.RELIGHT_LEFT, EffectKind.RELIGHT_RIGHT, EffectKind.RELIGHT_TOP, EffectKind.RELIGHT_FILL,
             EffectKind.VIGNETTE, EffectKind.SEPIA, EffectKind.WARM, EffectKind.COOL, EffectKind.TEAL_ORANGE, EffectKind.POSTERIZE,
             EffectKind.SCANLINES, EffectKind.VHS, EffectKind.WAVE, EffectKind.FISHEYE, EffectKind.QUAD_MIRROR, EffectKind.EDGES,
-            EffectKind.NIGHT_VISION -> FxShader(e)
+            EffectKind.NIGHT_VISION, EffectKind.CUSTOM -> FxShader(e)
         }
     }
 }
@@ -71,19 +73,38 @@ internal object FxEffects {
 /** A full-frame fragment shader effect with time and intensity uniforms. */
 @OptIn(UnstableApi::class)
 internal class FxShader(private val fx: ClipEffect) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(fx, useHdr)
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(context, fx, useHdr)
 
-    private class Program(private val fx: ClipEffect, useHdr: Boolean) :
+    private class Program(context: Context, private val fx: ClipEffect, useHdr: Boolean) :
         BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
         private val kind = fx.kind
         private val intensity = fx.intensity
         private val rgb = fx.rgb
         private val angle = Math.toRadians(fx.angle.toDouble()).toFloat()
 
+        private val custom = kind == EffectKind.CUSTOM
+        private val pack = if (custom) ShaderPackStore.of(context).get(fx.pack) else null
+        private val packValues = pack?.values(fx.args) ?: FloatArray(4)
+
         private val program: GlProgram = try {
-            GlProgram(VERTEX, FRAGMENT_HEADER + body(kind) + "}\n")
+            if (custom) customProgram(pack) else GlProgram(VERTEX, FRAGMENT_HEADER + body(kind) + "}\n")
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
+        }
+
+        /** A community shader that is missing or fails to compile shows the clip unchanged instead of failing the render. */
+        private fun customProgram(pack: ShaderPack?): GlProgram {
+            if (pack != null) try {
+                return GlProgram(VERTEX, ShaderPackFormat.fragment(pack))
+            } catch (e: GlUtil.GlException) {
+                // fall through to the plain picture
+            }
+            return GlProgram(VERTEX, ShaderPackFormat.PASSTHROUGH)
+        }
+
+        /** Sets a uniform a shader may not use (the driver drops unused ones); never fails a render. */
+        private inline fun optional(set: () -> Unit) {
+            try { set() } catch (e: RuntimeException) { /* unused uniform */ }
         }
 
         init {
@@ -91,21 +112,29 @@ internal class FxShader(private val fx: ClipEffect) : GlEffect {
         }
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
-            program.setFloatsUniform("uRes", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
+            optional { program.setFloatsUniform("uRes", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())) }
             return Size(inputWidth, inputHeight)
         }
 
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
                 program.use()
-                program.setSamplerTexIdUniform("uTex", inputTexId, 0)
+                optional { program.setSamplerTexIdUniform("uTex", inputTexId, 0) }
                 val scaled = (presentationTimeUs * fx.speed).toLong()
-                program.setFloatUniform("uTime", scaled / 1_000_000f)
-                program.setFloatUniform("uI", intensity)
-                program.setFloatUniform("uSize", fx.sizeFactor.coerceAtLeast(0.1f))
-                program.setFloatsUniform("uDir", floatArrayOf(kotlin.math.cos(angle), kotlin.math.sin(angle)))
-                program.setFloatsUniform("uCol", rgb)
-                program.setFloatUniform("uBurst", EffectMath.glitchBurst(scaled, intensity))
+                if (custom) {
+                    optional { program.setFloatUniform("uTime", scaled / 1_000_000f) }
+                    optional { program.setFloatUniform("uI", intensity) }
+                    optional { program.setFloatsUniform("uP", packValues) }
+                    optional { program.setFloatsUniform("uCol", rgb) }
+                    optional { program.setFloatsUniform("uDir", floatArrayOf(kotlin.math.cos(angle), kotlin.math.sin(angle))) }
+                } else {
+                    program.setFloatUniform("uTime", scaled / 1_000_000f)
+                    program.setFloatUniform("uI", intensity)
+                    program.setFloatUniform("uSize", fx.sizeFactor.coerceAtLeast(0.1f))
+                    program.setFloatsUniform("uDir", floatArrayOf(kotlin.math.cos(angle), kotlin.math.sin(angle)))
+                    program.setFloatsUniform("uCol", rgb)
+                    program.setFloatUniform("uBurst", EffectMath.glitchBurst(scaled, intensity))
+                }
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             } catch (e: GlUtil.GlException) {
