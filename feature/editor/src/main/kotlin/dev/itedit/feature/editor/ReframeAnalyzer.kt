@@ -92,8 +92,9 @@ internal object ReframeAnalyzer {
         onProgress: (Int) -> Unit,
     ): List<Reframe.Sample> = withContext(Dispatchers.Default) {
         val step = maxOf(STEP_US, (toUs - fromUs) / MAX_SAMPLES)
-        val times = generateSequence(fromUs) { it + step }.takeWhile { it < toUs }.toList()
-        val at = times.indexOfLast { it <= pickUs }.coerceAtLeast(0)
+        // The pick time is a sample itself, so the object is selected on exactly the picture that was tapped.
+        val times = (generateSequence(fromUs) { it + step }.takeWhile { it < toUs } + pickUs.coerceIn(fromUs, toUs - 1)).distinct().sorted().toList()
+        val at = times.indexOf(pickUs.coerceIn(fromUs, toUs - 1))
         val landscape = (displayAspect(media) ?: 1f) >= 1f
         val centers = arrayOfNulls<Float>(times.size)
         val ctx = kotlin.coroutines.coroutineContext
