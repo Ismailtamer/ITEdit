@@ -41,4 +41,17 @@ class CommandAiTest {
         assertNull(CommandAi.color("#12"))
         assertNull(CommandAi.color(null))
     }
+
+    @Test
+    fun `parses transitions beats and sentence cuts, and numbers the transcript`() {
+        val plan = CommandAi.parse(
+            """{"steps":[{"id":"transitions","kind":"zoom_in"},{"id":"transitions","kind":"nope"},{"id":"transitions","kind":"fade"},{"id":"snap_to_beats"},
+               {"id":"cut_sentences","numbers":[4,2,2,0]},{"id":"cut_sentences","numbers":[]}]}""",
+        )!!
+        assertEquals(
+            listOf(EditSteps.Transitions(dev.itedit.core.timeline.TransitionKind.ZOOM_IN), EditSteps.Transitions(dev.itedit.core.timeline.TransitionKind.FADE_BLACK), EditSteps.SnapToBeats, EditSteps.CutSentences(listOf(2, 4))),
+            plan.steps,
+        )
+        assertEquals(true, CommandAi.request("cut it", listOf("Hello.", "Bye.")).prompt.endsWith("1. Hello.\n2. Bye.\n"))
+    }
 }
