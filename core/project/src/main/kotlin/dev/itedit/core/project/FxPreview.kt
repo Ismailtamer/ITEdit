@@ -135,6 +135,7 @@ object FxPreview {
             }
             EffectKind.QUAD_MIRROR -> if (i < 0.01f) src else src.warp(1) { u, v, _ -> (if (u < 0.5f) u * 2f else (1f - u) * 2f) to (if (v < 0.5f) v * 2f else (1f - v) * 2f) }
             EffectKind.EDGES -> src.edges(i, col)
+            EffectKind.CUSTOM -> src
             EffectKind.NIGHT_VISION -> src.pixel { u, v, c ->
                 val l = (0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]) * 1.5f + 0.05f
                 val vig = 1f - 0.5f * smooth(0.3f, 0.8f, hypot(u - 0.5f, v - 0.5f))

@@ -30,6 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
+import dev.itedit.core.media.ShaderPackStore
+import dev.itedit.core.media.ShaderRender
+import dev.itedit.core.project.ShaderPackFormat
 import dev.itedit.core.project.FxPreview
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.timeline.Clip
@@ -62,11 +65,20 @@ internal class FxThumbnails(private val context: Context, private val luts: LutL
         val px = runCatching {
             when {
                 id.startsWith(FX) -> FxPreview.effect(src, SIZE, SIZE, EffectKind.valueOf(id.removePrefix(FX)))
+                id.startsWith(PACK) -> packTile(src, id.removePrefix(PACK))
                 id.startsWith(LUT) -> luts.load(id.removePrefix(LUT))?.let { FxPreview.look(src, it) }
                 else -> src
             }
         }.getOrNull() ?: return@withContext null
         Bitmap.createBitmap(px, SIZE, SIZE, Bitmap.Config.ARGB_8888).asImageBitmap().also { tiles.put(key, it) }
+    }
+
+    /** The community effect [packId] drawn on [src] at strength 0.8, one second in; null when it cannot be drawn. */
+    private fun packTile(src: IntArray, packId: String): IntArray? {
+        val pack = ShaderPackStore.of(context).get(packId) ?: return null
+        return ShaderRender.render(
+            ShaderPackFormat.fragment(pack), src, SIZE, SIZE, 0.8f, 1f, pack.values(emptyList()), floatArrayOf(1f, 1f, 1f),
+        ).pixels
     }
 
     /** A SIZE x SIZE center crop of the clip's middle frame, grabbed once for all tiles. */
@@ -90,9 +102,11 @@ internal class FxThumbnails(private val context: Context, private val luts: LutL
         private const val SAMPLE = "sample"
         private const val FX = "fx:"
         private const val LUT = "lut:"
+        private const val PACK = "pack:"
 
         fun effect(kind: EffectKind) = "$FX${kind.name}"
         fun look(lutId: String) = "$LUT$lutId"
+        fun pack(packId: String) = "$PACK$packId"
     }
 }
 
