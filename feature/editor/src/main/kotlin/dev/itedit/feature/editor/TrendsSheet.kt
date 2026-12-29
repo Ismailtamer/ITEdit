@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -67,6 +69,7 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
     var reply by remember { mutableStateOf("") }
     var liveSearch by remember { mutableStateOf(true) }
     var liveSources by remember { mutableStateOf<List<String>>(emptyList()) }
+    var group by remember { mutableStateOf("all") }
     val picked = remember { mutableStateListOf<String>() }
 
     fun show(styles: List<TrendStyle>, note: String) {
@@ -87,7 +90,7 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
             val gemini = configs.firstOrNull { it.provider == AiProvider.GEMINI && it.enabled && it.apiKey.isNotBlank() }
             val groq = configs.firstOrNull { it.provider == AiProvider.GROQ && it.enabled && it.apiKey.isNotBlank() }
             if (liveSearch && (gemini != null || groq != null)) {
-                val (ls, lp) = Trends.prompt(24, PLATFORMS, live = true)
+                val (ls, lp) = Trends.prompt(30, PLATFORMS, live = true)
                 // Gemini search (free on 2.5 models), then Groq browser search; no memory step here (the router below does that, labelled).
                 val (hit, why) = withContext(Dispatchers.IO) {
                     LyricsRoute.search(UrlConnectionTransport(), gemini, groq, AiRequest(ls, lp), memory = false) { text, srcs -> Trends.parse(text).takeIf { it.isNotEmpty() }?.let { it to srcs } }
@@ -100,7 +103,7 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
                     else { all += Trends.markLive(styles); liveSources = if (hit.via == LyricsRoute.Via.GROQ_SEARCH) listOf("Groq web search") else srcs.take(8) }
                 }
             }
-            val (system, prompt) = Trends.prompt(24, PLATFORMS)
+            val (system, prompt) = Trends.prompt(30, PLATFORMS)
             if (all.none { it.live }) when (val r = withContext(Dispatchers.IO) { router.complete(configs, AiRequest(system, prompt)) }) {
                 is AiResult.Ok -> all += Trends.parse(r.text).ifEmpty { notes += "The AI reply had no styles"; emptyList() }
                 is AiResult.Clipboard -> paste = "$system\n\n$prompt"
@@ -139,7 +142,14 @@ internal fun TrendsSheet(settings: AiSettingsStore, onAdopted: () -> Unit, onDis
             }
             if (found.isNotEmpty()) {
                 if (liveSources.isNotEmpty()) Text("Live search read: ${liveSources.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val byLang = found.groupBy { it.lang }.toList().sortedWith(compareBy({ it.first != "ar" }, { -it.second.size }))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(group == "all", { group = "all" }, label = { Text("All (${found.size})") })
+                    Trends.GROUPS.forEach { (key, label) ->
+                        val n = found.count { it.group == key }
+                        if (n > 0) FilterChip(group == key, { group = key }, label = { Text("$label ($n)") })
+                    }
+                }
+                val byLang = found.filter { group == "all" || it.group == group }.groupBy { it.lang }.toList().sortedWith(compareBy({ it.first != "ar" }, { -it.second.size }))
                 byLang.forEach { (lang, list) ->
                     Text("${Trends.languageName(lang)} (${list.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
                     list.forEach { t ->
