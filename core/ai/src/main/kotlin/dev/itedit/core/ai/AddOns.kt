@@ -1,6 +1,6 @@
 package dev.itedit.core.ai
 
-enum class AddOnGroup(val label: String) { VOICE("Voice engines"), DOWNLOADER("Link downloaders"), SOUND("Music and sound libraries") }
+enum class AddOnGroup(val label: String) { VOICE("Voice engines"), DOWNLOADER("Link downloaders"), SOUND("Music and sound libraries"), STOCK("Stock video") }
 
 /** One outside tool or repo ITEdit can call as a service from inside any project. [repo] is the original project. */
 data class AddOn(val id: String, val group: AddOnGroup, val name: String, val about: String, val repo: String, val license: String = "")
@@ -36,9 +36,21 @@ object AddOns {
         "https://github.com/Leonxlnx/earshot", "MIT code; sounds from CC0 recordings",
     )
 
+    val PEXELS = AddOn(
+        "pexels", AddOnGroup.STOCK, "Pexels (free stock clips)",
+        "Free stock video for B-roll, searched from Stock clips. Needs your own free key (no cost).",
+        "https://www.pexels.com/api/", "Pexels licence: free to use, credit not required",
+    )
+
+    val PIXABAY = AddOn(
+        "pixabay", AddOnGroup.STOCK, "Pixabay (free stock clips)",
+        "Free stock video for B-roll, searched from Stock clips. Needs your own free key (no cost).",
+        "https://pixabay.com/api/docs/", "Pixabay Content Licence: free to use, credit not required",
+    )
+
     val all: List<AddOn> = VoiceEngines.BUILT_IN.map {
         AddOn(it.id, AddOnGroup.VOICE, it.name, it.note, it.repo, it.license)
-    } + YTDLP + COBALT + OPENVERSE + REAL_SFX + EARSHOT
+    } + YTDLP + COBALT + OPENVERSE + REAL_SFX + EARSHOT + PEXELS + PIXABAY
 
     fun inGroup(g: AddOnGroup) = all.filter { it.group == g }
 }

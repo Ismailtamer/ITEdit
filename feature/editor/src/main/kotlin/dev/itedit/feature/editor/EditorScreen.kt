@@ -379,9 +379,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showMusic by remember { mutableStateOf(false) }
     var musicQuery by remember { mutableStateOf("") }
     var showMatch by remember { mutableStateOf(false) }
+    var showStock by remember { mutableStateOf(false) }
+    var stockSpot by remember { mutableStateOf<Triple<String, Long, Long>?>(null) } // words, timeline start, length from a B-roll spot
     val matchClip = selectedMediaClip?.takeIf { c -> doc.mediaById(c.mediaId)?.kind == MediaKind.VIDEO }
     if (showMatch && matchClip != null) {
-        MatchSheet(vm, matchClip, onMusic = { q -> musicQuery = q; showMatch = false; showMusic = true }, onDismiss = { showMatch = false })
+        MatchSheet(vm, matchClip, onMusic = { q -> musicQuery = q; showMatch = false; showMusic = true },
+            onStock = { q, at, len -> stockSpot = Triple(q, at, len); showMatch = false; showStock = true }, onDismiss = { showMatch = false })
+    }
+    if (showStock) {
+        StockSheet(vm, state.playheadUs, initialQuery = stockSpot?.first.orEmpty(), atUs = stockSpot?.second, maxUs = stockSpot?.third ?: 0, onDismiss = { showStock = false; stockSpot = null })
     }
     if (showMusic) {
         MusicSheet(vm, state.playheadUs, initialQuery = musicQuery, onDismiss = { showMusic = false; musicQuery = "" })
@@ -927,6 +933,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 onVoiceover = { showVoiceover = true },
                 onTts = { showTts = true },
                 onMusic = { showMusic = true },
+                onStock = { showStock = true },
                 onAddOverlay = {
                     pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 },
@@ -1024,6 +1031,7 @@ private fun ToolRail(
     onVoiceover: () -> Unit,
     onTts: () -> Unit,
     onMusic: () -> Unit,
+    onStock: () -> Unit,
     onAddOverlay: () -> Unit,
     onFonts: () -> Unit,
     missingCount: Int,
@@ -1129,6 +1137,7 @@ private fun ToolRail(
             RailItem("▣", "Overlay", onAddOverlay)
             RailItem("♪", "Audio", onAddFiles)
             RailItem("🎵", "Music & SFX", onMusic)
+            RailItem("🎞", "Stock clips", onStock)
             RailItem("🎙", "Voiceover", onVoiceover)
             RailItem("🗨", "Text to speech", onTts)
             if (pro) RailItem("🎚", "Mixer", onMixer)
