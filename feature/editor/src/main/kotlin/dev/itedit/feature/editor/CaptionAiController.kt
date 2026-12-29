@@ -101,8 +101,8 @@ internal class CaptionAiController(
             val chunks = src.cues.chunked(CaptionAi.CHUNK)
             val edited = ArrayList<SubtitleCue>(src.cues.size)
             var via = ""
-            // Up to 3 requests at once (a long video has several chunks); results are read back in order.
-            val gate = Semaphore(3)
+            // Up to 4 requests at once (a long video has several chunks); results are read back in order.
+            val gate = Semaphore(4)
             val finished = AtomicInteger()
             _state.value = State.Working(0, chunks.size)
             val results = coroutineScope {
