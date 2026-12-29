@@ -92,6 +92,8 @@ data class TitleStyle(
     val logoSpot: LogoSpot? = null,
     /** Gap from the frame edges, as a fraction of the frame height. */
     val logoMargin: Float = 0.04f,
+    /** Optional movement of a logo that has a spot: drifting around it or touring the corners. */
+    val logoMotion: LogoMotion? = null,
     /** Whole-layer opacity, on top of the clip's keyframed opacity. */
     val opacity: Float = 1f,
     // Catalog stickers (P3-06e): a downloaded picture or Lottie animation drawn like a logo (same size, plate,
@@ -122,7 +124,7 @@ data class TitleStyle(
     fun withLook(look: TitleStyle): TitleStyle = look.copy(
         text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
         animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, animStrength = animStrength, blocks = blocks,
-        logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin,
+        logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin, logoMotion = logoMotion,
         sticker = sticker, stickerTint = stickerTint, viz = viz, fx = fx, behind = behind,
     )
 

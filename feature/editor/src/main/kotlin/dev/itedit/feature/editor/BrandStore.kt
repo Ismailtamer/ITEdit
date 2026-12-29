@@ -72,6 +72,31 @@ internal class BrandStore(private val context: Context) {
         return logo to palette(bitmap)
     }
 
+    /**
+     * Draws [text] (any script, Arabic included: the platform shapes and orders it) as a logo picture in [color].
+     * Returns the new logo and its colors like [importLogo]. [name] is the saved logo's label.
+     */
+    fun createTextLogo(text: String, color: Int, bold: Boolean): Pair<BrandLogo, List<Int>> {
+        val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color or 0xFF000000.toInt()
+            textSize = 160f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+        val width = text.lines().maxOf { android.text.StaticLayout.getDesiredWidth(it, paint) }.let { kotlin.math.ceil(it).toInt() }.coerceIn(1, MAX_SIDE)
+        val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+        val pad = 12
+        val bitmap = Bitmap.createBitmap(width + 2 * pad, layout.height + 2 * pad, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate(pad.toFloat(), pad.toFloat())
+        layout.draw(canvas)
+        val key = UUID.randomUUID().toString()
+        File(logoDir, "$key.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        synchronized(cache) { cache[key] = bitmap }
+        val name = text.lineSequence().first().take(24)
+        return BrandLogo(key, name, Branding.defaultStyle(key, bitmap.width.toFloat() / bitmap.height)) to listOf(color or 0xFF000000.toInt())
+    }
+
     /** Copies a picked video/image into the kit (picker access ends with the app), replacing the old credit. */
     fun importCredit(uri: Uri): BrandCredit {
         val resolver = context.contentResolver

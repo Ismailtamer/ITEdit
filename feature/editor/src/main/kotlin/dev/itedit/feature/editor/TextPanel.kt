@@ -640,6 +640,13 @@ private fun LogoPosition(style: TitleStyle, live: (TitleStyle) -> Unit, commit: 
         }
     }
     if (style.logoSpot != null) {
+        Label("Movement")
+        Chips {
+            FilterChip(selected = style.logoMotion == null, onClick = { commit(style.copy(logoMotion = null)) }, label = { Text("Still") })
+            for (m in dev.itedit.core.project.LogoMotion.entries) {
+                FilterChip(selected = style.logoMotion == m, onClick = { commit(style.copy(logoMotion = m)) }, label = { Text(m.label) })
+            }
+        }
         ValueSlider("Margin", style.logoMargin, 0f..0.15f, ::percent, { live(style.copy(logoMargin = it)) }, { commit(style) })
     }
 }

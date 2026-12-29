@@ -58,6 +58,7 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     var showFonts by rememberSaveable { mutableStateOf(false) }
     var showBackup by rememberSaveable { mutableStateOf(false) }
     var showOnline by rememberSaveable { mutableStateOf(false) }
+    var showBrand by rememberSaveable { mutableStateOf(false) }
     var showAi by rememberSaveable { mutableStateOf(false) }
     var showTrends by rememberSaveable { mutableStateOf(false) }
     var showAddOns by rememberSaveable { mutableStateOf(false) }
@@ -76,6 +77,7 @@ internal fun SettingsScreen(vm: EditorViewModel) {
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     if (showBackup) BackupSheet(vm, onDismiss = { showBackup = false })
     if (showOnline) OnlineTemplatesSheet(vm, onDismiss = { showOnline = false })
+    if (showBrand) BrandSheet(vm, onAdded = {}, onDismiss = { showBrand = false }, placing = false)
     if (showAi) AiConfigSheet(vm.captionAi, onDismiss = { showAi = false })
     if (showAddOns) AddOnsSheet(onDismiss = { showAddOns = false })
     if (showTrends) TrendsSheet(vm.captionAi.settings, onAdopted = {}, onDismiss = { showTrends = false })
@@ -177,6 +179,11 @@ internal fun SettingsScreen(vm: EditorViewModel) {
                     LibrarySort.entries.forEach { s -> FilterChip(sort == s, { sort = s; vm.homeSort = s }, label = { Text(sortLabel(s)) }) }
                 }
             }
+        }
+
+        SectionTitle("Branding")
+        Card(Modifier.fillMaxWidth()) {
+            SettingRow("Logos and brand colours", "Upload a logo or type one, pick colours by wheel, #hex or RGB. Also under Elements in the editor.") { showBrand = true }
         }
 
         SectionTitle("AI")

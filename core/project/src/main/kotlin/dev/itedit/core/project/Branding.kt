@@ -3,6 +3,7 @@ package dev.itedit.core.project
 import dev.itedit.core.timeline.Animated
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipProps
+import dev.itedit.core.timeline.Keyframe
 import dev.itedit.core.timeline.Edits
 import dev.itedit.core.timeline.TrackKind
 import kotlinx.serialization.Serializable
@@ -16,6 +17,10 @@ enum class LogoSpot(val label: String, val col: Int, val row: Int) {
     LEFT("Left", 0, 1), CENTER("Center", 1, 1), RIGHT("Right", 2, 1),
     BOTTOM_LEFT("Bottom left", 0, 2), BOTTOM("Bottom", 1, 2), BOTTOM_RIGHT("Bottom right", 2, 2),
 }
+
+/** How a logo moves about the frame (P3-08d), as keyframes on its x/y. */
+@Serializable
+enum class LogoMotion(val label: String) { DRIFT("Drift"), CORNERS("Tour corners") }
 
 /** A saved logo: its image file key and the look it lands with (size, plate, opacity, spot, animation). */
 @Serializable
@@ -98,10 +103,42 @@ object Branding {
     }
 
     /** [props] with a fixed x/y at the logo's spot (keyframes on x/y are dropped: a spot is a fixed place). */
-    fun placed(props: ClipProps, style: TitleStyle, frameAspect: Float): ClipProps {
+    fun placed(props: ClipProps, style: TitleStyle, frameAspect: Float, sourceStartUs: Long = 0, durationUs: Long = 0): ClipProps {
         val (x, y) = position(style, frameAspect, props.scale.value) ?: return props
-        return props.copy(x = Animated(x), y = Animated(y))
+        val motion = style.logoMotion
+        if (motion == null || durationUs <= 0) return props.copy(x = Animated(x), y = Animated(y))
+        val stops = motionStops(style, motion, frameAspect, props.scale.value, x to y)
+        // One lap takes about 6 s (drift) or 12 s (corners); the layer keeps looping until it ends.
+        val lap = if (motion == LogoMotion.DRIFT) 6_000_000L else 12_000_000L
+        val segs = stops.size - 1
+        val laps = (durationUs / lap).coerceAtLeast(1)
+        val total = (laps * segs).toInt()
+        val keys = (0..total).map { i ->
+            val t = sourceStartUs + durationUs * i / total
+            t to (if (i == total) stops.last() else stops[i % segs])
+        }
+        return props.copy(
+            x = Animated(x, keys.map { (t, p) -> Keyframe(t, p.first) }),
+            y = Animated(y, keys.map { (t, p) -> Keyframe(t, p.second) }),
+        )
     }
+
+    /** x/y stops of one lap, first = last = the logo's own spot. */
+    private fun motionStops(style: TitleStyle, motion: LogoMotion, frameAspect: Float, scale: Float, home: Pair<Float, Float>): List<Pair<Float, Float>> =
+        if (motion == LogoMotion.DRIFT) {
+            // Nudge about 6% (6 to 12% half-frame units) toward the centre and back.
+            fun nudge(v: Float) = if (kotlin.math.abs(v) < 0.01f) 0.06f else -kotlin.math.sign(v) * 0.12f
+            val dx = nudge(home.first)
+            val dy = nudge(home.second)
+            listOf(home, (home.first + dx) to (home.second + dy), home)
+        } else {
+            val corners = listOf(LogoSpot.TOP_LEFT, LogoSpot.TOP_RIGHT, LogoSpot.BOTTOM_RIGHT, LogoSpot.BOTTOM_LEFT)
+            val all = corners.map { c -> position(style.copy(logoSpot = c), frameAspect, scale)!! }
+            val start = corners.indexOf(style.logoSpot).coerceAtLeast(0)
+            // Begin at the logo's own corner (or the top left for a non-corner spot), go round, return.
+            val ring = all.drop(start) + all.take(start)
+            (if (style.logoSpot in corners) ring else listOf(home) + ring) + (if (style.logoSpot in corners) ring.first() else home)
+        }
 
     /** True when [props] still sit at the spot [style] gives (so a new size or plate should move them along). */
     fun isAt(props: ClipProps, style: TitleStyle, frameAspect: Float): Boolean {
@@ -119,9 +156,9 @@ object Branding {
         val old = Titles.style(doc, clip)
         val next = Titles.set(doc, clipId, style, newId)
         if (style.logoSpot == null) return next
-        val follow = style.logoSpot != old.logoSpot || style.logoMargin != old.logoMargin || isAt(clip.props, old, frameAspect)
+        val follow = style.logoSpot != old.logoSpot || style.logoMargin != old.logoMargin || style.logoMotion != old.logoMotion || isAt(clip.props, old, frameAspect)
         if (!follow) return next
-        val props = placed(clip.props, style, frameAspect)
+        val props = placed(clip.props, style, frameAspect, clip.sourceStartUs, clip.durationUs)
         return next.copy(
             timeline = next.timeline.copy(
                 tracks = next.timeline.tracks.map { t -> t.copy(clips = t.clips.map { if (it.id == clipId) it.copy(props = props) else it }) },
@@ -196,6 +233,6 @@ object Branding {
     ): Pair<ProjectDocument, String> {
         val length = doc.timeline.durationUs
         val (start, duration) = if (wholeVideo && length > 0) 0L to length else atUs to Titles.DEFAULT_DURATION_US
-        return Titles.add(doc, start, logo.style, newId, durationUs = duration, props = placed(ClipProps(), logo.style, frameAspect))
+        return Titles.add(doc, start, logo.style, newId, durationUs = duration, props = placed(ClipProps(), logo.style, frameAspect, 0, duration))
     }
 }

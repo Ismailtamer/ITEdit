@@ -1603,6 +1603,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Makes a logo from typed [text] and saves it in the kit. */
+    fun createTextLogo(text: String, color: Int, bold: Boolean) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val (logo, _) = withContext(Dispatchers.IO) { brand.createTextLogo(text.trim(), color, bold) }
+                setBrandKit(_brandKit.value.copy(logos = _brandKit.value.logos + logo))
+            } catch (e: Exception) {
+                toast("Couldn't make the logo: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
     /** Adds [logo] at the playhead, or over the whole video, and selects it. */
     fun addLogo(logo: BrandLogo, wholeVideo: Boolean) = docEdit { doc ->
         val (next, clipId) = Branding.addLogo(doc, logo, _state.value.playheadUs, frameAspect(), wholeVideo, ::newId)
