@@ -109,7 +109,7 @@ object CutoutMattes {
      */
     fun buildPicked(
         context: Context, media: MediaRef, uri: Uri, fromUs: Long, toUs: Long, pickUs: Long, prompt: ObjectSelect.Prompt,
-        sensitivity: Float = 0.5f, open: () -> SelfieSegmenter = { SelfieSegmenter.open(context) }, progress: (Int) -> Unit = {},
+        sensitivity: Float = 0.5f, open: () -> SelfieSegmenter = { SelfieSegmenter.open(context) }, edgeTam: Boolean = false, progress: (Int) -> Unit = {},
     ): String {
         val image = media.kind == MediaKind.IMAGE
         val step = if (image) 1_000_000L else CutoutMath.stepUs(toUs - fromUs)
@@ -134,6 +134,7 @@ object CutoutMattes {
                 }
                 return px
             }
+            fun followByColour() {
             val firstPixels = rgb(at)
             var first = ObjectSelect.pick(firstPixels, SIZE, prompt, sensitivity)
             // Colour alone loses faces and hair on old grey photos: merge in the person segmenter's shape where it agrees.
@@ -161,6 +162,17 @@ object CutoutMattes {
                 store(i, prev)
                 progress(++done * 100 / count)
             }
+            }
+            // Only when asked for (edgeTam) and the optional model is on the phone: EdgeTAM finds and follows the object. Otherwise colour does, as before.
+            val tam = if (edgeTam && EdgeTam.installed(context)) runCatching { EdgeTam.open(context) }.getOrNull() else null
+            if (tam == null) followByColour() else tam.use {
+                followWithTam(it, prompt, at, count, progress, store = ::store, luma = luma) { i ->
+                    val us = minOf(fromUs + i * step, maxOf(fromUs, toUs - 1))
+                    (if (image) FrameGrabber.still(context, media, uri, 0, EdgeTam.SIDE)
+                    else retriever!!.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, EdgeTam.SIDE, EdgeTam.SIDE))
+                        ?: throw IllegalStateException("Could not read the picture")
+                }
+            }
         } finally {
             retriever?.release()
         }
@@ -175,6 +187,40 @@ object CutoutMattes {
         val id = UUID.randomUUID().toString()
         save(context, id, Matte(fromUs, step, count, data, luma, depth))
         return id
+    }
+
+    /**
+     * EdgeTAM version of the follow: the object is selected on frame [at], then tracked forward to the end and, from a fresh
+     * start, backward to the beginning. [frame] gives a picture of [EdgeTam.SIDE] squared; [luma] is filled on the way.
+     */
+    private fun followWithTam(
+        tam: EdgeTam, prompt: ObjectSelect.Prompt, at: Int, count: Int, progress: (Int) -> Unit,
+        store: (Int, FloatArray) -> Unit, luma: ByteArray, frame: (Int) -> Bitmap,
+    ) {
+        var done = 0
+        fun pass(order: IntProgression) {
+            tam.reset()
+            var prev: FloatArray? = null
+            for ((n, i) in order.withIndex()) {
+                val bmp = frame(i)
+                var m: FloatArray? = try { if (n == 0) tam.select(prompt, bmp, 0L) else tam.track(bmp, n * 100L) } catch (e: Exception) { bmp.recycle(); throw e }
+                val small = Bitmap.createScaledBitmap(bmp, SIZE, SIZE, true)
+                bmp.recycle()
+                val px = pixels(small)
+                for (j in px.indices) {
+                    val c = px[j]
+                    luma[i * SIZE * SIZE + j] = (((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29) shr 8).toByte()
+                }
+                // Lost for a moment (hidden, out of frame): keep the last good mask so it can be found again.
+                if (m != null && m.none { it > 0.5f }) m = null
+                if (n == 0 && m == null) throw IllegalStateException("Nothing found there. Tap it, or draw the line tighter around it.")
+                prev = m ?: prev
+                store(i, prev!!)
+                progress((++done * 100 / (count + 1)).coerceAtMost(100))
+            }
+        }
+        pass(at until count)
+        if (at > 0) pass(at downTo 0)
     }
 
     /** The frame stretched to [SIZE] x [SIZE] as packed colours, the space the mattes live in. */

@@ -142,7 +142,7 @@ background proxies (P2-06). Vulkan is out of scope: OpenGL ES 3 covers every lis
 - [ ] N-35 Audio: compressor and pan (done); limiter at export via loudness true peak; stackable audio FX, breath removal (open).
 - [ ] N-36 Find clip in library / timeline; marker notes; track hide; preview quality toggle.
 - [ ] N-37 Soft-subtitle muxing on export; per-track subtitle export.
-- [ ] N-38 Local agent interface (JSON-RPC over a local socket or intent, MCP-shaped tools), every call one undo step.
+- [ ] N-38 Local agent interface (tools and Claude-app route done, socket/intent transport still open): MCP-shaped tools (`AgentTools`, JSON-RPC, every call one undo step) plus Claude-app copy/paste in "Tell ITEdit what to do". No socket yet (needs Ismail's choice).
 - [ ] N-39 Stem separation (on-device model, optional download).
 - [ ] N-40 Roll trim; Multicam Studio.
 - [x] N-42 Clear Social Export: 1080p30 H.264 High VBR (3-8 Mbps), Rec. 709, faststart, optional temporal denoise.

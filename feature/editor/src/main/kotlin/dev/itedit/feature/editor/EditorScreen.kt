@@ -349,6 +349,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showScript by remember { mutableStateOf(false) }
     var showQuran by remember { mutableStateOf(false) }
     var showImageGen by remember { mutableStateOf(false) }
+    var showAnimGen by remember { mutableStateOf(false) }
     var showCommand by remember { mutableStateOf(false) }
     if (showAi) {
         AiSheet(
@@ -364,10 +365,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onScript = { showAi = false; showScript = true },
             onQuran = { showAi = false; showQuran = true },
             onImageGen = { showAi = false; showImageGen = true },
+            onAnimate = { showAi = false; showAnimGen = true },
             onCommand = { showAi = false; showCommand = true },
             onDismiss = { showAi = false; aiStartTab = 0 },
         )
     }
+    if (showAnimGen) AnimGenSheet(vm.animGen, onDismiss = { showAnimGen = false })
     if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
     if (showCommand) {
         val playable = state.playable ?: doc

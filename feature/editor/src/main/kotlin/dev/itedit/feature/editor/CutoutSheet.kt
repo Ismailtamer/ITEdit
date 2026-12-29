@@ -76,6 +76,7 @@ internal fun CutoutSheet(
     val busy by vm.cutoutBusy.collectAsState()
     val cutout = clip.cutout
     var repick by remember(cutout?.matteId) { mutableStateOf(false) }
+    var edgeTam by remember { mutableStateOf(false) }
     var softness by remember(cutout?.matteId) { mutableFloatStateOf(cutout?.softness ?: 0.2f) }
     var grow by remember(cutout?.matteId) { mutableFloatStateOf(cutout?.grow ?: 0f) }
     var invert by remember(cutout?.matteId) { mutableStateOf(cutout?.invert ?: false) }
@@ -97,8 +98,23 @@ internal fun CutoutSheet(
                         "through the clip. On the main track the rest turns black; put the clip on an overlay lane to blend it into another shot.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                PickFrame(media, sourceUs) { prompt, sens -> repick = false; vm.pickCutout(clip, media, sourceUs, prompt, sens) }
+                PickFrame(media, sourceUs) { prompt, sens -> repick = false; vm.pickCutout(clip, media, sourceUs, prompt, sens, edgeTam) }
                 Button(onClick = { repick = false; vm.buildCutout(clip, media) }) { Text("Pick people automatically") }
+                val tam by vm.edgeTam.state.collectAsState()
+                when (val m = tam) {
+                    EdgeTamController.State.Missing -> {
+                        Text(
+                            "For a sharper pick of any object (not only people), download the EdgeTAM model once (about ${dev.itedit.core.media.EdgeTam.APPROX_MB} MB). After that it works offline.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(onClick = vm.edgeTam::download) { Text("Download EdgeTAM model") }
+                    }
+                    is EdgeTamController.State.Downloading -> ProgressLine("Downloading EdgeTAM model", m.percent.takeIf { it >= 0 })
+                    EdgeTamController.State.Ready -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Switch(edgeTam, { edgeTam = it })
+                        Text("Sharper pick with EdgeTAM (any object, slower). Off keeps the usual pick.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             } else {
                 val live = cutout.copy(softness = softness, grow = grow, invert = invert, match = match, shadow = shadow, shadowSoft = shadowSoft)
                 val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, live, sourceUs) {
