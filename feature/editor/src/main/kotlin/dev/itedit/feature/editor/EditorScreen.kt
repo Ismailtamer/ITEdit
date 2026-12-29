@@ -324,6 +324,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     var showSilences by remember { mutableStateOf(false) }
     var showHighlights by remember { mutableStateOf(false) }
     var showFillers by remember { mutableStateOf(false) }
+    var showTranscript by remember { mutableStateOf(false) }
+    var showAutoCaptions by remember { mutableStateOf(false) }
     var showReframe by remember { mutableStateOf(false) }
     var showScript by remember { mutableStateOf(false) }
     var showImageGen by remember { mutableStateOf(false) }
@@ -334,6 +336,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             onSilences = { showAi = false; showSilences = true },
             onHighlights = { showAi = false; showHighlights = true },
             onFillers = { showAi = false; showFillers = true },
+            onTranscript = { showAi = false; showTranscript = true },
             onReframe = { showAi = false; showReframe = true },
             onScript = { showAi = false; showScript = true },
             onImageGen = { showAi = false; showImageGen = true },
@@ -343,6 +346,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showImageGen) ImageGenSheet(vm.imageGen, vm.captionAi.settings, onDismiss = { showImageGen = false })
     if (showScript) ScriptSheet(vm, doc, onDismiss = { showScript = false })
     if (showFillers) FillerSheet(vm, doc, onDismiss = { showFillers = false })
+    if (showTranscript) TranscriptSheet(vm, doc, onMakeCaptions = { showAutoCaptions = true }, onDismiss = { showTranscript = false })
     if (showReframe) {
         val videoId = selectedMediaClip?.takeIf { selectedMedia?.kind == MediaKind.VIDEO }?.id
         ReframeSheet(vm, state.exportSettings.aspect, videoId, onDismiss = { showReframe = false })
@@ -434,7 +438,6 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     if (showSubtitleTools) SubtitleToolsSheet(vm, doc, state.playheadUs, onDismiss = { showSubtitleTools = false })
     val selectedCaption = doc.timeline.tracks.flatMap { it.clips }
         .firstOrNull { it.id == state.selectedClipId && Captions.isCaption(it) }
-    var showAutoCaptions by remember { mutableStateOf(false) }
     if (showAutoCaptions) {
         AutoCaptionSheet(vm, onKeys = { aiStartTab = 1; showAi = true }, onDismiss = { showAutoCaptions = false }, clipIds = state.multiSelect.orEmpty().ifEmpty { audioClip?.let { setOf(it.id) }.orEmpty() },
             heardText = doc.timeline.tracks.flatMap { it.sortedClips }.filter(Captions::isCaption).take(12).joinToString(" ") { Captions.text(doc, it) })
