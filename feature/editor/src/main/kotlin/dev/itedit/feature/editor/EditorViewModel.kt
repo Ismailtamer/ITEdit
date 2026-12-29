@@ -789,20 +789,44 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Multi-select: pick several clips and captions, then act on all of them ----------------------------
 
     /** Starts multi-select with the selected clip (if any) already picked. */
-    fun startMultiSelect() = _state.update { it.copy(multiSelect = setOfNotNull(it.selectedClipId), selectedClipId = null) }
+    fun startMultiSelect() = _state.update { withMulti(it, setOfNotNull(it.selectedClipId)) }
+
+    /**
+     * Sets the multi-selection. When exactly one video, photo or audio clip is picked it also stays the selected clip,
+     * so the clip tool rail and quick tools work for it as for a normal tap.
+     */
+    private fun withMulti(s: EditorUiState, picked: Set<String>): EditorUiState {
+        val only = picked.singleOrNull()?.takeIf { id ->
+            val clip = currentDoc()?.timeline?.tracks?.flatMap { it.clips }?.firstOrNull { it.id == id }
+            clip != null && currentDoc()?.mediaById(clip.mediaId) != null && !Captions.isCaption(clip)
+        }
+        return s.copy(multiSelect = picked, selectedClipId = only)
+    }
+
+    /** Splits every picked clip that spans the playhead (one undo step). */
+    fun splitMulti() {
+        val ids = _state.value.multiSelect?.takeIf { it.isNotEmpty() } ?: return
+        val at = _state.value.playheadUs
+        edit { tl ->
+            Batch.editable(tl, ids).fold(tl) { t, id ->
+                val c = runCatching { t.findClip(id).second }.getOrNull()
+                if (c != null && at > c.startUs && at < c.endUs) Links.split(t, id, at, ::newId, ::newId) else t
+            }
+        }
+    }
 
     fun endMultiSelect() = _state.update { it.copy(multiSelect = null) }
 
     fun toggleMulti(clipId: String) = _state.update { s ->
         val set = s.multiSelect ?: return@update s
-        s.copy(multiSelect = if (clipId in set) set - clipId else set + clipId)
+        withMulti(s, if (clipId in set) set - clipId else set + clipId)
     }
 
     /** Picks every clip of [kinds] (all lanes when null); a second tap with everything picked clears it. */
     fun selectAllMulti(kinds: Set<TrackKind>? = null) {
         val all = currentDoc()?.timeline?.tracks.orEmpty().filter { kinds == null || it.kind in kinds }
             .flatMap { it.clips }.mapTo(LinkedHashSet()) { it.id }
-        _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }
+        _state.update { s -> withMulti(s, if (s.multiSelect == all) emptySet() else all) }
     }
 
     /** Picks every clip on the lane of the clips already picked (the last one picked decides); a second tap clears. */
@@ -812,7 +836,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val lane = picked.lastOrNull()?.let { id -> tracks.firstOrNull { t -> t.clips.any { it.id == id } } }
         if (lane == null) { toast("Tap a clip first, then All picks its lane"); return }
         val all = lane.clips.mapTo(LinkedHashSet()) { it.id }
-        _state.update { s -> s.copy(multiSelect = if (s.multiSelect == all) emptySet() else all) }
+        _state.update { s -> withMulti(s, if (s.multiSelect == all) emptySet() else all) }
     }
 
     /** Lane menu: picks every clip on [trackId] (or on all lanes when null) and shows the multi-select bar. */
@@ -820,7 +844,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val ids = currentDoc()?.timeline?.tracks.orEmpty().filter { trackId == null || it.id == trackId }
             .flatMap { it.clips }.mapTo(LinkedHashSet()) { it.id }
         if (ids.isEmpty()) { toast("No clips to select"); return }
-        _state.update { it.copy(multiSelect = ids, selectedClipId = null) }
+        _state.update { withMulti(it, ids) }
     }
 
     /** Lane menu: deletes the multi-selection, or the single selected clip. */
@@ -838,7 +862,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = currentDoc() ?: return
         val skipped = ids.size - Batch.editable(doc.timeline, ids).size
         edit { Batch.delete(it, ids) }
-        _state.update { it.copy(multiSelect = emptySet()) }
+        _state.update { it.copy(multiSelect = emptySet(), selectedClipId = null) }
         if (skipped > 0) toast("$skipped on locked lanes were kept")
     }
 
