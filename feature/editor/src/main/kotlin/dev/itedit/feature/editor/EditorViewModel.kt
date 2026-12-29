@@ -557,6 +557,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         copyTemporary(MediaImporter.Batch(listOf(ref), emptyList(), emptyList(), emptyList(), temporary = setOf(ref.id)))
     }
 
+    /**
+     * Stock B-roll: a downloaded clip goes on an overlay lane at [atUs], full-frame and muted, cut to [maxUs] when that is
+     * positive (the length of the B-roll spot).
+     */
+    fun addStockClip(file: File, atUs: Long, maxUs: Long) = launchBusy {
+        val batch = importer.import(listOf(Uri.fromFile(file))) { }
+        val ref = batch.media.firstOrNull() ?: return@launchBusy toast(batch.errors.firstOrNull() ?: "Couldn't read the clip")
+        val doc = currentDoc() ?: return@launchBusy
+        val cut = if (maxUs > 0 && ref.durationUs > maxUs) ref.copy(durationUs = maxUs) else ref
+        val placed = try {
+            ImportPlanner.placeOverlay(doc, listOf(cut), atUs) { UUID.randomUUID().toString() }
+        } catch (e: EditException) {
+            return@launchBusy toast("Couldn't add the clip: ${e.message}")
+        }
+        val id = placed.newClipIds.firstOrNull() ?: return@launchBusy toast("Couldn't add the clip")
+        val clip = placed.document.timeline.findClip(id).second
+        val timeline = Edits.setProps(placed.document.timeline, id, clip.startUs, mapOf(Prop.SCALE to 1f, Prop.VOLUME to 0f))
+        commit(placed.document.copy(timeline = timeline, media = placed.document.media.map { if (it.id == ref.id) ref else it }))
+        select(id)
+    }
+
     /** Subtitle tools (N-32): rewrites one subtitle track's cues in one undo step. */
     fun editCues(trackId: String, done: String, transform: (List<SubtitleCue>) -> List<SubtitleCue>) {
         val doc = currentDoc() ?: return

@@ -17,6 +17,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,7 +40,7 @@ import dev.itedit.core.timeline.Clip
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MatchSheet(vm: EditorViewModel, clip: Clip, onMusic: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun MatchSheet(vm: EditorViewModel, clip: Clip, onMusic: (String) -> Unit, onStock: (String, Long, Long) -> Unit, onDismiss: () -> Unit) {
     val scan by vm.sceneScan.collectAsStateWithLifecycle()
     var sensitivity by rememberSaveable { mutableFloatStateOf(0.75f) }
     var script by rememberSaveable { mutableStateOf("") }
@@ -99,7 +101,10 @@ internal fun MatchSheet(vm: EditorViewModel, clip: Clip, onMusic: (String) -> Un
             if (slots.isNotEmpty()) {
                 Text("B-roll spots", style = MaterialTheme.typography.titleSmall)
                 slots.take(8).forEach { s ->
-                    Text("${s.startUs / 1_000_000}s · ${s.query}", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${s.startUs / 1_000_000}s · ${s.query}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onStock(s.query, clip.startUs + s.startUs, s.endUs - s.startUs) }) { Text("Stock clips") }
+                    }
                 }
                 Button(onClick = { vm.markBroll(clip.id, slots); onDismiss() }) { Text("Mark ${slots.size} B-roll spots") }
                 Text("Each mark carries the search words. Drop your own footage or a downloaded clip on an upper lane there.", style = MaterialTheme.typography.bodySmall)
