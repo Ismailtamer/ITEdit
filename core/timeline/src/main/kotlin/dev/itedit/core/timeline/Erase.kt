@@ -46,8 +46,10 @@ data class Erase(
     val track: List<EraseKey> = emptyList(),
     val trackOriginUs: Long = 0L,
     val patch: String? = null,
+    /** Object erase: the AI object mattes (as for a cutout) that mark what to remove on every frame. Used with the ray fill. */
+    val matteId: String? = null,
 ) {
-    val isEmpty: Boolean get() = areas.isEmpty() && strokes.isEmpty()
+    val isEmpty: Boolean get() = areas.isEmpty() && strokes.isEmpty() && matteId == null
 
     /** Drift (dx, dy) of the marked areas at [sourceUs]: linear between keys, held before the first and after the last. */
     fun offsetAt(sourceUs: Long): Pair<Float, Float> {
