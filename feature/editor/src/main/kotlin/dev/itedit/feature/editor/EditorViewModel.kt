@@ -644,6 +644,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (m == null) toast(if (t.markers.isEmpty()) "No markers yet: tap ⚑ Marker" else "No more markers that way") else seekTo(m.timeUs)
     }
 
+    /** Moves the playhead to where sound next starts (or last started), skipping pauses, so Split can be tapped there. */
+    fun jumpToSound(forward: Boolean, waveformOf: (Clip) -> Waveform?) {
+        val t = currentDoc()?.timeline ?: return
+        val starts = Silences.soundStarts(t, waveformOf)
+        val at = _state.value.playheadUs
+        val to = if (forward) Silences.nextSoundStart(starts, at) else Silences.prevSoundStart(starts, at)
+        when {
+            to != null -> seekTo(to)
+            starts.isEmpty() -> toast("No audio found yet. Waveforms may still be loading")
+            else -> toast(if (forward) "No more sound starts after this" else "No earlier sound start")
+        }
+    }
+
     /** Links a layer or audio clip to the main-track clip under it, or unlinks it (P2-17b). */
     fun toggleAnchor(clipId: String) = edit { t ->
         val linked = t.findClip(clipId).second.anchorId != null

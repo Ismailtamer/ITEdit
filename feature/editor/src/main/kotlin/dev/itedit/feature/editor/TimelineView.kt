@@ -603,6 +603,14 @@ fun TimelineView(
                                         }
                                     }
                                 }
+                                // Sound under the frames: the waveform in the lower third on a dark band, so thumbnails
+                                // stay readable above it and Split points are visible without separating the audio.
+                                if (media.audioSampleRate > 0) waveforms.get(media)?.let { wf ->
+                                    val bandH = h * 0.34f
+                                    val bandTop = top + h - bandH - 3f
+                                    drawRect(Color.Black.copy(alpha = 0.45f), Offset(l, bandTop), Size(r - l, bandH))
+                                    drawWaveform(wf, clip, l, r, bandTop, bandH, pxPerSecond)
+                                }
                                 // Cinema Reel film edges: dark rails with small sprocket holes, drawn only for the visible span
                                 // (a few dozen rects) and thin enough that the thumbnails stay readable.
                                 val edge = (h * 0.1f).coerceIn(3f, 7f)
@@ -619,6 +627,14 @@ fun TimelineView(
                                 }
                             }
                         } else {
+                            if (track.kind == TrackKind.VIDEO && media != null && media.audioSampleRate > 0) {
+                                // Overlay video lane: waveform along the bottom of the lane, same split look as the main track.
+                                waveforms.get(media)?.let { wf ->
+                                    val bandH = h * 0.4f
+                                    drawRect(Color.Black.copy(alpha = 0.4f), Offset(l, top + h - bandH), Size(r - l, bandH))
+                                    drawWaveform(wf, clip, l, r, top + h - bandH, bandH, pxPerSecond)
+                                }
+                            }
                             if (track.kind == TrackKind.AUDIO && media != null) {
                                 waveforms.get(media)?.let { wf ->
                                     drawWaveform(wf, clip, l, r, top, h, pxPerSecond)
