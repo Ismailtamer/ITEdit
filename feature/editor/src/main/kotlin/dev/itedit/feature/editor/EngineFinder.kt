@@ -26,7 +26,11 @@ internal object EngineFinder {
         val release = get(source.latestReleaseUrl)
         val found = release?.let { AddedEngines.fromRelease(it, source) }.orEmpty()
         found.ifEmpty {
-            error("No engine found there. The repo needs an ${AddedEngines.MANIFEST} file, or Whisper models (ggml-*.bin) in its latest release.")
+            error(
+                "No engine found there. A link only adds engines ITEdit can drive without running the repo's code: " +
+                    "an ${AddedEngines.MANIFEST} file (online API or Whisper model) or Whisper models (ggml-*.bin) in the latest release. " +
+                    "A code library such as a Rust or C engine can't be added by link; ask for it to be built into ITEdit instead.",
+            )
         }
     }
 
