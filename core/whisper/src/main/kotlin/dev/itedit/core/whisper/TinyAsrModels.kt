@@ -48,7 +48,6 @@ object TinyAsrModels {
     fun sizeMb(model: String): Int = when (model) {
         "ar" -> 30
         "en-es-it-pt", "fr-de", "hi-mr-ur", "id-ms", "tr-az", "pl-cs-sk" -> 32
-        "en-fa", "en-km" -> 30
         "ja", "yue", "gu-bn-pa-si-or-as", "ta-te-kn-ml", "zh" -> 38
         else -> 37
     }

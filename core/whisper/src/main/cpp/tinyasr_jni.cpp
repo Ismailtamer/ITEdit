@@ -59,6 +59,7 @@ Java_dev_itedit_core_whisper_TinyAsrEngine_nativeAbort(JNIEnv *, jclass, jlong h
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_itedit_core_whisper_TinyAsrEngine_nativeLanguages(JNIEnv *env, jclass, jlong handle) {
     auto *h = reinterpret_cast<Handle *>(handle);
+    if (h == nullptr) return env->NewStringUTF("");
     std::string out;
     for (uint32_t i = 0; i < tinyasr_lang_count(h->models); i++) {
         out += tinyasr_lang(h->models, i);
@@ -73,7 +74,6 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_itedit_core_whisper_TinyAsrEngine_nativeTranscribe(
     JNIEnv *env, jclass, jlong handle, jfloatArray samples, jstring language, jint threads, jobject listener) {
     auto *h = reinterpret_cast<Handle *>(handle);
-    h->abort = false;
     tinyasr_set_threads(h->models, threads);
     const char *lang = env->GetStringUTFChars(language, nullptr);
     char err[512] = {0};
@@ -111,6 +111,7 @@ Java_dev_itedit_core_whisper_TinyAsrEngine_nativeTranscribe(
         if (progress.method != nullptr && pct != last) {
             last = pct;
             env->CallVoidMethod(listener, progress.method, pct);
+            if (env->ExceptionCheck()) { aborted = true; break; }
         }
     }
     env->ReleaseFloatArrayElements(samples, pcm, JNI_ABORT);
@@ -119,5 +120,7 @@ Java_dev_itedit_core_whisper_TinyAsrEngine_nativeTranscribe(
         drain();
     }
     tinyasr_file_free(f);
+    h->abort = false;
+    if (env->ExceptionCheck()) return nullptr;
     return aborted ? nullptr : result(out);
 }
