@@ -34,7 +34,7 @@ done
 echo "== editor?"; screen
 # Play for 3 s and report the clock, so each step shows whether the picture clock still runs.
 play_check() {
-  echo "-- $1"; tap_text "▶"; sleep 3; screen | grep -o 'text="[0-9]:[0-9.]* / [0-9:.]*"\|text="❚❚"\|text="Play is stuck[^"]*"\|text="Preview[^"]*"'
+  echo "-- $1"; tap_text "▶"; sleep 3; screen | grep -o 'text="[0-9]:[0-9.]* / [0-9:.]*"\|text="❚❚"\|text="Play is stuck[^"]*"\|text="TAP[^"]*"\|text="Preview[^"]*"'
   tap_text "❚❚" >/dev/null; sleep 1
 }
 adb shell touch /sdcard/Download/stress; sleep 4

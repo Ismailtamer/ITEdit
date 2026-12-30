@@ -422,6 +422,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun togglePlay() {
         val wasPlaying = preview.wantsToPlay
         preview.togglePlay()
+        viewModelScope.launch { delay(1_500); toast("TAP wasPlaying=$wasPlaying ${preview.describe()}") } // THROWAWAY
         if (wasPlaying) return
         // Diagnostics: a Play that starts nothing says what the player is doing instead of staying silent.
         val from = preview.positionUs
