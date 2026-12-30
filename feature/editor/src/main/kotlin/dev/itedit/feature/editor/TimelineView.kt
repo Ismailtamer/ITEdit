@@ -253,6 +253,7 @@ fun TimelineView(
         }
 
         var lastBodyTap by remember { mutableStateOf<Pair<String, Long>?>(null) }
+        var lastBodyTapPlayed = false
         var lastEdgeTap by remember { mutableStateOf<Triple<String, Zone, Long>?>(null) }
         Box(Modifier.fillMaxSize()) {
             Canvas(
@@ -333,12 +334,14 @@ fun TimelineView(
                                         down.uptimeMillis - body.second <= viewConfiguration.doubleTapTimeoutMillis
                                     ) {
                                         lastBodyTap = null
-                                        actions.togglePlay() // undo the first tap's play/pause
+                                        if (lastBodyTapPlayed) actions.togglePlay() // undo the first tap's play/pause
                                         actions.edit(hit.clip.id)
                                     } else {
                                         lastBodyTap = hit?.takeIf { edge == null }?.let { it.clip.id to down.uptimeMillis }
+                                        // First tap on an unselected clip only selects; play/pause starts once it is selected.
+                                        lastBodyTapPlayed = hit != null && edge == null && hit.clip.id == currentSelected
                                         actions.select(hit?.clip?.id)
-                                        if (hit != null && edge == null) actions.togglePlay()
+                                        if (lastBodyTapPlayed) actions.togglePlay()
                                     }
                                 }
                             }
