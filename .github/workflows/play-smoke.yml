@@ -1,0 +1,51 @@
+# Temporary: does Play work in the built app (release = minified, debug)? Imports a generated clip by share intent,
+# taps Play, prints the screen texts and logcat. Remove once the "Play does nothing" bug is found.
+name: Play smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/play-smoke, claude/play-smoke-fix]
+    paths: [".github/workflows/play-smoke.yml", ".github/scripts/play-smoke.sh"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [release]
+        rep: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-read-only: true }
+      - name: Build
+        run: |
+          if [ "${{ matrix.variant }}" = release ]; then
+            ./gradlew :app:assembleRelease --console=plain -q
+            keytool -genkeypair -keystore /tmp/t.jks -storepass android -keypass android -alias t -keyalg RSA -keysize 2048 -validity 2 -dname CN=t
+            APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+            AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+            $AS sign --ks /tmp/t.jks --ks-pass pass:android --key-pass pass:android --out /tmp/app.apk "$APK"
+          else
+            ./gradlew :app:assembleDebug --console=plain -q
+            cp app/build/outputs/apk/debug/*.apk /tmp/app.apk
+          fi
+      - name: Test clip
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 8 -g 15 -pix_fmt yuv420p -c:v libx264 -c:a aac /tmp/clip.mp4
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: bash .github/scripts/play-smoke.sh ${{ matrix.variant == 'debug' && 'dev.itedit.app.debug' || 'dev.itedit.app' }}
