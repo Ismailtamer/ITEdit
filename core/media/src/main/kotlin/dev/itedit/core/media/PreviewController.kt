@@ -144,7 +144,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Pending? = null
     private var lastBuildAtMs = 0L
-    private val flushPending = Runnable { if (building()) handler.postDelayed(flushPending, REBUILD_RECHECK_MS) else flushNow() }
+    private val flushPending: Runnable = Runnable { if (building()) handler.postDelayed(flushPending, REBUILD_RECHECK_MS) else flushNow() }
 
     /** The last build is still preparing (a heavy clip can take seconds); the next one waits for it, up to [BUILD_TIMEOUT_MS]. */
     private fun building() = player.playbackState == Player.STATE_BUFFERING && SystemClock.uptimeMillis() - lastBuildAtMs < BUILD_TIMEOUT_MS
