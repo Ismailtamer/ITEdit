@@ -15,28 +15,17 @@ object TinyAsrModels {
 
     private const val BASE_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/"
 
-    /** Which model file (without `.tzf.gz`) knows each language code the caption sheet offers. */
-    private val MODEL_OF = mapOf(
-        "en" to "en-es-it-pt", "es" to "en-es-it-pt", "it" to "en-es-it-pt", "pt" to "en-es-it-pt",
-        "fr" to "fr-de", "de" to "fr-de", "ru" to "en-ru-uk", "uk" to "en-ru-uk",
-        "ar" to "ar", "fa" to "fa", "he" to "he", "tr" to "tr-az", "az" to "tr-az",
-        "hi" to "hi-mr-ur", "mr" to "hi-mr-ur", "ur" to "hi-mr-ur", "bn" to "bn",
-        "id" to "id-ms", "ms" to "id-ms", "ja" to "ja", "zh" to "zh", "yue" to "yue", "ko" to "ko",
-        "vi" to "vi", "th" to "th-lo", "lo" to "th-lo", "el" to "el", "pl" to "pl-cs-sk", "cs" to "pl-cs-sk",
-        "sk" to "pl-cs-sk", "nl" to "nl-sv-no-da-is-af", "sv" to "nl-sv-no-da-is-af", "da" to "nl-sv-no-da-is-af",
-        "ro" to "ro-sq", "bg" to "bg-sr-hr-bs-sl-mk", "sr" to "bg-sr-hr-bs-sl-mk", "hr" to "bg-sr-hr-bs-sl-mk",
-        "hu" to "hu-fi-et", "fi" to "hu-fi-et", "et" to "hu-fi-et", "ta" to "ta-te-kn-ml", "te" to "ta-te-kn-ml",
-        "kk" to "kk-ky", "ky" to "kk-ky", "ka" to "ka-hy", "hy" to "ka-hy", "uz" to "uz", "tg" to "tg",
-    )
+    /** Languages offered for now (Arabic, English, Italian, French) and the model file (without `.tzf.gz`) that knows each. TinyASR has 75; add rows here. */
+    private val MODEL_OF = mapOf("ar" to "ar", "en" to "en-es-it-pt", "it" to "en-es-it-pt", "fr" to "fr-de")
 
     /** The model name for [language] (a code such as "ar"), or null when TinyASR has none. */
     fun modelFor(language: String): String? = MODEL_OF[language.lowercase().substringBefore('-')]
 
     /** Download size in MB of [model] (the gzip on Hugging Face), for the sheet. */
     fun sizeMb(model: String): Int = when (model) {
-        "ar" -> 30; "en-es-it-pt" -> 31; "fr-de", "en-ru-uk", "hi-mr-ur", "id-ms", "tr-az", "pl-cs-sk" -> 31
-        "en-fa", "en-km" -> 29; "ja", "yue", "gu-bn-pa-si-or-as", "ta-te-kn-ml", "zh" -> 38
-        else -> 36
+        "ar" -> 30
+        "en-es-it-pt" -> 31
+        else -> 31
     }
 
     fun supports(language: String): Boolean = modelFor(language) != null
