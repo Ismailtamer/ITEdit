@@ -195,6 +195,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
      */
     fun positionUpdates(): Flow<Status> = flow {
         while (true) {
+            // THROWAWAY test hook (never merged): a flag file fires five rebuilds back to back, like quick edits.
+            java.io.File("/sdcard/Download/stress").let { f -> if (f.exists()) { f.delete(); lastPlan?.let { p -> repeat(5) { android.util.Log.i("ITEditStress", "rebuild " + it); build(p, player.currentPosition) } } } }
             val playing = wantsToPlay
             val pos = positionUs
             if (playing && player.isPlaying) lastGoodPositionMs = pos / 1_000
