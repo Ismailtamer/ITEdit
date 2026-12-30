@@ -136,7 +136,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         // timing out on the emulator: only the latest plan is built, one at a time, a short while after the last edit.
         pending = Pending(plan, positionMs)
         handler.removeCallbacks(flushPending)
-        handler.postDelayed(flushPending, (lastBuildAtMs + MIN_REBUILD_GAP_MS - SystemClock.uptimeMillis()).coerceAtLeast(REBUILD_DEBOUNCE_MS))
+        handler.postDelayed(flushPending, REBUILD_DEBOUNCE_MS)
     }
 
     private class Pending(val plan: RenderPlan, var positionMs: Long)
@@ -144,7 +144,13 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Pending? = null
     private var lastBuildAtMs = 0L
-    private val flushPending = Runnable { flushNow() }
+    private val flushPending = Runnable { if (building()) handler.postDelayed(flushPending, REBUILD_RECHECK_MS) else flushNow() }
+
+    /** The last build is still preparing (a heavy clip can take seconds); the next one waits for it, up to [BUILD_TIMEOUT_MS]. */
+    private fun building() = player.playbackState == Player.STATE_BUFFERING && SystemClock.uptimeMillis() - lastBuildAtMs < BUILD_TIMEOUT_MS
+
+    /** Play was tapped while a build was running: start as soon as the newest plan is built. */
+    private var playWhenBuilt = false
 
     private fun cancelPending() {
         pending = null
@@ -157,6 +163,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         cancelPending()
         lastBuildAtMs = SystemClock.uptimeMillis()
         build(p.plan, p.positionMs)
+        if (playWhenBuilt) { playWhenBuilt = false; play() }
     }
 
     /** Fresh composition (and a fresh player when layers come or go) starting at [positionMs]. */
@@ -183,7 +190,10 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     }
 
     fun play() {
-        flushNow()
+        if (pending != null) {
+            if (building()) { playWhenBuilt = true; return }
+            flushNow()
+        }
         if (!hasComposition) return
         rebuiltAfterError = false
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
@@ -191,7 +201,10 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         player.play()
     }
 
-    fun pause() = player.pause()
+    fun pause() {
+        playWhenBuilt = false
+        player.pause()
+    }
 
     /** Silences the preview, e.g. while a voiceover records through the phone speaker (N-01). */
     fun setMuted(muted: Boolean) {
@@ -259,6 +272,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         /** CompositionPlayer supports one video sequence + one audio sequence today (Media3 1.11). */
         const val PREVIEW_AUDIO_LANES = 1
         private const val REBUILD_DEBOUNCE_MS = 150L
-        private const val MIN_REBUILD_GAP_MS = 500L
+        private const val REBUILD_RECHECK_MS = 100L
+        private const val BUILD_TIMEOUT_MS = 6_000L
     }
 }
