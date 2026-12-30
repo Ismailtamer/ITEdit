@@ -12,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -222,6 +224,8 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         }
     }
     var showCover by remember { mutableStateOf(false) }
+    // Export frame guide: outlines the exact export area and shows its pixel size.
+    var showFrame by rememberSaveable { mutableStateOf(false) }
     if (showCover) CoverSheet(vm, doc, playhead.value, onDismiss = { showCover = false })
     val saveCaptions = rememberCaptionSaver(vm)
     if (showExport) {
@@ -774,9 +778,9 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
         // so the panel and its text box always stay visible.
         val panelOpen = captionPanel.open || textClip != null
         Box(
-            if (landscape) Modifier.weight(1f).fillMaxWidth()
+            (if (landscape) Modifier.weight(1f).fillMaxWidth()
             else if (panelOpen) Modifier.weight(1f, fill = false).fillMaxWidth()
-            else Modifier.fillMaxWidth(),
+            else Modifier.fillMaxWidth()).then(if (showFrame) Modifier.background(Color(0xFF3A3A3A)) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
         Box(
@@ -833,6 +837,26 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 selectedCaption?.id, captionPanel.override, captionDrag, activeRef,
             )
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
+            if (showFrame) {
+                val (ew, eh) = state.exportSettings.size
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val w = 3.dp.toPx()
+                    drawRect(Color(0xFFFFC107), androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                        androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                }
+                Text(
+                    "Export $ew×$eh", color = Color.Black, fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                        .background(Color(0xFFFFC107), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            Text(
+                "▢", color = if (showFrame) Color.Black else Color.White, fontSize = 16.sp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .background(if (showFrame) Color(0xFFFFC107) else Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .clickable { showFrame = !showFrame }.padding(horizontal = 8.dp, vertical = 4.dp)
+                    .semantics { contentDescription = "Show export frame" },
+            )
             if (motionPhoto != null) {
                 // Photo selected: make Motion impossible to miss.
                 val moving = colorClip?.let { it.kenBurns != null || it.parallax != null || it.subjectZoom != null } == true
