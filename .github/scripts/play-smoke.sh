@@ -37,9 +37,11 @@ play_check() {
   echo "-- $1"; tap_text "▶"; sleep 3; screen | grep -o 'text="[0-9]:[0-9.]* / [0-9:.]*"\|text="❚❚"\|text="Play is stuck[^"]*"\|text="TAP[^"]*"\|text="Preview[^"]*"'
   tap_text "❚❚" >/dev/null; sleep 1
 }
-sleep 4 # (no stress this time)
+sleep 4
 echo "== after stress"; screen | grep -o 'text="Preview[^"]*"\|text="Play is stuck[^"]\{0,100\}'
 play_check "baseline"
-play_check "second play"
+adb shell touch /sdcard/Download/stress; sleep 4
+play_check "after stress"
+play_check "after stress again"
 echo "== logcat"
 adb logcat -d | grep -i "$PKG\|androidx.media3\|MediaCodec\|AndroidRuntime\|FATAL" | grep -v "AppsFilter\|AiAiEcho\|Carrier\|ImsResolver" | tail -50
