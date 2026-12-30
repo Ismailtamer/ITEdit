@@ -2,6 +2,9 @@ package dev.itedit.core.media
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -126,9 +129,34 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     /** Rebuild the preview after an edit, keeping the playhead where it was. */
     fun setPlan(plan: RenderPlan, positionMs: Long = player.currentPosition) {
-        if (plan == lastPlan) return
+        if (plan == (pending?.plan ?: lastPlan)) return
+        if (plan == lastPlan) { cancelPending(); return } // edited and undone before the rebuild ran
         stalls.reset()
-        build(plan, positionMs)
+        // Rebuilds overlapping on one player (open, media check, proxies, quick edits) left it buffering forever or
+        // timing out on the emulator: only the latest plan is built, one at a time, a short while after the last edit.
+        pending = Pending(plan, positionMs)
+        handler.removeCallbacks(flushPending)
+        handler.postDelayed(flushPending, (lastBuildAtMs + MIN_REBUILD_GAP_MS - SystemClock.uptimeMillis()).coerceAtLeast(REBUILD_DEBOUNCE_MS))
+    }
+
+    private class Pending(val plan: RenderPlan, var positionMs: Long)
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var pending: Pending? = null
+    private var lastBuildAtMs = 0L
+    private val flushPending = Runnable { flushNow() }
+
+    private fun cancelPending() {
+        pending = null
+        handler.removeCallbacks(flushPending)
+    }
+
+    /** Builds the waiting plan now (Play and the timer call this), so the player never starts on an outdated one. */
+    private fun flushNow() {
+        val p = pending ?: return
+        cancelPending()
+        lastBuildAtMs = SystemClock.uptimeMillis()
+        build(p.plan, p.positionMs)
     }
 
     /** Fresh composition (and a fresh player when layers come or go) starting at [positionMs]. */
@@ -155,6 +183,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     }
 
     fun play() {
+        flushNow()
         if (!hasComposition) return
         rebuiltAfterError = false
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
@@ -178,6 +207,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     /** Seek to a timeline position; callers snap [timeUs] to a frame first via FrameRate.snap. */
     fun seekTo(timeUs: Long) {
+        pending?.positionMs = timeUs / 1_000
         lastGoodPositionMs = timeUs / 1_000
         stalls.reset()
         player.seekTo(timeUs / 1_000)
@@ -218,10 +248,15 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         }
     }
 
-    fun release() = player.release()
+    fun release() {
+        cancelPending()
+        player.release()
+    }
 
     companion object {
         /** CompositionPlayer supports one video sequence + one audio sequence today (Media3 1.11). */
         const val PREVIEW_AUDIO_LANES = 1
+        private const val REBUILD_DEBOUNCE_MS = 150L
+        private const val MIN_REBUILD_GAP_MS = 500L
     }
 }
