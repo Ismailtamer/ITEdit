@@ -51,7 +51,10 @@ internal fun selectionBox(doc: ProjectDocument, clip: Clip?, timeUs: Long, w: In
     } else {
         val m = doc.mediaById(clip.mediaId)?.takeIf { it.kind != MediaKind.AUDIO && it.width > 0 && it.height > 0 } ?: return null
         val turned = m.rotationDegrees % 180 != 0
-        val mw = (if (turned) m.height else m.width).toFloat(); val mh = (if (turned) m.width else m.height).toFloat()
+        // The crop is cut from the picture before it is fitted to the frame, so the box follows the cropped shape.
+        val crop = clip.props.crop
+        val mw = (if (turned) m.height else m.width).toFloat() * (1f - crop.left - crop.right)
+        val mh = (if (turned) m.width else m.height).toFloat() * (1f - crop.top - crop.bottom)
         val fit = minOf(w / mw, h / mh)
         mw * fit / 2f to mh * fit / 2f
     }
