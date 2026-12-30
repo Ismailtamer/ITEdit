@@ -115,7 +115,7 @@ internal fun AutoCaptionSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val running = status as? AutoCaptions.Status.Running
-            val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
+            val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || (engine != SpeechEngine.GOOGLE_LOCAL && engine != SpeechEngine.TINYASR))
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !formalArabic && language == "en"
             val songPossible = added?.onPhone ?: (engine == SpeechEngine.WHISPER_LOCAL)
@@ -135,6 +135,9 @@ internal fun AutoCaptionSheet(
                 } else if (engine == SpeechEngine.GOOGLE_LOCAL) {
                     "Android's own Google speech model, on this phone: no key, nothing uploaded. Pick the spoken language " +
                         "(it can't detect it; Auto uses the phone's language). Arabic needs a Gemini Nano phone."
+                } else if (engine == SpeechEngine.TINYASR) {
+                    "Small speech model (about 30 MB per language group, 75 languages, Apache-2.0), on this phone: nothing is uploaded. " +
+                        "Pick the spoken language (it can't detect it). The model downloads the first time."
                 } else if (engine == SpeechEngine.WHISPER_LOCAL) {
                     "Runs on this phone, also offline. Nothing is uploaded. The first time, the speech model downloads once."
                 } else {

@@ -27,6 +27,8 @@ import dev.itedit.core.project.Transcripts
 import dev.itedit.core.whisper.AudioDecoder
 import dev.itedit.core.whisper.Diarizer
 import dev.itedit.core.whisper.SpeakerModels
+import dev.itedit.core.whisper.TinyAsrEngine
+import dev.itedit.core.whisper.TinyAsrModels
 import dev.itedit.core.whisper.WhisperEngine
 import dev.itedit.core.whisper.WhisperModels
 import kotlinx.coroutines.CancellationException
@@ -147,6 +149,7 @@ class CaptionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     @Volatile private var engine: WhisperEngine? = null
+    @Volatile private var tinyEngine: TinyAsrEngine? = null
     private var diarizer: Diarizer? = null
 
     // Overall progress across every clip and window, for the percent and the time left.
@@ -160,6 +163,7 @@ class CaptionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             engine?.abort()
+            tinyEngine?.abort()
             val running = job
             if (running != null) running.cancel() else stopSelf()
             return START_NOT_STICKY
@@ -207,6 +211,7 @@ class CaptionService : Service() {
                 }
                 request.added == null && request.engine == SpeechEngine.GOOGLE_LOCAL ->
                     windows(request, WINDOW_US) { label, pcm -> GoogleSpeech.transcribe(request.language, pcm) { s -> report("$label: $s", 0) } }
+                request.added == null && request.engine == SpeechEngine.TINYASR -> tinyAsr(request)
                 request.added != null || request.engine != SpeechEngine.WHISPER_LOCAL -> cloud(request)
                 else -> local(request) {
                     if (request.model !in WhisperModels.installed(this)) {
@@ -230,6 +235,7 @@ class CaptionService : Service() {
             diarizer?.close()
             diarizer = null
             engine = null
+            tinyEngine = null
             if (wakeLock.isHeld) wakeLock.release()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -265,6 +271,32 @@ class CaptionService : Service() {
                         } ?: throw CancellationException()
                     },
                 )
+            }
+        }
+    }
+
+    /** TinyASR on the phone: one chosen language, its model (and the VAD) downloaded the first time. */
+    private suspend fun tinyAsr(request: AutoCaptions.Request): Map<String, List<Transcripts.Segment>> {
+        val language = request.language
+        if (language == "auto") error("TinyASR can't detect the language. Pick the spoken language.")
+        val model = TinyAsrModels.modelFor(language) ?: error("TinyASR has no model for \"$language\". Pick another language or engine.")
+        if (!TinyAsrModels.installed(this, model)) {
+            TinyAsrModels.ensure(this, model) { p -> report("Downloading TinyASR model", p.coerceAtLeast(0)) }
+        }
+        report("Loading speech model", 0)
+        val loaded = withContext(Dispatchers.IO) {
+            try {
+                TinyAsrEngine.load(TinyAsrModels.modelFile(this@CaptionService, model), TinyAsrModels.vadFile(this@CaptionService))
+            } catch (e: UnsatisfiedLinkError) {
+                throw IllegalStateException("TinyASR needs a 64-bit ARM phone")
+            }
+        }
+        tinyEngine = loaded
+        return loaded.use { tiny ->
+            windows(request, WINDOW_US) { label, pcm ->
+                withContext(Dispatchers.Default) {
+                    tiny.transcribe(pcm, language) { p -> listening("$label: listening", p / 100.0) }
+                } ?: throw CancellationException()
             }
         }
     }
@@ -403,6 +435,7 @@ class CaptionService : Service() {
 
     override fun onDestroy() {
         engine?.abort()
+        tinyEngine?.abort()
         scope.cancel()
         super.onDestroy()
     }
