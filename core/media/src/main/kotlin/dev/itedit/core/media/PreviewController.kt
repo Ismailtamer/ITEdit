@@ -220,8 +220,9 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     /** Seek to a timeline position; callers snap [timeUs] to a frame first via FrameRate.snap. */
     fun seekTo(timeUs: Long) {
-        pending?.positionMs = timeUs / 1_000
         lastGoodPositionMs = timeUs / 1_000
+        // No composition is set yet while a rebuild waits (a seek then throws): the build starts at this position.
+        pending?.let { it.positionMs = timeUs / 1_000; return }
         stalls.reset()
         player.seekTo(timeUs / 1_000)
     }
