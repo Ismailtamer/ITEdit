@@ -64,7 +64,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         if (layered) builder.setVideoGraphFactory(MultipleInputVideoGraph.Factory())
         return builder.build().also { p ->
             p.addListener(object : Player.Listener {
-                override fun onPlayerError(error: PlaybackException) = handleError(error)
+                // A replaced player can still report an error (e.g. its release timing out); that must not touch the live one.
+                override fun onPlayerError(error: PlaybackException) { if (p === _players.value) handleError(error) }
                 override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
                     lastSuppression = playbackSuppressionReason
                 }
@@ -74,6 +75,10 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     private var lastSuppression = Player.PLAYBACK_SUPPRESSION_REASON_NONE
     private var lastError: String? = null
+
+    /** Set by a player error: the next Play starts a clean player at the last good position instead of reusing a failed one. */
+    private var needsFreshPlayer = false
+    private var freshPlayerNext = false
 
     /** One line of player state for a Play tap that does nothing, so the phone can show what the player is doing. */
     fun describe(): String {
@@ -89,6 +94,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     private fun handleError(error: PlaybackException) {
         lastError = "${error.errorCodeName}: ${error.message}"
+        needsFreshPlayer = true
         // The player is now idle and would stay frozen. Rebuild it at the last good position, paused.
         player.pause()
         // A bad proxy must never block editing: drop proxies for good and play the originals.
@@ -135,7 +141,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     private fun build(plan: RenderPlan, positionMs: Long) {
         lastPlan = plan
         val wantLayered = CompositionFactory.hasLayers(plan)
-        if (wantLayered != layered) {
+        if (wantLayered != layered || freshPlayerNext) {
+            freshPlayerNext = false
             val old = player
             layered = wantLayered
             _players.value = newPlayer(wantLayered)
@@ -156,6 +163,10 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     fun play() {
         if (!hasComposition) return
+        if (needsFreshPlayer) {
+            needsFreshPlayer = false
+            lastPlan?.let { plan -> freshPlayerNext = true; build(plan, lastGoodPositionMs) }
+        }
         rebuiltAfterError = false
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
