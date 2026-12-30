@@ -34,6 +34,7 @@ import dev.itedit.core.project.Upscaling
 import dev.itedit.core.project.ClipProcessing
 import dev.itedit.core.project.Erasing
 import dev.itedit.core.project.ExportSettings
+import dev.itedit.core.project.FrameShape
 import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.History
 import dev.itedit.core.project.HistoryCodec
@@ -1440,9 +1441,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Export ----------------------------------------------------------------------------------------------
 
     fun setExportSettings(settings: ExportSettings) {
+        val newShape = settings.aspect != _state.value.exportSettings.aspect
         _state.update { it.copy(exportSettings = settings) }
         // The preview frame follows the chosen shape (9:16, 1:1, 16:9...) so it matches the export.
         preview.outputAspect = settings.frameAspect
+        // A new ratio is an undo step of its own; Undo brings the old ratio back and leaves the clips alone.
+        if (newShape) docEdit { FrameShape.set(it, settings.aspect) }
     }
 
     /** Render the current document into [destination] (a SAF document the user just created). */
@@ -2587,7 +2591,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun setHistory(h: History<ProjectDocument>) {
-        _state.update { it.copy(history = h) }
+        // Undo/Redo may bring another frame ratio back with the document.
+        val shape = FrameShape.of(h.present)
+        _state.update { it.copy(history = h, exportSettings = if (it.exportSettings.aspect == shape) it.exportSettings else it.exportSettings.copy(aspect = shape)) }
         onDocumentChanged(h.present)
     }
 

@@ -123,3 +123,10 @@ data class ExportSettings(
         }
     }
 }
+
+/** The frame ratio lives in the document, so choosing one is an undo step and Undo/Redo bring the old one back. */
+object FrameShape {
+    fun of(doc: ProjectDocument): AspectRatio = AspectRatio.entries.firstOrNull { it.name == doc.outputAspect } ?: ExportSettings().aspect
+
+    fun set(doc: ProjectDocument, aspect: AspectRatio): ProjectDocument = doc.copy(outputAspect = aspect.name)
+}
