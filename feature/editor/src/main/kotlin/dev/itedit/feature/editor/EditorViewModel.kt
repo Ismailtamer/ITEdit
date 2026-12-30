@@ -419,7 +419,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Playback -------------------------------------------------------------------------------------------
 
     fun togglePlay() {
+        val wasPlaying = preview.wantsToPlay
         preview.togglePlay()
+        if (wasPlaying) return
+        // Diagnostics: a Play that starts nothing says what the player is doing instead of staying silent.
+        val from = preview.positionUs
+        viewModelScope.launch {
+            delay(1_500)
+            if (!preview.isPlaying && preview.positionUs == from) toast("Play is stuck: ${preview.describe()}")
+        }
     }
 
     fun seekTo(timeUs: Long) {

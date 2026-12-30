@@ -65,11 +65,30 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         return builder.build().also { p ->
             p.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) = handleError(error)
+                override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                    lastSuppression = playbackSuppressionReason
+                }
             })
         }
     }
 
+    private var lastSuppression = Player.PLAYBACK_SUPPRESSION_REASON_NONE
+    private var lastError: String? = null
+
+    /** One line of player state for a Play tap that does nothing, so the phone can show what the player is doing. */
+    fun describe(): String {
+        val state = when (player.playbackState) {
+            Player.STATE_IDLE -> "idle"
+            Player.STATE_BUFFERING -> "buffering"
+            Player.STATE_READY -> "ready"
+            else -> "ended"
+        }
+        return "state=$state playWhenReady=${player.playWhenReady} isPlaying=${player.isPlaying} suppression=$lastSuppression " +
+            "composition=$hasComposition layered=$layered pos=${player.currentPosition}ms error=${lastError ?: "none"}"
+    }
+
     private fun handleError(error: PlaybackException) {
+        lastError = "${error.errorCodeName}: ${error.message}"
         // The player is now idle and would stay frozen. Rebuild it at the last good position, paused.
         player.pause()
         // A bad proxy must never block editing: drop proxies for good and play the originals.
