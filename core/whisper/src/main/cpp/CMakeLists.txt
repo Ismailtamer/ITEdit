@@ -62,3 +62,32 @@ endfunction()
 add_whisper(itwhisper "")
 # ARMv8.2 phones with dot product and half-precision maths (most phones since 2018): several times faster.
 add_whisper(itwhisper_fast "armv8.2-a+dotprod+fp16")
+
+# TinyASR (Apache-2.0): a Rust library with a C API, built with cargo (rustup target aarch64-linux-android) using the
+# NDK's clang as linker, then linked into the JNI bridge ittinyasr. Source pinned to a commit (TINYASR_TAG).
+FetchContent_Declare(
+    tinyasr
+    GIT_REPOSITORY https://github.com/dkaraush/tinyasr.git
+    GIT_TAG ${TINYASR_TAG}
+    GIT_SHALLOW FALSE
+    SOURCE_SUBDIR source-only
+)
+FetchContent_MakeAvailable(tinyasr)
+set(TINYASR_TARGET aarch64-linux-android)
+set(TINYASR_LIB ${CMAKE_BINARY_DIR}/tinyasr-target/${TINYASR_TARGET}/release/libtinyasr.a)
+set(TINYASR_LINKER ${ANDROID_TOOLCHAIN_ROOT}/bin/${TINYASR_TARGET}${ANDROID_NATIVE_API_LEVEL}-clang)
+add_custom_command(
+    OUTPUT ${TINYASR_LIB}
+    COMMAND ${CMAKE_COMMAND} -E env
+        CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/tinyasr-target
+        CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=${TINYASR_LINKER}
+        cargo build --release --features c-api --target ${TINYASR_TARGET}
+        --manifest-path ${tinyasr_SOURCE_DIR}/Cargo.toml
+    VERBATIM
+)
+add_custom_target(tinyasr-rs DEPENDS ${TINYASR_LIB})
+add_library(ittinyasr SHARED tinyasr_jni.cpp)
+add_dependencies(ittinyasr tinyasr-rs)
+target_include_directories(ittinyasr PRIVATE ${tinyasr_SOURCE_DIR}/include)
+target_link_libraries(ittinyasr PRIVATE ${TINYASR_LIB} android log dl m)
+target_link_options(ittinyasr PRIVATE "-Wl,-z,max-page-size=16384" -pthread)

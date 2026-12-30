@@ -33,6 +33,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Rust target for TinyASR (built into core:whisper)
+        run: rustup target add aarch64-linux-android
+
       - uses: gradle/actions/setup-gradle@v6
         with:
           # Only main writes the cache; PR branches read it. Keeps the free cache quota healthy.
@@ -80,6 +83,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Rust target for TinyASR (built into core:whisper)
+        run: rustup target add aarch64-linux-android
 
       - uses: gradle/actions/setup-gradle@v6
         if: env.HAS_KEYSTORE == 'true'

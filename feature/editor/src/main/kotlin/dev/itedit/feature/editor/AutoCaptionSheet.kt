@@ -68,6 +68,8 @@ internal fun AutoCaptionSheet(
     val status by AutoCaptions.status.collectAsStateWithLifecycle()
     var installed by remember { mutableStateOf(WhisperModels.installed(context)) }
     var managing by remember { mutableStateOf(false) }
+    var tinyTick by remember { mutableStateOf(0) }
+    var tinyPick by rememberSaveable { mutableStateOf("ar") }
     if (managing) DownloadsDialog(onChanged = { installed = WhisperModels.installed(context) }, onDismiss = { managing = false })
     var model by rememberSaveable { mutableStateOf(installed.lastOrNull() ?: WhisperModels.Model.BASE) }
     var engine by rememberSaveable { mutableStateOf(SpeechEngine.WHISPER_LOCAL) }
@@ -115,7 +117,7 @@ internal fun AutoCaptionSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val running = status as? AutoCaptions.Status.Running
-            val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || engine != SpeechEngine.GOOGLE_LOCAL)
+            val mixedPossible = language == "auto" && !formalArabic && !gemini && (added != null || (engine != SpeechEngine.GOOGLE_LOCAL && engine != SpeechEngine.TINYASR))
             val whisper = added?.onPhone ?: (engine in setOf(SpeechEngine.WHISPER_LOCAL, SpeechEngine.GROQ))
             val fillersPossible = whisper && !formalArabic && language == "en"
             val songPossible = added?.onPhone ?: (engine == SpeechEngine.WHISPER_LOCAL)
@@ -135,6 +137,9 @@ internal fun AutoCaptionSheet(
                 } else if (engine == SpeechEngine.GOOGLE_LOCAL) {
                     "Android's own Google speech model, on this phone: no key, nothing uploaded. Pick the spoken language " +
                         "(it can't detect it; Auto uses the phone's language). Arabic needs a Gemini Nano phone."
+                } else if (engine == SpeechEngine.TINYASR) {
+                    "Small speech model (about 30 MB per language group, 75 languages, Apache-2.0), on this phone: nothing is uploaded. " +
+                        "Pick the spoken language (it can't detect it). The model downloads the first time."
                 } else if (engine == SpeechEngine.WHISPER_LOCAL) {
                     "Runs on this phone, also offline. Nothing is uploaded. The first time, the speech model downloads once."
                 } else {
@@ -179,6 +184,31 @@ internal fun AutoCaptionSheet(
                         val note = if (m in installed) "ready" else "${m.approxMb} MB"
                         FilterChip(selected = model == m, onClick = { model = m }, label = { Text("${m.label} · $note") })
                     }
+                }
+            }
+            if (added == null && engine == SpeechEngine.TINYASR) {
+                // Add or remove TinyASR languages. Languages that share a model file (Spanish, Portuguese, Italian, English) share its download.
+                val tiny = dev.itedit.core.whisper.TinyAsrModels
+                val options = tiny.LANGUAGES.map { l ->
+                    val ready = tinyTick >= 0 && tiny.installed(context, l.model)
+                    l.code to "${l.name} · ${if (ready) "installed" else "${tiny.sizeMb(l.model)} MB"}"
+                }
+                CaptionSection("TinyASR languages")
+                ChoiceDropdown("Add or remove a language", options, tinyPick) { tinyPick = it }
+                val picked = tiny.LANGUAGES.first { it.code == tinyPick }
+                val ready = tinyTick >= 0 && tiny.installed(context, picked.model)
+                val shared = tiny.languagesOf(picked.model)
+                Text(
+                    (if (ready) "${picked.name} is on this phone (${tiny.sizeMb(picked.model)} MB)." else "${picked.name}: ${tiny.sizeMb(picked.model)} MB, downloads when you caption with it.") +
+                        (if (shared.size > 1) " The same file serves ${shared.joinToString()}." else ""),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (ready) {
+                    TextButton(onClick = { tiny.delete(context, picked.model); tinyTick++ }) {
+                        Text("Remove ${picked.name}" + if (shared.size > 1) " (and the languages sharing its file)" else "")
+                    }
+                } else {
+                    TextButton(onClick = { language = picked.code }) { Text("Use ${picked.name}: it downloads on Start") }
                 }
             }
             CaptionSection("Language and detection")

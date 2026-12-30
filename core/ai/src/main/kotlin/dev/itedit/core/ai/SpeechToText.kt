@@ -29,6 +29,8 @@ enum class SpeechEngine(val label: String, val provider: AiProvider?, val canTra
     WHISPER_LOCAL("Whisper · on this phone", null),
     /** Android's own Google speech model through ML Kit GenAI: no key, no upload; needs a chosen language. */
     GOOGLE_LOCAL("Google · on this phone", null, canTranslate = false),
+    /** TinyASR (Apache-2.0): ~30 MB model per language group, on this phone; needs a chosen language, no translation. */
+    TINYASR("TinyASR · on this phone", null, canTranslate = false),
     GROQ("Whisper · online (Groq, free)", AiProvider.GROQ),
     COHERE("Transcribe 2.0 Nano · online (Cohere, free trial)", AiProvider.COHERE, canTranslate = false),
     GEMINI("Gemini · online (free tier)", AiProvider.GEMINI),
@@ -195,7 +197,7 @@ object SpeechToText {
         val call = when (engine) {
             SpeechEngine.GROQ, SpeechEngine.COHERE -> groqCall(config, wav, language, translate && engine.canTranslate, prompt)
             SpeechEngine.GEMINI -> geminiCall(config, wav, language, translate, speakers, instructions)
-            SpeechEngine.WHISPER_LOCAL, SpeechEngine.GOOGLE_LOCAL -> error("${engine.label} runs on the phone")
+            SpeechEngine.WHISPER_LOCAL, SpeechEngine.GOOGLE_LOCAL, SpeechEngine.TINYASR -> error("${engine.label} runs on the phone")
         }
         val reply = http.post(call)
         if (reply.code !in 200..299) throw IllegalStateException("${engine.label}: ${ProviderCalls.failure(reply.code)}")

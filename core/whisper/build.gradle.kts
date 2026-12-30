@@ -69,7 +69,7 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DANDROID_STL=c++_static", "-DWHISPER_CPP_TAG=${libs.versions.whisperCpp.get()}")
+                arguments += listOf("-DANDROID_STL=c++_static", "-DWHISPER_CPP_TAG=${libs.versions.whisperCpp.get()}", "-DTINYASR_TAG=${libs.versions.tinyAsr.get()}")
             }
         }
     }
