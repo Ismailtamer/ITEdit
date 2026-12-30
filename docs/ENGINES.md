@@ -12,6 +12,9 @@ model and key). ITEdit never runs code from a repo. An engine is data the app al
 Lookup order: `itedit-engine.json` at the repo root (default branch, or the branch in a `/tree/<branch>` link, or
 any `.json` from a `/blob/...` link), else every `ggml*.bin` asset of the repo's latest release.
 
+Not addable by link: code libraries (for example TinyASR, a Rust library with a C API). They need native code compiled
+into the app, so they are added as built-in engines instead. The error says so.
+
 ## `itedit-engine.json`
 
 One object, or an array of them:
