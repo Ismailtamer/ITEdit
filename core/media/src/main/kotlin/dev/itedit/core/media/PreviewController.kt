@@ -107,8 +107,13 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         set(value) {
             if (field == value) return
             field = value
+            // A new frame shape starts a clean player: re-using the old one with a different output size left the
+            // picture broken up after a ratio change and after undoing it.
+            freshPlayerNext = true
             lastPlan?.let { p -> lastPlan = null; setPlan(p) }
         }
+
+    private var freshPlayerNext = false
 
     /**
      * Media id to proxy file URI (P2-06). Preview plays these light copies instead of heavy originals; export
@@ -135,7 +140,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     private fun build(plan: RenderPlan, positionMs: Long) {
         lastPlan = plan
         val wantLayered = CompositionFactory.hasLayers(plan)
-        if (wantLayered != layered) {
+        if (wantLayered != layered || freshPlayerNext) {
+            freshPlayerNext = false
             val old = player
             layered = wantLayered
             _players.value = newPlayer(wantLayered)
