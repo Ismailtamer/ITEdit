@@ -76,9 +76,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     private var lastSuppression = Player.PLAYBACK_SUPPRESSION_REASON_NONE
     private var lastError: String? = null
 
-    /** Set by a player error: the next Play starts a clean player at the last good position instead of reusing a failed one. */
+    /** Set by a player error: the next Play rebuilds the composition at the last good position instead of reusing the failed one. (A new player is not an option: swapping players made the next prepare time out on the emulator.) */
     private var needsFreshPlayer = false
-    private var freshPlayerNext = false
 
     /** One line of player state for a Play tap that does nothing, so the phone can show what the player is doing. */
     fun describe(): String {
@@ -141,8 +140,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
     private fun build(plan: RenderPlan, positionMs: Long) {
         lastPlan = plan
         val wantLayered = CompositionFactory.hasLayers(plan)
-        if (wantLayered != layered || freshPlayerNext) {
-            freshPlayerNext = false
+        if (wantLayered != layered) {
             val old = player
             layered = wantLayered
             _players.value = newPlayer(wantLayered)
@@ -165,7 +163,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         if (!hasComposition) return
         if (needsFreshPlayer) {
             needsFreshPlayer = false
-            lastPlan?.let { plan -> freshPlayerNext = true; build(plan, lastGoodPositionMs) }
+            lastPlan?.let { plan -> build(plan, lastGoodPositionMs) }
         }
         rebuiltAfterError = false
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
