@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 /** Dropdown picks that are not a provider. Provider picks use the enum name; added engines use [ADDED] + id. */
 private const val GITHUB = "github"
 private const val PHONE = "phone"
+private const val TINYASR = "tinyasr"
 private const val ADDED = "added:"
 
 /**
@@ -67,6 +68,14 @@ internal fun EnginesTab(ai: CaptionAiController, saved: List<AiSettingsStore.Sav
         savedPick != null -> EngineForm(ai, savedPick)
         addedPick != null -> AddedEngineCard(ai, addedPick) { pick = null }
         pick == GITHUB -> GitHubFinder(ai)
+        pick == TINYASR -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Small speech model that runs on this phone, offline (Apache-2.0, 75 languages, about 30-38 MB each). " +
+                    "Choose it in Auto captions and pick the spoken language there; it can't detect the language or translate.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TinyAsrLanguages()
+        }
         pick == PHONE -> Text(
             "Nothing to set up: Whisper captions and Google translation run on this phone, offline after a one-time " +
                 "model download. Choose them in Auto captions and Translate captions.",
@@ -116,6 +125,7 @@ private fun EnginePicker(pick: String?, saved: List<AiSettingsStore.Saved>, adde
         pick == null -> "Choose an engine"
         pick == GITHUB -> "Add from a GitHub link"
         pick == PHONE -> "On this phone (Whisper, Google)"
+        pick == TINYASR -> "TinyASR captions"
         pick.startsWith(ADDED) -> added.firstOrNull { ADDED + it.engine.id == pick }?.engine?.name ?: "Added engine"
         else -> runCatching { EngineSetup.short(AiProvider.valueOf(pick)) }.getOrDefault(pick)
     }
@@ -123,6 +133,7 @@ private fun EnginePicker(pick: String?, saved: List<AiSettingsStore.Saved>, adde
         val choose = { id: String -> onPick(id); close() }
         MenuHeader("On this phone")
         MenuItem("Whisper captions, Google translation", "No setup") { choose(PHONE) }
+        MenuItem("TinyASR captions (Arabic, English, ...)", "Downloads per language") { choose(TINYASR) }
         EngineSetup.byGroup().forEach { (group, providers) ->
             MenuHeader(group.title)
             providers.forEach { p ->
