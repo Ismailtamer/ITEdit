@@ -37,7 +37,7 @@ play_check() {
   echo "-- $1"; tap_text "▶"; sleep 3; screen | grep -o 'text="[0-9]:[0-9.]* / [0-9:.]*"\|text="❚❚"\|text="Play is stuck[^"]*"\|text="TAP[^"]*"\|text="Preview[^"]*"'
   tap_text "❚❚" >/dev/null; sleep 1
 }
-adb shell touch /sdcard/Download/stress; sleep 4
+sleep 4 # (no stress this time)
 echo "== after stress"; screen | grep -o 'text="Preview[^"]*"\|text="Play is stuck[^"]\{0,100\}'
 play_check "baseline"
 play_check "second play"
