@@ -32,6 +32,13 @@ object TinyAsrModels {
     /** The model name for [language] (a code such as "ar"), or null when TinyASR has none. */
     fun modelFor(language: String): String? = MODEL_OF[language.lowercase().substringBefore('-')]
 
+    /** Download size in MB of [model] (the gzip on Hugging Face), for the sheet. */
+    fun sizeMb(model: String): Int = when (model) {
+        "ar" -> 30; "en-es-it-pt" -> 31; "fr-de", "en-ru-uk", "hi-mr-ur", "id-ms", "tr-az", "pl-cs-sk" -> 31
+        "en-fa", "en-km" -> 29; "ja", "yue", "gu-bn-pa-si-or-as", "ta-te-kn-ml", "zh" -> 38
+        else -> 36
+    }
+
     fun supports(language: String): Boolean = modelFor(language) != null
 
     fun dir(context: Context): File = File(context.filesDir, "tinyasr")
@@ -49,9 +56,9 @@ object TinyAsrModels {
         if (modelFile(context, model).length() <= MIN_MODEL_BYTES) fetchGz("$model.tzf", modelFile(context, model), MIN_MODEL_BYTES, onProgress)
     }
 
-    /** Frees every downloaded TinyASR file. */
-    fun deleteAll(context: Context) {
-        dir(context).deleteRecursively()
+    /** Frees one downloaded model; it downloads again when next used. */
+    fun delete(context: Context, model: String) {
+        modelFile(context, model).delete()
     }
 
     private suspend fun fetchGz(name: String, target: File, minBytes: Long, onProgress: (Int) -> Unit) {

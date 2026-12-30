@@ -68,6 +68,7 @@ internal fun AutoCaptionSheet(
     val status by AutoCaptions.status.collectAsStateWithLifecycle()
     var installed by remember { mutableStateOf(WhisperModels.installed(context)) }
     var managing by remember { mutableStateOf(false) }
+    var tinyTick by remember { mutableStateOf(0) }
     if (managing) DownloadsDialog(onChanged = { installed = WhisperModels.installed(context) }, onDismiss = { managing = false })
     var model by rememberSaveable { mutableStateOf(installed.lastOrNull() ?: WhisperModels.Model.BASE) }
     var engine by rememberSaveable { mutableStateOf(SpeechEngine.WHISPER_LOCAL) }
@@ -182,6 +183,22 @@ internal fun AutoCaptionSheet(
                         val note = if (m in installed) "ready" else "${m.approxMb} MB"
                         FilterChip(selected = model == m, onClick = { model = m }, label = { Text("${m.label} · $note") })
                     }
+                }
+            }
+            if (added == null && engine == SpeechEngine.TINYASR) {
+                val tinyModel = dev.itedit.core.whisper.TinyAsrModels.modelFor(language)
+                if (tinyModel == null) {
+                    Text(
+                        if (language == "auto") "Pick the spoken language below: TinyASR can't detect it." else "TinyASR has no model for this language. Pick another engine.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    val ready = tinyTick >= 0 && dev.itedit.core.whisper.TinyAsrModels.installed(context, tinyModel)
+                    Text(
+                        if (ready) "Model for this language: ready on this phone" else "Model for this language: downloads on first use (${dev.itedit.core.whisper.TinyAsrModels.sizeMb(tinyModel)} MB)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (ready) TextButton(onClick = { dev.itedit.core.whisper.TinyAsrModels.delete(context, tinyModel); tinyTick++ }) { Text("Delete this model (frees the space)") }
                 }
             }
             CaptionSection("Language and detection")
