@@ -2616,7 +2616,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 // At least 1080p even for a 720p source: text is drawn at the export size, so 720p edges look soft next to other apps' videos.
                 val short = ExportSettings.SHORT_SIDES.filter { it <= minOf(w, h) }.maxOrNull()?.coerceAtLeast(1080) ?: 1080
                 // Resolution and bitrate follow the source only the first time it is known; later edits keep the user's choice.
-                val next = if (first || lift) s.copy(originalW = w, originalH = h, shortSide = short, shortSideAuto = true, bitrateBps = ExportSettings.recommendedBitrate(short, s.fps, s.codec))
+                // A custom bitrate on an older project survives the lift; only the old automatic one follows the new size.
+                val bitrate = if (!lift || s.bitrateBps == ExportSettings.recommendedBitrate(s.shortSide, s.fps, s.codec)) ExportSettings.recommendedBitrate(short, s.fps, s.codec) else s.bitrateBps
+                val next = if (first || lift) s.copy(originalW = w, originalH = h, shortSide = short, shortSideAuto = true, bitrateBps = bitrate)
                 else s.copy(originalW = w, originalH = h)
                 _state.update { it.copy(exportSettings = next) }
             }
