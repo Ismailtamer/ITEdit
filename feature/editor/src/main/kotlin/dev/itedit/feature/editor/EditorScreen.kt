@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -490,6 +491,12 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
     // The docked text panel (P3-06a) edits this title; it closes when the title is gone (deleted, undone).
     val textClip = textPanel.clipId?.let { id -> doc.timeline.tracks.firstNotNullOfOrNull { t -> t.clips.firstOrNull { it.id == id && Titles.isTitle(it) } } }
     LaunchedEffect(textClip == null) { if (textClip == null) textPanel.close() }
+    // The timeline stays usable beside the panel: tapping another title there switches the panel to it.
+    LaunchedEffect(state.selectedClipId) {
+        val id = state.selectedClipId
+        if (id != null && textPanel.open && id != textPanel.clipId &&
+            doc.timeline.tracks.any { t -> t.clips.any { it.id == id && Titles.isTitle(it) } }) textPanel.open(id)
+    }
     if (showSpeed && speedClip != null) {
         SpeedSheet(vm, speedClip, onDismiss = { showSpeed = false })
     }
@@ -840,6 +847,7 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             PreviewOverlays(
                 playhead, doc, textPanel.previewDoc(doc, state.exportSettings.frameAspect), vm, selectedMediaClip,
                 selectedCaption?.id, captionPanel.override, captionDrag, activeRef,
+                loopId = textPanel.clipId.takeIf { !state.isPlaying },
             )
             if (doc.timeline.durationUs == 0L) Text("Add media to start", color = Color.White)
             if (showFrame) {
@@ -944,18 +952,15 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
             }
         }
 
-        // Caption editing replaces the timeline so the preview above shows every change live.
-        if (captionPanel.open) {
-            CaptionPanel(
-                vm, doc, playhead.value, captionPanel,
-                onPickFont = { showFonts = true },
-                modifier = Modifier.weight(if (landscape) 1f else 1.5f).fillMaxWidth(),
-            )
-        } else if (textClip != null) {
-            // Text styling replaces the timeline too, so the video stays in view (VN/CapCut pattern).
-            TextPanel(vm, doc, textClip, textPanel, onPickFont = { showFonts = true }, modifier = Modifier.weight(if (landscape) 1f else 1.5f).fillMaxWidth())
-        } else {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+        // Caption/text editing: in portrait the panel and the timeline share the space, split by a draggable handle, so
+        // the playhead and other clips stay reachable while the options are open (scroll the options for the rest).
+        val panelUp = captionPanel.open || textClip != null
+        val panelContent: @Composable (Modifier) -> Unit = { m ->
+            if (captionPanel.open) CaptionPanel(vm, doc, playhead.value, captionPanel, onPickFont = { showFonts = true }, modifier = m)
+            else if (textClip != null) TextPanel(vm, doc, textClip, textPanel, onPickFont = { showFonts = true }, modifier = m)
+        }
+        val timelineBox: @Composable (Modifier) -> Unit = { boxModifier ->
+            Box(boxModifier.fillMaxWidth()) {
             TimelineView(
                 doc = state.playable ?: doc,
                 playheadUs = playheadNow,
@@ -1029,6 +1034,29 @@ private fun EditorScreen(vm: EditorViewModel, state: EditorUiState, doc: Project
                 ) { Text("☑ Select") }
             }
             }
+        }
+        if (panelUp && !landscape) {
+            var splitH by remember { mutableIntStateOf(1) }
+            var panelFrac by rememberSaveable { mutableStateOf(0.55f) }
+            Column(Modifier.weight(1f).fillMaxWidth().onSizeChanged { splitH = it.height.coerceAtLeast(1) }) {
+                panelContent(Modifier.weight(panelFrac).fillMaxWidth())
+                Box(
+                    Modifier.fillMaxWidth().height(22.dp).pointerInput(Unit) {
+                        detectVerticalDragGestures { change, dy ->
+                            change.consume()
+                            panelFrac = (panelFrac + dy / splitH).coerceIn(0.2f, 0.85f)
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.width(72.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)))
+                }
+                timelineBox(Modifier.weight(1f - panelFrac))
+            }
+        } else if (panelUp) {
+            panelContent(Modifier.weight(1f).fillMaxWidth())
+        } else {
+            timelineBox(Modifier.weight(1f))
 
             ToolRail(
                 clipSelected = state.selectedClipId != null,
@@ -1317,11 +1345,12 @@ private fun PreviewOverlays(
     override: CaptionOverride?,
     drag: CaptionDrag?,
     activeRef: ActiveCaptionRef,
+    loopId: String? = null,
 ) {
     val at = playhead.value
     val active = rememberActiveCaption(doc, at, vm.fonts, override, drag)
     SideEffect { activeRef.value = active }
-    TitlePreview(titleDoc, at, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize(), settledId = selectedClip?.id)
+    TitlePreview(titleDoc, at, vm.fonts, vm.brand, vm.elements, Modifier.fillMaxSize(), settledId = selectedClip?.id, loopId = loopId)
     CaptionOverlay(doc, at, vm.fonts, Modifier.fillMaxSize(), override = override, drag = drag)
     CaptionHandlesOverlay(active, at, selectedCaptionId == active?.clipId, Modifier.fillMaxSize())
     ClipSelectionOverlay(doc, selectedClip, at, Modifier.fillMaxSize())

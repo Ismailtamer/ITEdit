@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,12 +87,15 @@ import kotlinx.coroutines.withContext
 
 /** Draws the titles over the preview with the same renderer as export (P2-09). */
 @Composable
-internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, brand: BrandStore, elements: ElementLibrary, modifier: Modifier = Modifier, settledId: String? = null) {
+internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLibrary, brand: BrandStore, elements: ElementLibrary, modifier: Modifier = Modifier, settledId: String? = null, loopId: String? = null) {
     // The selected title shows fully settled (no fade/pop at its first frame), so it never looks invisible while editing.
     val layers = remember(doc, settledId) {
         Titles.layers(doc).map { if (it.clipId == settledId) it.copy(style = it.style.copy(animIn = TitleAnim.NONE, animOut = TitleAnim.NONE)) else it }
     }
-    if (layers.none { it.isActive(playheadUs) }) return
+    // The title being edited replays on its own (clip start to end, then a short hold) so effects that build over
+    // time show as soon as they are picked, wherever the playhead is.
+    val loop = layers.firstOrNull { it.clipId == loopId }
+    if (layers.none { it.isActive(playheadUs) } && loop == null) return
     val keys = layers.flatMap { it.style.fontKeys }.toSet()
     val faces by produceState(emptyMap<String, Typeface>(), keys) {
         value = keys.mapNotNull { k -> fonts.typeface(k)?.let { k to it } }.toMap()
@@ -110,9 +114,23 @@ internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLib
     val vizSources = layers.mapNotNull { it.style.viz }.map { it.sourceKey to it.sourceUri }.toSet()
     LaunchedEffect(vizSources) { vizSources.forEach { (k, u) -> SpectrumStore.prepare(context, k, u) } }
     val spectrumVersion by SpectrumStore.version.collectAsState()
+    val loopClock = produceState(0L, loop != null) {
+        if (loop == null) return@produceState
+        val t0 = System.nanoTime()
+        while (true) { withFrameNanos { }; value = (System.nanoTime() - t0) / 1000 }
+    }
     Canvas(modifier) {
         drawIntoCanvas { c ->
-            if (stickerVersion >= 0 && spectrumVersion >= 0) TitleRenderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), layers, playheadUs, { logos[it] }, elements.frames) { k -> k?.let(faces::get) }
+            if (stickerVersion >= 0 && spectrumVersion >= 0) {
+                val w = size.width.toInt(); val h = size.height.toInt()
+                val (others, mine) = if (loop == null) layers to emptyList() else layers.partition { it !== loop }
+                TitleRenderer.draw(c.nativeCanvas, w, h, others, playheadUs, { logos[it] }, elements.frames) { k -> k?.let(faces::get) }
+                if (loop != null) {
+                    val period = loop.durationUs + 1_000_000L
+                    val t = loop.startUs + (loopClock.value % period).coerceAtMost(loop.durationUs - 1)
+                    TitleRenderer.draw(c.nativeCanvas, w, h, mine, t, { logos[it] }, elements.frames) { k -> k?.let(faces::get) }
+                }
+            }
         }
     }
 }
