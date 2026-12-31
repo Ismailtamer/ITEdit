@@ -1586,7 +1586,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds a text title at the playhead and selects it (P2-09). */
-    fun addTitle(style: TitleStyle = TitleStyle(), trackId: String? = null) = docEdit { doc ->
+    fun addTitle(style: TitleStyle = TitleStyle(text = "", hint = "Title"), trackId: String? = null) = docEdit { doc ->
         val (next, clipId) = Titles.add(doc, _state.value.playheadUs, style, ::newId, trackId)
         _state.update { it.copy(selectedClipId = clipId) }
         next

@@ -72,6 +72,13 @@ data class TextFx(
 
     fun clearKinetic(): TextFx = copy(kinetic = KineticFx())
 
+    /**
+     * Calligraphy (pen along each letter) and the kinetic Write-on (letter by letter) both reveal the text; together the
+     * letter clip hides the pen. Keeps the one just chosen: the kinetic part when [keepKinetic], else the pen.
+     */
+    fun withoutWriteClash(keepKinetic: Boolean): TextFx =
+        if (reveal == TextReveal.WRITE && kinetic.kind == KineticKind.WRITE) { if (keepKinetic) copy(reveal = TextReveal.NONE) else clearKinetic() } else this
+
     fun clearDepth(): TextFx = copy(depth = Depth3D())
 
     fun clearEcho(): TextFx = copy(echo = Echo())

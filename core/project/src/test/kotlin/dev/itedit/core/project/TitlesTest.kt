@@ -74,6 +74,16 @@ class TitlesTest {
             assertEquals(look.boxColor, s.boxColor)
         }
         assertEquals("ABC", TitleStyle(text = "abc", uppercase = true).shownText)
+        val fresh = TitleStyle(text = "", hint = "Title")
+        assertTrue(fresh.isHint)
+        assertEquals("Title", fresh.shownText)
+        assertEquals("abc", fresh.copy(text = "abc").shownText)
+    }
+
+    @Test fun penAndLetterWriteOnNeverStackButKeepTheLastChoice() {
+        val both = TextFx(reveal = TextReveal.WRITE, kinetic = KineticFx(KineticKind.WRITE))
+        assertEquals(TextReveal.NONE, both.withoutWriteClash(keepKinetic = true).reveal)
+        assertEquals(KineticKind.NONE, both.withoutWriteClash(keepKinetic = false).kinetic.kind)
     }
 
     @Test fun newAnimationsStartAwayAndLand() {

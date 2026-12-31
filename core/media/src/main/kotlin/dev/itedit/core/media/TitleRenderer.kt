@@ -84,7 +84,7 @@ object TitleRenderer {
         val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)
         val src = layer.sourceAt(timeUs)
         val props = layer.props
-        val alpha = (props.opacity.at(src) * anim.alpha * style.opacity).coerceIn(0f, 1f)
+        val alpha = (props.opacity.at(src) * anim.alpha * style.opacity * (if (style.isHint) 0.4f else 1f)).coerceIn(0f, 1f)
         if (alpha <= 0f) return
         val local = timeUs - layer.startUs
         val track = SpectrumStore.track(viz.sourceKey)
