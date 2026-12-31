@@ -167,7 +167,7 @@ object TitleRenderer {
         var halfH = h * 0.12f
         style.viz?.let { halfW = w * it.widthFraction / 2f; halfH = size / 2f }
         if (style.shownText.isNotBlank()) {
-            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 this.typeface = typeface ?: Typeface.DEFAULT_BOLD
                 textSize = size
                 letterSpacing = style.letterSpacing
@@ -236,7 +236,7 @@ object TitleRenderer {
         if (hasText && text.isEmpty()) return
 
         val size = style.sizeFraction * h
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             this.typeface = typeface ?: Typeface.DEFAULT_BOLD
             textSize = size
             letterSpacing = style.letterSpacing
@@ -367,7 +367,7 @@ private fun drawBlock(canvas: Canvas, w: Int, h: Int, b: TitleBlock, typeface: T
         TitleShape.CIRCLE -> canvas.drawCircle(cx, cy, size / 2, fill)
         TitleShape.NONE -> {
             if (b.text.isBlank()) return
-            val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            val p = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 this.typeface = typeface ?: Typeface.DEFAULT_BOLD
                 textSize = size
                 color = b.color

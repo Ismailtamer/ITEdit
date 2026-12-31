@@ -57,6 +57,8 @@ data class ExportSettings(
     val loudness: Int = 0,
     /** Detail sharpening on the finished frame (N-27), so footage scaled up to this resolution stays crisp. */
     val sharpen: Boolean = false,
+    /** Set once the resolution was lifted to at least 1080p automatically (text and edges stay sharp); later choices are the user's. */
+    val shortSideAuto: Boolean = false,
 ) {
     private val shapeW: Int get() = if (aspect == AspectRatio.ORIGINAL && originalW > 0 && originalH > 0) originalW else aspect.w
     private val shapeH: Int get() = if (aspect == AspectRatio.ORIGINAL && originalW > 0 && originalH > 0) originalH else aspect.h

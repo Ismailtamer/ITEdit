@@ -202,7 +202,7 @@ class CaptionRenderer {
         val spacing = if (ArabicText.hasArabic(text)) 0f else style.letterSpacing
         val key = Key(text, size, width, typeface, listOf(style.bold, style.italic, style.underline, spacing, style.lineSpacing))
         layouts[key]?.let { return it }
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             this.typeface = typeface ?: Typeface.DEFAULT_BOLD
             textSize = size
             letterSpacing = spacing
