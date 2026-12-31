@@ -27,11 +27,11 @@ class EditsTest {
 
     @Test fun moveShovingPassesNeighboursWithoutOverlap() {
         val base = sample()
-        val tl = base.replaceTrack(base.track("a1").copy(clips = listOf(
+        val tl = base.copy(tracks = base.tracks.map { if (it.id != "a1") it else it.copy(clips = listOf(
             Clip("x", "m3", startUs = 0, sourceStartUs = 0, sourceEndUs = 2 * sec),
             Clip("y", "m3", startUs = 2 * sec, sourceStartUs = 0, sourceEndUs = 2 * sec),
             Clip("z", "m3", startUs = 6 * sec, sourceStartUs = 0, sourceEndUs = 2 * sec),
-        )))
+        )) })
         val r = Edits.moveShoving(tl, "z", newStartUs = 1 * sec)
         val c = r.track("a1").sortedClips
         assertEquals(listOf("x", "z", "y"), c.map { it.id })
