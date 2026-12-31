@@ -62,6 +62,17 @@ internal object TransitionEffects {
             },
         )
         if (listOfNotNull(tIn, tOut).any { it.kind in SHADER_KINDS }) out += TransitionShader(frameAt)
+        if (listOfNotNull(tIn, tOut).any { it.kind == TransitionKind.GL && it.gl != null }) {
+            out += GlTransitionShader { t ->
+                when {
+                    tOut?.gl != null && tOut.kind == TransitionKind.GL && t >= end - tOut.durationUs / 2 ->
+                        GlTransitionShader.Step(tOut.gl!!, true, (t - (end - tOut.durationUs / 2)) / (tOut.durationUs / 2f))
+                    tIn?.gl != null && tIn.kind == TransitionKind.GL && t < start + tIn.durationUs / 2 ->
+                        GlTransitionShader.Step(tIn.gl!!, false, (t - start) / (tIn.durationUs / 2f))
+                    else -> null
+                }
+            }
+        }
         return out
     }
 

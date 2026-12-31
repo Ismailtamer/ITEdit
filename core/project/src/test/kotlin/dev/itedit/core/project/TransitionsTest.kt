@@ -64,4 +64,11 @@ class TransitionsTest {
         assertEquals(-1f, TransitionMath.frame(TransitionKind.FADE_BLACK, 0.5f).light)
         assertEquals(1f, TransitionMath.frame(TransitionKind.BLUR, 0.5f).blur)
     }
+
+    @Test fun shaderTransitionKeepsItsIdAndOldProjectsStillLoad() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val t = Transition(TransitionKind.GL, 800_000, "CrossZoom")
+        assertEquals(t, json.decodeFromString(Transition.serializer(), json.encodeToString(Transition.serializer(), t)))
+        assertNull(json.decodeFromString(Transition.serializer(), """{"kind":"SPIN","durationUs":500000}""").gl)
+    }
 }
