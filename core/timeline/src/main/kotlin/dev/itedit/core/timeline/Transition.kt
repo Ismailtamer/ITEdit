@@ -14,11 +14,13 @@ enum class TransitionKind(val label: String) {
     SLIDE_UP("Slide up"),
     BLUR("Blur"),
     GLITCH("Glitch"),
+    /** One of the bundled gl-transitions shaders, named by [Transition.gl]. */
+    GL("Shader"),
 }
 
 /** A transition from this clip into the next adjacent clip on the same track. */
 @Serializable
-data class Transition(val kind: TransitionKind, val durationUs: Long = 500_000) {
+data class Transition(val kind: TransitionKind, val durationUs: Long = 500_000, val gl: String? = null) {
     init {
         require(durationUs in MIN_US..MAX_US) { "Transition length out of range" }
     }

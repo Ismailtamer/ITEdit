@@ -42,6 +42,7 @@ object TransitionMath {
             TransitionKind.SLIDE_UP -> TransitionFrame(dy = (if (outgoing) -2f else 2f) * eased, blur = 0.3f * eased)
             TransitionKind.BLUR -> TransitionFrame(blur = smooth)
             TransitionKind.GLITCH -> TransitionFrame(glitch = smooth, dx = 0.03f * smooth * if (outgoing) 1f else -1f)
+            TransitionKind.GL -> TransitionFrame() // drawn by the shader named in Transition.gl
         }
     }
 }
