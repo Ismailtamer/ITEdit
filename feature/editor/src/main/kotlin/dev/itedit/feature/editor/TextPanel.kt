@@ -214,7 +214,7 @@ internal fun TextPanel(
                 modifier = Modifier.weight(1f),
                 maxLines = 3,
                 textStyle = MaterialTheme.typography.bodyMedium,
-                placeholder = { Text("Enter text") },
+                placeholder = { Text(saved.hint.ifBlank { "Enter text" }) },
             )
             TextButton(onClick = done) { Text("✓", fontSize = 22.sp) }
         }
@@ -464,6 +464,7 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
     val fx = style.fx ?: TextFx()
     fun set(f: TextFx) = commit(style.copy(fx = f.takeIf { it.isOn }))
     fun tweak(f: TextFx) = live(style.copy(fx = f))
+    val arabic = ArabicText.hasArabic(style.text)
     val loopUs = 3_000_000L
     val clockUs by produceState(0L) {
         val start = withFrameMillis { it }
@@ -475,18 +476,21 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "off") { LookTile(style.copy(fx = fx.clearBase().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.base().isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearBase().takeIf { it.isOn })) } }
         items(TextFx.PRESETS, key = { it.first }) { (name, preset) ->
-            val merged = fx.withBase(preset)
+            val merged = fx.withBase(preset).withoutWriteClash(false)
             LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.base() == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
+    // The speed / amount sliders of each effect sit right under its picker, so they are in view when it is chosen.
+    TextFxBaseControls(fx, ::tweak, ::set) { commit(style) }
     Label("Kinetic")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "kinetic-off") { LookTile(style.copy(fx = fx.clearKinetic().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.kinetic.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearKinetic().takeIf { it.isOn })) } }
         items(KineticFx.PRESETS, key = { it.first }) { (name, preset) ->
-            val merged = fx.copy(kinetic = preset)
+            val merged = fx.copy(kinetic = preset).withoutWriteClash(true)
             LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.kinetic == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
+    KineticControls(fx.kinetic, arabic, false, { tweak(fx.copy(kinetic = it)) }, { set(fx.copy(kinetic = it).withoutWriteClash(true)) }) { commit(style) }
     Label("3D")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "depth-off") { LookTile(style.copy(fx = fx.clearDepth().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.depth.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearDepth().takeIf { it.isOn })) } }
@@ -495,6 +499,7 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
             LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.depth == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
+    DepthControls(fx.depth, { tweak(fx.copy(depth = it)) }, { set(fx.copy(depth = it)) }) { commit(style) }
     Label("Echo")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "echo-off") { LookTile(style.copy(fx = fx.clearEcho().takeIf { it.isOn }, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, "None", !fx.echo.isOn, timeUs = 1_500_000) { commit(style.copy(fx = fx.clearEcho().takeIf { it.isOn })) } }
@@ -503,14 +508,23 @@ private fun FxTab(style: TitleStyle, face: Typeface?, live: (TitleStyle) -> Unit
             LookTile(style.copy(fx = merged, animIn = TitleAnim.NONE, animOut = TitleAnim.NONE), face, name, fx.echo == preset, timeUs = clockUs, durationUs = loopUs) { commit(style.copy(fx = merged)) }
         }
     }
-    TextFxControls(fx, ::tweak, ::set, { commit(style) }, arabic = ArabicText.hasArabic(style.text))
+    EchoControls(fx.echo, { tweak(fx.copy(echo = it)) }) { commit(style) }
 }
 
 /** The three stackable effect groups (build the letters, camera, light) with their speed and amount sliders; shared by titles and captions. */
 @Composable
 internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx) -> Unit, onDone: () -> Unit, arabic: Boolean = false, speechSync: Boolean = false) {
+    TextFxBaseControls(fx, onLive, onSet, onDone)
+    KineticControls(fx.kinetic, arabic, speechSync, { onLive(fx.copy(kinetic = it)) }, { onSet(fx.copy(kinetic = it).withoutWriteClash(true)) }, onDone)
+    DepthControls(fx.depth, { onLive(fx.copy(depth = it)) }, { onSet(fx.copy(depth = it)) }, onDone)
+    EchoControls(fx.echo, { onLive(fx.copy(echo = it)) }, onDone)
+}
+
+/** Letters build, camera and light with their speed and amount sliders. */
+@Composable
+internal fun TextFxBaseControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx) -> Unit, onDone: () -> Unit) {
     Label("Build the letters")
-    Chips { for (r in TextReveal.entries) FilterChip(selected = fx.reveal == r, onClick = { onSet(fx.copy(reveal = r)) }, label = { Text(r.label) }) }
+    Chips { for (r in TextReveal.entries) FilterChip(selected = fx.reveal == r, onClick = { onSet(fx.copy(reveal = r).withoutWriteClash(false)) }, label = { Text(r.label) }) }
     if (fx.reveal != TextReveal.NONE) {
         ValueSlider("Speed", fx.revealSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(revealSpeed = it)) }, { onDone() })
         ValueSlider("Line width", fx.traceWidth, 0.01f..(if (fx.reveal == TextReveal.WRITE) 0.4f else 0.15f), ::percent, { onLive(fx.copy(traceWidth = it)) }, { onDone() })
@@ -531,9 +545,6 @@ internal fun TextFxControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (TextFx
         ValueSlider("Amount", fx.sparkleAmount, 0.2f..2f, ::percent, { onLive(fx.copy(sparkleAmount = it)) }, { onDone() })
         Swatches(TitleStyle.PALETTE, fx.sparkleColor, false) { it?.let { c -> onSet(fx.copy(sparkleColor = c)) } }
     }
-    KineticControls(fx.kinetic, arabic, speechSync, { onLive(fx.copy(kinetic = it)) }, { onSet(fx.copy(kinetic = it)) }, onDone)
-    DepthControls(fx.depth, { onLive(fx.copy(depth = it)) }, { onSet(fx.copy(depth = it)) }, onDone)
-    EchoControls(fx.echo, { onLive(fx.copy(echo = it)) }, onDone)
 }
 
 internal fun percent(v: Float) = "${(v * 100).roundToInt()}%"

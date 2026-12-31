@@ -43,6 +43,8 @@ data class TitleBlock(
 @Serializable
 data class TitleStyle(
     val text: String = "Title",
+    /** Faded stand-in shown, in the chosen style, while [text] is empty (a new title); never exported as real text. */
+    val hint: String = "",
     /** Font from the font library; null means the system sans-serif bold. */
     val fontKey: String? = null,
     /** Text height as a fraction of the frame height. */
@@ -115,14 +117,15 @@ data class TitleStyle(
     val isPicture: Boolean get() = logo != null || sticker != null
 
     /** The words as drawn. */
-    val shownText: String get() = if (uppercase) text.uppercase() else text
+    val isHint: Boolean get() = text.isBlank() && hint.isNotBlank()
+    val shownText: String get() = (if (isHint) hint else text).let { if (uppercase) it.uppercase() else it }
 
     /**
      * [look]'s colors, outline, shadow, background, glow and type styling on this title. Keeps the words, font,
      * size, alignment, line spacing, animations and extra layers.
      */
     fun withLook(look: TitleStyle): TitleStyle = look.copy(
-        text = text, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
+        text = text, hint = hint, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
         animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, animStrength = animStrength, blocks = blocks,
         logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin, logoMotion = logoMotion,
         sticker = sticker, stickerTint = stickerTint, viz = viz, fx = fx, behind = behind,
