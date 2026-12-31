@@ -52,6 +52,8 @@ internal fun AddOnsSheet(onDismiss: () -> Unit) {
     var book by remember { mutableStateOf(voices.load()) }
     var cobalt by remember { mutableStateOf(emptyMap<String, String>()) }
     var ytdlpNote by remember { mutableStateOf<String?>(null) }
+    var showGoogleAi by remember { mutableStateOf(false) }
+    if (showGoogleAi) GoogleAiSheet(onDismiss = { showGoogleAi = false }, onBringBack = null)
     LaunchedEffect(Unit) {
         cobalt = withContext(Dispatchers.IO) { CobaltPlugin.fields.associate { it.id to store.pluginSetting(CobaltPlugin.id, it.id) } }
     }
@@ -59,6 +61,13 @@ internal fun AddOnsSheet(onDismiss: () -> Unit) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Add-ons and connectors", style = MaterialTheme.typography.titleLarge)
             Text("Outside tools whose features work inside any project. Nothing runs until you use it.", style = MaterialTheme.typography.bodySmall)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Google AI (Flow, Flow Music, Gemini)", style = MaterialTheme.typography.titleSmall)
+                    Text("Shortcuts to Google's apps with your own account. Also in the editor under Add media > Google AI.", style = MaterialTheme.typography.bodySmall)
+                    TextButton({ showGoogleAi = true }) { Text("Open shortcuts") }
+                }
+            }
             AddOnGroup.entries.forEach { g ->
                 Text(g.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                 AddOns.inGroup(g).forEach { a ->

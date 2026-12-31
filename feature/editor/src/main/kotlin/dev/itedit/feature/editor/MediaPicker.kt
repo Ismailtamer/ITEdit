@@ -87,6 +87,7 @@ fun MediaPicker(
     onPicked: (List<Uri>) -> Unit,
     onSkip: (() -> Unit)? = null,
     onLink: (() -> Unit)? = null,
+    onGoogleAi: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismiss)
     val context = LocalContext.current
@@ -142,6 +143,7 @@ fun MediaPicker(
                 }) { Text("Other apps") }
                 OutlinedButton(onClick = { browseFiles.launch(tab.mimeTypes.toTypedArray()) }) { Text("Browse files") }
                 if (onLink != null) OutlinedButton(onClick = onLink) { Text("From link") }
+                if (onGoogleAi != null) OutlinedButton(onClick = onGoogleAi) { Text("Google AI") }
             }
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 PickerTab.entries.forEach { t ->

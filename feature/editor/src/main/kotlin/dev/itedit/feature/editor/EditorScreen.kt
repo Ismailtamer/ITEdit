@@ -111,6 +111,7 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
     var picker by rememberSaveable { mutableStateOf(false) }
     // Link downloader (null = closed, "" = open and empty, else a link from the share sheet).
     var linkSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var googleAi by rememberSaveable { mutableStateOf(false) }
     // Survives rotation / process death while the folder picker is open (stored as strings).
     var pendingNew by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val chooseProjectsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -151,6 +152,7 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
                         onPicked = ::startProject,
                         onSkip = { startProject(emptyList()) },
                         onLink = { picker = false; linkSheet = "" },
+                        onGoogleAi = { picker = false; googleAi = true },
                     )
                 } else {
                     MediaPicker(
@@ -158,9 +160,11 @@ fun ITEditRoot(vm: EditorViewModel = viewModel()) {
                         onDismiss = { picker = false },
                         onPicked = { picker = false; vm.import(it) },
                         onLink = { picker = false; linkSheet = "" },
+                        onGoogleAi = { picker = false; googleAi = true },
                     )
                 }
             }
+            if (googleAi) GoogleAiSheet(onDismiss = { googleAi = false }, onBringBack = { googleAi = false; picker = true })
             linkSheet?.let { link ->
                 LinkSheet(
                     initialLink = link,
