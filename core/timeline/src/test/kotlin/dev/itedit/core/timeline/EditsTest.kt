@@ -25,6 +25,22 @@ class EditsTest {
         rippleEnabled = ripple,
     )
 
+    @Test fun moveShovingPassesNeighboursWithoutOverlap() {
+        val base = sample()
+        val tl = base.replaceTrack(base.track("a1").copy(clips = listOf(
+            Clip("x", "m3", startUs = 0, sourceStartUs = 0, sourceEndUs = 2 * sec),
+            Clip("y", "m3", startUs = 2 * sec, sourceStartUs = 0, sourceEndUs = 2 * sec),
+            Clip("z", "m3", startUs = 6 * sec, sourceStartUs = 0, sourceEndUs = 2 * sec),
+        )))
+        val r = Edits.moveShoving(tl, "z", newStartUs = 1 * sec)
+        val c = r.track("a1").sortedClips
+        assertEquals(listOf("x", "z", "y"), c.map { it.id })
+        assertEquals(listOf(0L, 2 * sec, 4 * sec), c.map { it.startUs })
+        val back = Edits.moveShoving(r, "x", newStartUs = 5 * sec).track("a1").sortedClips
+        assertEquals(listOf("z", "y", "x"), back.map { it.id })
+        assertTrue(back.zipWithNext().all { (p, n) -> p.endUs <= n.startUs })
+    }
+
     @Test fun splitSnapsToFrameAndPreservesSourceRange() {
         val t = Edits.split(sample(), "a", atUs = 2 * sec + 10_000, newClipId = "a2")
         val left = t.findClip("a").second

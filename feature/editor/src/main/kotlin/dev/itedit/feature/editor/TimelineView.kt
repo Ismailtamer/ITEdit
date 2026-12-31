@@ -122,6 +122,9 @@ interface TimelineActions {
 }
 
 private val SELECT_AMBER = Color(0xFFE0A526)
+
+/** Selection frame: cyan stands out on every lane colour, thumbnail and theme (amber is the multi-select colour). */
+private val SELECT_FRAME = Color(0xFF00E5FF)
 private val RULER = 20.dp
 private val MAIN_ROW = 60.dp
 private val LANE_ROW = 34.dp
@@ -486,7 +489,7 @@ fun TimelineView(
                                             y in tops[i].first..(tops[i].first + tops[i].second) && t.kind == hit.track.kind && !t.locked
                                         }?.value ?: hit.track
                                         moved = true
-                                        actions.previewEdit { Edits.move(before.timeline, hit.clip.id, start.coerceAtLeast(0L), lane.id) }
+                                        actions.previewEdit { Edits.moveShoving(before.timeline, hit.clip.id, start.coerceAtLeast(0L), lane.id) }
                                     }
                                     actions.commitDrag(before)
                                     if (!moved) actions.more(hit.clip.id)
@@ -676,9 +679,10 @@ fun TimelineView(
                             drawLine(Color.Black, c + Offset(-1f, 3f), c + Offset(4f, -3f), 2.5f)
                         }
                         if (clip.id == selectedClipId) {
-                            drawRoundRect(Color.White, Offset(l, top), Size(r - l, h), corner, style = Stroke(3f))
-                            drawRect(Color.White, Offset(l, top), Size(handlePx / 2, h))
-                            drawRect(Color.White, Offset(r - handlePx / 2, top), Size(handlePx / 2, h))
+                            drawRoundRect(Color.Black.copy(alpha = 0.55f), Offset(l, top), Size(r - l, h), corner, style = Stroke(6f))
+                            drawRoundRect(SELECT_FRAME, Offset(l, top), Size(r - l, h), corner, style = Stroke(3.5f))
+                            drawRect(SELECT_FRAME, Offset(l, top), Size(handlePx / 2, h))
+                            drawRect(SELECT_FRAME, Offset(r - handlePx / 2, top), Size(handlePx / 2, h))
                             // Keyframe ticks (P2-02): small diamonds along the bottom edge.
                             for (k in clip.props.keyframeTimes) {
                                 if (k < clip.sourceStartUs || k > clip.sourceEndUs) continue
