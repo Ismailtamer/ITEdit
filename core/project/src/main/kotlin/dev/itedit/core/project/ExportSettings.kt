@@ -32,6 +32,8 @@ data class ExportSettings(
     val codec: VideoCodec = VideoCodec.H264,
     /** Short side of the output in pixels: 720, 1080, 1440, 2160. */
     val shortSide: Int = 1080,
+    /** Set once the resolution was lifted to at least 1080p automatically (text and edges stay sharp); later choices are the user's. */
+    val shortSideAuto: Boolean = false,
     val fps: Int = 30,
     val bitrateBps: Int = recommendedBitrate(1080, 30, VideoCodec.H264),
     val aspect: AspectRatio = AspectRatio.LANDSCAPE_16_9,

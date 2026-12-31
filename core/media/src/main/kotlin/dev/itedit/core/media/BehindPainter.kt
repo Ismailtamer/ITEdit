@@ -97,7 +97,7 @@ object BehindPainter {
         if (text.isEmpty()) return
         val m = matte(behind.matteId)
         val size = style.sizeFraction * height
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             this.typeface = typeface ?: Typeface.DEFAULT_BOLD
             textSize = size
             letterSpacing = style.letterSpacing
