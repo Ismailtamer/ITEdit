@@ -497,6 +497,28 @@ object Edits {
     }
 
     /**
+     * Long-press drag on a lane: like [move], but instead of failing on a neighbour the clip is dropped in place and
+     * the clips it would overlap are pushed later (keeping their length and order, cascading only as far as needed),
+     * so it can be dragged before or after other items. Items it passes shift in time; nothing is trimmed.
+     */
+    fun moveShoving(timeline: Timeline, clipId: String, newStartUs: Long, targetTrackId: String? = null): Timeline {
+        val (source, clip) = timeline.findClip(clipId)
+        requireUnlocked(source)
+        val target = targetTrackId?.let { timeline.track(it) } ?: source
+        requireUnlocked(target)
+        val wanted = clip.copy(startUs = timeline.frameRate.snap(newStartUs.coerceAtLeast(0)))
+        val withoutClip = timeline.replaceTrack(source.copy(clips = source.clips.filterNot { it.id == clipId }))
+        val rest = withoutClip.track(target.id).sortedClips
+        // Neighbours whose middle is left of the dragged clip's middle stay before it; the others come after it.
+        val mid = (wanted.startUs + wanted.endUs) / 2
+        val (head, tail) = rest.partition { (it.startUs + it.endUs) / 2 <= mid }
+        val moved = wanted.copy(startUs = maxOf(wanted.startUs, head.maxOfOrNull { it.endUs } ?: 0L))
+        var cursor = moved.endUs
+        val pushed = tail.map { c -> if (c.startUs >= cursor) c else c.copy(startUs = cursor).also { cursor = it.endUs } }
+        return followAnchors(timeline, withoutClip.replaceTrack(withoutClip.track(target.id).copy(clips = head + moved + pushed)))
+    }
+
+    /**
      * Duplicate a clip directly after itself. With ripple on, later clips on unlocked tracks shift right;
      * with ripple off the copy needs free space after the original.
      */
