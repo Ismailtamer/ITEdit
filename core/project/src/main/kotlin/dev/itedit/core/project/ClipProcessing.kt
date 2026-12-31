@@ -18,6 +18,8 @@ enum class ClipProcess(val label: String, val audioOnly: Boolean = false, val im
     ISOLATE_VOICE("Isolate voice", audioOnly = true),
     NOISE_CANCEL("Noise cancel", audioOnly = true),
     REMOVE_WIND("Reduce wind", audioOnly = true),
+    /** DeepFilterNet network on the phone (N-02+): runs in `ClipJobService`, not through [ClipProcessing.audioFilter]. */
+    AI_NOISE_CANCEL("AI noise cancel", audioOnly = true),
     // Voice effects (N-05); same length as the source, so the clip keeps its place.
     VOICE_ROBOT("Robot", audioOnly = true),
     VOICE_CHIPMUNK("Chipmunk", audioOnly = true),
@@ -111,6 +113,18 @@ object ClipProcessing {
         ClipProcess.VOICE_ECHO -> "aecho=0.8:0.85:120|240:0.45|0.25"
         ClipProcess.VOICE_RADIO -> "highpass=f=300,lowpass=f=3200,acrusher=bits=10:mode=log:aa=1,volume=1.4"
         else -> throw IllegalArgumentException("${process.label} is not an audio treatment")
+    }
+
+    /** Decodes the first audio stream to raw 48 kHz mono 16-bit PCM, the format DeepFilterNet reads. */
+    fun pcmOutArgs(input: String, pcm: String): List<String> =
+        listOf("-y", "-hide_banner", "-i", input, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", pcm)
+
+    /** Joins cleaned raw [pcm] (see [pcmOutArgs]) back with the picture of [source]; [hasVideo] false writes M4A. */
+    fun pcmInArgs(pcm: String, source: String, output: String, hasVideo: Boolean): List<String> {
+        val raw = listOf("-f", "s16le", "-ar", "48000", "-ac", "1", "-i", pcm)
+        val tail = listOf("-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output)
+        return if (hasVideo) listOf("-y", "-hide_banner") + raw + listOf("-i", source, "-map", "1:v:0", "-map", "0:a:0", "-c:v", "copy") + tail
+        else listOf("-y", "-hide_banner") + raw + tail
     }
 
     /** Whole-file audio treatment: picture stream copied, sound filtered to AAC. [hasVideo] false writes M4A. */

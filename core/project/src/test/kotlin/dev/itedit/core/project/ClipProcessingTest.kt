@@ -58,6 +58,10 @@ class ClipProcessingTest {
         assertFailsWith<IllegalArgumentException> { ClipProcessing.audioFilter(ClipProcess.REVERSE) }
         assertTrue(ClipProcessing.audioFilter(ClipProcess.NOISE_CANCEL).let { "anlmdn" in it && "bandreject" in it })
         assertTrue("highpass" in ClipProcessing.audioFilter(ClipProcess.REMOVE_WIND))
+        assertTrue("s16le" in ClipProcessing.pcmOutArgs("in.mp4", "a.pcm") && "48000" in ClipProcessing.pcmOutArgs("in.mp4", "a.pcm"))
+        val withPicture = ClipProcessing.pcmInArgs("a.pcm", "in.mp4", "o.mp4", hasVideo = true)
+        assertTrue("copy" in withPicture && "1:v:0" in withPicture)
+        assertTrue("-i" in ClipProcessing.pcmInArgs("a.pcm", "in.m4a", "o.m4a", hasVideo = false) && "1:v:0" !in ClipProcessing.pcmInArgs("a.pcm", "in.m4a", "o.m4a", hasVideo = false))
 
         val doc = ProjectDocument(
             id = "d", name = "p", createdAtMs = 0, modifiedAtMs = 0,

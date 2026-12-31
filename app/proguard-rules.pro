@@ -26,3 +26,7 @@
 -dontwarn com.google.ai.edge.litertlm.**
 -dontwarn com.google.auto.value.**
 -dontwarn com.google.mediapipe.proto.**
+
+# DeepFilterNet (AI noise cancel): the native library finds this class and its methods by name.
+-keep class com.rikorose.deepfilternet.** { *; }
+-dontwarn com.kaleyra.noise_filter.**

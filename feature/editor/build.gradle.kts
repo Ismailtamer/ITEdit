@@ -37,6 +37,7 @@ dependencies {
     implementation(project(":core:ffmpeg"))
     implementation(project(":core:ytdlp"))
     implementation(libs.tink.android)
+    implementation(libs.deepfilternet)
     implementation(libs.androidsvg)
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.language.id)

@@ -23,6 +23,9 @@ import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.UpscaleTarget
 import dev.itedit.core.project.Upscaling
 import dev.itedit.core.media.Upscaler
+import com.rikorose.deepfilternet.NativeDeepFilterNet
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import dev.itedit.core.whisper.WhisperModels
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -177,6 +180,7 @@ class ClipJobService : Service() {
                     Ffmpeg.run(ClipProcessing.audioArgs(input(), out.absolutePath, request.process, hasVideo), request.media.durationUs.takeIf { it > 0 } ?: length) { p ->
                         report(request, (p * 100).toInt())
                     }
+                ClipProcess.AI_NOISE_CANCEL -> aiNoiseCancel(request, out, work, { input() }, hasVideo)
                 ClipProcess.SMOOTH_SLOWMO -> {
                     val fps = (request.media.frameRateMilli / 1000f).takeIf { it > 0 } ?: 30f
                     Ffmpeg.run(ClipProcessing.smoothArgs(input(), out.absolutePath, from, to, request.speed, fps, bitrate * 2), length) { p ->
@@ -209,6 +213,61 @@ class ClipJobService : Service() {
             if (wakeLock.isHeld) wakeLock.release()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
+        }
+    }
+
+    /** DeepFilterNet (bundled, about 8 MB, offline): FFmpeg decodes raw 48 kHz mono PCM, the network cleans it frame by frame, FFmpeg encodes it back. */
+    private suspend fun aiNoiseCancel(request: ClipJobs.Request, out: File, work: File, input: suspend () -> String, hasVideo: Boolean) {
+        val duration = request.media.durationUs.takeIf { it > 0 } ?: (request.sourceEndUs - request.sourceStartUs)
+        val raw = File(work, "in.pcm")
+        val clean = File(work, "clean.pcm")
+        Ffmpeg.run(ClipProcessing.pcmOutArgs(input(), raw.absolutePath), duration) { p -> report(request, (p * 25).toInt()) }
+        if (raw.length() == 0L) error("This clip has no sound")
+        withContext(Dispatchers.Default) {
+            val net = NativeDeepFilterNet(this@ClipJobService)
+            try {
+                // The model loads in the background; a frame length of 0 means it is not ready yet.
+                var waited = 0
+                while (runCatching { net.frameLength }.getOrDefault(0L) <= 0L) {
+                    ensureActive()
+                    if (++waited > 300) error("The noise model did not start")
+                    delay(100)
+                }
+                val frameBytes = net.frameLength.toInt()
+                val buffer = ByteBuffer.allocateDirect(frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+                val chunk = ByteArray(frameBytes)
+                val total = raw.length()
+                var done = 0L
+                raw.inputStream().buffered(1 shl 16).use { src ->
+                    clean.outputStream().buffered(1 shl 16).use { dst ->
+                        while (true) {
+                            ensureActive()
+                            var n = 0
+                            while (n < frameBytes) {
+                                val r = src.read(chunk, n, frameBytes - n)
+                                if (r < 0) break
+                                n += r
+                            }
+                            if (n <= 0) break
+                            if (n < frameBytes) chunk.fill(0, n, frameBytes)
+                            buffer.clear()
+                            buffer.put(chunk)
+                            buffer.flip()
+                            net.processFrame(buffer)
+                            buffer.rewind()
+                            buffer.get(chunk)
+                            dst.write(chunk, 0, n)
+                            done += n
+                            if ((done / frameBytes) % 500L == 0L) report(request, 25 + (done * 65 / total).toInt())
+                        }
+                    }
+                }
+            } finally {
+                net.release()
+            }
+        }
+        Ffmpeg.run(ClipProcessing.pcmInArgs(clean.absolutePath, input(), out.absolutePath, hasVideo), duration) { p ->
+            report(request, 90 + (p * 10).toInt())
         }
     }
 
