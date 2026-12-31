@@ -44,6 +44,24 @@ class ShaderPackStore private constructor(private val dir: File) {
         File(dir, "$id.json").delete()
     }
 
+    /**
+     * Saves the effects shipped in `assets/effects` (same file format as an import) once per [BUNDLED_VERSION]; a
+     * pack the user deletes stays deleted. A broken one is skipped, and the renderer falls back to the plain picture.
+     */
+    private fun installBundled(context: Context) {
+        val marker = File(dir, ".bundled-$BUNDLED_VERSION")
+        if (marker.exists()) return
+        runCatching {
+            dir.mkdirs()
+            for (name in context.applicationContext.assets.list("effects").orEmpty().filter { it.endsWith(".glsl") }.sorted()) {
+                val text = context.applicationContext.assets.open("effects/$name").bufferedReader().use { it.readText() }
+                val pack = (ShaderPackFormat.parse(text, name) as? ShaderPackFormat.Result.Ok)?.pack ?: continue
+                File(dir, "${pack.id}.json").writeText(json.encodeToString(ShaderPack.serializer(), pack))
+            }
+            marker.writeText("1")
+        }
+    }
+
     /** Reads, checks and (when it passes) saves the shader in [uri]. */
     fun import(context: Context, uri: Uri, fileName: String): Imported {
         val bytes = runCatching {
@@ -94,13 +112,14 @@ class ShaderPackStore private constructor(private val dir: File) {
         /** A 640x360 test frame; over this many milliseconds it would be roughly 9x slower at 1080p. */
         const val MAX_MS = 15f
         private val SAFE_ID = Regex("[a-z0-9-]{1,64}")
+        private const val BUNDLED_VERSION = 1
         private const val CHECK_W = 640
         private const val CHECK_H = 360
         private const val CHECK_FRAMES = 8
 
         @Volatile private var instance: ShaderPackStore? = null
         fun of(context: Context): ShaderPackStore = instance ?: synchronized(this) {
-            instance ?: ShaderPackStore(File(context.applicationContext.filesDir, "shader-packs")).also { instance = it }
+            instance ?: ShaderPackStore(File(context.applicationContext.filesDir, "shader-packs")).also { it.installBundled(context); instance = it }
         }
     }
 }
