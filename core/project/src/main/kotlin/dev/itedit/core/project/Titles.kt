@@ -34,6 +34,12 @@ data class TitleBlock(
     val sizeFraction: Float = 0.05f,
     val offsetX: Float = 0f,
     val offsetY: Float = 0.1f,
+    /** Font of a text layer; null = the title's font. */
+    val fontKey: String? = null,
+    /** With a Behind subject on the title: this layer stays in front of the object instead of going behind it. */
+    val inFront: Boolean = false,
+    /** Drawn over the main text instead of under it (a script word crossing a big word). */
+    val aboveText: Boolean = false,
 )
 
 /**
@@ -119,6 +125,12 @@ data class TitleStyle(
     /** The words as drawn. */
     val isHint: Boolean get() = text.isBlank() && hint.isNotBlank()
     val shownText: String get() = (if (isHint) hint else text).let { if (uppercase) it.uppercase() else it }
+
+    /** Every font the title uses, its own and its text layers'. */
+    val fontKeys: Set<String> get() = (listOfNotNull(fontKey) + blocks.mapNotNull { it.fontKey }).toSet()
+
+    /** Whether some of the title stays in front of the object it goes behind (see [BehindSubject.mainInFront], [TitleBlock.inFront]). */
+    val splitsBehind: Boolean get() = behind?.mode == BehindMode.HIDE && (behind.mainInFront || blocks.any { it.inFront })
 
     /**
      * [look]'s colors, outline, shadow, background, glow and type styling on this title. Keeps the words, font,

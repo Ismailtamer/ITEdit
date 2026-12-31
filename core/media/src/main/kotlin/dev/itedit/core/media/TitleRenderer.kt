@@ -66,6 +66,12 @@ object TitleRenderer {
                 }
                 continue
             }
+            if (layer.style.splitsBehind && layer.style.viz == null && logo == null && sticker == null) {
+                // Some parts go behind the object, the rest stays in front of it.
+                BehindPainter.draw(canvas, width, height, behind, timeUs) { drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey), fonts, Part.BEHIND) }
+                drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey), fonts, Part.FRONT)
+                continue
+            }
             BehindPainter.draw(canvas, width, height, behind, timeUs) {
                 when {
                     layer.style.viz != null -> drawViz(canvas, width, height, layer, timeUs)
@@ -206,15 +212,25 @@ object TitleRenderer {
         return kotlin.math.abs(rx) <= halfW + slack && kotlin.math.abs(ry) <= halfH + slack
     }
 
-    private fun drawOne(canvas: Canvas, w: Int, h: Int, layer: TitleLayer, timeUs: Long, typeface: Typeface?) {
+    /** Which parts of a title [drawOne] draws: all, or only those going behind / staying in front of the picked object. */
+    private enum class Part { ALL, BEHIND, FRONT }
+
+    private fun drawOne(
+        canvas: Canvas, w: Int, h: Int, layer: TitleLayer, timeUs: Long, typeface: Typeface?,
+        fonts: (String?) -> Typeface? = { null }, part: Part = Part.ALL,
+    ) {
         val style = layer.style
+        fun takes(inFront: Boolean) = part == Part.ALL || inFront == (part == Part.FRONT)
+        fun blocks(above: Boolean) {
+            for (b in style.blocks) if (b.aboveText == above && takes(b.inFront)) drawBlock(canvas, w, h, b, fonts(b.fontKey) ?: typeface ?: Typeface.DEFAULT_BOLD)
+        }
         val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)
         val src = layer.sourceAt(timeUs)
         val props = layer.props
         val alpha = (props.opacity.at(src) * anim.alpha * style.opacity).coerceIn(0f, 1f)
         val full = style.shownText
         // A title may be shapes only (Elements, P3-06c): then only its layers draw.
-        val hasText = full.isNotBlank()
+        val hasText = full.isNotBlank() && takes(style.behind?.mainInFront == true)
         if (alpha <= 0f || (!hasText && style.blocks.isEmpty())) return
         val text = if (anim.chars >= 1f) full else full.take(ceil(full.length * anim.chars).toInt())
         if (hasText && text.isEmpty()) return
@@ -249,8 +265,9 @@ object TitleRenderer {
         val local = timeUs - layer.startUs
         val s = props.scale.at(src) * anim.scale * (fx?.let { TextFxMath.cameraScale(it, local, layer.durationUs) } ?: 1f)
         canvas.scale(s * anim.scaleX, s)
-        for (b in style.blocks) drawBlock(canvas, w, h, b, paint.typeface)
+        blocks(false)
         if (!hasText) {
+            blocks(true)
             canvas.restoreToCount(save)
             return
         }
@@ -333,6 +350,7 @@ object TitleRenderer {
             if (reveal != null && p < 1f) drawTrace(canvas, lines, reveal, p, style.color, size, textRtl(full))
             if (fx.sparkle.overlay) drawLightOverlay(canvas, outline, fx, local / 1e6f, layoutW.toFloat(), measure.height.toFloat(), size)
         }
+        blocks(true)
         canvas.restoreToCount(save)
     }
 }

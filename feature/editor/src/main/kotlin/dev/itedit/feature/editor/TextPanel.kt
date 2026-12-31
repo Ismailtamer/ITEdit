@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.media.TitleRenderer
+import dev.itedit.core.project.BehindMode
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.Depth3D
 import dev.itedit.core.project.Echo
@@ -91,7 +92,7 @@ internal fun TitlePreview(doc: ProjectDocument, playheadUs: Long, fonts: FontLib
         Titles.layers(doc).map { if (it.clipId == settledId) it.copy(style = it.style.copy(animIn = TitleAnim.NONE, animOut = TitleAnim.NONE)) else it }
     }
     if (layers.none { it.isActive(playheadUs) }) return
-    val keys = layers.mapNotNull { it.style.fontKey }.toSet()
+    val keys = layers.flatMap { it.style.fontKeys }.toSet()
     val faces by produceState(emptyMap<String, Typeface>(), keys) {
         value = keys.mapNotNull { k -> fonts.typeface(k)?.let { k to it } }.toMap()
     }
@@ -259,7 +260,7 @@ internal fun TextPanel(
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.FX -> FxTab(style, face, ::live, ::commit)
                 TextTab.BEHIND -> BehindTab(vm, style.behind, titles = true) { latestCommit(latestStyle.copy(behind = it)) }
-                TextTab.LAYERS -> TitleLayers(style, clip.id) { commit(it) }
+                TextTab.LAYERS -> TitleLayers(vm, style, clip.id) { commit(it) }
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)
                 TextTab.KIT -> LogoKit(vm, style, ::commit)
@@ -561,9 +562,15 @@ internal fun ValueSlider(label: String, value: Float, range: ClosedFloatingPoint
 
 /** Extra text, emoji and shape layers inside the title (P2-20). */
 @Composable
-private fun TitleLayers(style: TitleStyle, clipId: String, set: (TitleStyle) -> Unit) {
+private fun TitleLayers(vm: EditorViewModel, style: TitleStyle, clipId: String, set: (TitleStyle) -> Unit) {
     fun update(i: Int, b: TitleBlock) = set(style.copy(blocks = style.blocks.toMutableList().also { it[i] = b }))
     Label("Layers")
+    style.behind?.takeIf { it.mode == BehindMode.HIDE }?.let { b ->
+        Chips {
+            FilterChip(selected = !b.mainInFront, onClick = { set(style.copy(behind = b.copy(mainInFront = false))) }, label = { Text("Main text behind object") })
+            FilterChip(selected = b.mainInFront, onClick = { set(style.copy(behind = b.copy(mainInFront = true))) }, label = { Text("Main text in front") })
+        }
+    }
     Chips {
         FilterChip(selected = false, onClick = { set(style.copy(blocks = style.blocks + TitleBlock(text = "Text"))) }, label = { Text("+ Text") })
         FilterChip(selected = false, onClick = { set(style.copy(blocks = style.blocks + TitleBlock(text = "★"))) }, label = { Text("+ Emoji/icon") })
@@ -589,6 +596,21 @@ private fun TitleLayers(style: TitleStyle, clipId: String, set: (TitleStyle) -> 
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = { if (t != b.text) TextButton(onClick = { update(i, b.copy(text = t)) }) { Text("OK") } },
                 )
+            }
+            if (b.shape == TitleShape.NONE) {
+                val fonts by vm.fonts.fonts.collectAsState()
+                Chips {
+                    FilterChip(selected = b.fontKey == null, onClick = { update(i, b.copy(fontKey = null)) }, label = { Text("Title font") })
+                    for (f in fonts) FilterChip(selected = b.fontKey == f.key, onClick = { update(i, b.copy(fontKey = f.key)) }, label = { Text(f.family) })
+                }
+            }
+            Chips {
+                FilterChip(selected = !b.aboveText, onClick = { update(i, b.copy(aboveText = false)) }, label = { Text("Under main text") })
+                FilterChip(selected = b.aboveText, onClick = { update(i, b.copy(aboveText = true)) }, label = { Text("Over main text") })
+            }
+            if (style.behind?.mode == BehindMode.HIDE) Chips {
+                FilterChip(selected = !b.inFront, onClick = { update(i, b.copy(inFront = false)) }, label = { Text("Behind the object") })
+                FilterChip(selected = b.inFront, onClick = { update(i, b.copy(inFront = true)) }, label = { Text("In front of the object") })
             }
             Swatches(TitleStyle.PALETTE + listOf(0x99000000.toInt()), b.color, allowNone = false) { c -> c?.let { update(i, b.copy(color = it)) } }
             BlockSlider("Size", b.sizeFraction, 0.01f..0.4f, "$clipId$i") { update(i, b.copy(sizeFraction = it)) }
