@@ -30,4 +30,13 @@ class BehindTest {
         BehindMath.hideMask(data, 2, 1, 5_000_000, 1_000_000, b, 1_500_000, out)
         assertTrue(out[0] ushr 24 in 1..254)
     }
+
+    @Test fun splitOnlyWhenSomethingStaysInFront() {
+        val plain = TitleStyle(behind = b, blocks = listOf(TitleBlock(text = "one")))
+        assertTrue(!plain.splitsBehind)
+        assertTrue(plain.copy(blocks = listOf(TitleBlock(text = "one", inFront = true))).splitsBehind)
+        assertTrue(plain.copy(behind = b.copy(mainInFront = true)).splitsBehind)
+        assertTrue(!plain.copy(behind = b.copy(mode = BehindMode.INSIDE, mainInFront = true)).splitsBehind)
+        assertEquals(setOf("a", "b"), TitleStyle(fontKey = "a", blocks = listOf(TitleBlock(fontKey = "b"), TitleBlock())).fontKeys)
+    }
 }

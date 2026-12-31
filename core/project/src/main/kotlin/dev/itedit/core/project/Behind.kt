@@ -31,6 +31,8 @@ data class BehindSubject(
     val relief: Float = 0.6f,
     /** FILL: how much the object's own light and shade is laid over the letters, 0..1. */
     val shade: Float = 0.5f,
+    /** Titles, Behind/Inside only: the main text stays in front of the object while layers marked behind go behind it. */
+    val mainInFront: Boolean = false,
 ) {
     /** Source time of the base clip at timeline [timeUs]. */
     fun sourceAt(timeUs: Long): Long = speed.sourceAfter(sourceStartUs, (timeUs - clipStartUs).coerceAtLeast(0))

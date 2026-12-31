@@ -155,7 +155,7 @@ class ExportService : Service() {
                 BurnInCaptions(cues, request.captionStyle, typeface, faces)
             }
             val library = FontLibrary(this)
-            val titleFonts = request.plan.titles.mapNotNull { it.style.fontKey }.distinct()
+            val titleFonts = request.plan.titles.flatMap { it.style.fontKeys }.distinct()
                 .mapNotNull { key -> library.typeface(key)?.let { key to it } }.toMap()
             val brand = BrandStore(this)
             val titleLogos = request.plan.titles.mapNotNull { it.style.logo }.distinct()
