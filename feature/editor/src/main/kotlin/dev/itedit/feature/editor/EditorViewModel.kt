@@ -13,6 +13,7 @@ import dev.itedit.core.media.FrameGrabber
 import dev.itedit.core.media.LutLibrary
 import dev.itedit.core.media.MediaImporter
 import dev.itedit.core.media.PreviewController
+import dev.itedit.core.media.SelfieSegmenter
 import dev.itedit.core.media.SpectrumStore
 import dev.itedit.core.project.Dubbing
 import dev.itedit.core.project.ElementCatalog
@@ -1139,6 +1140,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     internal val photoMotion = PhotoMotionController(app, viewModelScope, ::toast)
     internal val edgeTam = EdgeTamController(app, viewModelScope, ::toast)
+    internal val modnet = ModnetController(app, viewModelScope, ::toast)
 
     fun setClipMotion(
         clipId: String, kenBurns: dev.itedit.core.timeline.KenBurns?, parallax: dev.itedit.core.timeline.Parallax?,
@@ -1791,13 +1793,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Segments the clip's source range on the device, then sets the cutout (keeping the old edge settings on a redo). */
-    fun buildCutout(clip: Clip, media: MediaRef) {
+    fun buildCutout(clip: Clip, media: MediaRef, soft: Boolean = false) {
         if (_cutoutBusy.value != null) return
         _cutoutBusy.value = 0
         viewModelScope.launch {
             try {
                 val id = withContext(Dispatchers.Default) {
-                    CutoutMattes.build(getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs) { _cutoutBusy.value = it }
+                    CutoutMattes.build(getApplication(), media, Uri.parse(media.bundledPath ?: media.originalUri), clip.sourceStartUs, clip.sourceEndUs,
+                        open = { if (soft) SelfieSegmenter.openSoft(getApplication()) else SelfieSegmenter.open(getApplication()) },
+                    ) { _cutoutBusy.value = it }
                 }
                 setCutout(clip.id, (clip.cutout ?: dev.itedit.core.timeline.Cutout(id)).copy(matteId = id))
             } catch (e: CancellationException) {

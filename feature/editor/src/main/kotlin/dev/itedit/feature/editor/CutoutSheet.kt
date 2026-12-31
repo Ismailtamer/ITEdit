@@ -100,6 +100,18 @@ internal fun CutoutSheet(
                 )
                 PickFrame(media, sourceUs) { prompt, sens -> repick = false; vm.pickCutout(clip, media, sourceUs, prompt, sens, edgeTam) }
                 Button(onClick = { repick = false; vm.buildCutout(clip, media) }) { Text("Pick people automatically") }
+                val soft by vm.modnet.state.collectAsState()
+                when (val m = soft) {
+                    EdgeTamController.State.Missing -> {
+                        Text(
+                            "For soft hair and clean edges on people, download the MODNet model once (about ${dev.itedit.core.media.Modnet.APPROX_MB} MB). After that it works offline.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(onClick = vm.modnet::download) { Text("Download MODNet model") }
+                    }
+                    is EdgeTamController.State.Downloading -> ProgressLine("Downloading MODNet model", m.percent.takeIf { it >= 0 })
+                    EdgeTamController.State.Ready -> Button(onClick = { repick = false; vm.buildCutout(clip, media, soft = true) }) { Text("Pick people with soft edges (MODNet)") }
+                }
                 val tam by vm.edgeTam.state.collectAsState()
                 when (val m = tam) {
                     EdgeTamController.State.Missing -> {
