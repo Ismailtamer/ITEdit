@@ -1,0 +1,13 @@
+{
+  "items": [
+    {"id": "s-litert-lm", "title": "LiteRT-LM on the phone", "kind": "suggestion", "date": "2026-12-31",
+     "body": "Runs small language models offline (Qwen3-0.6B, Gemma 4 E2B). Would power offline commands and search by meaning.",
+     "url": "https://github.com/google-ai-edge/LiteRT-LM"},
+    {"id": "s-embeddinggemma", "title": "EmbeddingGemma for footage search", "kind": "suggestion", "date": "2026-12-31",
+     "body": "165 MB text embedding model; lets footage search match meaning, not only words.",
+     "url": "https://github.com/google-ai-edge/LiteRT-LM"},
+    {"id": "s-rife", "title": "RIFE frame interpolation", "kind": "suggestion", "date": "2026-12-31",
+     "body": "Smoother slow motion. MIT licensed, but only ships as a desktop tool; needs an on-phone port.",
+     "url": "https://github.com/nihui/rife-ncnn-vulkan"}
+  ]
+}
