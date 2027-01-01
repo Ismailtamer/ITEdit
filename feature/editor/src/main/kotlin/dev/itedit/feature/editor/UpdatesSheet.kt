@@ -1,5 +1,7 @@
 package dev.itedit.feature.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,10 +20,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.UpdateItem
@@ -32,9 +36,10 @@ import dev.itedit.core.project.UpdatesFeed
 @Composable
 internal fun UpdatesSheet(
     items: List<UpdateItem>, seen: String, applying: Pair<String, Int>?, installedBuild: Long,
-    onApply: (UpdateItem) -> Unit, onDismiss: () -> Unit,
+    onApply: (UpdateItem) -> Unit, onCopied: () -> Unit, onDismiss: () -> Unit,
 ) {
     val uri = LocalUriHandler.current
+    val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text("Updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         if (items.isEmpty()) {
@@ -77,10 +82,18 @@ internal fun UpdatesSheet(
                                 )
                             }
                             item.apply == UpdateItem.APPLY_APK -> Text("Installed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            item.kind != UpdateItem.KIND_RELEASE -> Text(
-                                "Needs a new ITEdit build", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            item.kind != UpdateItem.KIND_RELEASE -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Needs a new ITEdit build", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = {
+                                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+                                        ClipData.newPlainText("ITEdit update", "Add ${item.title} to ITEdit" + if (item.url.isNotEmpty()) ": ${item.url}" else ""),
+                                    )
+                                    onCopied()
+                                }) { Text("Copy request") }
+                            }
                         }
                     }
                 }

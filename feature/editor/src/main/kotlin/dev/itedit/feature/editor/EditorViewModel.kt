@@ -2388,6 +2388,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun requestCopied() = toast("Copied. Paste it to Claude to have it added.")
+
     fun markUpdatesSeen() {
         val newest = UpdatesFeed.newest(_updates.value)
         if (newest > store.updatesSeen) { store.updatesSeen = newest; _updatesSeen.value = newest }
