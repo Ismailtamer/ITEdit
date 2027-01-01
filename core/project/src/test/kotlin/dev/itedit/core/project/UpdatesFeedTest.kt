@@ -38,4 +38,12 @@ class UpdatesFeedTest {
         assertEquals(0, UpdatesFeed.unread(merged, UpdatesFeed.newest(merged)))
         assertTrue(UpdatesFeed.decode(UpdatesFeed.encode(merged)) == merged)
     }
+
+    @Test fun sameDaySuggestionIsUnreadAfterEarlierReleaseWasSeen() {
+        val release = UpdateItem("r", "rel", date = "2027-01-01T08:00:00Z")
+        val seen = UpdatesFeed.newest(listOf(release))
+        val suggestion = UpdateItem("s", "sug", date = "2027-01-01")
+        assertEquals(1, UpdatesFeed.unread(listOf(release, suggestion), seen))
+        assertEquals(0, UpdatesFeed.unread(listOf(release, suggestion), UpdatesFeed.newest(listOf(release, suggestion))))
+    }
 }

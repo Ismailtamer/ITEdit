@@ -78,12 +78,16 @@ object UpdatesFeed {
 
     /** Newest first, one entry per id. */
     fun merge(vararg lists: List<UpdateItem>): List<UpdateItem> =
-        lists.toList().flatten().distinctBy { it.id }.sortedByDescending { it.date }
+        lists.toList().flatten().distinctBy { it.id }.sortedByDescending { stamp(it.date) }
 
     /** Items newer than [seen] (the newest date the user has already looked at; empty = never opened). */
-    fun unread(items: List<UpdateItem>, seen: String): Int = items.count { it.date > seen }
+    fun unread(items: List<UpdateItem>, seen: String): Int = items.count { stamp(it.date) > seen }
 
-    fun newest(items: List<UpdateItem>): String = items.maxOfOrNull { it.date }.orEmpty()
+    /** Newest item time, in the form [unread] compares (store this as "seen"). */
+    fun newest(items: List<UpdateItem>): String = items.maxOfOrNull { stamp(it.date) }.orEmpty()
+
+    /** A date-only value counts as the end of that day, so a same-day suggestion is newer than a release seen that morning. */
+    private fun stamp(date: String) = if (date.length == 10) date + "T23:59:59Z" else date
 
     fun encode(items: List<UpdateItem>): String = json.encodeToString(ListSerializer(UpdateItem.serializer()), items)
 
