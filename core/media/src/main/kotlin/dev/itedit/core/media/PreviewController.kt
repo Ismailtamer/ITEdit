@@ -56,6 +56,8 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
 
     /** False for an empty timeline: there is nothing to prepare or play. */
     private var hasComposition = false
+    /** True once the current player got a composition: CompositionPlayer.seekTo throws (NPE) before that. */
+    private var playerComposed = false
 
     /**
      * Media3's MultipleInputVideoGraph freezes the picture at clip changes (image to video, androidx/media#3533)
@@ -174,18 +176,22 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
             val old = player
             layered = wantLayered
             _players.value = newPlayer(wantLayered)
+            playerComposed = false
             old.release()
         }
         val composition = CompositionFactory.build(plan, maxAudioLanes = PREVIEW_AUDIO_LANES, resolveUri = resolveUri, outputAspect = outputAspect, luts = luts::load, proxies = if (proxiesFailed) emptyMap() else proxies)
         hasComposition = composition != null
         if (composition == null) {
-            player.stop()
-            player.seekTo(0)
+            if (playerComposed) {
+                player.stop()
+                player.seekTo(0)
+            }
             return
         }
         // Start position goes in with the composition: a seek right after prepare can land the player in a
         // state it never leaves (androidx/media#3452).
         player.setComposition(composition, positionMs.coerceIn(0, plan.durationUs / 1_000))
+        playerComposed = true
         player.prepare()
     }
 
@@ -223,6 +229,7 @@ class PreviewController(context: Context, private val resolveUri: (String) -> Ur
         lastGoodPositionMs = timeUs / 1_000
         // No composition is set yet while a rebuild waits (a seek then throws): the build starts at this position.
         pending?.let { it.positionMs = timeUs / 1_000; return }
+        if (!playerComposed) return
         stalls.reset()
         player.seekTo(timeUs / 1_000)
     }
