@@ -1,7 +1,11 @@
 package dev.itedit.feature.editor
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -2340,6 +2344,47 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             _updates.value = all
             updatesCacheFile.parentFile?.mkdirs()
             updatesCacheFile.writeText(UpdatesFeed.encode(all))
+        }
+    }
+
+    private val _applying = MutableStateFlow<Pair<String, Int>?>(null)
+    /** Id of the bell entry being downloaded and its percent (-1 = unknown). */
+    val applying: StateFlow<Pair<String, Int>?> = _applying.asStateFlow()
+
+    /** The installed build number, to tell whether a release in the bell is newer. */
+    val installedBuild: Long by lazy {
+        runCatching { app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode }.getOrDefault(Long.MAX_VALUE)
+    }
+
+    /** The bell's button: downloads the entry's file, then installs ITEdit, adds the effect pack or adds the template. */
+    fun applyUpdate(item: UpdateItem) {
+        if (item.applyUrl.isEmpty() || _applying.value != null) return
+        val app = getApplication<Application>()
+        if (item.apply == UpdateItem.APPLY_APK && !app.packageManager.canRequestPackageInstalls()) {
+            toast("Allow ITEdit to install apps, then tap Update again.")
+            app.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${app.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return
+        }
+        viewModelScope.launch {
+            _applying.value = item.id to -1
+            val name = if (item.apply == UpdateItem.APPLY_APK) "downloads/ITEdit-update.apk" else "updates/" + FontLibrary.sha1(item.applyUrl)
+            val file = File(app.filesDir, name)
+            val ok = runCatching {
+                WhisperModels.downloadTo(item.applyUrl, file, 1L) { _applying.value = item.id to it }
+            }.onFailure { if (it is CancellationException) throw it }.isSuccess
+            _applying.value = null
+            if (!ok) { toast("Couldn't download it. Check the connection and try again."); return@launch }
+            when (item.apply) {
+                UpdateItem.APPLY_APK -> app.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(FileProvider.getUriForFile(app, "${app.packageName}.share", file), "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                UpdateItem.APPLY_SHADER -> shaderPacks.import(Uri.fromFile(file))
+                UpdateItem.APPLY_TEMPLATE -> importArchive(Uri.fromFile(file))
+            }
         }
     }
 

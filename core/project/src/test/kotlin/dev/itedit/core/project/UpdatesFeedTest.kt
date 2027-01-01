@@ -46,4 +46,20 @@ class UpdatesFeedTest {
         assertEquals(1, UpdatesFeed.unread(listOf(release, suggestion), seen))
         assertEquals(0, UpdatesFeed.unread(listOf(release, suggestion), UpdatesFeed.newest(listOf(release, suggestion))))
     }
+
+    @Test fun ownReleaseOffersItsApkAndCuratedNeverInstallsApps() {
+        val json = """[{"tag_name":"v0.1.9","html_url":"https://g","published_at":"2027-01-01T08:00:00Z",
+          "assets":[{"name":"notes.txt","browser_download_url":"https://g/n"},{"name":"ITEdit-0.1.9.apk","browser_download_url":"https://g/a.apk"}]}]"""
+        val own = UpdatesFeed.parseReleases(UpdatesFeed.OWN_REPO, json).single()
+        assertEquals(UpdateItem.APPLY_APK, own.apply)
+        assertEquals("https://g/a.apk", own.applyUrl)
+        assertEquals("", UpdatesFeed.parseReleases("androidx/media", json).single().apply)
+        val curated = UpdatesFeed.parseCurated("""{"items":[
+          {"id":"a","title":"A","apply":"apk","applyUrl":"https://x/a.apk"},
+          {"id":"b","title":"B","apply":"shader","applyUrl":"https://x/b.glsl"},
+          {"id":"c","title":"C","apply":"template","applyUrl":"http://x/c.zip"}]}""")
+        assertEquals(listOf("", "shader", ""), curated.map { it.apply })
+        assertEquals(863L, UpdatesFeed.releaseNumber("v0.1.863"))
+        assertEquals(0L, UpdatesFeed.releaseNumber("latest"))
+    }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +25,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.UpdateItem
+import dev.itedit.core.project.UpdatesFeed
 
 /** The Home bell: releases of ITEdit and what it builds on, plus curated suggestions. Tapping an entry opens its page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun UpdatesSheet(items: List<UpdateItem>, seen: String, onDismiss: () -> Unit) {
+internal fun UpdatesSheet(
+    items: List<UpdateItem>, seen: String, applying: Pair<String, Int>?, installedBuild: Long,
+    onApply: (UpdateItem) -> Unit, onDismiss: () -> Unit,
+) {
     val uri = LocalUriHandler.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text("Updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -56,6 +61,26 @@ internal fun UpdatesSheet(items: List<UpdateItem>, seen: String, onDismiss: () -
                         )
                         if (item.body.isNotBlank()) {
                             Text(item.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val busy = applying?.first == item.id
+                        val newer = item.apply != UpdateItem.APPLY_APK || UpdatesFeed.releaseNumber(item.id.substringAfter('#')) > installedBuild
+                        when {
+                            item.apply.isNotEmpty() && newer -> Button(
+                                onClick = { onApply(item) }, enabled = applying == null, modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                Text(
+                                    when {
+                                        busy -> if (applying!!.second >= 0) "Downloading ${applying.second}%" else "Downloading…"
+                                        item.apply == UpdateItem.APPLY_APK -> "Update ITEdit"
+                                        else -> "Add to ITEdit"
+                                    },
+                                )
+                            }
+                            item.apply == UpdateItem.APPLY_APK -> Text("Installed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            item.kind != UpdateItem.KIND_RELEASE -> Text(
+                                "Needs a new ITEdit build", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

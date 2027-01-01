@@ -18,8 +18,15 @@ data class UpdateItem(
     /** ISO-8601 timestamp or date; ISO text sorts in time order. */
     val date: String = "",
     val url: String = "",
+    /** What the entry's button does: [APPLY_APK] (install ITEdit), [APPLY_SHADER] (add an effect pack) or [APPLY_TEMPLATE] (add a project template); empty = nothing to apply on the phone. */
+    val apply: String = "",
+    /** https file the button downloads. */
+    val applyUrl: String = "",
 ) {
     companion object {
+        const val APPLY_APK = "apk"
+        const val APPLY_SHADER = "shader"
+        const val APPLY_TEMPLATE = "template"
         const val KIND_RELEASE = "release"
         const val KIND_DEPENDENCY = "dependency"
         const val KIND_SUGGESTION = "suggestion"
@@ -49,12 +56,20 @@ object UpdatesFeed {
         val published_at: String? = null,
         val draft: Boolean = false,
         val prerelease: Boolean = false,
+        val assets: List<Asset> = emptyList(),
     )
 
-    /** Curated list; only https links are kept. */
+    @Serializable
+    private data class Asset(val name: String = "", val browser_download_url: String = "")
+
+    /** Curated list; only https links are kept, and a curated entry can add content but never install an app. */
     fun parseCurated(text: String): List<UpdateItem> =
         json.decodeFromString(Curated.serializer(), text).items.filter { it.id.isNotBlank() && it.title.isNotBlank() }
             .map { if (it.url.startsWith("https://")) it else it.copy(url = "") }
+            .map {
+                val ok = it.apply in setOf(UpdateItem.APPLY_SHADER, UpdateItem.APPLY_TEMPLATE) && it.applyUrl.startsWith("https://")
+                if (ok) it else it.copy(apply = "", applyUrl = "")
+            }
 
     /** The newest [limit] published releases of [repo] from the GitHub `releases` API answer. */
     fun parseReleases(repo: String, text: String, limit: Int = 1): List<UpdateItem> {
@@ -65,6 +80,7 @@ object UpdatesFeed {
             .take(limit)
             .map {
                 val name = it.name?.takeIf(String::isNotBlank) ?: it.tag_name
+                val apk = if (own) it.assets.firstOrNull { a -> a.name.endsWith(".apk") && a.browser_download_url.startsWith("https://") } else null
                 UpdateItem(
                     id = "$repo#${it.tag_name}",
                     title = if (own) "ITEdit ${it.tag_name}" else "${repo.substringAfter('/')} $name".trim(),
@@ -72,6 +88,8 @@ object UpdatesFeed {
                     kind = if (own) UpdateItem.KIND_RELEASE else UpdateItem.KIND_DEPENDENCY,
                     date = it.published_at.orEmpty(),
                     url = it.html_url.takeIf { u -> u.startsWith("https://") }.orEmpty(),
+                    apply = if (apk != null) UpdateItem.APPLY_APK else "",
+                    applyUrl = apk?.browser_download_url.orEmpty(),
                 )
             }
     }
@@ -82,6 +100,9 @@ object UpdatesFeed {
 
     /** Items newer than [seen] (the newest date the user has already looked at; empty = never opened). */
     fun unread(items: List<UpdateItem>, seen: String): Int = items.count { stamp(it.date) > seen }
+
+    /** Build number of a release tag such as `v0.1.863` (the CI run number, also the app's versionCode); 0 when unreadable. */
+    fun releaseNumber(tag: String): Long = tag.substringAfterLast('.').toLongOrNull() ?: 0
 
     /** Newest item time, in the form [unread] compares (store this as "seen"). */
     fun newest(items: List<UpdateItem>): String = items.maxOfOrNull { stamp(it.date) }.orEmpty()

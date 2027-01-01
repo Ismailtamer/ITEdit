@@ -171,7 +171,8 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     if (showBackup) BackupSheet(vm, onDismiss = { showBackup = false })
     if (showOnline) OnlineTemplatesSheet(vm, onDismiss = { showOnline = false })
-    if (showUpdates) UpdatesSheet(updates, updatesSeen, onDismiss = { vm.markUpdatesSeen(); showUpdates = false })
+    val applying by vm.applying.collectAsStateWithLifecycle()
+    if (showUpdates) UpdatesSheet(updates, updatesSeen, applying, vm.installedBuild, vm::applyUpdate, onDismiss = { vm.markUpdatesSeen(); showUpdates = false })
     // Library changes made here (trash, folders, renames) back up after a short quiet spell; also covers app start.
     LaunchedEffect(all) { vm.backUpIfDue(HOME_BACKUP_DELAY_MS) }
     fun toggle(id: String) {
