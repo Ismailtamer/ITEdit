@@ -2336,9 +2336,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { UpdatesFeed.parseCurated(FontLibrary.httpText(UpdatesFeed.CURATED_URL)) }.getOrDefault(emptyList()),
             )
             if (fresh.isEmpty()) { updatesLoadedAt = 0; return@launch } // offline: try again next time
-            _updates.value = fresh
+            val all = UpdatesFeed.merge(fresh, _updates.value) // a source that failed keeps its cached entries
+            _updates.value = all
             updatesCacheFile.parentFile?.mkdirs()
-            updatesCacheFile.writeText(UpdatesFeed.encode(fresh))
+            updatesCacheFile.writeText(UpdatesFeed.encode(all))
         }
     }
 

@@ -5,7 +5,7 @@
      "url": "https://github.com/google-ai-edge/LiteRT-LM"},
     {"id": "s-embeddinggemma", "title": "EmbeddingGemma for footage search", "kind": "suggestion", "date": "2026-12-31",
      "body": "165 MB text embedding model; lets footage search match meaning, not only words.",
-     "url": "https://github.com/google-ai-edge/LiteRT-LM"},
+     "url": "https://ai.google.dev/gemma/docs/embeddinggemma"},
     {"id": "s-rife", "title": "RIFE frame interpolation", "kind": "suggestion", "date": "2026-12-31",
      "body": "Smoother slow motion. MIT licensed, but only ships as a desktop tool; needs an on-phone port.",
      "url": "https://github.com/nihui/rife-ncnn-vulkan"}
