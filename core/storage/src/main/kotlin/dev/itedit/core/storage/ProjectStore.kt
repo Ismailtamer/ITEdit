@@ -290,6 +290,11 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         get() = prefs.getString(KEY_HOME_SORT, null)
         set(value) = prefs.edit().putString(KEY_HOME_SORT, value).apply()
 
+    /** Newest update the user has seen in the Home bell (ISO text; empty = never opened). */
+    var updatesSeen: String
+        get() = prefs.getString(KEY_UPDATES_SEEN, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_UPDATES_SEEN, value).apply()
+
     // ---- Whole-library backup (usually a file in Google Drive) -----------------------------------------------
 
     /** The backup file chosen with `CreateDocument`; null until chosen, or once write access to it was lost. */
@@ -450,6 +455,7 @@ class ProjectStore(private val context: Context, private val db: ProjectDatabase
         private const val KEY_MEDIA_COPY_FOLDER = "media_copy_folder"
         private const val KEY_HOME_GRID = "home_grid"
         private const val KEY_HOME_SORT = "home_sort"
+        private const val KEY_UPDATES_SEEN = "updates_seen"
         private const val KEY_BACKUP_FILE = "backup_file"
         private const val KEY_AUTO_BACKUP = "backup_auto"
         private const val KEY_BACKUP_ALL_MEDIA = "backup_all_media"

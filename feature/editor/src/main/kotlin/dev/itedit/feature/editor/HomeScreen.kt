@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,6 +81,7 @@ import dev.itedit.core.project.LibrarySection
 import dev.itedit.core.project.LibrarySort
 import dev.itedit.core.project.LibraryView
 import dev.itedit.core.project.ProjectLibrary
+import dev.itedit.core.project.UpdatesFeed
 import java.time.ZoneId
 
 /**
@@ -129,6 +132,10 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
     var showFonts by rememberSaveable { mutableStateOf(false) }
     var showBackup by rememberSaveable { mutableStateOf(false) }
     var showOnline by rememberSaveable { mutableStateOf(false) }
+    var showUpdates by rememberSaveable { mutableStateOf(false) }
+    val updates by vm.updates.collectAsStateWithLifecycle()
+    val updatesSeen by vm.updatesSeen.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.loadUpdates() }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::open) }
@@ -164,6 +171,7 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
     if (showFonts) FontLibrarySheet(vm, onDismiss = { showFonts = false })
     if (showBackup) BackupSheet(vm, onDismiss = { showBackup = false })
     if (showOnline) OnlineTemplatesSheet(vm, onDismiss = { showOnline = false })
+    if (showUpdates) UpdatesSheet(updates, updatesSeen, onDismiss = { vm.markUpdatesSeen(); showUpdates = false })
     // Library changes made here (trash, folders, renames) back up after a short quiet spell; also covers app start.
     LaunchedEffect(all) { vm.backUpIfDue(HOME_BACKUP_DELAY_MS) }
     fun toggle(id: String) {
@@ -191,6 +199,12 @@ private fun LibraryPane(vm: EditorViewModel, onNewProject: () -> Unit) {
                     },
                     style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f),
                 )
+                val unread = UpdatesFeed.unread(updates, updatesSeen)
+                IconButton(onClick = { showUpdates = true }) {
+                    BadgedBox(badge = { if (unread > 0) Badge() }) {
+                        Icon(HomeIcons.Bell, if (unread > 0) "Updates, $unread new" else "Updates")
+                    }
+                }
                 IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(HomeIcons.Search, "Search") }
                 SortMenu(sort) { sort = it; vm.homeSort = it }
                 IconButton(onClick = { grid = !grid; vm.homeGrid = grid }) {
@@ -657,6 +671,7 @@ internal object HomeIcons {
         .build()
 
     val Add = TrackIcons.Add
+    val Bell = icon("notifications", "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z")
     val Play = icon("play", "M8,5v14l11,-7z")
     val Settings = icon("settings", "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z")
     val More = icon("more_horiz", "M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z")

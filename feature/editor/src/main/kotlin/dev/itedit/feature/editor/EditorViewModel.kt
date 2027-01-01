@@ -56,6 +56,8 @@ import dev.itedit.core.project.SubtitleStyle
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.project.TitleAnim
 import dev.itedit.core.project.TemplateCatalog
+import dev.itedit.core.project.UpdateItem
+import dev.itedit.core.project.UpdatesFeed
 import dev.itedit.core.project.Titles
 import dev.itedit.core.project.VizStyle
 import dev.itedit.core.project.Transcripts
@@ -2307,6 +2309,45 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Updates bell (home) ----------------------------------------------------------------------------------
+
+    private val updatesCacheFile = File(app.filesDir, "catalog/updates-feed.json")
+    private val _updates = MutableStateFlow<List<UpdateItem>>(emptyList())
+    val updates: StateFlow<List<UpdateItem>> = _updates.asStateFlow()
+    private val _updatesSeen = MutableStateFlow(store.updatesSeen)
+    val updatesSeen: StateFlow<String> = _updatesSeen.asStateFlow()
+    private var updatesLoadedAt = 0L
+
+    /** Shows the cached feed, then refreshes from GitHub at most every 6 hours. Failures keep the cache. */
+    fun loadUpdates() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (_updates.value.isEmpty()) {
+                runCatching { UpdatesFeed.decode(updatesCacheFile.readText()) }.getOrNull()?.let { _updates.value = it }
+            }
+            val now = System.currentTimeMillis()
+            if (now - updatesLoadedAt < UPDATES_REFRESH_MS) return@launch
+            updatesLoadedAt = now
+            fun releases(repo: String, limit: Int) = runCatching {
+                UpdatesFeed.parseReleases(repo, FontLibrary.httpText("https://api.github.com/repos/$repo/releases?per_page=10"), limit)
+            }.getOrDefault(emptyList())
+            val fresh = UpdatesFeed.merge(
+                releases(UpdatesFeed.OWN_REPO, 3),
+                UpdatesFeed.WATCHED.flatMap { releases(it, 1) },
+                runCatching { UpdatesFeed.parseCurated(FontLibrary.httpText(UpdatesFeed.CURATED_URL)) }.getOrDefault(emptyList()),
+            )
+            if (fresh.isEmpty()) { updatesLoadedAt = 0; return@launch } // offline: try again next time
+            val all = UpdatesFeed.merge(fresh, _updates.value) // a source that failed keeps its cached entries
+            _updates.value = all
+            updatesCacheFile.parentFile?.mkdirs()
+            updatesCacheFile.writeText(UpdatesFeed.encode(all))
+        }
+    }
+
+    fun markUpdatesSeen() {
+        val newest = UpdatesFeed.newest(_updates.value)
+        if (newest > store.updatesSeen) { store.updatesSeen = newest; _updatesSeen.value = newest }
+    }
+
     /** The still of a template, downloaded once into the cache (null offline or when the entry has none). */
     suspend fun templateThumb(entry: TemplateCatalog.Entry): ImageBitmap? = withContext(Dispatchers.IO) {
         if (entry.thumb.isBlank()) return@withContext null
@@ -2718,6 +2759,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        private const val UPDATES_REFRESH_MS = 6 * 60 * 60 * 1000L
         const val DEFAULT_CAPTION_US = 2_000_000L
         private const val CUSTOM_COVER = "-custom.jpg"
         private const val COVER_PX = 480
