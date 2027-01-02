@@ -23,6 +23,7 @@ import dev.itedit.core.project.TitleAnim
 import dev.itedit.core.project.TitleLayer
 import dev.itedit.core.timeline.ClipProps
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +88,7 @@ internal fun ElementsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 if (uri != null) { vm.addGifSticker(uri); onDismiss() }
             }
             TextButton(onClick = { pickGif.launch("image/gif") }) { Text("🎞 Add your own animated GIF") }
+            TextButton(onClick = { vm.addParticles(); onDismiss() }) { Text("✨ Particles: gold dust, fireflies, snow, embers") }
             TextButton(onClick = { vm.addVisualizer(); onDismiss() }) { Text("🎚 Audio visualizer: bars, wave, circle that move with the sound") }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -209,6 +211,8 @@ private fun ElementThumb(e: Elements.Element) {
             when (block.shape) {
                 TitleShape.BAR -> Box(Modifier.size(48.dp, if (block.sizeFraction > 0.03f) 14.dp else 6.dp).clip(RoundedCornerShape(50)).background(c))
                 TitleShape.CIRCLE -> Box(Modifier.size(if (block.sizeFraction > 0.1f) 40.dp else 16.dp).clip(CircleShape).background(c))
+                TitleShape.LINE -> Box(Modifier.size(48.dp, 3.dp).background(c))
+                TitleShape.FRAME -> Box(Modifier.size(40.dp).border(3.dp, c))
                 else -> Box(Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(c))
             }
         }

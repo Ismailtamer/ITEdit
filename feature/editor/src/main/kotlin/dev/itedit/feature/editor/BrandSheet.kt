@@ -27,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,8 +51,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.itedit.core.project.BrandFrame
 import dev.itedit.core.project.BrandLogo
 import dev.itedit.core.project.Branding
+import dev.itedit.core.project.FrameKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -81,6 +84,16 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
     var logoText by rememberSaveable { mutableStateOf("") }
     var logoColor by rememberSaveable { mutableStateOf(0xFFFFFFFF.toInt()) }
     var logoBold by rememberSaveable { mutableStateOf(true) }
+    var framing by rememberSaveable { mutableStateOf(false) }
+    var frameKind by rememberSaveable { mutableStateOf(FrameKind.FRAME) }
+    var frameColor by rememberSaveable { mutableStateOf(0xFFFFFFFF.toInt()) }
+    var frameThick by rememberSaveable { mutableStateOf(0.008f) }
+    var frameExtent by rememberSaveable { mutableStateOf(0.04f) }
+    var frameY by rememberSaveable { mutableStateOf(0.4f) }
+    fun draft() = BrandFrame(
+        java.util.UUID.randomUUID().toString(), "${frameKind.label} ${Branding.hex(frameColor)}", frameKind, frameColor, frameThick,
+        if (frameKind == FrameKind.LINE) frameExtent.coerceAtLeast(0.2f) else frameExtent, frameY,
+    )
     val parsed = Branding.parseColor(input)
     fun addColor(c: Int) {
         if (c !in kit.colors) vm.setBrandKit(kit.copy(colors = kit.colors + c))
@@ -112,7 +125,7 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
                     contentAlignment = Alignment.Center,
                 ) { Text("＋\nImport logo", style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 Box(
-                    Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Color.Gray, RoundedCornerShape(10.dp)).clickable { making = !making },
+                    Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Color.Gray, RoundedCornerShape(10.dp)).clickable { making = !making; if (making) framing = false },
                     contentAlignment = Alignment.Center,
                 ) { Text("Aa\nText logo", style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             }
@@ -132,6 +145,51 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
                 if (kit.colors.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (c in kit.colors) Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(Color(c)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(6.dp)).clickable { logoColor = c or 0xFF000000.toInt() })
                 }
+            }
+
+            Text("Frames and lines", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (f in kit.frames) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(84.dp)) {
+                        Box(
+                            Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).background(Checker).clickable { if (placing) { vm.addFrame(f, wholeVideo); onAdded() } },
+                            contentAlignment = Alignment.Center,
+                        ) { FrameThumb(f) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(f.name, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            DeleteMark(16.dp, Modifier.clickable { vm.setBrandKit(kit.copy(frames = kit.frames - f)) })
+                        }
+                    }
+                }
+                Box(
+                    Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Color.Gray, RoundedCornerShape(10.dp)).clickable { framing = !framing; if (framing) making = false },
+                    contentAlignment = Alignment.Center,
+                ) { Text("＋\nFrame / line", style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            }
+            if (kit.frames.isEmpty() && !framing) Text("Save a frame or line in your brand colours once; add it to any project." + if (placing) " Tap one to add it." else "", style = MaterialTheme.typography.bodySmall)
+            if (framing) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (k in FrameKind.entries) FilterChip(selected = frameKind == k, onClick = { frameKind = k; frameExtent = if (k == FrameKind.LINE) 0.6f else 0.04f }, label = { Text(k.label) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Colour", style = MaterialTheme.typography.labelLarge)
+                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(frameColor)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(6.dp)))
+                    PickerSwatch(frameColor) { frameColor = it }
+                    Text(Branding.hex(frameColor), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                }
+                if (kit.colors.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Brand", style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.CenterVertically))
+                    for (c in kit.colors) Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(Color(c)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(6.dp)).clickable { frameColor = c or 0xFF000000.toInt() })
+                }
+                Text("Thickness", style = MaterialTheme.typography.labelMedium)
+                Slider(frameThick, { frameThick = it }, valueRange = 0.003f..0.03f)
+                Text(if (frameKind == FrameKind.LINE) "Length" else "Gap from the edges", style = MaterialTheme.typography.labelMedium)
+                if (frameKind == FrameKind.LINE) Slider(frameExtent, { frameExtent = it }, valueRange = 0.2f..1f)
+                else Slider(frameExtent, { frameExtent = it }, valueRange = 0f..0.1f)
+                if (frameKind == FrameKind.LINE) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((label, y) in listOf("Top" to -0.4f, "Middle" to 0f, "Bottom" to 0.4f)) FilterChip(selected = frameY == y, onClick = { frameY = y }, label = { Text(label) })
+                }
+                Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(10.dp)).background(Checker), contentAlignment = Alignment.Center) { FrameThumb(draft(), Modifier.size(width = 160.dp, height = 90.dp)) }
             }
 
             Text("Credit video", style = MaterialTheme.typography.titleSmall)
@@ -188,6 +246,31 @@ internal fun BrandSheet(vm: EditorViewModel, onAdded: () -> Unit, onDismiss: () 
             onClick = { vm.createTextLogo(logoText, logoColor, logoBold); logoText = ""; making = false },
             enabled = logoText.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) { Text("Save text logo") }
+        else if (framing) Button(
+            onClick = { vm.setBrandKit(kit.copy(frames = kit.frames + draft())); framing = false },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) { Text("Save ${frameKind.label.lowercase()}") }
+        }
+    }
+}
+
+/** A small drawing of a brand frame or line, for its tile and the builder preview. */
+@Composable
+private fun FrameThumb(f: BrandFrame, modifier: Modifier = Modifier.size(84.dp)) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val h = size.height
+        val stroke = (f.thickness * h).coerceAtLeast(1.5f)
+        val c = Color(f.color)
+        when (f.kind) {
+            FrameKind.LINE -> drawRect(c, androidx.compose.ui.geometry.Offset(size.width * (1 - f.extent) / 2, size.height / 2 + f.offsetY * h - stroke / 2), androidx.compose.ui.geometry.Size(size.width * f.extent, stroke))
+            else -> {
+                fun ring(t: Float, gap: Float) {
+                    val e = gap * h + t / 2
+                    drawRect(c, androidx.compose.ui.geometry.Offset(e, e), androidx.compose.ui.geometry.Size(size.width - 2 * e, size.height - 2 * e), style = androidx.compose.ui.graphics.drawscope.Stroke(t))
+                }
+                ring(stroke, f.extent)
+                if (f.kind == FrameKind.DOUBLE) ring(stroke * 0.4f, f.extent + f.thickness * 2.5f)
+            }
         }
     }
 }

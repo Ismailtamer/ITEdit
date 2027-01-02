@@ -20,7 +20,13 @@ enum class TitleAnim(val label: String) {
 
 /** Shapes a title can carry as extra layers (P2-20). */
 @Serializable
-enum class TitleShape(val label: String) { NONE("Text"), BAR("Bar"), BOX("Box"), CIRCLE("Circle") }
+enum class TitleShape(val label: String) {
+    NONE("Text"), BAR("Bar"), BOX("Box"), CIRCLE("Circle"),
+    /** Border around the whole frame (brand kit frames): [TitleBlock.sizeFraction] thick, [TitleBlock.extent] in from the edges. */
+    FRAME("Frame"),
+    /** Horizontal line across the frame (brand kit lines): [TitleBlock.extent] of the frame width long. */
+    LINE("Line"),
+}
 
 /**
  * An extra layer inside a title (P2-20): more text (emoji work as icons) or a shape, drawn behind the main text,
@@ -40,6 +46,8 @@ data class TitleBlock(
     val inFront: Boolean = false,
     /** Drawn over the main text instead of under it (a script word crossing a big word). */
     val aboveText: Boolean = false,
+    /** FRAME: gap from the frame edges as a fraction of the frame height. LINE: length as a fraction of the frame width. */
+    val extent: Float = 0.8f,
 )
 
 /**
@@ -116,6 +124,10 @@ data class TitleStyle(
     val fx: TextFx? = null,
     /** Hide the letters wherever a picture element is, so it stands in front of them (null = text on top as usual). */
     val behind: BehindSubject? = null,
+    /** Full-frame particle field (gold dust, snow, embers) drawn instead of text; null = a normal layer. */
+    val particles: Particles? = null,
+    /** Google Fonts family a template wants when [fontKey] is null; the app fetches it on import. Never drawn by itself. */
+    val fontFamily: String? = null,
 ) {
     val isLogo: Boolean get() = logo != null
 
@@ -140,7 +152,7 @@ data class TitleStyle(
         text = text, hint = hint, fontKey = fontKey, sizeFraction = sizeFraction, align = align, lineSpacing = lineSpacing,
         animIn = animIn, animOut = animOut, animDurationUs = animDurationUs, animStrength = animStrength, blocks = blocks,
         logo = logo, logoAspect = logoAspect, logoSpot = logoSpot, logoMargin = logoMargin, logoMotion = logoMotion,
-        sticker = sticker, stickerTint = stickerTint, viz = viz, fx = fx, behind = behind,
+        sticker = sticker, stickerTint = stickerTint, viz = viz, fx = fx, behind = behind, particles = particles, fontFamily = fontFamily,
     )
 
     companion object {

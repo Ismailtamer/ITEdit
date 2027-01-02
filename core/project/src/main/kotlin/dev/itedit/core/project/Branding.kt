@@ -34,6 +34,26 @@ data class BrandKit(
     val version: Int = 1,
     /** Branding/credit video or image kept in the kit (file name in files/brand), added as intro or outro. */
     val credit: BrandCredit? = null,
+    /** Frames and lines (borders, dividers) in brand colors, added to any project as a title layer. */
+    val frames: List<BrandFrame> = emptyList(),
+)
+
+enum class FrameKind(val label: String) { FRAME("Frame"), DOUBLE("Double frame"), LINE("Line") }
+
+/**
+ * A saved frame or line. [thickness] is a fraction of the frame height. [extent] is the gap from the edges as a
+ * fraction of the frame height for frames, and the length as a fraction of the frame width for lines. [offsetY] is
+ * a line's height in the frame (fraction of the frame height from the center, down is positive).
+ */
+@Serializable
+data class BrandFrame(
+    val id: String,
+    val name: String,
+    val kind: FrameKind = FrameKind.FRAME,
+    val color: Int = 0xFFFFFFFF.toInt(),
+    val thickness: Float = 0.008f,
+    val extent: Float = 0.04f,
+    val offsetY: Float = 0.4f,
 )
 
 @Serializable
@@ -221,6 +241,24 @@ object Branding {
         val clip = Clip(id, ref.id, start, 0, length)
         tl = tl.copy(tracks = tl.tracks.map { t -> if (t.id == main.id) t.copy(clips = t.clips + clip) else t })
         return doc.copy(timeline = tl, media = if (doc.media.any { it.id == ref.id }) doc.media else doc.media + ref) to id
+    }
+
+    /** The title look that draws [frame]: a border, a double border (thin inner line) or a line. */
+    fun frameStyle(frame: BrandFrame): TitleStyle {
+        val outer = TitleBlock(shape = TitleShape.FRAME, color = frame.color, sizeFraction = frame.thickness, extent = frame.extent, offsetY = 0f)
+        val blocks = when (frame.kind) {
+            FrameKind.FRAME -> listOf(outer)
+            FrameKind.DOUBLE -> listOf(outer, outer.copy(sizeFraction = frame.thickness * 0.4f, extent = frame.extent + frame.thickness * 2.5f))
+            FrameKind.LINE -> listOf(TitleBlock(shape = TitleShape.LINE, color = frame.color, sizeFraction = frame.thickness, extent = frame.extent, offsetY = frame.offsetY))
+        }
+        return TitleStyle(text = "", shadow = false, animIn = TitleAnim.FADE, animOut = TitleAnim.FADE, blocks = blocks)
+    }
+
+    /** Adds [frame] as a title layer at [atUs], or over the whole video when [wholeVideo]. Returns doc and clip id. */
+    fun addFrame(doc: ProjectDocument, frame: BrandFrame, atUs: Long, wholeVideo: Boolean, newId: () -> String): Pair<ProjectDocument, String> {
+        val length = doc.timeline.durationUs
+        val (start, duration) = if (wholeVideo && length > 0) 0L to length else atUs to Titles.DEFAULT_DURATION_US
+        return Titles.add(doc, start, frameStyle(frame), newId, durationUs = duration)
     }
 
     fun addLogo(

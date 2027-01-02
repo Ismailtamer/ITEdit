@@ -24,6 +24,7 @@ import dev.itedit.core.project.ElementCatalog
 import dev.itedit.core.project.VideoCover
 import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.BrandKit
+import dev.itedit.core.project.BrandFrame
 import dev.itedit.core.project.BrandLogo
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.CaptionWords
@@ -63,6 +64,7 @@ import dev.itedit.core.project.TemplateCatalog
 import dev.itedit.core.project.UpdateItem
 import dev.itedit.core.project.UpdatesFeed
 import dev.itedit.core.project.Titles
+import dev.itedit.core.project.Particles
 import dev.itedit.core.project.VizStyle
 import dev.itedit.core.project.Transcripts
 import dev.itedit.core.project.font.GoogleFamily
@@ -1629,6 +1631,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         next
     }
 
+    /** Adds a gold dust particle layer at the playhead, the whole frame, 8 s long; change the kind and colour in its panel. */
+    fun addParticles() = docEdit { doc ->
+        val (name, particles, color) = Particles.PRESETS.first()
+        val style = TitleStyle(text = "", color = color, shadow = false, animIn = TitleAnim.FADE, animOut = TitleAnim.FADE, animDurationUs = 800_000, particles = particles)
+        val (next, clipId) = Titles.add(doc, _state.value.playheadUs, style, ::newId, durationUs = 8_000_000)
+        _state.update { it.copy(selectedClipId = clipId, message = "Added $name: pick snow, fireflies or embers in its panel") }
+        next
+    }
+
     fun setTitle(clipId: String, style: TitleStyle) = docEdit { Branding.restyle(it, clipId, style, frameAspect(), ::newId) }
 
     // ---- Text and watermark removal (P3-08b) ------------------------------------------------------------------
@@ -1943,6 +1954,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Adds [logo] at the playhead, or over the whole video, and selects it. */
     fun addLogo(logo: BrandLogo, wholeVideo: Boolean) = docEdit { doc ->
         val (next, clipId) = Branding.addLogo(doc, logo, _state.value.playheadUs, frameAspect(), wholeVideo, ::newId)
+        _state.update { it.copy(selectedClipId = clipId) }
+        next
+    }
+
+    /** Adds a brand-kit frame or line at the playhead, or over the whole video, and selects it. */
+    fun addFrame(frame: BrandFrame, wholeVideo: Boolean) = docEdit { doc ->
+        val (next, clipId) = Branding.addFrame(doc, frame, _state.value.playheadUs, wholeVideo, ::newId)
         _state.update { it.copy(selectedClipId = clipId) }
         next
     }
@@ -2418,10 +2436,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ?: throw IllegalStateException("Choose where projects are saved first (Change where new projects are saved).")
             val taken = recents.value.mapTo(HashSet()) { it.name }
             val (uri, doc) = store.importArchive(parent, Uri.fromFile(file), ProjectStore.uniqueName(entry.name) { it in taken })
-            openLoaded(uri, doc, "Started from ${entry.name}")
+            openLoaded(uri, withTemplateFonts(doc), "Started from ${entry.name}")
         } finally {
             file.delete()
         }
+    }
+
+    /** Gives every title that names a Google font family ([TitleStyle.fontFamily]) the library font, downloading it if needed. */
+    private suspend fun withTemplateFonts(doc: ProjectDocument): ProjectDocument {
+        val wanted = doc.titles.values.filter { it.fontKey == null && it.fontFamily != null }
+            .associate { it.fontFamily!! to ElementCatalog.hasArabic(it.text) }
+        if (wanted.isEmpty()) return doc
+        val keys = HashMap<String, String?>()
+        for ((family, arabic) in wanted) {
+            var key = fonts.fonts.value.firstOrNull { it.family.equals(family, ignoreCase = true) }?.key
+            if (key == null) {
+                key = runCatching { fonts.downloadGoogle(ElementLibrary.googleFamily(family, arabic)).saved.firstOrNull()?.key }.getOrNull()
+                if (key != null) fonts.refresh() else toast("Couldn't download the $family font; using the default until you're online.")
+            }
+            keys[family] = key
+        }
+        return doc.copy(titles = doc.titles.mapValues { (_, t) ->
+            val family = t.fontFamily
+            if (t.fontKey == null && family != null) t.copy(fontKey = keys[family]) else t
+        })
     }
 
     // ---- Home library ---------------------------------------------------------------------------------------

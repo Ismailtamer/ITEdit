@@ -57,7 +57,7 @@ object TitleRenderer {
             val logo = layer.style.logo
             val sticker = layer.style.sticker
             val behind = layer.style.behind
-            if (BehindPainter.isShaped(behind) && layer.style.viz == null && logo == null && sticker == null) {
+            if (BehindPainter.isShaped(behind) && layer.style.viz == null && layer.style.particles == null && logo == null && sticker == null) {
                 val alpha = (layer.props.opacity.at(layer.sourceAt(timeUs)) * layer.style.opacity).coerceIn(0f, 1f)
                 if (alpha > 0f) {
                     val save = canvas.saveLayerAlpha(null, (alpha * 255).toInt())
@@ -66,7 +66,7 @@ object TitleRenderer {
                 }
                 continue
             }
-            if (layer.style.splitsBehind && layer.style.viz == null && logo == null && sticker == null) {
+            if (layer.style.splitsBehind && layer.style.viz == null && layer.style.particles == null && logo == null && sticker == null) {
                 // Some parts go behind the object, the rest stays in front of it.
                 BehindPainter.draw(canvas, width, height, behind, timeUs) { drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey), fonts, Part.BEHIND) }
                 drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey), fonts, Part.FRONT)
@@ -75,12 +75,23 @@ object TitleRenderer {
             BehindPainter.draw(canvas, width, height, behind, timeUs) {
                 when {
                     layer.style.viz != null -> drawViz(canvas, width, height, layer, timeUs)
+                    layer.style.particles != null -> drawParticles(canvas, width, height, layer, timeUs)
                     logo != null -> drawLogo(canvas, width, height, layer, timeUs, logos(logo))
                     sticker != null -> drawLogo(canvas, width, height, layer, timeUs, stickers?.frame(sticker, timeUs - layer.startUs))
                     else -> drawOne(canvas, width, height, layer, timeUs, fonts(layer.style.fontKey))
                 }
             }
         }
+    }
+
+    /** A particle layer: dots drifting over the whole frame, in the layer colour, fading with the layer's in/out animation. */
+    private fun drawParticles(canvas: Canvas, w: Int, h: Int, layer: TitleLayer, timeUs: Long) {
+        val style = layer.style
+        val particles = style.particles ?: return
+        val anim = TitleAnimation.frame(style, timeUs - layer.startUs, layer.durationUs)
+        val alpha = (layer.props.opacity.at(layer.sourceAt(timeUs)) * anim.alpha * style.opacity).coerceIn(0f, 1f)
+        if (alpha <= 0f) return
+        ParticlePainter.draw(canvas, w, h, particles, style.color, timeUs - layer.startUs, alpha)
     }
 
     /** An audio visualizer layer: the spectrum of its audio at this moment, [TitleStyle.sizeFraction] tall. */
@@ -149,7 +160,7 @@ object TitleRenderer {
             l, TitleAnimation.frame(l.style, timeUs - l.startUs, l.durationUs),
             l.props.x.at(src), l.props.y.at(src), l.props.scale.at(src), l.props.rotation.at(src), l.props.opacity.at(src),
             // Animated stickers change every frame (30 fps is plenty for Lottie emoji).
-            if (l.style.sticker?.let(ElementCatalog::isAnimated) == true || l.style.viz != null) (timeUs - l.startUs) / 33_333 else 0L,
+            if (l.style.sticker?.let(ElementCatalog::isAnimated) == true || l.style.viz != null || l.style.particles != null) (timeUs - l.startUs) / 33_333 else 0L,
             // Special effects move every frame.
             if (l.style.fx?.isAnimated == true) timeUs - l.startUs else 0L,
             // The hidden part follows the object frame by frame.
@@ -163,8 +174,10 @@ object TitleRenderer {
     fun halfExtents(w: Int, h: Int, layer: TitleLayer, typeface: Typeface?): Pair<Float, Float> {
         val style = layer.style
         val size = style.sizeFraction * h
-        var halfW = h * 0.12f
-        var halfH = h * 0.12f
+        // A frame or line spans the picture, so a tap never selects it there (pick it on the timeline).
+        val overlay = style.shownText.isBlank() && style.blocks.isNotEmpty() && style.blocks.all { it.shape == TitleShape.FRAME || it.shape == TitleShape.LINE }
+        var halfW = if (overlay) 0f else h * 0.12f
+        var halfH = if (overlay) 0f else h * 0.12f
         style.viz?.let { halfW = w * it.widthFraction / 2f; halfH = size / 2f }
         if (style.shownText.isNotBlank()) {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -365,6 +378,13 @@ private fun drawBlock(canvas: Canvas, w: Int, h: Int, b: TitleBlock, typeface: T
         TitleShape.BAR -> canvas.drawRoundRect(RectF(cx - size * 12, cy - size / 2, cx + size * 12, cy + size / 2), size / 2, size / 2, fill)
         TitleShape.BOX -> canvas.drawRoundRect(RectF(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2), size * 0.15f, size * 0.15f, fill)
         TitleShape.CIRCLE -> canvas.drawCircle(cx, cy, size / 2, fill)
+        TitleShape.LINE -> canvas.drawRect(RectF(cx - b.extent * w / 2, cy - size / 2, cx + b.extent * w / 2, cy + size / 2), fill)
+        TitleShape.FRAME -> {
+            fill.style = Paint.Style.STROKE
+            fill.strokeWidth = size
+            val edge = b.extent * h + size / 2
+            canvas.drawRect(RectF(-w / 2f + edge, -h / 2f + edge, w / 2f - edge, h / 2f - edge), fill)
+        }
         TitleShape.NONE -> {
             if (b.text.isBlank()) return
             val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

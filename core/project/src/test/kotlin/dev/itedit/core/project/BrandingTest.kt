@@ -144,4 +144,34 @@ class BrandingTest {
         val p = Branding.placed(ClipProps(), Branding.defaultStyle("k", 1f), 1.78f, 0, 5_000_000)
         assertFalse(p.x.isAnimated)
     }
+
+    @Test fun framesAndLinesSurviveTheKitFileAndBecomeTitleLayers() {
+        val kit = BrandKit(
+            colors = listOf(0xFFD4AF37.toInt()),
+            frames = listOf(
+                BrandFrame("a", "Gold", FrameKind.DOUBLE, 0xFFD4AF37.toInt(), 0.01f, 0.05f),
+                BrandFrame("b", "Rule", FrameKind.LINE, 0xFFFFFFFF.toInt(), 0.006f, 0.5f, 0.4f),
+            ),
+        )
+        val back = Branding.decode(Branding.encode(kit))
+        assertEquals(kit.frames, back.frames)
+        assertEquals(listOf(TitleShape.FRAME, TitleShape.FRAME), Branding.frameStyle(kit.frames[0]).blocks.map { it.shape })
+        val inner = Branding.frameStyle(kit.frames[0]).blocks[1]
+        assertTrue(inner.extent > 0.05f && inner.sizeFraction < 0.01f)
+        val line = Branding.frameStyle(kit.frames[1]).blocks.single()
+        assertEquals(TitleShape.LINE, line.shape)
+        assertEquals(0.4f, line.offsetY)
+
+        val doc = ProjectDocument(
+            id = "p", name = "P", createdAtMs = 0, modifiedAtMs = 0,
+            timeline = Timeline(listOf(Track("v1", TrackKind.VIDEO, listOf(Clip("c", "m", 0, 0, 4_000_000))))),
+        )
+        val (next, id) = Branding.addFrame(doc, kit.frames[1], 0, wholeVideo = true, newId = ids())
+        val clip = next.timeline.tracks.flatMap { it.clips }.first { it.id == id }
+        assertEquals(4_000_000L, clip.durationUs)
+    }
+
+    @Test fun oldKitFilesWithoutFramesStillLoad() {
+        assertTrue(Branding.decode("""{"colors":[1]}""").frames.isEmpty())
+    }
 }
