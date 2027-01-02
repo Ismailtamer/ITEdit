@@ -35,7 +35,7 @@ datastore = "1.3.0"
 documentfile = "1.1.0"
 media3 = "1.11.1"
 # LiteRT runtime for the on-device depth model (P3-07 parallax).
-litert = "2.3.0"
+litert = "2.5.0"
 # LiteRT-LM: on-phone language model runtime (optional downloaded models, offline commands).
 litertlm = "0.21.0"
 deepfilternet = "0.0.8"
