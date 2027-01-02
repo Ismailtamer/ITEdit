@@ -189,6 +189,7 @@ class CaptionRenderer {
                 }
             }
             if (reveal != null && prog < 1f) drawTrace(canvas, lines, reveal, prog, style.color, size, layout.isRtlCharAt(0))
+            if (fx.penGlow > 0f) drawPenGlow(canvas, lines, fx, local.toFloat() / TextFxMath.revealDurationUs(fx.revealSpeed, groupUs), size, layout.isRtlCharAt(0), "$text|${layout.paint.typeface?.hashCode()}|${layout.paint.textSize}|${layout.width}", box)
             if (fx.sparkle.overlay) {
                 outline.computeBounds(rect, true)
                 drawLightOverlay(canvas, outline, fx, local / 1e6f, rect.width(), rect.height(), size, rect.left, rect.top)

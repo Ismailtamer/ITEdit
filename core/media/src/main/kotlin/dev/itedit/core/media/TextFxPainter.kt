@@ -138,6 +138,57 @@ internal fun drawWrite(canvas: Canvas, lines: List<Path>, fx: TextFx, p: Float, 
     canvas.restoreToCount(outer)
 }
 
+/**
+ * Light of the calligraphy pen ([TextFx.penGlow]): a soft halo around the letters wherever the pen has been, and a
+ * bright tip at the pen's place. No pen or hand is drawn, only light. [t] is time / reveal duration, not clamped, so the
+ * halo settles to a steady glow after the writing is done.
+ */
+internal fun drawPenGlow(canvas: Canvas, lines: List<Path>, fx: TextFx, t: Float, size: Float, rtl: Boolean, key: String, bounds: RectF) {
+    if (fx.penGlow <= 0f || fx.reveal != TextReveal.WRITE) return
+    val color = fx.traceColor ?: 0xFFFFD166.toInt()
+    val level = TextFxMath.penGlowLevel(t) * fx.penGlow
+    val sp = TextFxMath.writeStrokeProgress(t)
+    val strokes = penStrokes(key, lines, size, rtl)
+    val measures = strokes.map { PathMeasure(it, false) }
+    val total = measures.sumOf { it.length.toDouble() }.toFloat()
+    val outline = Path().also { o -> lines.forEach { o.addPath(it) } }
+    val layer = canvas.saveLayer(bounds, null)
+    glow(canvas, outline, color, size * 0.12f, level.coerceAtMost(1f))
+    if (sp < 1f) {
+        // Keep the halo only where the pen has been.
+        val keep = canvas.saveLayer(bounds, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+        val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = (fx.traceWidth * size * 2.5f).coerceAtLeast(2f)
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = Color.BLACK
+        }
+        var left = total * sp
+        val part = Path()
+        for ((i, m) in measures.withIndex()) {
+            if (left <= 0f) break
+            if (left >= m.length) canvas.drawPath(strokes[i], brush) else { part.rewind(); m.getSegment(0f, left, part, true); canvas.drawPath(part, brush) }
+            left -= m.length
+        }
+        canvas.restoreToCount(keep)
+    }
+    canvas.restoreToCount(layer)
+    val tip = TextFxMath.penTipLevel(sp) * fx.penGlow.coerceAtMost(1.5f)
+    if (tip > 0f && total > 0f) {
+        var left = total * sp
+        val pos = FloatArray(2)
+        for (m in measures) {
+            if (left <= m.length) { if (m.getPosTan(left, pos, null)) {
+                val r = size * 0.16f
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.RadialGradient(pos[0], pos[1], r, intArrayOf(Color.WHITE, (color and 0x00FFFFFF) or 0x99000000.toInt(), color and 0x00FFFFFF), floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
+                    alpha = (tip.coerceAtMost(1f) * 255).toInt()
+                }
+                canvas.drawCircle(pos[0], pos[1], r, paint)
+            }; break }
+            left -= m.length
+        }
+    }
+}
+
 /** Ghost echo: a big, soft, see-through copy of [outline] in [color] behind the text, centred on [bounds]. */
 internal fun drawEcho(canvas: Canvas, outline: Path, e: Echo, color: Int, localUs: Long, clipUs: Long, size: Float, bounds: RectF) {
     val a = EchoMath.alpha(e, localUs, clipUs)

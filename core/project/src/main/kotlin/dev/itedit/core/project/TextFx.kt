@@ -59,6 +59,8 @@ data class TextFx(
     val depth: Depth3D = Depth3D(),
     /** Big soft ghost copy of the text behind it. */
     val echo: Echo = Echo(),
+    /** Calligraphy only: brightness of the light on the pen's path (0 = off), drawn in [traceColor] (else gold). */
+    val penGlow: Float = 0f,
 ) {
     val isOn: Boolean get() = reveal != TextReveal.NONE || camera != TextCamera.NONE || sparkle != TextSparkle.NONE || kinetic.isOn || depth.isOn || echo.isOn
 
@@ -91,6 +93,7 @@ data class TextFx(
         val PRESETS: List<Pair<String, TextFx>> = listOf(
             "Stroke trace" to TextFx(reveal = TextReveal.TRACE),
             "Calligraphy" to TextFx(reveal = TextReveal.WRITE, traceWidth = 0.16f, camera = TextCamera.PUSH_IN, cameraAmount = 0.35f),
+            "Glowing calligraphy" to TextFx(reveal = TextReveal.WRITE, traceWidth = 0.14f, revealSpeed = 0.8f, traceColor = 0xFFFFD166.toInt(), penGlow = 1f, camera = TextCamera.PUSH_IN, cameraAmount = 0.25f),
             "Handwriting" to TextFx(reveal = TextReveal.WRITE, traceWidth = 0.12f, revealSpeed = 1.5f),
             "Blueprint" to TextFx(reveal = TextReveal.BLUEPRINT, traceColor = 0xFF4DD2FF.toInt()),
             "Cinematic" to TextFx(camera = TextCamera.PUSH_IN, cameraAmount = 0.7f, cameraSpeed = 0.6f),
@@ -132,6 +135,12 @@ object TextFxMath {
 
     /** Calligraphy: how much of the pen's path is written at [p]; done at 85 %. */
     fun writeStrokeProgress(p: Float): Float = (p / 0.85f).coerceIn(0f, 1f)
+
+    /** Glow on the pen's path at [t] = time / reveal duration (not clamped): full while writing, then settles to 35 %. */
+    fun penGlowLevel(t: Float): Float = if (t < 0.85f) 1f else 1f - 0.65f * smooth(((t - 0.85f) / 0.45f).coerceIn(0f, 1f))
+
+    /** Brightness of the pen's moving tip: on while writing, gone as the last stroke ends. */
+    fun penTipLevel(strokeProgress: Float): Float = if (strokeProgress <= 0f) 0f else 1f - smooth(((strokeProgress - 0.95f) / 0.05f).coerceIn(0f, 1f))
 
     /** Calligraphy: how much of the not yet written bowls is filled in, only in the last 15 % so strokes read first. */
     fun writeFill(p: Float): Float = smooth(((p - 0.85f) / 0.15f).coerceIn(0f, 1f))

@@ -361,6 +361,7 @@ object TitleRenderer {
                 }
             }
             if (reveal != null && p < 1f) drawTrace(canvas, lines, reveal, p, style.color, size, textRtl(full))
+            if (fx.penGlow > 0f) drawPenGlow(canvas, lines, fx, local.toFloat() / TextFxMath.revealDurationUs(fx.revealSpeed, layer.durationUs), size, textRtl(full), "$full|${fullLayout.paint.typeface?.hashCode()}|${fullLayout.paint.textSize}|$layoutW", box)
             if (fx.sparkle.overlay) drawLightOverlay(canvas, outline, fx, local / 1e6f, layoutW.toFloat(), measure.height.toFloat(), size)
         }
         blocks(true)
