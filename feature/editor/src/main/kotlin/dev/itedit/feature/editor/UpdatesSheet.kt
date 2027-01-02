@@ -152,15 +152,21 @@ internal fun RequestBox(r: RequestState, initial: String = "") {
         modifier = pad, minLines = 2, maxLines = 5,
     )
     BuilderChoice(r)
-    if (r.hasToken == false) {
+    if (r.hasToken == false || r.replacing) {
         OutlinedTextField(
-            r.token, { r.token = it }, label = { Text("GitHub token (saved once, encrypted)") }, singleLine = true,
+            r.token, { r.token = it }, label = { Text(if (r.replacing) "New GitHub token" else "GitHub token (saved once, encrypted)") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), modifier = pad,
         )
+        Button(onClick = { r.saveToken() }, enabled = r.token.isNotBlank(), modifier = pad) { Text("Save token") }
+    } else if (r.hasToken == true) {
+        Row(pad, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("GitHub token saved ✓", style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = { r.replacing = true }) { Text("Replace") }
+        }
     }
     Button(
         onClick = { r.send(wish) { wish = "" } },
-        enabled = wish.isNotBlank() && !r.busy && r.hasToken != null && (r.hasToken == true || r.token.isNotBlank()),
+        enabled = wish.isNotBlank() && !r.busy && r.hasToken == true,
         modifier = pad,
     ) { Text(if (r.busy) "Sending…" else "Send to ${r.builderName}") }
     if (r.status.isNotEmpty()) Text(r.status, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 20.dp))

@@ -91,6 +91,7 @@ internal class RequestState(context: Context, private val scope: kotlinx.corouti
     var hasToken by mutableStateOf<Boolean?>(null)
     var token by mutableStateOf("")
     var antigravity by mutableStateOf(false)
+    var replacing by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var status by mutableStateOf("")
 
@@ -98,12 +99,21 @@ internal class RequestState(context: Context, private val scope: kotlinx.corouti
 
     val builderName get() = if (antigravity) "Antigravity" else "Claude"
 
+    /** Saves the typed token right away, so it survives closing the sheet. */
+    fun saveToken() {
+        if (token.isBlank()) return
+        scope.launch {
+            status = runCatching { req.saveToken(token); hasToken = true; token = ""; replacing = false; "Token saved." }
+                .getOrElse { "Couldn't save the token: ${it.message}" }
+        }
+    }
+
     fun send(text: String, onSent: () -> Unit = {}) {
-        if (hasToken != true && token.isBlank()) { status = "Add your GitHub token in the box at the top first."; return }
+        if (hasToken != true) { status = "Save your GitHub token first."; return }
         busy = true
         scope.launch {
             status = runCatching {
-                if (hasToken != true) { req.saveToken(token); hasToken = true; token = "" }
+                
                 req.send(text.trim(), antigravity)
                 onSent()
                 "Sent to $builderName. It opens a pull request; it arrives as a new version after review and merge."
