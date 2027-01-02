@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.ClipPreset
 import dev.itedit.core.project.Presets
 import dev.itedit.core.project.ShaderPack
+import dev.itedit.core.project.PopularLooks
 import dev.itedit.core.project.VideoLooks
 import dev.itedit.core.project.TitleStyle
 import dev.itedit.core.timeline.Clip
@@ -127,6 +128,7 @@ internal fun EffectsSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit
                 if (e.enabled) FxAdjustments(vm, clip.id, i, e, packs.firstOrNull { it.id == e.pack })
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            PopularTemplatesSection(vm, clip)
             PresetSection(vm, clip)
         }
     }
@@ -194,7 +196,7 @@ private fun PresetSection(vm: EditorViewModel, clip: Clip) {
         TextButton(onClick = { vm.savePreset(clip, name); name = "" }, enabled = parts.isNotEmpty()) { Text("Save") }
     }
     if (parts.isEmpty()) Text("Change the clip's color, effects or other settings first.", style = MaterialTheme.typography.bodySmall)
-    for (p in presets.filter { it.title == null }) {
+    for (p in presets.filter { it.title == null && !PopularLooks.isPopular(it.name) }) {
         Column {
             Text(p.name, style = MaterialTheme.typography.labelLarge)
             Text(p.summary, style = MaterialTheme.typography.labelSmall)

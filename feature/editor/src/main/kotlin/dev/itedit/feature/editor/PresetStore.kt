@@ -3,6 +3,7 @@ package dev.itedit.feature.editor
 import android.content.Context
 import android.net.Uri
 import dev.itedit.core.project.ClipPreset
+import dev.itedit.core.project.PopularLooks
 import dev.itedit.core.project.Presets
 import dev.itedit.core.project.VideoLooks
 import java.io.File
@@ -14,7 +15,7 @@ internal class PresetStore(private val context: Context) {
     fun list(): List<ClipPreset> = dir.listFiles { f -> f.extension == "json" }.orEmpty()
         .mapNotNull { f -> runCatching { Presets.decode(f.readText()) }.getOrNull() }
         .sortedBy { it.name.lowercase() }
-        .let { saved -> VideoLooks.all + saved.filterNot { VideoLooks.isBuiltIn(it.name) } }
+        .let { saved -> PopularLooks.all + VideoLooks.all + saved.filterNot { VideoLooks.isBuiltIn(it.name) || PopularLooks.isBuiltIn(it.name) } }
 
     fun save(preset: ClipPreset) = fileFor(preset.name).writeText(Presets.encode(preset))
 

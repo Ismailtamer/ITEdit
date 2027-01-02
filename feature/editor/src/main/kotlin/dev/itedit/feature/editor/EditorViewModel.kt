@@ -1257,6 +1257,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         presetIo("Saved preset \"${preset.name}\" (${preset.summary})") { presetStore.save(preset) }
     }
 
+    fun addPopularLook(preset: ClipPreset) = presetIo("Added \"${preset.name}\" to Popular templates") { presetStore.save(preset) }
+
     fun deletePreset(name: String) = presetIo(null) { presetStore.delete(name) }
 
     fun importPreset(uri: Uri) = presetIo("Preset imported") { presetStore.import(uri) }

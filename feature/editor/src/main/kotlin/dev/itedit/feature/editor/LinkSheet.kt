@@ -66,7 +66,7 @@ import java.net.URL
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (List<Uri>) -> Unit) {
+internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onLink: (String) -> Unit = {}, onFiles: (List<Uri>) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiSettingsStore(context) }
@@ -132,7 +132,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
             return
         }
         if (!text.startsWith("http") || (!onPhone && plugin == null)) { error = "Paste a link that starts with https://"; return }
-        busy = true; error = null; status = "Looking up the link..."
+        busy = true; error = null; status = "Looking up the link..."; onLink(text)
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
