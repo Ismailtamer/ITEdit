@@ -91,10 +91,11 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
     val tab = if (mode == LinkMode.AUDIO) PickerTab.AUDIO else PickerTab.VIDEOS
     var handedOffAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var found by remember { mutableStateOf<List<GalleryItem>>(emptyList()) }
-    var access by remember { mutableStateOf(gallery.access(tab)) }
+    var handoffs by rememberSaveable { mutableStateOf(0) }
+    var access by remember(tab) { mutableStateOf(gallery.access(tab)) }
     val askAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { access = gallery.access(tab) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(handedOffAt, tab, access) {
+    LaunchedEffect(handoffs, tab, access) {
         val since = handedOffAt ?: return@LaunchedEffect
         if (access != GalleryAccess.FULL) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -251,7 +252,7 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     downloaders.forEach { a ->
                         TextButton(onClick = {
-                            handedOffAt = System.currentTimeMillis() / 1000; found = emptyList(); access = gallery.access(tab)
+                            handedOffAt = System.currentTimeMillis() / 1000; handoffs++; found = emptyList(); access = gallery.access(tab)
                             LinkFiles.sendText(context, LinkPlugins.extractLink(link) ?: link.trim(), a)
                         }, enabled = link.isNotBlank()) { Text(a.label) }
                     }

@@ -91,7 +91,7 @@ class MediaStoreGallery(context: Context) {
             MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
             if (tab == PickerTab.AUDIO) MediaStore.Audio.AudioColumns.ARTIST else MediaStore.MediaColumns.MIME_TYPE,
         )
-        val sort = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+        val sort = "${if (sinceSec != null) MediaStore.MediaColumns.DATE_ADDED else MediaStore.MediaColumns.DATE_MODIFIED} DESC"
         runCatching {
             val where = sinceSec?.let { "${MediaStore.MediaColumns.DATE_ADDED} >= ?" }
             val args = sinceSec?.let { arrayOf(it.toString()) }
