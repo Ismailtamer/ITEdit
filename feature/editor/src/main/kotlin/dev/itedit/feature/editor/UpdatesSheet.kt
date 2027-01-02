@@ -144,8 +144,8 @@ private fun kindLabel(kind: String) = when (kind) {
 
 /** Describe a feature; it goes to the repo as an issue and the chosen builder makes a pull request (needs a GitHub token saved once). */
 @Composable
-private fun RequestBox(r: RequestState) {
-    var wish by rememberSaveable { mutableStateOf("") }
+internal fun RequestBox(r: RequestState, initial: String = "") {
+    var wish by rememberSaveable(initial) { mutableStateOf(initial) }
     val pad = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
     OutlinedTextField(
         wish, { wish = it }, label = { Text("Request a feature") }, placeholder = { Text("Describe what ITEdit should do") },

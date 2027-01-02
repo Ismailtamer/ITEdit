@@ -114,6 +114,53 @@ object LookTemplates {
                 Text(plain("الأفضل لم يأتِ بعد", "Amiri", 0.032f, 0xFFE0C9A0.toInt()), 0.7f),
             ),
         ),
+        Look(
+            "look-spiritual-dawn", "Spiritual dawn", listOf("popular", "spiritual", "religious", "reminder", "dua", "arabic", "عربي", "دعاء", "تذكير"),
+            listOf(fx(EffectKind.WARM, 0.6f), fx(EffectKind.SOFT_GLOW, 0.55f), fx(EffectKind.VIGNETTE, 0.5f)),
+            ColorAdjust(temperature = 0.2f, brightness = 0.03f, highlights = -0.1f),
+            null,
+            Particles.PRESETS[0], 0xFF70543A.toInt(),
+            listOf(
+                // Placeholder only: verses come from the Quran captions feature (trusted text), never typed or generated here.
+                Text(gold("﴿ الآية هنا ﴾", "Amiri", 0.05f), -0.1f),
+                Text(plain("اكتب الدعاء أو التذكير هنا", "Amiri", 0.036f), 0.5f),
+                Text(plain("Write your reminder or dua here.", "Montserrat", 0.02f, 0xFFE8D8C0.toInt()), 0.66f),
+            ),
+        ),
+        Look(
+            "look-speech-quote", "Speech quote", listOf("popular", "speech", "quote", "motivation", "inspirational", "english", "arabic", "عربي", "اقتباس"),
+            listOf(fx(EffectKind.VIGNETTE, 0.7f), fx(EffectKind.RELIGHT_FILL, 0.3f)),
+            ColorAdjust(contrast = 0.25f, brightness = -0.1f, saturation = -0.1f),
+            null,
+            Particles.PRESETS[2], 0xFF6A6A7A.toInt(),
+            listOf(
+                Text(plain("Every word you say is a seed.", "Montserrat", 0.05f, bold = true), 0.02f),
+                Text(plain("— Speaker name", "Montserrat", 0.02f, 0xFFD0D0D0.toInt()), 0.2f),
+                Text(plain("كل كلمة تقولها بذرة", "Cairo", 0.036f, bold = true), 0.32f),
+            ),
+        ),
+        Look(
+            "look-memories-film", "Memories film", listOf("popular", "memories", "memory", "nostalgia", "family", "english", "arabic", "عربي", "ذكريات"),
+            listOf(fx(EffectKind.SEPIA, 0.45f), fx(EffectKind.GRAIN, 0.4f), fx(EffectKind.VIGNETTE, 0.55f), fx(EffectKind.SOFT_GLOW, 0.2f)),
+            ColorAdjust(saturation = -0.15f, temperature = 0.22f, contrast = -0.05f),
+            Mask(MaskShape.RECT, centerX = 0.5f, centerY = 0.45f, width = 0.92f, height = 0.92f, feather = 0.3f, roundness = 0.25f),
+            Particles.PRESETS[1], 0xFF9A7A5A.toInt(),
+            listOf(
+                Text(plain("Remember when…", "Playfair Display", 0.05f).copy(italic = true), 0.55f),
+                Text(plain("ذكريات لا تُنسى", "Amiri", 0.036f, 0xFFE8D0A8.toInt()), 0.68f),
+            ),
+        ),
+        Look(
+            "look-inspirational-rise", "Inspirational rise", listOf("popular", "inspirational", "motivation", "speech", "english", "arabic", "عربي", "تحفيز"),
+            listOf(fx(EffectKind.TEAL_ORANGE, 0.55f), fx(EffectKind.SOFT_GLOW, 0.35f), fx(EffectKind.VIGNETTE, 0.5f)),
+            ColorAdjust(contrast = 0.22f, saturation = 0.12f, vibrance = 0.2f),
+            null,
+            Particles.PRESETS[3], 0xFF7A8AAA.toInt(),
+            listOf(
+                Text(gold("RISE AGAIN", "Montserrat", 0.06f), -0.3f),
+                Text(plain("انهض من جديد", "Cairo", 0.04f, bold = true), 0.5f),
+            ),
+        ),
     )
 
     /** The project of [look]: the photo placeholder on the main track, particles and texts above it. */

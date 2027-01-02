@@ -71,6 +71,8 @@ internal fun OnlineTemplatesSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Popular templates: trending looks (tributes, quotes, speeches, memories, spiritual) are tagged "popular".
+                FilterChip(selected = query == "popular", onClick = { query = if (query == "popular") "" else "popular" }, label = { Text("Popular templates") })
                 Sort.entries.forEach { s ->
                     FilterChip(selected = s == sort, onClick = { sort = s }, label = { Text(sortName(s)) })
                 }
