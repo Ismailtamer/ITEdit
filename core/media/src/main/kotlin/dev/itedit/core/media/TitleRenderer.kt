@@ -365,6 +365,13 @@ private fun drawBlock(canvas: Canvas, w: Int, h: Int, b: TitleBlock, typeface: T
         TitleShape.BAR -> canvas.drawRoundRect(RectF(cx - size * 12, cy - size / 2, cx + size * 12, cy + size / 2), size / 2, size / 2, fill)
         TitleShape.BOX -> canvas.drawRoundRect(RectF(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2), size * 0.15f, size * 0.15f, fill)
         TitleShape.CIRCLE -> canvas.drawCircle(cx, cy, size / 2, fill)
+        TitleShape.LINE -> canvas.drawRect(RectF(cx - b.extent * w / 2, cy - size / 2, cx + b.extent * w / 2, cy + size / 2), fill)
+        TitleShape.FRAME -> {
+            fill.style = Paint.Style.STROKE
+            fill.strokeWidth = size
+            val edge = b.extent * h + size / 2
+            canvas.drawRect(RectF(-w / 2f + edge, -h / 2f + edge, w / 2f - edge, h / 2f - edge), fill)
+        }
         TitleShape.NONE -> {
             if (b.text.isBlank()) return
             val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

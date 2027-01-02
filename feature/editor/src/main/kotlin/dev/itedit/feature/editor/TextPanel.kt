@@ -592,7 +592,7 @@ private fun TitleLayers(vm: EditorViewModel, style: TitleStyle, clipId: String, 
     Chips {
         FilterChip(selected = false, onClick = { set(style.copy(blocks = style.blocks + TitleBlock(text = "Text"))) }, label = { Text("+ Text") })
         FilterChip(selected = false, onClick = { set(style.copy(blocks = style.blocks + TitleBlock(text = "★"))) }, label = { Text("+ Emoji/icon") })
-        for (shape in TitleShape.entries.drop(1)) {
+        for (shape in TitleShape.entries.drop(1).filter { it != TitleShape.FRAME && it != TitleShape.LINE }) {
             FilterChip(
                 selected = false,
                 onClick = { set(style.copy(blocks = style.blocks + TitleBlock(shape = shape, color = 0x99000000.toInt(), sizeFraction = 0.1f, offsetY = 0f))) },

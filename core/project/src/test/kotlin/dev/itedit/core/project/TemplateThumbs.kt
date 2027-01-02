@@ -123,6 +123,7 @@ internal object TemplateThumbs {
                 TitleShape.BAR -> g.fill(RoundRectangle2D.Double(left, cy - bs / 2, widest, bs, 4.0, 4.0))
                 TitleShape.BOX -> g.fill(RoundRectangle2D.Double(cx - 60, cy - bs, 120.0, bs * 2, 8.0, 8.0))
                 TitleShape.CIRCLE -> g.fill(Ellipse2D.Double(cx - bs, cy - bs, bs * 2, bs * 2))
+                TitleShape.LINE, TitleShape.FRAME -> Unit
                 TitleShape.NONE -> {
                     val l = layout(b.text, bs.toFloat().coerceAtLeast(7f))
                     val bx = if (s.align == TitleAlign.CENTER) cx - l.advance / 2 else left
