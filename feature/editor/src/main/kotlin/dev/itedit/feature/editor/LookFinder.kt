@@ -19,7 +19,37 @@ import java.io.ByteArrayOutputStream
  * and checked against ITEdit's effects ([PopularLooks.fromSpec]), and anything ITEdit cannot do comes back in [Result.missing].
  */
 internal object LookFinder {
-    class Result(val preset: ClipPreset, val missing: List<String>, val usedAi: Boolean)
+    /** Timing of the reference video: scene lengths (cuts) and, when its music has a steady beat, the beats. */
+    class Timing(val sceneLengthsUs: List<Long>, val beatsUs: List<Long>, val bpm: Float?)
+
+    class Result(val preset: ClipPreset, val missing: List<String>, val usedAi: Boolean, val timing: Timing? = null)
+
+    /** Cuts and beats of the first minute of [uri], measured on the phone (no network). Null if it can't be read. */
+    suspend fun timing(context: Context, uri: Uri): Timing? = withContext(Dispatchers.Default) {
+        runCatching {
+            val r = MediaMetadataRetriever()
+            val ms = try { r.setDataSource(context, uri); r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } finally { r.release() }
+            if (ms <= 0) return@runCatching null
+            val toUs = minOf(ms, 60_000L) * 1000L
+            val sigs = dev.itedit.core.media.SceneScanner.scan(context, uri, 0L, toUs)
+            val scenes = dev.itedit.core.project.SceneChanges.analyze(sigs).scenes.map { it.endUs - it.startUs }
+            val ref = dev.itedit.core.project.MediaRef(
+                "reference", dev.itedit.core.project.MediaKind.VIDEO, "reference", originalUri = uri.toString(), bundledPath = null,
+                sizeBytes = ms, durationUs = ms * 1000L, width = 0, height = 0,
+            )
+            val cache = dev.itedit.core.media.WaveformCache(context) {}
+            var wf: dev.itedit.core.project.Waveform? = null
+            try {
+                for (i in 0 until 40) {
+                    wf = cache.get(ref)
+                    if (wf != null) break
+                    kotlinx.coroutines.delay(500)
+                }
+            } finally { cache.release() }
+            val beats = wf?.let { dev.itedit.core.project.Beats.detect(it, 0L, toUs) }
+            Timing(scenes, beats?.beatsUs.orEmpty(), beats?.bpm)
+        }.getOrNull()
+    }
 
     suspend fun analyse(context: Context, uri: Uri, name: String): Result = withContext(Dispatchers.IO) {
         val r = MediaMetadataRetriever()

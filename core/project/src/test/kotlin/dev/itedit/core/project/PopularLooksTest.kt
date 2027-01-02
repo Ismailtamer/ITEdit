@@ -65,4 +65,19 @@ class PopularLooksTest {
         assertEquals("PORTRAIT_9_16", doc.outputAspect)
         assertEquals(2, doc.titles.size)
     }
+
+    @Test fun slotsFollowSceneLengthsAndMergeTinyOnes() {
+        assertEquals(listOf(2_000_000L, 1_300_000L), PopularTemplates.slotLengths(listOf(2_000_000, 1_000_000, 100_000, 200_000)))
+        assertEquals(listOf(PopularTemplates.LENGTH_US), PopularTemplates.slotLengths(emptyList()))
+        assertEquals(PopularTemplates.MAX_SLOTS, PopularTemplates.slotLengths(List(30) { 1_000_000L }).size)
+    }
+
+    @Test fun templateWithSlotsAndBeatsHasMatchingClipsAndMarkers() {
+        val look = PopularLooks.all.first()
+        val doc = PopularTemplates.document("x", "T", look, PopularTemplates.photoRef(10), listOf(1_000_000, 2_000_000), listOf(500_000, 1_500_000, 9_000_000))
+        val clips = doc.timeline.tracks.first().clips
+        assertEquals(listOf(0L, 1_000_000L), clips.map { it.startUs })
+        assertEquals(look.transition, clips[0].transitionOut)
+        assertEquals(2, doc.timeline.markers.size)
+    }
 }

@@ -2468,6 +2468,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         busyProgress("Analysing the video")
         val app = getApplication<Application>()
         val result = LookFinder.analyse(app, uri, "Video look")
+        busyProgress("Measuring its cuts and beats")
+        val timing = LookFinder.timing(app, uri)
         withContext(Dispatchers.IO) {
             presetStore.save(result.preset)
             val photo = ByteArrayOutputStream().also { out ->
@@ -2478,7 +2480,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
             }.toByteArray()
             val name = result.preset.name.removePrefix(PopularLooks.PREFIX)
-            val doc = PopularTemplates.document("${System.currentTimeMillis()}", name, result.preset, PopularTemplates.photoRef(photo.size))
+            val doc = PopularTemplates.document(
+                "${System.currentTimeMillis()}", name, result.preset, PopularTemplates.photoRef(photo.size),
+                PopularTemplates.slotLengths(timing?.sceneLengthsUs.orEmpty()), timing?.beatsUs.orEmpty(),
+            )
             File(popularDir, "${System.currentTimeMillis()}-${name.replace(Regex("[^\\p{L}\\p{N} _-]"), "_")}${ProjectArchive.EXTENSION}").outputStream().use {
                 ProjectArchive.write(doc, it, { ByteArrayInputStream(photo) })
             }
@@ -2486,7 +2491,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _popularMissing.value = if (result.missing.isEmpty()) null else result.preset.name to result.missing + (if (link.isNotEmpty()) listOf("reference video: $link") else emptyList())
         loadPopularTemplates()
         loadPresets()
-        toast("Added \"${result.preset.name.removePrefix(PopularLooks.PREFIX)}\" to Popular templates" + if (result.usedAi) "" else " (measured on the phone; add a Gemini key for a closer match)")
+        toast(
+            "Added \"${result.preset.name.removePrefix(PopularLooks.PREFIX)}\" to Popular templates" +
+                (timing?.let { " · ${PopularTemplates.slotLengths(it.sceneLengthsUs).size} photo slots" + (it.bpm?.let { b -> " · ${b.roundToInt()} BPM beats" } ?: "") } ?: "") +
+                if (result.usedAi) "" else " (add a Gemini key for a closer look)",
+        )
     }
 
     fun useLocalTemplate(file: File) = launchBusy {
