@@ -289,7 +289,7 @@ internal fun TextPanel(
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)
                 TextTab.KIT -> LogoKit(vm, style, ::commit)
-                TextTab.PARTICLES -> style.particles?.let { p -> ParticlesTab(style, p, ::live, ::commit) }
+                TextTab.PARTICLES -> style.particles?.let { p -> ParticlesTab(style, p, ::live, ::commit) { commit() } }
                 TextTab.VIZ -> style.viz?.let { v -> VizTab(v, { live(style.copy(viz = it)) }, { commit() }, { commit(style.copy(viz = it)) }) }
             }
         }
@@ -772,7 +772,7 @@ internal fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, on
 
 /** Particle field controls: presets, how many, how big, how fast, twinkle, softness and opacity. Sliders update the preview live. */
 @Composable
-private fun ParticlesTab(style: TitleStyle, p: Particles, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
+private fun ParticlesTab(style: TitleStyle, p: Particles, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit, done: () -> Unit) {
     fun with(n: Particles) = style.copy(particles = n)
     Text("Look", style = MaterialTheme.typography.labelLarge)
     Chips {
@@ -783,12 +783,12 @@ private fun ParticlesTab(style: TitleStyle, p: Particles, live: (TitleStyle) -> 
     Chips {
         for (k in ParticleKind.entries) FilterChip(selected = p.kind == k, onClick = { commit(with(p.copy(kind = k))) }, label = { Text(k.label) })
     }
-    ValueSlider("Amount", p.count.toFloat(), 5f..ParticleMath.MAX_COUNT.toFloat(), { "${it.roundToInt()}" }, { live(with(p.copy(count = it.roundToInt()))) }, { commit() }, scale = 1f)
-    ValueSlider("Size", p.sizeFraction, 0.001f..0.02f, { "${(it * 1000).roundToInt()}" }, { live(with(p.copy(sizeFraction = it))) }, { commit() }, scale = 1000f)
-    ValueSlider("Speed", p.speed, 0.1f..4f, { "%.1fx".format(it) }, { live(with(p.copy(speed = it))) }, { commit() })
-    ValueSlider("Twinkle", p.twinkle, 0f..1f, ::percent, { live(with(p.copy(twinkle = it))) }, { commit() })
-    ValueSlider("Softness", p.glow, 0f..1f, ::percent, { live(with(p.copy(glow = it))) }, { commit() })
-    ValueSlider("Opacity", style.opacity, 0f..1f, ::percent, { live(style.copy(opacity = it)) }, { commit() })
+    ValueSlider("Amount", p.count.toFloat(), 5f..ParticleMath.MAX_COUNT.toFloat(), { "${it.roundToInt()}" }, { live(with(p.copy(count = it.roundToInt()))) }, done, scale = 1f)
+    ValueSlider("Size", p.sizeFraction, 0.001f..0.02f, { "${(it * 1000).roundToInt()}" }, { live(with(p.copy(sizeFraction = it))) }, done, scale = 1000f)
+    ValueSlider("Speed", p.speed, 0.1f..4f, { "%.1fx".format(it) }, { live(with(p.copy(speed = it))) }, done)
+    ValueSlider("Twinkle", p.twinkle, 0f..1f, ::percent, { live(with(p.copy(twinkle = it))) }, done)
+    ValueSlider("Softness", p.glow, 0f..1f, ::percent, { live(with(p.copy(glow = it))) }, done)
+    ValueSlider("Opacity", style.opacity, 0f..1f, ::percent, { live(style.copy(opacity = it)) }, done)
     Chips { FilterChip(selected = false, onClick = { commit(with(p.copy(seed = p.seed + 1))) }, label = { Text("Shuffle") }) }
 }
 
