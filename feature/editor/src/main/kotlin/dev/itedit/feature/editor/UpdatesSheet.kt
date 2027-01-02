@@ -19,9 +19,19 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +60,8 @@ internal fun UpdatesSheet(
     val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text("Updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        RequestBox()
+        HorizontalDivider(Modifier.padding(top = 8.dp))
         if (items.isEmpty()) {
             Text(
                 "Nothing yet. New releases and suggestions show up here when you're online.",
@@ -135,4 +147,47 @@ private fun kindLabel(kind: String) = when (kind) {
     UpdateItem.KIND_RELEASE -> "New ITEdit version"
     UpdateItem.KIND_DEPENDENCY -> "Update to a tool ITEdit uses"
     else -> "Suggestion"
+}
+
+/** Describe a feature; it goes to the repo as an issue and Claude builds it (needs a GitHub token saved once). */
+@Composable
+private fun RequestBox() {
+    val store = remember { FeatureRequest(LocalContext.current) }
+    val scope = rememberCoroutineScope()
+    var wish by rememberSaveable { mutableStateOf("") }
+    var token by rememberSaveable { mutableStateOf("") }
+    var hasToken by remember { mutableStateOf<Boolean?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { hasToken = store.hasToken() }
+    val pad = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
+    OutlinedTextField(
+        wish, { wish = it }, label = { Text("Request a feature") }, placeholder = { Text("Describe what ITEdit should do") },
+        modifier = pad, minLines = 2, maxLines = 5,
+    )
+    if (hasToken == false) {
+        OutlinedTextField(
+            token, { token = it }, label = { Text("GitHub token (saved once, encrypted)") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), modifier = pad,
+        )
+    }
+    Button(
+        onClick = {
+            busy = true
+            scope.launch {
+                status = runCatching {
+                    if (hasToken != true) { store.saveToken(token); hasToken = true; token = "" }
+                    store.send(wish.trim()).also { wish = "" }
+                    "Sent. Claude builds it and it arrives as a new version here."
+                }.getOrElse {
+                    if (it.message?.startsWith("GitHub refused") == true) { store.forgetToken(); hasToken = false }
+                    it.message ?: "Couldn't send. Check the connection."
+                }
+                busy = false
+            }
+        },
+        enabled = wish.isNotBlank() && !busy && hasToken != null && (hasToken == true || token.isNotBlank()),
+        modifier = pad,
+    ) { Text(if (busy) "Sending…" else "Send request") }
+    if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 20.dp))
 }
