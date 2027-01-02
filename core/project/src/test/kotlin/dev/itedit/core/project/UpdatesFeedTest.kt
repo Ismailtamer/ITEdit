@@ -14,7 +14,7 @@ class UpdatesFeedTest {
     @Test fun releasesTakeNewestPublishedOnly() {
         val own = UpdatesFeed.parseReleases(UpdatesFeed.OWN_REPO, releases, limit = 5)
         assertEquals(listOf("ITEdit v0.1.9", "ITEdit v0.1.1"), own.map { it.title })
-        assertEquals("Fixes text", own[0].body)
+        assertEquals("Fixes\ntext", own[0].body)
         assertEquals(UpdateItem.KIND_RELEASE, own[0].kind)
         val dep = UpdatesFeed.parseReleases("androidx/media", releases)
         assertEquals("media v0.1.9", dep.single().title)

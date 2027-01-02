@@ -94,7 +94,7 @@ object UpdatesFeed {
                 UpdateItem(
                     id = "$repo#${it.tag_name}",
                     title = if (own) "ITEdit ${it.tag_name}" else "${repo.substringAfter('/')} $name".trim(),
-                    body = it.body.orEmpty().trim().replace(Regex("\\s+"), " ").take(240),
+                    body = it.body.orEmpty().lines().map(String::trim).filter(String::isNotEmpty).joinToString("\n").take(600),
                     details = it.body.orEmpty().trim().take(1500),
                     size = if (apk != null && apk.size > 0) "${formatMb(apk.size)} download" else "",
                     impact = if (own) "Replaces the installed app in place; your projects are kept."
