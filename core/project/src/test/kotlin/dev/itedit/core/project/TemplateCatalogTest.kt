@@ -53,7 +53,7 @@ class TemplateCatalogTest {
             assertTrue(TemplateCatalog.isOpen(t.license), t.id)
             assertTrue(t.url.endsWith("/${t.id}${ProjectArchive.EXTENSION}"), t.id)
             val bytes = File(dir, t.id + ProjectArchive.EXTENSION).readBytes()
-            val doc = ProjectArchive.read(ByteArrayInputStream(bytes), "x") { error("no media expected") }
+            val doc = ProjectArchive.read(ByteArrayInputStream(bytes), "x") { name -> ByteArrayOutputStream() to name }
             assertTrue(doc.titles.isNotEmpty(), t.id)
             assertTrue(t.thumb.endsWith("/${t.id}.jpg") && File(dir, t.id + ".jpg").length() > 2_000, t.id)
             assertTrue(doc.danglingMediaIds().isEmpty(), t.id)
@@ -109,5 +109,45 @@ class TemplateCatalogTest {
             )
         }
         File(dir, "templates.json").writeText(TemplateCatalog.encode(TemplateCatalog(1, entries.maxOf { it.added }, entries)) + "\n")
+    }
+
+    /** Every look pack opens as a 9:16 project with its placeholder photo, effects, particles and texts, and survives the archive. */
+    @Test fun lookPacksRoundTrip() {
+        val photo = LookTemplates.placeholderJpg()
+        for (look in LookTemplates.ALL) {
+            val doc = LookTemplates.document(look, LookTemplates.photoRef(photo.size))
+            val out = ByteArrayOutputStream()
+            ProjectArchive.write(doc, out, { ByteArrayInputStream(photo) })
+            val back = ProjectArchive.read(ByteArrayInputStream(out.toByteArray()), "x") { n -> ByteArrayOutputStream() to n }
+            assertEquals("PORTRAIT_9_16", back.outputAspect, look.id)
+            assertTrue(back.danglingMediaIds().isEmpty(), look.id)
+            assertEquals(1, back.titles.values.count { it.particles != null }, look.id)
+            assertEquals(look.texts.size, back.titles.values.count { it.fontFamily != null && it.particles == null }, look.id)
+            assertTrue(back.timeline.tracks.first().clips.single().effects.isNotEmpty(), look.id)
+            assertTrue(back.media.single().bundledPath!!.startsWith("media/"), look.id)
+        }
+    }
+
+    /** Adds the look packs to the published catalog without touching the other packs: `ITEDIT_GENERATE_LOOKS=1 ./gradlew :core:project:test --tests '*TemplateCatalogTest*'`. */
+    @Test fun generateLookPacks() {
+        if (System.getenv("ITEDIT_GENERATE_LOOKS") != "1") return
+        System.setProperty("java.awt.headless", "true")
+        val dir = File("../../catalog/templates")
+        val cache = File(System.getProperty("java.io.tmpdir"), "itedit-fonts").apply { mkdirs() }
+        val base = "https://raw.githubusercontent.com/ismailtamer/itedit/main/catalog/templates/"
+        val photo = LookTemplates.placeholderJpg()
+        val current = TemplateCatalog.parse(File(dir, "templates.json").readText())
+        val added = LookTemplates.ALL.mapIndexed { i, look ->
+            val out = ByteArrayOutputStream()
+            ProjectArchive.write(LookTemplates.document(look, LookTemplates.photoRef(photo.size)), out, { ByteArrayInputStream(photo) })
+            File(dir, look.id + ProjectArchive.EXTENSION).writeBytes(out.toByteArray())
+            LookTemplates.thumbnail(look, cache, File(dir, look.id + ".jpg"))
+            Entry(
+                look.id, look.name, "ITEdit", "CC0-1.0", "https://github.com/ismailtamer/itedit", base + look.id + ProjectArchive.EXTENSION,
+                base + look.id + ".jpg", look.tags + "photo", popularity = 400 - i * 5, added = "2027-01-02", bytes = out.size().toLong(),
+            )
+        }
+        val kept = current.templates.filter { t -> added.none { it.id == t.id } }
+        File(dir, "templates.json").writeText(TemplateCatalog.encode(TemplateCatalog(1, "2027-01-02", kept + added)) + "\n")
     }
 }

@@ -137,10 +137,12 @@ internal class ElementLibrary(private val context: Context) {
         const val MAX_SIDE = 512f
 
         /** Enough of a Google Fonts family for the CSS2 API (regular weight). */
-        fun googleFamily(t: ElementCatalog.Template) = GoogleFamily(
-            family = t.font.orEmpty(),
+        fun googleFamily(t: ElementCatalog.Template) = googleFamily(t.font.orEmpty(), ElementCatalog.hasArabic(t.style.text))
+
+        fun googleFamily(family: String, arabic: Boolean) = GoogleFamily(
+            family = family,
             category = "",
-            script = if (ElementCatalog.hasArabic(t.style.text)) FontScript.ARABIC else FontScript.LATIN,
+            script = if (arabic) FontScript.ARABIC else FontScript.LATIN,
             subsets = emptyList(),
             weights = listOf(400),
             italicWeights = emptyList(),

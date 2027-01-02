@@ -77,6 +77,9 @@ import dev.itedit.core.project.TextFx
 import dev.itedit.core.project.TextReveal
 import dev.itedit.core.project.TextSparkle
 import dev.itedit.core.project.Titles
+import dev.itedit.core.project.ParticleKind
+import dev.itedit.core.project.ParticleMath
+import dev.itedit.core.project.Particles
 import dev.itedit.core.storage.FontLibrary
 import dev.itedit.core.timeline.Clip
 import dev.itedit.core.timeline.ClipProps
@@ -160,7 +163,7 @@ internal class TextPanelState {
 private enum class TextTab(val glyph: String, val label: String) {
     LOOKS("T", "Styles"), FONT("Ff", "Font"), SIZE("AA", "Size"), COLOR("", "Color"), FORMAT("≡", "Format"),
     ANIMATION("✦", "Animation"), FX("✧", "Effects"), BEHIND("◐", "Behind"), LAYERS("⧉", "Layers"), SAVED("☆", "Saved"),
-    POSITION("✥", "Position"), KIT("★", "Brand kit"), VIZ("🎚", "Visualizer"),
+    POSITION("✥", "Position"), KIT("★", "Brand kit"), VIZ("🎚", "Visualizer"), PARTICLES("✨", "Particles"),
 }
 
 private val TEXT_TABS = listOf(TextTab.LOOKS, TextTab.FONT, TextTab.SIZE, TextTab.COLOR, TextTab.FORMAT, TextTab.ANIMATION, TextTab.FX, TextTab.BEHIND, TextTab.LAYERS, TextTab.SAVED)
@@ -173,6 +176,9 @@ private val STICKER_TABS = listOf(TextTab.POSITION, TextTab.SIZE, TextTab.COLOR,
 
 /** Audio visualizer layers: its style and live controls, size, colours (top, bottom, plate) and the in/out animation. */
 private val VIZ_TABS = listOf(TextTab.VIZ, TextTab.SIZE, TextTab.COLOR, TextTab.ANIMATION)
+
+/** Particle layers (gold dust, snow, embers): the field controls and its colour. */
+private val PARTICLE_TABS = listOf(TextTab.PARTICLES, TextTab.COLOR)
 
 private enum class ColorTarget(val label: String) { TEXT("Text"), STROKE("Stroke"), SHADOW("Shadow"), BACKGROUND("Background"), GLOW("Glow"), GRADIENT("Gradient") }
 
@@ -204,7 +210,8 @@ internal fun TextPanel(
     val isLogo = saved.isLogo
     val isPicture = saved.isPicture
     val isViz = saved.viz != null
-    val tabs = if (isViz) VIZ_TABS else if (isLogo) LOGO_TABS else if (isPicture) STICKER_TABS else TEXT_TABS
+    val isParticles = saved.particles != null
+    val tabs = if (isParticles) PARTICLE_TABS else if (isViz) VIZ_TABS else if (isLogo) LOGO_TABS else if (isPicture) STICKER_TABS else TEXT_TABS
     var chosenTab by rememberSaveable { mutableStateOf(TextTab.LOOKS) }
     val tab = chosenTab.takeIf { it in tabs } ?: tabs.first()
     val logoBitmap by produceState<Bitmap?>(null, style.logo, style.sticker) {
@@ -225,8 +232,8 @@ internal fun TextPanel(
 
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (isPicture || isViz) {
-                Text(if (isViz) "Audio visualizer" else if (isLogo) "Logo" else "Sticker", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
+            if (isPicture || isViz || isParticles) {
+                Text(if (isParticles) "Particles" else if (isViz) "Audio visualizer" else if (isLogo) "Logo" else "Sticker", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
             } else OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -273,7 +280,7 @@ internal fun TextPanel(
                         }
                     }
                 }
-                TextTab.COLOR -> ColorTab(style, if (isViz) listOf(ColorTarget.TEXT, ColorTarget.GRADIENT, ColorTarget.BACKGROUND) else if (isPicture) listOfNotNull(ColorTarget.TEXT.takeIf { style.stickerTint }, ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
+                TextTab.COLOR -> ColorTab(style, if (isParticles) listOf(ColorTarget.TEXT) else if (isViz) listOf(ColorTarget.TEXT, ColorTarget.GRADIENT, ColorTarget.BACKGROUND) else if (isPicture) listOfNotNull(ColorTarget.TEXT.takeIf { style.stickerTint }, ColorTarget.BACKGROUND) else ColorTarget.entries, ::live, ::commit)
                 TextTab.FORMAT -> FormatTab(style, ::live, ::commit)
                 TextTab.ANIMATION -> AnimationTab(style, face, logoBitmap, ::live, ::commit)
                 TextTab.FX -> FxTab(style, face, ::live, ::commit)
@@ -282,6 +289,7 @@ internal fun TextPanel(
                 TextTab.SAVED -> TitleStylePresets(vm, style, clip.id)
                 TextTab.POSITION -> LogoPosition(style, ::live, ::commit)
                 TextTab.KIT -> LogoKit(vm, style, ::commit)
+                TextTab.PARTICLES -> style.particles?.let { p -> ParticlesTab(style, p, ::live, ::commit) }
                 TextTab.VIZ -> style.viz?.let { v -> VizTab(v, { live(style.copy(viz = it)) }, { commit() }, { commit(style.copy(viz = it)) }) }
             }
         }
@@ -760,6 +768,28 @@ internal fun Swatches(palette: List<Int>, selected: Int?, allowNone: Boolean, on
         }
         item { PickerSwatch(selected) { onPick(it) } }
     }
+}
+
+/** Particle field controls: presets, how many, how big, how fast, twinkle, softness and opacity. Sliders update the preview live. */
+@Composable
+private fun ParticlesTab(style: TitleStyle, p: Particles, live: (TitleStyle) -> Unit, commit: (TitleStyle) -> Unit) {
+    fun with(n: Particles) = style.copy(particles = n)
+    Text("Look", style = MaterialTheme.typography.labelLarge)
+    Chips {
+        for ((name, preset, color) in Particles.PRESETS) {
+            FilterChip(selected = false, onClick = { commit(style.copy(particles = preset.copy(seed = p.seed), color = color)) }, label = { Text(name) })
+        }
+    }
+    Chips {
+        for (k in ParticleKind.entries) FilterChip(selected = p.kind == k, onClick = { commit(with(p.copy(kind = k))) }, label = { Text(k.label) })
+    }
+    ValueSlider("Amount", p.count.toFloat(), 5f..ParticleMath.MAX_COUNT.toFloat(), { "${it.roundToInt()}" }, { live(with(p.copy(count = it.roundToInt()))) }, { commit() }, scale = 1f)
+    ValueSlider("Size", p.sizeFraction, 0.001f..0.02f, { "${(it * 1000).roundToInt()}" }, { live(with(p.copy(sizeFraction = it))) }, { commit() }, scale = 1000f)
+    ValueSlider("Speed", p.speed, 0.1f..4f, { "%.1fx".format(it) }, { live(with(p.copy(speed = it))) }, { commit() })
+    ValueSlider("Twinkle", p.twinkle, 0f..1f, ::percent, { live(with(p.copy(twinkle = it))) }, { commit() })
+    ValueSlider("Softness", p.glow, 0f..1f, ::percent, { live(with(p.copy(glow = it))) }, { commit() })
+    ValueSlider("Opacity", style.opacity, 0f..1f, ::percent, { live(style.copy(opacity = it)) }, { commit() })
+    Chips { FilterChip(selected = false, onClick = { commit(with(p.copy(seed = p.seed + 1))) }, label = { Text("Shuffle") }) }
 }
 
 /** Audio visualizer controls: look, bars, sensitivity, smoothing, thickness and options. Sliders update the preview live. */

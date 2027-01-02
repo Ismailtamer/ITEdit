@@ -30,7 +30,7 @@ internal object TemplateThumbs {
         .getInputStream().use { it.readBytes() }
 
     /** The template's Google font with just the glyphs it needs (cached by family and text), or null offline. */
-    private fun font(family: String?, text: String, cache: File): Font? {
+    internal fun font(family: String?, text: String, cache: File): Font? {
         if (family == null) return null
         val chars = text.toSet().joinToString("")
         return fonts.getOrPut(family + chars) {
