@@ -88,6 +88,7 @@ internal fun ElementsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                 if (uri != null) { vm.addGifSticker(uri); onDismiss() }
             }
             TextButton(onClick = { pickGif.launch("image/gif") }) { Text("🎞 Add your own animated GIF") }
+            TextButton(onClick = { vm.addParticles(); onDismiss() }) { Text("✨ Particles: gold dust, fireflies, snow, embers") }
             TextButton(onClick = { vm.addVisualizer(); onDismiss() }) { Text("🎚 Audio visualizer: bars, wave, circle that move with the sound") }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
