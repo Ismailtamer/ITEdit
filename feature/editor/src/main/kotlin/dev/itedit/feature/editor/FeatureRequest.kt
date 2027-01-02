@@ -113,7 +113,6 @@ internal class RequestState(context: Context, private val scope: kotlinx.corouti
         busy = true
         scope.launch {
             status = runCatching {
-                
                 req.send(text.trim(), antigravity)
                 onSent()
                 "Sent to $builderName. It opens a pull request; it arrives as a new version after review and merge."
