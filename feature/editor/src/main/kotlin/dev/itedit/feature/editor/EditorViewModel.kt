@@ -48,7 +48,10 @@ import dev.itedit.core.project.ImportPlanner
 import dev.itedit.core.project.MediaKind
 import dev.itedit.core.project.MediaRef
 import dev.itedit.core.project.PresetPart
+import dev.itedit.core.project.PopularLooks
+import dev.itedit.core.project.PopularTemplates
 import dev.itedit.core.project.Presets
+import dev.itedit.core.project.ProjectArchive
 import dev.itedit.core.project.ProjectDocument
 import dev.itedit.core.project.quran.QuranCaptions
 import dev.itedit.core.project.quran.VerseRange
@@ -135,6 +138,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.itedit.core.project.LibraryItem
 import dev.itedit.core.project.LibrarySort
 import dev.itedit.core.project.ProjectLibrary
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.flow.map
 
@@ -2440,6 +2445,67 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         } finally {
             file.delete()
         }
+    }
+
+    // ---- Popular templates made on this phone (Update button on Home) -------------------------------------------
+
+    private val popularDir get() = File(getApplication<Application>().filesDir, "popular-templates").apply { mkdirs() }
+    private val _popularTemplates = MutableStateFlow<List<File>>(emptyList())
+    val popularTemplates: StateFlow<List<File>> = _popularTemplates.asStateFlow()
+
+    /** What the last Update found that ITEdit cannot do yet (look name, phrases), for the request box. */
+    private val _popularMissing = MutableStateFlow<Pair<String, List<String>>?>(null)
+    val popularMissing: StateFlow<Pair<String, List<String>>?> = _popularMissing.asStateFlow()
+
+    fun loadPopularTemplates() {
+        viewModelScope.launch {
+            _popularTemplates.value = withContext(Dispatchers.IO) { popularDir.listFiles { f -> f.name.endsWith(ProjectArchive.EXTENSION) }.orEmpty().sortedByDescending { it.lastModified() } }
+        }
+    }
+
+    /** Measures (and with a Gemini key describes) the video, saves the look as a preset and builds a template from it. */
+    fun makePopularTemplate(uri: Uri, link: String) = launchBusy {
+        busyProgress("Analysing the video")
+        val app = getApplication<Application>()
+        val result = LookFinder.analyse(app, uri, "Video look")
+        busyProgress("Measuring its cuts and beats")
+        val timing = LookFinder.timing(app, uri)
+        withContext(Dispatchers.IO) {
+            presetStore.save(result.preset)
+            val photo = ByteArrayOutputStream().also { out ->
+                val bmp = android.graphics.Bitmap.createBitmap(720, 1280, android.graphics.Bitmap.Config.ARGB_8888)
+                android.graphics.Canvas(bmp).drawRect(0f, 0f, 720f, 1280f, android.graphics.Paint().apply {
+                    shader = android.graphics.LinearGradient(0f, 0f, 0f, 1280f, 0xFF6A6A6A.toInt(), 0xFF303030.toInt(), android.graphics.Shader.TileMode.CLAMP)
+                })
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+            }.toByteArray()
+            val name = result.preset.name.removePrefix(PopularLooks.PREFIX)
+            val doc = PopularTemplates.document(
+                "${System.currentTimeMillis()}", name, result.preset, PopularTemplates.photoRef(photo.size),
+                PopularTemplates.slotLengths(timing?.sceneLengthsUs.orEmpty()), timing?.beatsUs.orEmpty(),
+            )
+            File(popularDir, "${System.currentTimeMillis()}-${name.replace(Regex("[^\\p{L}\\p{N} _-]"), "_")}${ProjectArchive.EXTENSION}").outputStream().use {
+                ProjectArchive.write(doc, it, { ByteArrayInputStream(photo) })
+            }
+        }
+        _popularMissing.value = if (result.missing.isEmpty()) null else result.preset.name to result.missing + (if (link.isNotEmpty()) listOf("reference video: $link") else emptyList())
+        loadPopularTemplates()
+        loadPresets()
+        toast(
+            "Added \"${result.preset.name.removePrefix(PopularLooks.PREFIX)}\" to Popular templates" +
+                (timing?.let { " · ${PopularTemplates.slotLengths(it.sceneLengthsUs).size} photo slots" + (it.bpm?.let { b -> " · ${b.roundToInt()} BPM beats" } ?: "") } ?: "") +
+                if (result.usedAi) "" else " (add a Gemini key for a closer look)",
+        )
+    }
+
+    fun useLocalTemplate(file: File) = launchBusy {
+        busyProgress("Opening the template")
+        val parent = store.projectsFolder
+            ?: throw IllegalStateException("Choose where projects are saved first (Change where new projects are saved).")
+        val taken = recents.value.mapTo(HashSet()) { it.name }
+        val name = file.name.removeSuffix(ProjectArchive.EXTENSION).substringAfter('-')
+        val (uri, doc) = store.importArchive(parent, Uri.fromFile(file), ProjectStore.uniqueName(name) { it in taken })
+        openLoaded(uri, withTemplateFonts(doc), "Started from $name")
     }
 
     /** Gives every title that names a Google font family ([TitleStyle.fontFamily]) the library font, downloading it if needed. */
