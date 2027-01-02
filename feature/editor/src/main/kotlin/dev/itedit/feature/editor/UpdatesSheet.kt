@@ -81,7 +81,11 @@ internal fun UpdatesSheet(
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                         )
                         if (item.body.isNotBlank()) {
-                            Text(item.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (open) item.body else briefBody(item.body), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (open) Int.MAX_VALUE else 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         }
                         val stale = item.apply == UpdateItem.APPLY_APK && UpdatesFeed.releaseNumber(item.id.substringAfter('#')) <= installedBuild
                         if (open) {
@@ -135,6 +139,14 @@ private fun DetailLine(label: String, text: String) {
         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
     )
 }
+
+/** Collapsed view of an entry: just what changed. Drops headings (#), links and bare URLs. */
+internal fun briefBody(body: String): String = body.lineSequence()
+    .map { it.trim() }
+    .filter { it.isNotEmpty() && !it.startsWith("#") }
+    .map { it.replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace(Regex("https?://\\S+"), "").trim() }
+    .filter { it.isNotEmpty() }
+    .joinToString("\n")
 
 private fun kindLabel(kind: String) = when (kind) {
     UpdateItem.KIND_RELEASE -> "New ITEdit version"
