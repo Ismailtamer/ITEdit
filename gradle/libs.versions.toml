@@ -11,8 +11,8 @@ sherpaOnnx = "2.0.4"
 # TinyASR (Apache-2.0, Rust library with a C API, built by core/whisper CMake with cargo) pinned commit.
 tinyAsr = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 agp = "9.5.3"
-kotlin = "2.4.21"                  # pinned via the compose/serialization plugins; AGP 9 built-in Kotlin
-ksp = "2.3.15"
+kotlin = "2.5.0"                  # pinned via the compose/serialization plugins; AGP 9 built-in Kotlin
+ksp = "2.3.16"
 # SVG logos for the brand kit (P3-07a), Apache-2.0.
 androidsvg = "1.4"
 # Lottie animated stickers (P3-06e), Apache-2.0.
