@@ -46,7 +46,7 @@ object PopularTemplates {
     ): ProjectDocument {
         val total = slotsUs.sum()
         var at = 0L
-        val clips = slotsUs.map { len ->
+        val clips = slotsUs.mapIndexed { i, len ->
             Clip(
                 "photo-clip-$i", PHOTO_ID, at, 0, len, props = ClipProps(fit = Fit.FILL),
                 color = look.color ?: dev.itedit.core.timeline.ColorAdjust(), effects = look.effects.orEmpty(),
