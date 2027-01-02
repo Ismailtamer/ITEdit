@@ -119,7 +119,7 @@ object LookTemplates {
             listOf(fx(EffectKind.WARM, 0.6f), fx(EffectKind.SOFT_GLOW, 0.55f), fx(EffectKind.VIGNETTE, 0.5f)),
             ColorAdjust(temperature = 0.2f, brightness = 0.03f, highlights = -0.1f),
             null,
-            Particles.PRESETS[0], 0xFFC8A070.toInt(),
+            Particles.PRESETS[0], 0xFF70543A.toInt(),
             listOf(
                 // Placeholder only: verses come from the Quran captions feature (trusted text), never typed or generated here.
                 Text(gold("﴿ الآية هنا ﴾", "Amiri", 0.05f), -0.1f),
