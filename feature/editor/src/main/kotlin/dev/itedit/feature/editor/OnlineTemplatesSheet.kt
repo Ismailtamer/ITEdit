@@ -63,7 +63,8 @@ internal fun OnlineTemplatesSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     val mine by vm.popularTemplates.collectAsStateWithLifecycle()
     val missing by vm.popularMissing.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val request = remember { RequestState(context, rememberCoroutineScope()) }
+    val scope = rememberCoroutineScope()
+    val request = remember { RequestState(context, scope) }
     var updating by remember { mutableStateOf(false) }
     var showLink by remember { mutableStateOf(false) }
     var pasted by remember { mutableStateOf("") }
