@@ -56,4 +56,13 @@ class PopularLooksTest {
         assertEquals(listOf("gold dust"), PopularLooks.missing("""{"missing":["gold dust"," "]}"""))
         assertEquals(emptyList(), PopularLooks.missing("nope"))
     }
+
+    @Test fun templateHasPhotoSlotLookAndTexts() {
+        val look = PopularLooks.all.first()
+        val doc = PopularTemplates.document("x", "T", look, PopularTemplates.photoRef(10))
+        val clip = doc.timeline.tracks.first().clips.single()
+        assertEquals(look.effects, clip.effects)
+        assertEquals("PORTRAIT_9_16", doc.outputAspect)
+        assertEquals(2, doc.titles.size)
+    }
 }
