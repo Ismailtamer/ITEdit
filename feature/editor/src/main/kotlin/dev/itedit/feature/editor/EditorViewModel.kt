@@ -24,6 +24,7 @@ import dev.itedit.core.project.ElementCatalog
 import dev.itedit.core.project.VideoCover
 import dev.itedit.core.project.AspectRatio
 import dev.itedit.core.project.BrandKit
+import dev.itedit.core.project.BrandFrame
 import dev.itedit.core.project.BrandLogo
 import dev.itedit.core.project.Branding
 import dev.itedit.core.project.CaptionWords
@@ -1941,6 +1942,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Adds [logo] at the playhead, or over the whole video, and selects it. */
     fun addLogo(logo: BrandLogo, wholeVideo: Boolean) = docEdit { doc ->
         val (next, clipId) = Branding.addLogo(doc, logo, _state.value.playheadUs, frameAspect(), wholeVideo, ::newId)
+        _state.update { it.copy(selectedClipId = clipId) }
+        next
+    }
+
+    /** Adds a brand-kit frame or line at the playhead, or over the whole video, and selects it. */
+    fun addFrame(frame: BrandFrame, wholeVideo: Boolean) = docEdit { doc ->
+        val (next, clipId) = Branding.addFrame(doc, frame, _state.value.playheadUs, wholeVideo, ::newId)
         _state.update { it.copy(selectedClipId = clipId) }
         next
     }
