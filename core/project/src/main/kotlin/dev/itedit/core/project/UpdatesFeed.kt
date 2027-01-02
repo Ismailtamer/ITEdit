@@ -99,8 +99,9 @@ object UpdatesFeed {
                     size = if (apk != null && apk.size > 0) "${formatMb(apk.size)} download" else "",
                     impact = if (own) "Replaces the installed app in place; your projects are kept."
                     else "Not applied on the phone: ITEdit has to be rebuilt with it, which can change the app size.",
-                    options = if (own) listOf("Update now", "Skip it", "Read the release notes") else listOf("Ask for it in ITEdit", "Ignore", "Read the release notes"),
-                    action = if (own) "Tap Update ITEdit and confirm Android's install screen." else "",
+                    options = if (!own) listOf("Ask for it in ITEdit", "Ignore", "Read the release notes")
+                    else if (apk != null) listOf("Update now", "Skip it", "Read the release notes") else listOf("Read the release notes"),
+                    action = if (apk != null) "Tap Update ITEdit and confirm Android's install screen." else "",
                     kind = if (own) UpdateItem.KIND_RELEASE else UpdateItem.KIND_DEPENDENCY,
                     date = it.published_at.orEmpty(),
                     url = it.html_url.takeIf { u -> u.startsWith("https://") }.orEmpty(),

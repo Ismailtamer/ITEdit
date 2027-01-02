@@ -76,12 +76,13 @@ internal fun UpdatesSheet(
                         if (item.body.isNotBlank()) {
                             Text(item.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        val stale = item.apply == UpdateItem.APPLY_APK && UpdatesFeed.releaseNumber(item.id.substringAfter('#')) <= installedBuild
                         if (open) {
                             if (item.details.isNotBlank()) Text(item.details, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                             DetailLine("Size", item.size.ifBlank { "not known" })
                             DetailLine("What it means", item.impact.ifBlank { "not checked yet" })
-                            if (item.options.isNotEmpty()) DetailLine("Options", item.options.joinToString(" · "))
-                            if (item.action.isNotBlank()) DetailLine("Action Item", item.action)
+                            if (item.options.isNotEmpty() && !stale) DetailLine("Options", item.options.joinToString(" · "))
+                            if (item.action.isNotBlank() && !stale) DetailLine("Action Item", item.action)
                             if (item.url.isNotEmpty()) TextButton(onClick = { uri.openUri(item.url) }) { Text("Open on GitHub") }
                         } else {
                             Text("Tap for details", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
