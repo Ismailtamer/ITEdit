@@ -239,6 +239,17 @@ class CalligraphyTest {
     }
 }
 
+class PenGlowTest {
+    @Test fun glowSettlesAndTipEnds() {
+        assertEquals(1f, TextFxMath.penGlowLevel(0.5f))
+        assertEquals(0.35f, TextFxMath.penGlowLevel(2f), 1e-4f)
+        assertEquals(0f, TextFxMath.penTipLevel(0f))
+        assertEquals(1f, TextFxMath.penTipLevel(0.5f))
+        assertEquals(0f, TextFxMath.penTipLevel(1f), 1e-4f)
+        assertTrue(TextFx.PRESETS.any { it.second.penGlow > 0f })
+    }
+}
+
 class Depth3DTest {
     @Test fun offIsOffAndPresetsAreOn() {
         assertTrue(!Depth3D().isOn)
