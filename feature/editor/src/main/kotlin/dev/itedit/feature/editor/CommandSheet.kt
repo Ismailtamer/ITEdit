@@ -43,6 +43,7 @@ import dev.itedit.core.ai.ClipboardBridge
 import dev.itedit.core.ai.CommandAi
 import dev.itedit.core.ai.OfflineCommands
 import dev.itedit.core.ai.UrlConnectionTransport
+import dev.itedit.core.media.LocalLlm
 import dev.itedit.core.project.EditSteps
 import dev.itedit.core.project.Fillers
 import dev.itedit.core.project.ProjectDocument
@@ -126,9 +127,14 @@ internal fun CommandSheet(
         scope.launch {
             val request = CommandAi.request(text, EditSteps.sentences(doc))
             val result = withContext(Dispatchers.IO) { AiRouter(UrlConnectionTransport()).complete(settings.configs(), request) }
+            // No engine, no key or no internet: the on-phone model if downloaded, then keywords (Arabic and English).
+            val onPhone = if (result !is AiResult.Failed) null else withContext(Dispatchers.IO) {
+                LocalLlm.installed(context)?.let { m ->
+                    runCatching { CommandAi.parse(LocalLlm.ask(context, m, request.system, request.prompt)) }.getOrNull()
+                }
+            }?.takeIf { it.steps.isNotEmpty() }
             busy = false
-            // No engine, no key or no internet: understand the request offline from keywords (Arabic and English).
-            val local = if (result !is AiResult.Failed) null else OfflineCommands.parse(text, EditSteps.sentences(doc)).takeIf { it.steps.isNotEmpty() }
+            val local = if (result !is AiResult.Failed) null else onPhone ?: OfflineCommands.parse(text, EditSteps.sentences(doc)).takeIf { it.steps.isNotEmpty() }
             if (local != null) {
                 offline = true
                 plan = local
@@ -170,8 +176,9 @@ internal fun CommandSheet(
                     Text("Question copied. Ask it in the Claude app, copy the whole answer, then come back and tap Paste.", style = MaterialTheme.typography.bodyMedium)
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                if (plan == null) LocalLlmSection(vm.localLlm)
                 plan?.let { p ->
-                    if (offline) Text("Understood offline from keywords (no internet or key needed). Check the steps below.", style = MaterialTheme.typography.bodySmall)
+                    if (offline) Text("Understood offline (no internet or key needed). Check the steps below.", style = MaterialTheme.typography.bodySmall)
                     if (p.steps.isEmpty()) Text("Nothing in the editor's tool list matches that request.", style = MaterialTheme.typography.bodyMedium)
                     p.steps.forEach { step ->
                         val blocked = EditSteps.blocker(doc, step)

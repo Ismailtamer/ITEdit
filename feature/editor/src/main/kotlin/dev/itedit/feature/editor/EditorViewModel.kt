@@ -1147,6 +1147,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     internal val photoMotion = PhotoMotionController(app, viewModelScope, ::toast)
     internal val edgeTam = EdgeTamController(app, viewModelScope, ::toast)
     internal val modnet = ModnetController(app, viewModelScope, ::toast)
+    internal val localLlm = LocalLlmController(app, viewModelScope, ::toast)
 
     fun setClipMotion(
         clipId: String, kenBurns: dev.itedit.core.timeline.KenBurns?, parallax: dev.itedit.core.timeline.Parallax?,

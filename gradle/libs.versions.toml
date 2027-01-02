@@ -36,6 +36,8 @@ documentfile = "1.1.0"
 media3 = "1.11.1"
 # LiteRT runtime for the on-device depth model (P3-07 parallax).
 litert = "2.3.0"
+# LiteRT-LM: on-phone language model runtime (optional downloaded models, offline commands).
+litertlm = "0.21.0"
 deepfilternet = "0.0.8"
 mediapipe = "1.5.0"
 room3 = "3.0.3"
@@ -84,6 +86,7 @@ media3-transformer = { module = "androidx.media3:media3-transformer", version.re
 litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
 deepfilternet = { module = "io.github.kaleyravideo:android-deepfilternet", version.ref = "deepfilternet" }
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }
 media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }
 media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
