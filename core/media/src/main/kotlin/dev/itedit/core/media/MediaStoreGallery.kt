@@ -73,7 +73,10 @@ class MediaStoreGallery(context: Context) {
         return GalleryAccess.NONE
     }
 
-    suspend fun load(tab: PickerTab): List<GalleryItem> = withContext(Dispatchers.IO) {
+    /** Items of [tab] added to the phone's media at or after [sinceSec] (epoch seconds), newest first. */
+    suspend fun loadSince(tab: PickerTab, sinceSec: Long): List<GalleryItem> = load(tab, sinceSec)
+
+    suspend fun load(tab: PickerTab, sinceSec: Long? = null): List<GalleryItem> = withContext(Dispatchers.IO) {
         val collection = when (tab) {
             PickerTab.VIDEOS -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
             PickerTab.IMAGES -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -90,7 +93,9 @@ class MediaStoreGallery(context: Context) {
         )
         val sort = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
         runCatching {
-            context.contentResolver.query(collection, projection, null, null, sort)?.use { c ->
+            val where = sinceSec?.let { "${MediaStore.MediaColumns.DATE_ADDED} >= ?" }
+            val args = sinceSec?.let { arrayOf(it.toString()) }
+            context.contentResolver.query(collection, projection, where, args, sort)?.use { c ->
                 buildList {
                     while (c.moveToNext()) {
                         add(

@@ -37,7 +37,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.itedit.core.ai.HandoffApp
+import dev.itedit.core.media.GalleryAccess
+import dev.itedit.core.media.GalleryItem
+import dev.itedit.core.media.MediaStoreGallery
+import dev.itedit.core.project.PickerTab
 import dev.itedit.core.ai.JavaLinkHttp
 import dev.itedit.core.ai.LinkMode
 import dev.itedit.core.ai.LinkPlugins
@@ -78,6 +86,25 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
     val downloaders = remember { LinkFiles.installed(context, LinkPlugins.handoffDownloaders) }
     val editors = remember { LinkFiles.installed(context, LinkPlugins.editorApps) }
 
+    // After the link is handed to Seal/Snaptube/..., look for the file they save and offer it, no Browse files needed.
+    val gallery = remember { MediaStoreGallery(context) }
+    val tab = if (mode == LinkMode.AUDIO) PickerTab.AUDIO else PickerTab.VIDEOS
+    var handedOffAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var found by remember { mutableStateOf<List<GalleryItem>>(emptyList()) }
+    var access by remember { mutableStateOf(gallery.access(tab)) }
+    val askAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { access = gallery.access(tab) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(handedOffAt, tab, access) {
+        val since = handedOffAt ?: return@LaunchedEffect
+        if (access != GalleryAccess.FULL) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            repeat(40) { // about two minutes: the other app may still be downloading
+                found = gallery.loadSince(tab, since - 5)
+                if (found.isEmpty()) kotlinx.coroutines.delay(3_000)
+            }
+        }
+    }
+
     // Plugin settings (instance, key) are encrypted on the phone; loaded once.
     LaunchedEffect(Unit) {
         settings.value = withContext(Dispatchers.IO) {
@@ -98,6 +125,11 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
         val text = LinkPlugins.extractLink(from) ?: from.trim()
         val onPhone = engine == "phone" && !LinkPlugins.direct.accepts(text)
         val plugin = LinkPlugins.pick(text, null)
+        if (!onPhone && plugin?.id == "cobalt" && settings.value["cobalt.instance"].isNullOrBlank()) {
+            setup = true
+            error = "Cobalt needs a server address (Plugin settings below). Or switch to On this phone."
+            return
+        }
         if (!text.startsWith("http") || (!onPhone && plugin == null)) { error = "Paste a link that starts with https://"; return }
         busy = true; error = null; status = "Looking up the link..."
         scope.launch {
@@ -200,10 +232,28 @@ internal fun LinkSheet(initialLink: String, onDismiss: () -> Unit, onFiles: (Lis
 
             if (downloaders.isNotEmpty()) {
                 Text("Or let another app download it", style = MaterialTheme.typography.titleSmall)
-                Text("Opens the app with your link. When it is done, add the file with Media, Browse files.", style = MaterialTheme.typography.bodySmall)
+                Text("Opens the app with your link. When you come back, the new file shows here to add.", style = MaterialTheme.typography.bodySmall)
+                if (handedOffAt != null) {
+                    when {
+                        access != GalleryAccess.FULL -> {
+                            Text("Allow ITEdit to see your videos so it can find the file.", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { askAccess.launch(MediaStoreGallery.permissionsFor(tab)) }) { Text("Allow") }
+                        }
+                        found.isEmpty() -> Text("Waiting for the new file...", style = MaterialTheme.typography.bodySmall)
+                        else -> found.forEach { g ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(g.name, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = { onFiles(listOf(g.uri)) }) { Text("Add") }
+                            }
+                        }
+                    }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     downloaders.forEach { a ->
-                        TextButton(onClick = { LinkFiles.sendText(context, LinkPlugins.extractLink(link) ?: link.trim(), a) }, enabled = link.isNotBlank()) { Text(a.label) }
+                        TextButton(onClick = {
+                            handedOffAt = System.currentTimeMillis() / 1000; found = emptyList(); access = gallery.access(tab)
+                            LinkFiles.sendText(context, LinkPlugins.extractLink(link) ?: link.trim(), a)
+                        }, enabled = link.isNotBlank()) { Text(a.label) }
                     }
                 }
             }
