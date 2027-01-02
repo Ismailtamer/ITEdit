@@ -18,7 +18,7 @@ object LookSpecAi {
         "Reply with JSON only: {\"name\": short style name, \"color\": {\"brightness\",\"contrast\",\"saturation\",\"temperature\",\"highlights\",\"shadows\": -1..1, \"vignette\": 0..1}, " +
         "\"effects\": up to 5 of {\"kind\", \"intensity\": 0..1} where kind is one of: ${PopularLooks.effectNames.joinToString()}, " +
         "\"transition\": one of ${PopularLooks.transitionNames.joinToString()} or omitted, " +
-        "\"missing\": short plain phrases for things in the video that none of those can do (for example \"floating gold dust particles\", \"animated glowing calligraphy\")}. " +
+        "\"missing\": short plain phrases for things in the video that none of those can do (for example \"animated glowing calligraphy\", \"split-screen stack of two videos\")}. " +
         "Use only the listed names. Do not describe the people."
 
     fun build(config: ProviderConfig, jpegs: List<ByteArray>): HttpCall = HttpCall(
