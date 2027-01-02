@@ -18,6 +18,16 @@ data class UpdateItem(
     /** ISO-8601 timestamp or date; ISO text sorts in time order. */
     val date: String = "",
     val url: String = "",
+    /** Longer description shown when the entry is opened (the brief is [body]). */
+    val details: String = "",
+    /** Download or storage size in words, e.g. "165 MB download"; empty = not known. */
+    val size: String = "",
+    /** What it means for the app (APK size, new build needed, permissions, licence); empty = not checked. */
+    val impact: String = "",
+    /** Choices open to Ismail, one short line each. */
+    val options: List<String> = emptyList(),
+    /** What Ismail has to do, if anything. */
+    val action: String = "",
     /** What the entry's button does: [APPLY_APK] (install ITEdit), [APPLY_SHADER] (add an effect pack) or [APPLY_TEMPLATE] (add a project template); empty = nothing to apply on the phone. */
     val apply: String = "",
     /** https file the button downloads. */
@@ -60,7 +70,7 @@ object UpdatesFeed {
     )
 
     @Serializable
-    private data class Asset(val name: String = "", val browser_download_url: String = "")
+    private data class Asset(val name: String = "", val browser_download_url: String = "", val size: Long = 0)
 
     /** Curated list; only https links are kept, and a curated entry can add content but never install an app. */
     fun parseCurated(text: String): List<UpdateItem> =
@@ -85,6 +95,12 @@ object UpdatesFeed {
                     id = "$repo#${it.tag_name}",
                     title = if (own) "ITEdit ${it.tag_name}" else "${repo.substringAfter('/')} $name".trim(),
                     body = it.body.orEmpty().trim().replace(Regex("\\s+"), " ").take(240),
+                    details = it.body.orEmpty().trim().take(1500),
+                    size = if (apk != null && apk.size > 0) "${formatMb(apk.size)} download" else "",
+                    impact = if (own) "Replaces the installed app in place; your projects are kept."
+                    else "Not applied on the phone: ITEdit has to be rebuilt with it, which can change the app size.",
+                    options = if (own) listOf("Update now", "Skip it", "Read the release notes") else listOf("Ask for it in ITEdit", "Ignore", "Read the release notes"),
+                    action = if (own) "Tap Update ITEdit and confirm Android's install screen." else "",
                     kind = if (own) UpdateItem.KIND_RELEASE else UpdateItem.KIND_DEPENDENCY,
                     date = it.published_at.orEmpty(),
                     url = it.html_url.takeIf { u -> u.startsWith("https://") }.orEmpty(),
@@ -100,6 +116,8 @@ object UpdatesFeed {
 
     /** Items newer than [seen] (the newest date the user has already looked at; empty = never opened). */
     fun unread(items: List<UpdateItem>, seen: String): Int = items.count { stamp(it.date) > seen }
+
+    private fun formatMb(bytes: Long) = if (bytes >= 1_000_000) "${(bytes + 500_000) / 1_000_000} MB" else "${(bytes + 500) / 1000} KB"
 
     /** Build number of a release tag such as `v0.1.863` (the CI run number, also the app's versionCode); 0 when unreadable. */
     fun releaseNumber(tag: String): Long = tag.substringAfterLast('.').toLongOrNull() ?: 0
