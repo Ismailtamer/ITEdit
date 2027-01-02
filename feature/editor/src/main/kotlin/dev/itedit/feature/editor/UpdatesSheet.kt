@@ -1,7 +1,5 @@
 package dev.itedit.feature.editor
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -23,7 +22,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,11 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,13 +47,15 @@ import dev.itedit.core.project.UpdatesFeed
 @Composable
 internal fun UpdatesSheet(
     items: List<UpdateItem>, seen: String, applying: Pair<String, Int>?, installedBuild: Long,
-    onApply: (UpdateItem) -> Unit, onCopied: () -> Unit, onDismiss: () -> Unit,
+    onApply: (UpdateItem) -> Unit, onDismiss: () -> Unit,
 ) {
     val uri = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val request = remember { RequestState(context, scope) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text("Updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        RequestBox()
+        RequestBox(request)
         HorizontalDivider(Modifier.padding(top = 8.dp))
         if (items.isEmpty()) {
             Text(
@@ -119,12 +114,10 @@ internal fun UpdatesSheet(
                                     "Needs a new ITEdit build", style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = {
-                                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
-                                        ClipData.newPlainText("ITEdit update", "Add ${item.title} to ITEdit" + if (item.url.isNotEmpty()) ": ${item.url}" else ""),
-                                    )
-                                    onCopied()
-                                }) { Text("Copy request") }
+                                TextButton(
+                                    onClick = { request.send("Add ${item.title} to ITEdit" + if (item.url.isNotEmpty()) ": ${item.url}" else "") },
+                                    enabled = !request.busy,
+                                ) { Text("Send to ${request.builderName}") }
                             }
                         }
                     }
@@ -149,46 +142,36 @@ private fun kindLabel(kind: String) = when (kind) {
     else -> "Suggestion"
 }
 
-/** Describe a feature; it goes to the repo as an issue and Claude builds it (needs a GitHub token saved once). */
+/** Describe a feature; it goes to the repo as an issue and the chosen builder makes a pull request (needs a GitHub token saved once). */
 @Composable
-private fun RequestBox() {
-    val context = LocalContext.current
-    val store = remember { FeatureRequest(context) }
-    val scope = rememberCoroutineScope()
+private fun RequestBox(r: RequestState) {
     var wish by rememberSaveable { mutableStateOf("") }
-    var token by rememberSaveable { mutableStateOf("") }
-    var hasToken by remember { mutableStateOf<Boolean?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { hasToken = store.hasToken() }
     val pad = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
     OutlinedTextField(
         wish, { wish = it }, label = { Text("Request a feature") }, placeholder = { Text("Describe what ITEdit should do") },
         modifier = pad, minLines = 2, maxLines = 5,
     )
-    if (hasToken == false) {
+    BuilderChoice(r)
+    if (r.hasToken == false) {
         OutlinedTextField(
-            token, { token = it }, label = { Text("GitHub token (saved once, encrypted)") }, singleLine = true,
+            r.token, { r.token = it }, label = { Text("GitHub token (saved once, encrypted)") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), modifier = pad,
         )
     }
     Button(
-        onClick = {
-            busy = true
-            scope.launch {
-                status = runCatching {
-                    if (hasToken != true) { store.saveToken(token); hasToken = true; token = "" }
-                    store.send(wish.trim()).also { wish = "" }
-                    "Sent. Claude builds it and opens a pull request; it arrives as a new version after review and merge."
-                }.getOrElse {
-                    if (it.message?.startsWith("GitHub refused") == true) { store.forgetToken(); hasToken = false }
-                    it.message ?: "Couldn't send. Check the connection."
-                }
-                busy = false
-            }
-        },
-        enabled = wish.isNotBlank() && !busy && hasToken != null && (hasToken == true || token.isNotBlank()),
+        onClick = { r.send(wish) { wish = "" } },
+        enabled = wish.isNotBlank() && !r.busy && r.hasToken != null && (r.hasToken == true || r.token.isNotBlank()),
         modifier = pad,
-    ) { Text(if (busy) "Sending…" else "Send request") }
-    if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 20.dp))
+    ) { Text(if (r.busy) "Sending…" else "Send to ${r.builderName}") }
+    if (r.status.isNotEmpty()) Text(r.status, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 20.dp))
+}
+
+/** Claude builds by default; Antigravity is alternative 1. */
+@Composable
+private fun BuilderChoice(r: RequestState) {
+    Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Built by", style = MaterialTheme.typography.labelMedium)
+        FilterChip(!r.antigravity, { r.antigravity = false }, label = { Text("Claude") })
+        FilterChip(r.antigravity, { r.antigravity = true }, label = { Text("Antigravity") })
+    }
 }
