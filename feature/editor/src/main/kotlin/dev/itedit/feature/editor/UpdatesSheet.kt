@@ -152,7 +152,8 @@ private fun kindLabel(kind: String) = when (kind) {
 /** Describe a feature; it goes to the repo as an issue and Claude builds it (needs a GitHub token saved once). */
 @Composable
 private fun RequestBox() {
-    val store = remember { FeatureRequest(LocalContext.current) }
+    val context = LocalContext.current
+    val store = remember { FeatureRequest(context) }
     val scope = rememberCoroutineScope()
     var wish by rememberSaveable { mutableStateOf("") }
     var token by rememberSaveable { mutableStateOf("") }
