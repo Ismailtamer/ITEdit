@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.lottie)
     implementation(libs.litert)
     implementation(libs.litert.gpu)
+    implementation(libs.litertlm.android)
     // EdgeTAM Mask Tracker. No telemetry (hard rule 1): Google's data transport libraries are left out, and nothing in the
     // Java code of the task refers to them. The language-model runtime is only used by other MediaPipe tasks.
     implementation(libs.mediapipe.tasks.vision) {
