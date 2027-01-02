@@ -556,7 +556,7 @@ internal fun TextFxBaseControls(fx: TextFx, onLive: (TextFx) -> Unit, onSet: (Te
         ValueSlider("Speed", fx.revealSpeed, 0.2f..4f, { "%.1fx".format(it) }, { onLive(fx.copy(revealSpeed = it)) }, { onDone() })
         ValueSlider("Line width", fx.traceWidth, 0.01f..(if (fx.reveal == TextReveal.WRITE) 0.4f else 0.15f), ::percent, { onLive(fx.copy(traceWidth = it)) }, { onDone() })
         if (fx.reveal == TextReveal.WRITE) {
-            ValueSlider("Pen light", fx.penGlow, 0f..2f, ::percent, { onLive(fx.copy(penGlow = it)) }, { onDone() })
+            ValueSlider("Pen light", fx.penGlow, 0f..1f, ::percent, { onLive(fx.copy(penGlow = it)) }, { onDone() })
             if (fx.penGlow > 0f) Swatches(TitleStyle.PALETTE, fx.traceColor, true) { onSet(fx.copy(traceColor = it)) }
             ValueSlider("Zoom", if (fx.camera == TextCamera.PUSH_IN) fx.cameraAmount else 0f, 0f..1f, ::percent, { onLive(fx.copy(camera = if (it > 0f) TextCamera.PUSH_IN else TextCamera.NONE, cameraAmount = it)) }, { onDone() })
         } else Swatches(TitleStyle.PALETTE, fx.traceColor, true) { onSet(fx.copy(traceColor = it)) }
