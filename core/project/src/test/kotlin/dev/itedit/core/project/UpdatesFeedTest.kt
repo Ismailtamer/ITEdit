@@ -49,10 +49,13 @@ class UpdatesFeedTest {
 
     @Test fun ownReleaseOffersItsApkAndCuratedNeverInstallsApps() {
         val json = """[{"tag_name":"v0.1.9","html_url":"https://g","published_at":"2027-01-01T08:00:00Z",
-          "assets":[{"name":"notes.txt","browser_download_url":"https://g/n"},{"name":"ITEdit-0.1.9.apk","browser_download_url":"https://g/a.apk"}]}]"""
+          "assets":[{"name":"notes.txt","browser_download_url":"https://g/n"},{"name":"ITEdit-0.1.9.apk","browser_download_url":"https://g/a.apk","size":104857600}]}]"""
         val own = UpdatesFeed.parseReleases(UpdatesFeed.OWN_REPO, json).single()
         assertEquals(UpdateItem.APPLY_APK, own.apply)
         assertEquals("https://g/a.apk", own.applyUrl)
+        assertEquals("105 MB download", own.size)
+        assertTrue(own.action.isNotEmpty() && own.options.isNotEmpty())
+        assertEquals("", UpdatesFeed.parseReleases("androidx/media", json).single().size)
         assertEquals("", UpdatesFeed.parseReleases("androidx/media", json).single().apply)
         val curated = UpdatesFeed.parseCurated("""{"items":[
           {"id":"a","title":"A","apply":"apk","applyUrl":"https://x/a.apk"},

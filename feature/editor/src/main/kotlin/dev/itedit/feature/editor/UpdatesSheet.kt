@@ -22,16 +22,24 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.itedit.core.project.UpdateItem
 import dev.itedit.core.project.UpdatesFeed
 
-/** The Home bell: releases of ITEdit and what it builds on, plus curated suggestions. Tapping an entry opens its page. */
+/** The Home bell: releases of ITEdit and what it builds on, plus curated suggestions. Tapping an entry opens its details: brief, size, what it means, options, action item and the GitHub link. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UpdatesSheet(
@@ -51,8 +59,9 @@ internal fun UpdatesSheet(
         LazyColumn(Modifier.fillMaxWidth()) {
             items(items, key = { it.id }) { item ->
                 val unread = item.date > seen
+                var open by rememberSaveable(item.id) { mutableStateOf(false) }
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = item.url.isNotEmpty()) { uri.openUri(item.url) }
+                    Modifier.fillMaxWidth().clickable { open = !open }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -66,6 +75,17 @@ internal fun UpdatesSheet(
                         )
                         if (item.body.isNotBlank()) {
                             Text(item.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val stale = item.apply == UpdateItem.APPLY_APK && UpdatesFeed.releaseNumber(item.id.substringAfter('#')) <= installedBuild
+                        if (open) {
+                            if (item.details.isNotBlank()) Text(item.details, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                            DetailLine("Size", item.size.ifBlank { "not known" })
+                            DetailLine("What it means", item.impact.ifBlank { "not checked yet" })
+                            if (item.options.isNotEmpty() && !stale) DetailLine("Options", item.options.joinToString(" · "))
+                            if (item.action.isNotBlank() && !stale) DetailLine("Action Item", item.action)
+                            if (item.url.isNotEmpty()) TextButton(onClick = { uri.openUri(item.url) }) { Text("Open on GitHub") }
+                        } else {
+                            Text("Tap for details", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         val busy = applying?.first == item.id
                         val newer = item.apply != UpdateItem.APPLY_APK || UpdatesFeed.releaseNumber(item.id.substringAfter('#')) > installedBuild
@@ -101,6 +121,14 @@ internal fun UpdatesSheet(
             }
         }
     }
+}
+
+@Composable
+private fun DetailLine(label: String, text: String) {
+    Text(
+        buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$label: ") }; append(text) },
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 private fun kindLabel(kind: String) = when (kind) {
