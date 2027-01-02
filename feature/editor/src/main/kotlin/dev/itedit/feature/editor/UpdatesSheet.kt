@@ -178,7 +178,7 @@ private fun RequestBox() {
                 status = runCatching {
                     if (hasToken != true) { store.saveToken(token); hasToken = true; token = "" }
                     store.send(wish.trim()).also { wish = "" }
-                    "Sent. Claude builds it and it arrives as a new version here."
+                    "Sent. Claude builds it and opens a pull request; it arrives as a new version after review and merge."
                 }.getOrElse {
                     if (it.message?.startsWith("GitHub refused") == true) { store.forgetToken(); hasToken = false }
                     it.message ?: "Couldn't send. Check the connection."

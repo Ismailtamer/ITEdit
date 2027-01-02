@@ -51,7 +51,7 @@ internal class FeatureRequest(context: Context) {
         val sealed = app.requestStore.data.first()[key] ?: error("No token saved")
         val token = String(aead.decrypt(Base64.decode(sealed, Base64.NO_WRAP), ASSOC))
         val title = text.lineSequence().first().take(70)
-        val body = "@claude Please build this ITEdit feature, follow AGENTS.md, and open a pull request.\n\n$text"
+        val body = "@claude Please build this ITEdit feature, follow AGENTS.md, and open a pull request against main with `gh pr create`.\n\n$text"
         val conn = URL("https://api.github.com/repos/$REPO/issues").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
