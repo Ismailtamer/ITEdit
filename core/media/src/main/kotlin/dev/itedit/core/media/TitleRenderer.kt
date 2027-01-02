@@ -163,8 +163,10 @@ object TitleRenderer {
     fun halfExtents(w: Int, h: Int, layer: TitleLayer, typeface: Typeface?): Pair<Float, Float> {
         val style = layer.style
         val size = style.sizeFraction * h
-        var halfW = h * 0.12f
-        var halfH = h * 0.12f
+        // A frame or line spans the picture, so a tap never selects it there (pick it on the timeline).
+        val overlay = style.shownText.isBlank() && style.blocks.isNotEmpty() && style.blocks.all { it.shape == TitleShape.FRAME || it.shape == TitleShape.LINE }
+        var halfW = if (overlay) 0f else h * 0.12f
+        var halfH = if (overlay) 0f else h * 0.12f
         style.viz?.let { halfW = w * it.widthFraction / 2f; halfH = size / 2f }
         if (style.shownText.isNotBlank()) {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
